@@ -1,6 +1,6 @@
 export type WorldId = "hellas" | "underwood" | "circuit";
 
-export type DriverId = "jepa" | "vla" | "safety" | "apex";
+export type DriverId = "jepa" | "vla" | "safety" | "apex" | "djepa" | "ipad" | "sgdrive";
 
 export type CameraMode = "chase" | "onboard" | "high";
 

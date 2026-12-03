@@ -34,6 +34,20 @@ That rewrites `src/range/vla-weights.ts`.
 
 **Export actions** writes steer, throttle, and brake. Replay those through this plant. Do not send poses. A policy running somewhere else should close the loop: action in, next observation out.
 
+## Mars race, three published models
+
+Hellas starts three rovers and holds them until a trace arrives. One model each:
+
+| Rover | Family |
+|---|---|
+| Drive-JEPA | Perception-free. One front camera, ViT-L, 307M. |
+| iPad | Proposes paths and scores them. ResNet-34, camera only. |
+| SGDrive | A 2B vision-language model plus a small decoder. |
+
+They do not share a card. SGDrive takes one T4. The other two share the second T4, one forward at a time. The race is a batch: GPU Bot writes `gpu_jobs/mars-three/out/trace.json`, and this plant replays it. Load that file with the trace control. The rovers stay put until then. They do not pretend.
+
+The request lives in [gpu_jobs/mars-three/JOB.md](gpu_jobs/mars-three/JOB.md). A CPU bot reads `STATUS.md` and does not run the models. GPU Bot is the only one that does, and only on a free card.
+
 ## A real model on a T4
 
 The GPU field sends the selected car's onboard picture and its speed to a machine with a T4. That machine answers with steer, throttle, and brake. Until it answers, the car keeps the policy it already has.

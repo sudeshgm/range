@@ -252,6 +252,7 @@ export function startGame(canvas: HTMLCanvasElement, hooks: Hooks): GameHandle {
 
   const applyWorld = (id: WorldId) => {
     race = createRace(id);
+    if (!race.cars.some((c) => c.id === selected)) selected = race.cars[0]?.id ?? "jepa";
     view.setWorld(race.world);
     emit();
   };

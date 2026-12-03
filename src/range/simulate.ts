@@ -13,7 +13,12 @@ export type Race = {
   log: Record<DriverId, [number, number, number][]>;
 };
 
-const IDS: DriverId[] = ["jepa", "vla", "safety", "apex"];
+const IDS: DriverId[] = ["jepa", "vla", "safety", "apex", "djepa", "ipad", "sgdrive"];
+const MARS_MODELS: DriverId[] = ["djepa", "ipad", "sgdrive"];
+
+function blankLog(): Record<DriverId, [number, number, number][]> {
+  return { jepa: [], vla: [], safety: [], apex: [], djepa: [], ipad: [], sgdrive: [] };
+}
 
 export function createRace(id: WorldId): Race {
   const world = buildWorld(id);
@@ -23,7 +28,7 @@ export function createRace(id: WorldId): Race {
     time: 0,
     trace: null,
     traceNote: null,
-    log: { jepa: [], vla: [], safety: [], apex: [] },
+    log: blankLog(),
   };
 }
 
@@ -73,7 +78,12 @@ export function tick(race: Race, dt: number, manual: { id: DriverId; cmd: Comman
     const fromTrace = traceCommand(race, car.id);
     const overridden = Boolean(manual && manual.id === car.id);
     const human = overridden && manual!.human !== false;
-    const cmd = overridden ? manual!.cmd : (fromTrace ?? act(car, race.world, dt, race.time));
+    const waiting = race.world.id === "hellas" && MARS_MODELS.includes(car.id) && !fromTrace && !human;
+    const cmd = overridden
+      ? manual!.cmd
+      : waiting
+        ? { steer: 0, throttle: 0, brake: 1 }
+        : (fromTrace ?? act(car, race.world, dt, race.time));
     const meta = DRIVERS.find((d) => d.id === car.id)!;
     const know = human ? true : meta.knowsGround && !fromTrace;
     const g = know ? race.world.g : 9.81;

@@ -295,14 +295,22 @@ export function scoreForecast(car: Car, time: number) {
 }
 
 export function spawnCars(world: World): Car[] {
-  const order: DriverId[] = ["jepa", "vla", "safety", "apex"];
+  const order: DriverId[] =
+    world.id === "hellas" ? ["djepa", "ipad", "sgdrive"] : ["jepa", "vla", "safety", "apex"];
   const lineS = 48;
-  const slots = [
-    { back: 9, lat: -2.15 },
-    { back: 9, lat: 2.15 },
-    { back: 16, lat: -2.15 },
-    { back: 16, lat: 2.15 },
-  ];
+  const slots =
+    order.length === 3
+      ? [
+          { back: 9, lat: -2.2 },
+          { back: 9, lat: 2.2 },
+          { back: 16, lat: 0 },
+        ]
+      : [
+          { back: 9, lat: -2.15 },
+          { back: 9, lat: 2.15 },
+          { back: 16, lat: -2.15 },
+          { back: 16, lat: 2.15 },
+        ];
   return order.map((id, i) => {
     const slot = slots[i]!;
     const target = (lineS - slot.back + world.length) % world.length;
