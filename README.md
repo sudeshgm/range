@@ -19,7 +19,7 @@ npm install
 npm run dev
 ```
 
-Ground, rocks, and plants are [Poly Haven](https://polyhaven.com/) scans (CC0). See [public/assets/CREDITS.md](public/assets/CREDITS.md). The cars are still built in code. A 12 MB concept-car glTF froze the page, so it is not in the repo.
+Ground, rocks, and plants are [Poly Haven](https://polyhaven.com/) scans (CC0). See [public/assets/CREDITS.md](public/assets/CREDITS.md). On Mars the car is NASA/JPL's Curiosity rover. The forest truck and the circuit car are Kenney CC0 models.
 
 Retrain the camera net with:
 
