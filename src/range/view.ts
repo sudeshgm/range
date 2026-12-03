@@ -1054,19 +1054,21 @@ export class CourseView {
     }
     cx /= world.samples.length;
     cz /= world.samples.length;
+    let far = 0;
+    for (const s of world.samples) far = Math.max(far, Math.hypot(s.x - cx, s.z - cz));
     const mat = new THREE.MeshStandardMaterial({ color: 0xb3a18c, roughness: 1, metalness: 0 });
     const rng = mulberry32(3);
-    for (let i = 0; i < 16; i++) {
-      const ang = (i / 16) * Math.PI * 2 + rng() * 0.25;
-      const dist = 170 + rng() * 110;
-      const geo = new THREE.SphereGeometry(1, 22, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+    for (let i = 0; i < 11; i++) {
+      const ang = (i / 11) * Math.PI * 2 + rng() * 0.2;
+      const w = 28 + rng() * 36;
+      const h = 5 + rng() * 11;
+      const dist = far + w + 70 + rng() * 40;
+      const geo = new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2);
       const mesh = new THREE.Mesh(geo, mat);
-      const w = 48 + rng() * 90;
-      const h = 14 + rng() * (i % 3 === 0 ? 62 : 36);
-      mesh.scale.set(w, h, w * (0.65 + rng() * 0.55));
+      mesh.scale.set(w, h, w * (0.7 + rng() * 0.4));
       const x = cx + Math.cos(ang) * dist;
       const z = cz + Math.sin(ang) * dist;
-      mesh.position.set(x, heightAt(world, x, z) - 1.5, z);
+      mesh.position.set(x, heightAt(world, x, z) - 2, z);
       mesh.receiveShadow = true;
       this.stage.add(mesh);
     }
