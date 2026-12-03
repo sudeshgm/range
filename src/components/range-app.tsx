@@ -248,7 +248,7 @@ export function RangeApp() {
           this plant can still reject a bad plan.
         </p>
         <p className="text-xs text-muted">
-          Ground and plants are Poly Haven scans, CC0. The cars are still built in code.
+          Ground and plants are Poly Haven scans, CC0. Cars are Kenney models, CC0: a rover, a truck, and a race car.
         </p>
       </aside>
     </main>

@@ -220,6 +220,7 @@ export class CourseView {
   private dome: THREE.Mesh | null = null;
   private cars = new Map<DriverId, ReturnType<typeof makeVehicle>>();
   private life: THREE.Group[] = [];
+  private vehicleTemplates = new Map<string, THREE.Group>();
   private spin = new Map<DriverId, number>();
   private focus = new THREE.Vector3();
   private look = new THREE.Vector3();
@@ -240,7 +241,6 @@ export class CourseView {
   private rockMat: THREE.Material | null = null;
   private shrubMat: THREE.Material | null = null;
   private fernMat: THREE.Material | null = null;
-  private carTemplate: THREE.Object3D | null = null;
   private readonly keepGeo = new Set<THREE.BufferGeometry>();
   private readonly keepMat = new Set<THREE.Material>();
   private eyeRenderer: THREE.WebGLRenderer | null = null;
@@ -365,13 +365,7 @@ export class CourseView {
 
     this.cars.clear();
     this.spin.clear();
-    for (const d of DRIVERS) {
-      const kind = world.id === "hellas" ? "rover" : world.id === "underwood" ? "suv" : "race";
-      const built = makeVehicle(d.paint, kind);
-      this.stage.add(built.group);
-      this.cars.set(d.id, built);
-      this.spin.set(d.id, 0);
-    }
+    this.mountCars(world);
     this.currentWorld(world);
     this.ready = true;
     void this.dress(world);
@@ -950,7 +944,7 @@ export class CourseView {
     mat.normalMap = nor;
     mat.normalScale.set(mars ? 1.6 : 1.15, mars ? 1.6 : 1.15);
     mat.roughness = mars ? 0.94 : 0.94;
-    mat.color.setRGB(1, 1, 1);
+    mat.color.setRGB(mars ? 1.04 : 1, mars ? 0.82 : 1, mars ? 0.68 : 1);
     mat.needsUpdate = true;
   }
 
@@ -1003,6 +997,86 @@ export class CourseView {
     return geo;
   }
 
+  private vehicleKind(world: World) {
+    return world.id === "hellas" ? "rover" : world.id === "underwood" ? "truck" : "race";
+  }
+
+  private mountCars(world: World) {
+    const kind = this.vehicleKind(world);
+    const template = this.vehicleTemplates.get(kind);
+    const fallback = kind === "truck" ? "suv" : kind;
+    for (const d of DRIVERS) {
+      const prev = this.cars.get(d.id);
+      if (prev) this.stage.remove(prev.group);
+      const built = template ? this.fromTemplate(template, d.paint) : makeVehicle(d.paint, fallback);
+      this.stage.add(built.group);
+      this.cars.set(d.id, built);
+      if (!this.spin.has(d.id)) this.spin.set(d.id, 0);
+    }
+  }
+
+  private prepareVehicle(scene: THREE.Group, target: number) {
+    scene.rotation.y = Math.PI;
+    scene.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(scene);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const s = target / Math.max(size.x, size.z, 0.01);
+    const holder = new THREE.Group();
+    scene.scale.setScalar(s);
+    scene.position.set(-center.x * s, -box.min.y * s, -center.z * s);
+    holder.add(scene);
+    holder.updateMatrixWorld(true);
+    const wheels: THREE.Object3D[] = [];
+    scene.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh && /wheel/i.test(obj.name)) wheels.push(obj);
+    });
+    for (const wheel of wheels) {
+      const wp = new THREE.Vector3();
+      wheel.getWorldPosition(wp);
+      holder.worldToLocal(wp);
+      const pivot = new THREE.Group();
+      pivot.name = wheel.name;
+      pivot.position.copy(wp);
+      wheel.parent?.remove(wheel);
+      wheel.position.set(0, 0, 0);
+      wheel.rotation.set(0, 0, 0);
+      wheel.scale.set(1, 1, 1);
+      pivot.add(wheel);
+      holder.add(pivot);
+    }
+    holder.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh) this.keepGeo.add(mesh.geometry);
+    });
+    return holder;
+  }
+
+  private fromTemplate(template: THREE.Group, paint: number) {
+    const group = template.clone(true);
+    const tint = new THREE.Color(paint);
+    group.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh || /wheel/i.test(mesh.name)) return;
+      const src = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const next = src.map((mat) => {
+        const copy = mat.clone();
+        if (copy instanceof THREE.MeshStandardMaterial) copy.color.lerp(tint, 0.62);
+        return copy;
+      });
+      mesh.material = next.length === 1 ? next[0]! : next;
+    });
+    const wheels: THREE.Mesh[] = [];
+    const steered: THREE.Group[] = [];
+    group.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh && /wheel/i.test(mesh.name)) wheels.push(mesh);
+      if (obj.type === "Group" && /front/i.test(obj.name)) steered.push(obj as THREE.Group);
+    });
+    const lampMat = new THREE.MeshStandardMaterial({ color: 0x2a1210, emissive: 0x000000 });
+    return { group, wheels, steered, lampMat, brakeMats: [] as THREE.MeshStandardMaterial[] };
+  }
+
   private preloadAssets() {
     const loader = new GLTFLoader();
     const fail = (label: string) => (err: unknown) => {
@@ -1033,6 +1107,17 @@ export class CourseView {
       this.fernMat = mesh.material as THREE.Material;
       this.applyLibrary();
     }).catch(fail("fern"));
+    const cars: [string, string, number][] = [
+      ["rover", "/assets/cars/rover.glb", 3.6],
+      ["truck", "/assets/cars/truck.glb", 4.4],
+      ["race", "/assets/cars/race.glb", 4.6],
+    ];
+    for (const [kind, url, length] of cars) {
+      void loader.loadAsync(url).then((gltf) => {
+        this.vehicleTemplates.set(kind, this.prepareVehicle(gltf.scene, length));
+        if (this.world && this.vehicleKind(this.world) === kind) this.mountCars(this.world);
+      }).catch(fail(kind));
+    }
   }
 
   private addHills(world: World) {
@@ -1180,56 +1265,12 @@ export class CourseView {
         this.scatter("photo-plant", this.fernGeo, this.fernMat, ferns);
       }
     }
-    if (this.carTemplate) this.mountCars();
     (window as unknown as { __assets?: unknown }).__assets = {
       rock: Boolean(this.rockGeo),
       shrub: Boolean(this.shrubGeo),
       fern: Boolean(this.fernGeo),
       world: world.id,
     };
-  }
-
-  private mountCars() {
-    const template = this.carTemplate;
-    if (!template || this.cars.size === 0) return;
-    for (const d of DRIVERS) {
-      const built = this.cars.get(d.id);
-      if (!built || built.group.userData.glb) continue;
-      const model = template.clone(true);
-      const length = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()).z || 4.3;
-      model.scale.setScalar(4.05 / length);
-      model.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(model);
-      model.position.y -= box.min.y;
-      model.position.x -= (box.min.x + box.max.x) / 2;
-      model.position.z -= (box.min.z + box.max.z) / 2;
-      const brakeMats: THREE.MeshStandardMaterial[] = [];
-      model.traverse((obj) => {
-        const mesh = obj as THREE.Mesh;
-        if (!mesh.isMesh) return;
-        const body = /Body|Hood|Door|Roof|Panel/.test(mesh.name);
-        mesh.castShadow = body && !/Window|Glass|Interior/.test(mesh.name);
-        mesh.receiveShadow = true;
-        const source = mesh.material as THREE.MeshStandardMaterial;
-        if (!source || Array.isArray(source)) return;
-        if (source?.name?.startsWith("Paint 1")) {
-          const mat = source.clone();
-          mat.color.setHex(d.paint);
-          mesh.material = mat;
-        } else if (source.name === "Brakelight") {
-          const mat = source.clone();
-          mat.emissive = new THREE.Color(0x1a0504);
-          brakeMats.push(mat);
-          mesh.material = mat;
-        }
-      });
-      built.group.clear();
-      built.group.add(model);
-      built.wheels = [];
-      built.steered = [];
-      built.brakeMats = brakeMats;
-      built.group.userData.glb = true;
-    }
   }
 
   private clearStage() {
