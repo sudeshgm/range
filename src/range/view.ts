@@ -1024,7 +1024,7 @@ export class CourseView {
     for (const d of DRIVERS) {
       const prev = this.cars.get(d.id);
       if (prev) this.stage.remove(prev.group);
-      const built = template ? this.fromTemplate(template, d.paint) : makeVehicle(d.paint, fallback);
+      const built = template ? this.fromTemplate(template, d.paint, kind === "rover" ? 0.12 : 0.62) : makeVehicle(d.paint, fallback);
       this.stage.add(built.group);
       this.cars.set(d.id, built);
       if (!this.spin.has(d.id)) this.spin.set(d.id, 0);
@@ -1068,7 +1068,7 @@ export class CourseView {
     return holder;
   }
 
-  private fromTemplate(template: THREE.Group, paint: number) {
+  private fromTemplate(template: THREE.Group, paint: number, tintAmount = 0.62) {
     const group = template.clone(true);
     const tint = new THREE.Color(paint);
     group.traverse((obj) => {
@@ -1077,7 +1077,7 @@ export class CourseView {
       const src = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       const next = src.map((mat) => {
         const copy = mat.clone();
-        if (copy instanceof THREE.MeshStandardMaterial) copy.color.lerp(tint, 0.62);
+        if (copy instanceof THREE.MeshStandardMaterial) copy.color.lerp(tint, tintAmount);
         return copy;
       });
       mesh.material = next.length === 1 ? next[0]! : next;
@@ -1149,7 +1149,7 @@ export class CourseView {
       }).catch(fail(slot));
     }
     const cars: [string, string, number][] = [
-      ["rover", "/assets/cars/rover.glb", 3.6],
+      ["rover", "/assets/cars/curiosity.glb", 3.1],
       ["truck", "/assets/cars/truck.glb", 4.4],
       ["race", "/assets/cars/race.glb", 4.6],
     ];
