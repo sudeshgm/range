@@ -252,8 +252,15 @@ export class CourseView {
     this.renderer.toneMappingExposure = world.exposure;
     this.sun.color.set(world.sunColor);
     this.sunDir.set(world.sun[0], world.sun[1], world.sun[2]).normalize();
-    this.hemi.color.set(world.zenith);
-    this.hemi.groundColor.set(world.soilA[0], world.soilA[1], world.soilA[2]);
+    if (world.id === "hellas") {
+      this.hemi.color.set("#f0b090");
+      this.hemi.groundColor.set("#9a4528");
+      this.hemi.intensity = 0.55;
+    } else {
+      this.hemi.color.set(world.zenith);
+      this.hemi.groundColor.set(world.soilA[0], world.soilA[1], world.soilA[2]);
+      this.hemi.intensity = 0.85;
+    }
 
     const domeGeo = new THREE.SphereGeometry(520, 32, 16);
     const domeMat = new THREE.ShaderMaterial({
@@ -971,7 +978,7 @@ export class CourseView {
          {
            float moss = diffuseColor.g - max(diffuseColor.r, diffuseColor.b);
            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.15, 0.62, 0.45), clamp(moss * 8.0, 0.0, 1.0));
-           diffuseColor.rgb *= vec3(1.08, 0.8, 0.64);
+           diffuseColor.rgb *= vec3(1.22, 0.7, 0.5);
          }`,
       );
     };
@@ -1054,6 +1061,129 @@ export class CourseView {
     }
   }
 
+  private splitPackedWheels(root: THREE.Object3D) {
+    const meshes: THREE.Mesh[] = [];
+    root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh && !/wheel/i.test(mesh.name)) meshes.push(mesh);
+    });
+    for (const mesh of meshes) {
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const wheelMatIndex = mats.findIndex((m) => /wheel/i.test(m.name ?? ""));
+      if (wheelMatIndex >= 0) this.carveWheels(mesh, wheelMatIndex);
+    }
+  }
+
+  private carveWheels(mesh: THREE.Mesh, wheelMatIndex: number) {
+    const geo = mesh.geometry;
+    const index = geo.getIndex();
+    const pos = geo.getAttribute("position");
+    if (!index || !pos || !mesh.parent) return;
+    const groups = geo.groups.length ? geo.groups.slice() : [{ start: 0, count: index.count, materialIndex: 0 }];
+    const wheelGroup = groups.find((g) => g.materialIndex === wheelMatIndex);
+    if (!wheelGroup) return;
+    const triCount = Math.floor(wheelGroup.count / 3);
+    const cents: { t: number; x: number; y: number; z: number }[] = [];
+    for (let t = 0; t < triCount; t++) {
+      const base = wheelGroup.start + t * 3;
+      const i0 = index.getX(base);
+      const i1 = index.getX(base + 1);
+      const i2 = index.getX(base + 2);
+      cents.push({
+        t,
+        x: (pos.getX(i0) + pos.getX(i1) + pos.getX(i2)) / 3,
+        y: (pos.getY(i0) + pos.getY(i1) + pos.getY(i2)) / 3,
+        z: (pos.getZ(i0) + pos.getZ(i1) + pos.getZ(i2)) / 3,
+      });
+    }
+    const seeds: { x: number; y: number; z: number; n: number }[] = [];
+    const reach = 0.45 * 0.45;
+    for (const c of cents) {
+      let hit: (typeof seeds)[number] | null = null;
+      for (const s of seeds) {
+        const dx = c.x - s.x;
+        const dy = c.y - s.y;
+        const dz = c.z - s.z;
+        if (dx * dx + dy * dy + dz * dz < reach) {
+          hit = s;
+          break;
+        }
+      }
+      if (!hit) seeds.push({ x: c.x, y: c.y, z: c.z, n: 1 });
+      else {
+        const n = hit.n + 1;
+        hit.x = (hit.x * hit.n + c.x) / n;
+        hit.y = (hit.y * hit.n + c.y) / n;
+        hit.z = (hit.z * hit.n + c.z) / n;
+        hit.n = n;
+      }
+    }
+    const big = seeds.filter((s) => s.n > 80);
+    if (big.length < 2) return;
+    const owners = cents.map((c) => {
+      let best = 0;
+      let bestD = Infinity;
+      for (let i = 0; i < big.length; i++) {
+        const s = big[i]!;
+        const d = (c.x - s.x) ** 2 + (c.y - s.y) ** 2 + (c.z - s.z) ** 2;
+        if (d < bestD) {
+          bestD = d;
+          best = i;
+        }
+      }
+      return best;
+    });
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const wheelMat = mats[wheelMatIndex]!;
+    if (wheelMat instanceof THREE.MeshStandardMaterial) {
+      wheelMat.metalness = 0.35;
+      wheelMat.roughness = 0.62;
+    }
+    const attrNames = ["position", "normal", "uv"] as const;
+    for (let w = 0; w < big.length; w++) {
+      const tris = cents.filter((_, i) => owners[i] === w);
+      const count = tris.length * 3;
+      if (!count) continue;
+      const wheelGeo = new THREE.BufferGeometry();
+      for (const name of attrNames) {
+        const src = geo.getAttribute(name);
+        if (!src) continue;
+        const data = new Float32Array(count * src.itemSize);
+        let o = 0;
+        for (const tri of tris) {
+          const base = wheelGroup.start + tri.t * 3;
+          for (let k = 0; k < 3; k++) {
+            const vi = index.getX(base + k);
+            for (let c = 0; c < src.itemSize; c++) data[o++] = src.getComponent(vi, c);
+          }
+        }
+        wheelGeo.setAttribute(name, new THREE.BufferAttribute(data, src.itemSize));
+      }
+      wheelGeo.computeBoundingBox();
+      const box = wheelGeo.boundingBox!;
+      const center = box.getCenter(new THREE.Vector3());
+      wheelGeo.translate(-center.x, -center.y, -center.z);
+      const wheel = new THREE.Mesh(wheelGeo, wheelMat);
+      wheel.name = "wheel";
+      wheel.castShadow = true;
+      center.applyMatrix4(mesh.matrix);
+      wheel.position.copy(center);
+      wheel.quaternion.copy(mesh.quaternion);
+      wheel.scale.copy(mesh.scale);
+      mesh.parent.add(wheel);
+      this.keepGeo.add(wheelGeo);
+    }
+    const kept: number[] = [];
+    geo.clearGroups();
+    for (const g of groups) {
+      if (g.materialIndex === wheelMatIndex) continue;
+      const start = kept.length;
+      for (let i = 0; i < g.count; i++) kept.push(index.getX(g.start + i));
+      geo.addGroup(start, g.count, g.materialIndex);
+    }
+    geo.setIndex(kept);
+  }
+
   private prepareVehicle(scene: THREE.Group, target: number) {
     scene.rotation.y = Math.PI;
     scene.updateMatrixWorld(true);
@@ -1066,13 +1196,16 @@ export class CourseView {
     scene.position.set(-center.x * s, -box.min.y * s, -center.z * s);
     holder.add(scene);
     holder.updateMatrixWorld(true);
+    this.splitPackedWheels(scene);
     const wheels: THREE.Object3D[] = [];
     scene.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh && /wheel/i.test(obj.name)) wheels.push(obj);
     });
     for (const wheel of wheels) {
       const wp = new THREE.Vector3();
+      const ws = new THREE.Vector3();
       wheel.getWorldPosition(wp);
+      wheel.getWorldScale(ws);
       holder.worldToLocal(wp);
       const pivot = new THREE.Group();
       pivot.name = wheel.name;
@@ -1080,7 +1213,7 @@ export class CourseView {
       wheel.parent?.remove(wheel);
       wheel.position.set(0, 0, 0);
       wheel.rotation.set(0, 0, 0);
-      wheel.scale.set(1, 1, 1);
+      wheel.scale.copy(ws);
       pivot.add(wheel);
       holder.add(pivot);
     }
