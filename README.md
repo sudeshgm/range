@@ -33,3 +33,18 @@ That rewrites `src/range/vla-weights.ts`.
 ## Replay
 
 **Export actions** writes steer, throttle, and brake. Replay those through this plant. Do not send poses. A policy running somewhere else should close the loop: action in, next observation out.
+
+## A real model on a T4
+
+The GPU field sends the selected car's onboard picture and its speed to a machine with a T4. That machine answers with steer, throttle, and brake. Until it answers, the car keeps the policy it already has.
+
+A T4 is 16 GB, FP16 and INT8, and it has no BF16. The first driving net that fits is [METEOR](https://huggingface.co/AutowareFoundation/meteor) (about 54M parameters, Apache-2.0). AutoE2E and comma.ai's openpilot model also fit. Alpamayo 2 Edge is a real driving VLA, but the released weights want BF16, so it is not the T4 model.
+
+On the T4:
+
+```bash
+python3 scripts/t4_drive.py --port 8099
+```
+
+Put `http://<that machine>:8099/act` in the GPU field and press Use. Positive steer is left.
+

@@ -132,6 +132,30 @@ export function RangeApp() {
           <p className="mt-1 text-xs text-muted">Onboard camera of the selected car, the view in front of it.</p>
         </div>
 
+        <div>
+          <p className="text-xs text-muted">GPU driver</p>
+          <form
+            className="mt-2 flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const data = new FormData(e.currentTarget);
+              gameRef.current?.setGpu(String(data.get("gpu") ?? ""));
+            }}
+          >
+            <input
+              name="gpu"
+              defaultValue=""
+              placeholder="T4 address, or leave empty"
+              className="min-h-11 min-w-0 flex-1 rounded-full border border-line bg-bg px-3 text-sm"
+              aria-label="Address of the T4 driving server"
+            />
+            <button type="submit" className="min-h-11 rounded-full border border-line px-3 text-sm">
+              Use
+            </button>
+          </form>
+          <p className="mt-1 text-xs text-muted">{hud?.gpu ?? "Off. The selected car keeps its own policy."}</p>
+        </div>
+
         <dl className="grid grid-cols-3 gap-2 text-sm">
           <div>
             <dt className="text-muted">g</dt>

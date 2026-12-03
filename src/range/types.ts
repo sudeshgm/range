@@ -48,5 +48,6 @@ export type HudState = {
   camera: CameraMode;
   trace: string | null;
   instruction: string;
+  gpu: string;
   cars: HudDriver[];
 };

@@ -62,7 +62,7 @@ function traceCommand(race: Race, id: DriverId): Command | null {
   return { steer: row[0], throttle: row[1], brake: row[2] };
 }
 
-export function tick(race: Race, dt: number, manual: { id: DriverId; cmd: Command } | null) {
+export function tick(race: Race, dt: number, manual: { id: DriverId; cmd: Command; human?: boolean } | null) {
   for (const car of race.cars) {
     if (car.finished != null) {
       car.brake = 1;
@@ -71,9 +71,11 @@ export function tick(race: Race, dt: number, manual: { id: DriverId; cmd: Comman
       continue;
     }
     const fromTrace = traceCommand(race, car.id);
-    const cmd = manual && manual.id === car.id ? manual.cmd : (fromTrace ?? act(car, race.world, dt, race.time));
+    const overridden = Boolean(manual && manual.id === car.id);
+    const human = overridden && manual!.human !== false;
+    const cmd = overridden ? manual!.cmd : (fromTrace ?? act(car, race.world, dt, race.time));
     const meta = DRIVERS.find((d) => d.id === car.id)!;
-    const know = manual && manual.id === car.id ? true : meta.knowsGround && !fromTrace;
+    const know = human ? true : meta.knowsGround && !fromTrace;
     const g = know ? race.world.g : 9.81;
     const mu = know ? (car.onRoad ? race.world.muRoad : race.world.muOff) : 0.9;
     if (race.time >= car.due) {
@@ -81,7 +83,7 @@ export function tick(race: Race, dt: number, manual: { id: DriverId; cmd: Comman
       forecast(car, race.world, cmd, know, g, mu);
       car.due = race.time + 0.4;
     }
-    stepCar(car, race.world, cmd, dt, Boolean(manual && manual.id === car.id));
+    stepCar(car, race.world, cmd, dt, human);
     updateProgress(car, race.world, race.time);
     race.log[car.id].push([
       Number(cmd.steer.toFixed(3)),

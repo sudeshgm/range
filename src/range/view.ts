@@ -873,7 +873,12 @@ export class CourseView {
 
   attachEye(canvas: HTMLCanvasElement) {
     this.eyeRenderer?.dispose();
-    this.eyeRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+    this.eyeRenderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: false,
+      preserveDrawingBuffer: true,
+    });
     this.eyeRenderer.outputColorSpace = THREE.SRGBColorSpace;
     this.eyeRenderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.eyeRenderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
@@ -901,6 +906,16 @@ export class CourseView {
     if (this.dome) this.dome.position.copy(this.eyeCam.position);
     eye.render(this.scene, this.eyeCam);
     if (this.dome) this.dome.position.copy(this.camera.position);
+  }
+
+  captureEye(): string | null {
+    const canvas = this.eyeRenderer?.domElement;
+    if (!canvas || canvas.width < 8 || canvas.height < 8) return null;
+    try {
+      return canvas.toDataURL("image/jpeg", 0.72);
+    } catch {
+      return null;
+    }
   }
 
   dispose() {

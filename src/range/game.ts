@@ -15,6 +15,7 @@ export type GameHandle = {
   loadTrace: (data: unknown) => void;
   exportActions: () => void;
   setInstruction: (text: string) => void;
+  setGpu: (url: string) => void;
   attachEye: (canvas: HTMLCanvasElement) => void;
   vlaFrame: () => Float32Array;
   dispose: () => void;
@@ -70,6 +71,13 @@ export function startGame(canvas: HTMLCanvasElement, hooks: Hooks): GameHandle {
   let hudAcc = 0;
   let recAcc = 0;
   let recFrames = 0;
+  let gpuUrl = "";
+  let gpuNote = "Off. The selected car keeps its own policy.";
+  let gpuCmd: Command | null = null;
+  let gpuCar: DriverId | null = null;
+  let gpuFresh = 0;
+  let gpuBusy = false;
+  let gpuWait = 0;
 
   const comp = document.createElement("canvas");
   comp.width = 1280;
@@ -233,6 +241,7 @@ export function startGame(canvas: HTMLCanvasElement, hooks: Hooks): GameHandle {
       camera,
       trace: race.traceNote,
       instruction: vlaInstruction(),
+      gpu: gpuNote,
       cars,
     };
   };
@@ -314,8 +323,14 @@ export function startGame(canvas: HTMLCanvasElement, hooks: Hooks): GameHandle {
     const keys = qa ?? held;
     const cmd = driving ? manualCommand(keys, steerInject) : null;
     const who: DriverId = qa ? "jepa" : selected;
+    const remoteFresh = gpuCmd && gpuCar === selected && now - gpuFresh < 1200;
+    const override = cmd
+      ? { id: who, cmd, human: true }
+      : remoteFresh
+        ? { id: selected, cmd: gpuCmd!, human: false }
+        : null;
     while (acc >= STEP && steps < 8) {
-      tick(race, STEP, cmd ? { id: who, cmd } : null);
+      tick(race, STEP, override);
       acc -= STEP;
       steps++;
     }
@@ -323,6 +338,51 @@ export function startGame(canvas: HTMLCanvasElement, hooks: Hooks): GameHandle {
     if (held.has("KeyE")) view.orbitBy(-1.6 * dt, 0);
     view.sync(race.cars, focusId(), camera, dt, race.time);
     view.render();
+    if (gpuUrl && !gpuBusy && now >= gpuWait) {
+      const image = view.captureEye();
+      const car = race.cars.find((c) => c.id === selected);
+      if (image && car) {
+        gpuBusy = true;
+        gpuWait = now + 280;
+        const asked = selected;
+        void fetch(gpuUrl, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            image,
+            speed: car.v,
+            wheel: car.wheel,
+            pitch: car.pitch,
+            roll: car.roll,
+            instruction: vlaInstruction(),
+            world: race.world.id,
+          }),
+        })
+          .then(async (res) => {
+            const body = (await res.json()) as { steer?: number; throttle?: number; brake?: number; model?: string; error?: string };
+            if (!res.ok || body.steer == null) {
+              gpuNote = body.error ? `GPU: ${body.error}` : `GPU refused the frame (${res.status}). Local policy.`;
+              gpuCmd = null;
+              return;
+            }
+            gpuCmd = {
+              steer: body.steer,
+              throttle: body.throttle ?? 0,
+              brake: body.brake ?? 0,
+            };
+            gpuCar = asked;
+            gpuFresh = performance.now();
+            gpuNote = `${body.model ?? "T4"} on ${asked}`;
+          })
+          .catch(() => {
+            gpuNote = "GPU not reachable. Local policy.";
+            gpuCmd = null;
+          })
+          .finally(() => {
+            gpuBusy = false;
+          });
+      }
+    }
     if (recording) {
       recAcc += dt;
       recordLeft = Math.max(0, recordLeft - dt);
@@ -420,6 +480,13 @@ export function startGame(canvas: HTMLCanvasElement, hooks: Hooks): GameHandle {
     },
     setInstruction: (text) => {
       setVlaInstruction(text);
+      emit();
+    },
+    setGpu: (url) => {
+      gpuUrl = url.trim();
+      gpuCmd = null;
+      gpuCar = null;
+      gpuNote = gpuUrl ? "Asking the T4…" : "Off. The selected car keeps its own policy.";
       emit();
     },
     attachEye: (canvas) => view.attachEye(canvas),
