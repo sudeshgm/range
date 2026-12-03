@@ -1162,7 +1162,9 @@ export class CourseView {
   }
 
   private addHills(world: World) {
-    if (!this.hillGeo || !this.hillMat) return;
+    const geo = this.pebbleGeo;
+    const mat = this.pebbleMat;
+    if (!geo || !mat) return;
     let cx = 0;
     let cz = 0;
     for (const s of world.samples) {
@@ -1175,24 +1177,29 @@ export class CourseView {
     for (const s of world.samples) far = Math.max(far, Math.hypot(s.x - cx, s.z - cz));
     const rng = mulberry32(3);
     const places: { x: number; y: number; z: number; s: number; ry: number; flat?: number; wide?: number; deep?: number }[] = [];
-    for (let i = 0; i < 9; i++) {
-      const ang = (i / 9) * Math.PI * 2 + rng() * 0.25;
-      const size = 16 + rng() * 18;
-      const dist = far + world.halfWidth + 10 + size * 0.55;
+    for (let i = 0; i < 7; i++) {
+      const size = 12 + rng() * 10;
+      const dist = far + world.halfWidth + 18 + size * 0.65;
+      const ang = (i / 7) * Math.PI * 2 + rng() * 0.3;
       const x = cx + Math.cos(ang) * dist;
       const z = cz + Math.sin(ang) * dist;
-      places.push({
-        x,
-        y: heightAt(world, x, z) - 1.2,
-        z,
-        s: size,
-        ry: rng() * 6,
-        flat: 0.5 + rng() * 0.35,
-        wide: 1.2 + rng() * 0.8,
-        deep: 0.85 + rng() * 0.5,
-      });
+      const y = heightAt(world, x, z);
+      for (let k = 0; k < 4; k++) {
+        const spin = rng() * Math.PI * 2;
+        const rad = k === 0 ? 0 : size * (0.22 + rng() * 0.2);
+        places.push({
+          x: x + Math.cos(spin) * rad,
+          z: z + Math.sin(spin) * rad,
+          y: y - size * 0.32,
+          s: size * (k === 0 ? 1 : 0.62 + rng() * 0.28),
+          ry: rng() * 6,
+          flat: 0.8 + rng() * 0.35,
+          wide: 0.85 + rng() * 0.4,
+          deep: 0.85 + rng() * 0.4,
+        });
+      }
     }
-    this.scatter("photo-hill", this.hillGeo, this.hillMat, places);
+    this.scatter("photo-hill", geo, mat, places);
   }
 
   private scatter(
@@ -1259,30 +1266,29 @@ export class CourseView {
         flat: world.id === "underwood" ? 0.85 : 0.65,
         ry: h.x * 0.7,
       }));
-      if (world.id === "hellas") {
+      if (world.id === "hellas" && this.pebbleGeo && this.pebbleMat) {
         const rng = mulberry32(19);
-        const tints = [0xc8b49a, 0xb7a48c, 0x9a8b78, 0xd2c2ac];
-        for (let i = 0; i < 220; i++) {
+        const rocks: { x: number; y: number; z: number; s: number; ry: number; flat?: number; wide?: number; deep?: number }[] = [];
+        for (let i = 0; i < 80; i++) {
           const s = world.samples[Math.floor(rng() * world.samples.length)]!;
           const side = rng() < 0.5 ? -1 : 1;
-          const lat = side * (world.halfWidth * 0.35 + rng() * 28);
-          const x = s.x + s.lx * lat + s.tx * (rng() - 0.5) * 6;
-          const z = s.z + s.lz * lat + s.tz * (rng() - 0.5) * 6;
-          const q = projectGeom(world, x, z);
-          if (q.dist < world.halfWidth + 1.4) continue;
-          const slab = rng() < 0.72;
-          places.push({
+          const lat = side * (world.halfWidth + 2 + rng() * 22);
+          const x = s.x + s.lx * lat + s.tx * (rng() - 0.5) * 4;
+          const z = s.z + s.lz * lat + s.tz * (rng() - 0.5) * 4;
+          if (projectGeom(world, x, z).dist < world.halfWidth + 1.6) continue;
+          const scale = 0.7 + rng() * 1.8;
+          rocks.push({
             x,
-            y: heightAt(world, x, z),
+            y: heightAt(world, x, z) - scale * 0.3,
             z,
-            s: slab ? 0.8 + rng() * 2.2 : 0.3 + rng() * 0.8,
+            s: scale,
             ry: rng() * 6,
-            flat: slab ? 0.14 + rng() * 0.18 : 0.45,
-            wide: slab ? 1.5 + rng() * 1.2 : 1,
-            deep: slab ? 1.2 + rng() * 0.7 : 1,
-            tint: tints[i % tints.length],
+            flat: 0.75 + rng() * 0.4,
+            wide: 0.85 + rng() * 0.4,
+            deep: 0.85 + rng() * 0.4,
           });
         }
+        this.scatter("photo-stone", this.pebbleGeo, this.pebbleMat, rocks);
       }
       this.scatter("photo-stone", stoneGeo, stoneMat, places);
     }
