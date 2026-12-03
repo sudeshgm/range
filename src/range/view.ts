@@ -5,7 +5,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { CameraMode, DriverId } from "./types";
 import { DRIVERS } from "./drivers";
 import { basis, type Car } from "./plant";
-import { heightAt, projectGeom, type World } from "./worlds";
+import { crosserAt, heightAt, projectGeom, type World } from "./worlds";
 
 export type ViewCar = Pick<Car, "id" | "x" | "z" | "yaw" | "h" | "pitch" | "roll" | "v" | "wheel" | "brake">;
 
@@ -50,73 +50,33 @@ function ribbon(world: World, half: number, lift: number) {
   return geo;
 }
 
-function makeCar(paint: number, stripe: boolean) {
+function makeVehicle(paint: number, kind: "rover" | "suv" | "race") {
   const group = new THREE.Group();
   const bodyMat = new THREE.MeshPhysicalMaterial({
     color: paint,
-    metalness: 0.55,
-    roughness: 0.42,
-    clearcoat: 0.4,
-    clearcoatRoughness: 0.4,
+    metalness: kind === "race" ? 0.72 : 0.4,
+    roughness: kind === "rover" ? 0.68 : 0.36,
+    clearcoat: kind === "race" ? 0.65 : 0.2,
+    clearcoatRoughness: 0.35,
   });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.62, 4.2), bodyMat);
-  body.position.set(0, 0.7, 0.05);
-  body.castShadow = true;
-  group.add(body);
-
-  const hood = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.16, 1.35), bodyMat);
-  hood.position.set(0, 0.92, -1.15);
-  hood.rotation.x = -0.16;
-  hood.castShadow = true;
-  group.add(hood);
-
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1a1c1e, roughness: 0.72, metalness: 0.25 });
   const glass = new THREE.MeshPhysicalMaterial({
-    color: 0x14171a,
-    metalness: 0.05,
-    roughness: 0.12,
+    color: 0x9aafb6,
+    metalness: 0.08,
+    roughness: 0.06,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.5,
   });
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.52, 1.55), glass);
-  cabin.position.set(0, 1.16, 0.2);
-  cabin.castShadow = true;
-  group.add(cabin);
-
-  if (stripe) {
-    const band = new THREE.Mesh(
-      new THREE.BoxGeometry(0.12, 0.04, 3.6),
-      new THREE.MeshStandardMaterial({ color: 0xa68456, roughness: 0.45, metalness: 0.4 }),
-    );
-    band.position.set(0, 1.02, -0.15);
-    group.add(band);
-  }
-
-  const lampMat = new THREE.MeshStandardMaterial({
-    color: 0x2a1210,
-    emissive: 0x000000,
-    roughness: 0.5,
-  });
-  for (const x of [-0.55, 0.55]) {
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.06), lampMat);
-    lamp.position.set(x, 0.78, 2.12);
-    group.add(lamp);
-  }
-
-  const wheelGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.24, 18);
-  wheelGeo.rotateZ(Math.PI / 2);
-  const tire = new THREE.MeshStandardMaterial({ color: 0x171717, roughness: 0.9, metalness: 0.04 });
-  const spots: [number, number, number, boolean][] = [
-    [-0.86, 0.33, -1.32, true],
-    [0.86, 0.33, -1.32, true],
-    [-0.86, 0.33, 1.32, false],
-    [0.86, 0.33, 1.32, false],
-  ];
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0x2a1210, emissive: 0x000000, roughness: 0.5 });
   const wheels: THREE.Mesh[] = [];
   const steered: THREE.Group[] = [];
-  for (const [x, y, z, front] of spots) {
+  const radius = kind === "race" ? 0.36 : kind === "suv" ? 0.42 : 0.31;
+  const wheelGeo = new THREE.CylinderGeometry(radius, radius, kind === "race" ? 0.32 : 0.28, 16);
+  wheelGeo.rotateZ(Math.PI / 2);
+  const tire = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.92 });
+  const placeWheel = (x: number, y: number, z: number, front: boolean) => {
     const mesh = new THREE.Mesh(wheelGeo, tire);
     mesh.castShadow = true;
-    mesh.name = "wheel";
     if (front) {
       const pivot = new THREE.Group();
       pivot.position.set(x, y, z);
@@ -128,9 +88,126 @@ function makeCar(paint: number, stripe: boolean) {
       group.add(mesh);
     }
     wheels.push(mesh);
+  };
+  const add = (mesh: THREE.Mesh) => {
+    mesh.castShadow = true;
+    group.add(mesh);
+    return mesh;
+  };
+
+  if (kind === "rover") {
+    add(box(1.72, 0.26, 2.55, bodyMat, 0, 0.7, 0));
+    add(box(1.1, 0.2, 1.7, dark, 0, 0.48, 0.05));
+    const panel = add(box(1.3, 0.04, 1.45, new THREE.MeshStandardMaterial({ color: 0x243044, metalness: 0.55, roughness: 0.35 }), 0, 0.88, 0.1));
+    void panel;
+    const mast = add(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 1.05, 8), dark));
+    mast.position.set(0.1, 1.4, 0.45);
+    add(box(0.32, 0.14, 0.22, bodyMat, 0.1, 1.95, 0.28));
+    add(box(0.16, 0.08, 0.1, dark, 0.1, 1.95, 0.12));
+    for (const x of [-0.98, 0.98]) {
+      for (const z of [-0.95, 0.05, 0.95]) placeWheel(x, 0.31, z, z < -0.4);
+    }
+  } else if (kind === "suv") {
+    add(box(1.88, 0.58, 4.5, bodyMat, 0, 0.88, 0.05));
+    add(box(1.72, 0.62, 2.05, glass, 0, 1.42, 0.35));
+    const hood = add(box(1.78, 0.16, 1.2, bodyMat, 0, 1.08, -1.5));
+    hood.rotation.x = -0.1;
+    const spare = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.16, 14), tire);
+    spare.rotation.x = Math.PI / 2;
+    spare.position.set(0, 1.05, 2.28);
+    add(spare);
+    for (const x of [-0.98, 0.98]) {
+      placeWheel(x, 0.42, -1.5, true);
+      placeWheel(x, 0.42, 1.45, false);
+    }
+  } else {
+    add(box(0.78, 0.36, 2.7, bodyMat, 0, 0.4, 0.15));
+    add(box(0.26, 0.14, 1.45, bodyMat, 0, 0.3, -1.75));
+    add(box(1.9, 0.05, 0.42, bodyMat, 0, 0.2, -2.4));
+    add(box(0.55, 0.22, 1.15, bodyMat, -0.62, 0.36, 0.15));
+    add(box(0.55, 0.22, 1.15, bodyMat, 0.62, 0.36, 0.15));
+    add(box(1.4, 0.045, 0.55, bodyMat, 0, 0.98, 1.85));
+    add(box(0.05, 0.55, 0.08, dark, -0.38, 0.7, 1.85));
+    add(box(0.05, 0.55, 0.08, dark, 0.38, 0.7, 1.85));
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.028, 8, 18, Math.PI), dark);
+    halo.rotation.z = Math.PI;
+    halo.rotation.y = Math.PI / 2;
+    halo.position.set(0, 0.72, -0.2);
+    add(halo);
+    for (const x of [-1.02, 1.02]) {
+      placeWheel(x, 0.36, -1.45, true);
+      placeWheel(x, 0.36, 1.25, false);
+    }
   }
-  const brakeMats: THREE.MeshStandardMaterial[] = [];
-  return { group, wheels, steered, lampMat, brakeMats };
+
+  for (const x of kind === "race" ? [-0.28, 0.28] : [-0.55, 0.55]) {
+    const lamp = add(box(kind === "race" ? 0.16 : 0.22, 0.06, 0.05, lampMat, x, kind === "rover" ? 0.72 : 0.85, kind === "race" ? 1.55 : 1.9));
+    void lamp;
+  }
+  group.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.isMesh) mesh.castShadow = true;
+  });
+  return { group, wheels, steered, lampMat, brakeMats: [] as THREE.MeshStandardMaterial[] };
+}
+
+function makeAlien() {
+  const group = new THREE.Group();
+  const skin = new THREE.MeshStandardMaterial({ color: 0x8d8a7a, roughness: 0.8 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 8), skin);
+  body.scale.set(0.7, 0.85, 1.15);
+  body.position.y = 0.85;
+  group.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), skin);
+  head.position.set(0, 1.35, -0.35);
+  group.add(head);
+  for (const x of [-0.28, 0.28]) {
+    for (const z of [-0.25, 0.3]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.7, 6), skin);
+      leg.position.set(x, 0.35, z);
+      leg.name = "leg";
+      group.add(leg);
+    }
+  }
+  group.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.isMesh) mesh.castShadow = true;
+  });
+  return group;
+}
+
+function makeAnimal() {
+  const group = new THREE.Group();
+  const hide = new THREE.MeshStandardMaterial({ color: 0x6a4a32, roughness: 0.85 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.42, 1.15), hide);
+  body.position.set(0, 0.85, 0);
+  group.add(body);
+  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.4, 0.16), hide);
+  neck.position.set(0, 1.15, -0.48);
+  neck.rotation.x = 0.5;
+  group.add(neck);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.22, 0.38), hide);
+  head.position.set(0, 1.35, -0.72);
+  group.add(head);
+  for (const x of [-0.16, 0.16]) {
+    for (const z of [-0.38, 0.38]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.7, 6), hide);
+      leg.position.set(x, 0.35, z);
+      leg.name = "leg";
+      group.add(leg);
+    }
+  }
+  group.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.isMesh) mesh.castShadow = true;
+  });
+  return group;
+}
+
+function box(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  mesh.position.set(x, y, z);
+  return mesh;
 }
 
 export class CourseView {
@@ -141,7 +218,8 @@ export class CourseView {
   private readonly sun: THREE.DirectionalLight;
   private readonly hemi: THREE.HemisphereLight;
   private dome: THREE.Mesh | null = null;
-  private cars = new Map<DriverId, ReturnType<typeof makeCar>>();
+  private cars = new Map<DriverId, ReturnType<typeof makeVehicle>>();
+  private life: THREE.Group[] = [];
   private spin = new Map<DriverId, number>();
   private focus = new THREE.Vector3();
   private look = new THREE.Vector3();
@@ -278,6 +356,7 @@ export class CourseView {
     }
 
     this.addHazards(world);
+    this.addLife(world);
     if (world.id === "hellas") this.addRegolith(world);
     if (world.id === "hellas") this.addHills(world);
     if (world.trees) this.addTrees(world);
@@ -287,7 +366,8 @@ export class CourseView {
     this.cars.clear();
     this.spin.clear();
     for (const d of DRIVERS) {
-      const built = makeCar(d.paint, d.id === "apex");
+      const kind = world.id === "hellas" ? "rover" : world.id === "underwood" ? "suv" : "race";
+      const built = makeVehicle(d.paint, kind);
       this.stage.add(built.group);
       this.cars.set(d.id, built);
       this.spin.set(d.id, 0);
@@ -519,9 +599,9 @@ export class CourseView {
     const color = new THREE.Color();
     stones.forEach((h, i) => {
       const y = heightAt(world, h.x, h.z);
-      const sc = h.radius * 0.72;
-      dummy.position.set(h.x, y + sc * 0.15, h.z);
-      dummy.scale.set(sc, sc * 0.62, sc * 0.9);
+      const sc = h.radius;
+      dummy.position.set(h.x, y + sc * 0.35, h.z);
+      dummy.scale.set(sc, sc * 0.7, sc);
       dummy.rotation.set(h.x * 0.2, h.z * 0.15, h.depth);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
@@ -533,6 +613,38 @@ export class CourseView {
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.name = "stand-stone";
     this.stage.add(mesh);
+    this.addProps(world);
+  }
+
+  private addProps(world: World) {
+    const bark = new THREE.MeshStandardMaterial({ color: 0x4a3a2c, roughness: 1 });
+    const leaf = new THREE.MeshStandardMaterial({ color: 0x2c4a34, roughness: 0.9 });
+    for (const h of world.hazards) {
+      if (h.kind === "log") {
+        const geo = new THREE.CylinderGeometry(h.radius, h.radius * 1.08, (h.span ?? 1.6) * 2, 8);
+        geo.rotateZ(Math.PI / 2);
+        const mesh = new THREE.Mesh(geo, bark);
+        mesh.position.set(h.x, heightAt(world, h.x, h.z) + h.radius, h.z);
+        mesh.rotation.y = h.yaw ?? 0;
+        mesh.castShadow = true;
+        this.stage.add(mesh);
+      } else if (h.kind === "bush") {
+        const mesh = new THREE.Mesh(new THREE.SphereGeometry(h.radius, 10, 8), leaf);
+        mesh.scale.y = 0.62;
+        mesh.position.set(h.x, heightAt(world, h.x, h.z) + h.radius * 0.4, h.z);
+        mesh.castShadow = true;
+        this.stage.add(mesh);
+      }
+    }
+  }
+
+  private addLife(world: World) {
+    this.life = [];
+    for (const c of world.crossers) {
+      const group = c.kind === "alien" ? makeAlien() : makeAnimal();
+      this.stage.add(group);
+      this.life.push(group);
+    }
   }
 
   private addRegolith(world: World) {
@@ -701,7 +813,7 @@ export class CourseView {
     return this.orbitYaw;
   }
 
-  sync(cars: ViewCar[], focusId: DriverId, mode: CameraMode, dt: number) {
+  sync(cars: ViewCar[], focusId: DriverId, mode: CameraMode, dt: number, time = 0) {
     if (!this.ready) return;
     let focus: ViewCar | undefined;
     for (const car of cars) {
@@ -727,6 +839,19 @@ export class CourseView {
     if (!focus) focus = cars[0];
     this.eyeFocus = focus ?? null;
     if (!focus) return;
+    if (this.world) {
+      this.world.crossers.forEach((c, i) => {
+        const group = this.life[i];
+        if (!group) return;
+        const pose = crosserAt(this.world!, c, time);
+        group.position.set(pose.x, heightAt(this.world!, pose.x, pose.z), pose.z);
+        group.rotation.y = pose.yaw + (c.side > 0 ? 0 : Math.PI);
+        const step = pose.onRoad ? Math.sin(time * 9) * 0.35 : 0;
+        group.traverse((obj) => {
+          if (obj.name === "leg") obj.rotation.x = step;
+        });
+      });
+    }
     const b = basis(focus.yaw);
     const ground = (x: number, z: number) => (this.world ? heightAt(this.world, x, z) : 0);
     const c = Math.cos(this.orbitYaw);
@@ -985,7 +1110,7 @@ export class CourseView {
     }
     if (this.shrubGeo && world.trees) {
       this.stage.traverse((obj) => {
-        if (obj.name === "stand-tree" || obj.name === "photo-plant") drop.push(obj);
+        if (obj.name === "photo-plant") drop.push(obj);
       });
     }
     for (const obj of drop) {
@@ -999,7 +1124,8 @@ export class CourseView {
         x: h.x,
         y: heightAt(world, h.x, h.z),
         z: h.z,
-        s: Math.max(0.35, h.radius * 1.6),
+        s: h.radius * 2,
+        flat: 0.65,
         ry: h.x * 0.7,
       }));
       if (world.id === "hellas") {
@@ -1012,16 +1138,15 @@ export class CourseView {
           const x = s.x + s.lx * lat + s.tx * (rng() - 0.5) * 6;
           const z = s.z + s.lz * lat + s.tz * (rng() - 0.5) * 6;
           const q = projectGeom(world, x, z);
-          if (q.dist < 1.6) continue;
-          const onRoad = q.dist < world.halfWidth + 0.4;
+          if (q.dist < world.halfWidth + 1.4) continue;
           const slab = rng() < 0.72;
           places.push({
             x,
             y: heightAt(world, x, z),
             z,
-            s: onRoad ? 0.55 + rng() * 1.3 : slab ? 0.8 + rng() * 2.2 : 0.3 + rng() * 0.8,
+            s: slab ? 0.8 + rng() * 2.2 : 0.3 + rng() * 0.8,
             ry: rng() * 6,
-            flat: onRoad ? 0.07 + rng() * 0.05 : slab ? 0.14 + rng() * 0.18 : 0.45,
+            flat: slab ? 0.14 + rng() * 0.18 : 0.45,
             wide: slab ? 1.5 + rng() * 1.2 : 1,
             deep: slab ? 1.2 + rng() * 0.7 : 1,
             tint: tints[i % tints.length],

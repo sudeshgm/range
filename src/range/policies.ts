@@ -2,7 +2,7 @@ import { driverById } from "./drivers";
 import { basis, clamp, type Car } from "./plant";
 import type { Command } from "./types";
 import { vlaCommand } from "./vla";
-import { projectGeom, type World } from "./worlds";
+import { projectGeom, crosserAt, type World } from "./worlds";
 
 type Ahead = {
   dist: number;
@@ -55,7 +55,7 @@ function pointAt(route: Ahead[], dist: number) {
   return best;
 }
 
-export function scriptedAct(car: Car, world: World, dt: number): Command {
+export function scriptedAct(car: Car, world: World, dt: number, time = 0): Command {
   void dt;
   const meta = driverById(car.id);
   const q = projectGeom(world, car.x, car.z);
@@ -88,6 +88,14 @@ export function scriptedAct(car: Car, world: World, dt: number): Command {
   let vCap = Math.min(meta.vMax, Math.sqrt(aLat / kMax));
 
   let desiredLat = clamp(look.curvature * 22, -1, 1) * meta.apex * world.halfWidth;
+  if (meta.knowsGround) {
+    const block = nearestBlock(car, world, horizon, time);
+    if (block) {
+      const away = Math.abs(block.lat) < 0.45 ? Math.sign(q.lateral || 1) : -Math.sign(block.lat);
+      desiredLat = away * Math.min(world.halfWidth * 0.7, Math.abs(block.lat) + block.clear);
+      vCap = Math.min(vCap, block.dist < 12 ? 8 : 15);
+    }
+  }
   if (meta.knowsGround && pit > 0.18 && pitDist < (meta.id === "safety" ? 24 : 14)) {
     vCap = Math.min(vCap, meta.id === "safety" ? 7 : 12);
     if (Math.abs(pitSide) > 0.5 && meta.id === "jepa") {
@@ -127,8 +135,30 @@ export function scriptedAct(car: Car, world: World, dt: number): Command {
   return { steer, throttle, brake };
 }
 
+function nearestBlock(car: Car, world: World, horizon: number, time: number) {
+  const q = projectGeom(world, car.x, car.z);
+  let best: { dist: number; lat: number; clear: number } | null = null;
+  const consider = (x: number, z: number, clear: number) => {
+    const hq = projectGeom(world, x, z);
+    let along = hq.s - q.s;
+    if (along < -world.length * 0.5) along += world.length;
+    if (along < 2.5 || along > horizon) return;
+    if (Math.abs(hq.lateral) > world.halfWidth + 0.4) return;
+    if (!best || along < best.dist) best = { dist: along, lat: hq.lateral, clear };
+  };
+  for (const hz of world.hazards) {
+    if (hz.kind === "pit") continue;
+    consider(hz.x, hz.z, hz.radius + (hz.span ?? 0) * 0.35 + 1.5);
+  }
+  for (const c of world.crossers) {
+    const pose = crosserAt(world, c, time);
+    if (pose.onRoad) consider(pose.x, pose.z, 2.2);
+  }
+  return best;
+}
+
 export function act(car: Car, world: World, dt: number, time = 0): Command {
   if (car.id === "vla") return vlaCommand(car, world, time);
-  return scriptedAct(car, world, dt);
+  return scriptedAct(car, world, dt, time);
 }
 

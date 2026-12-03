@@ -19,9 +19,21 @@ export type Hazard = {
   x: number;
   z: number;
   radius: number;
-  /** Negative is a hole, positive is a stone. */
+  /** Negative is a hole, positive is unused for solids. */
   depth: number;
-  kind: "pit" | "stone";
+  kind: "pit" | "stone" | "log" | "bush";
+  /** Log long-axis heading. */
+  yaw?: number;
+  /** Log half-length. */
+  span?: number;
+};
+
+export type Crosser = {
+  kind: "alien" | "animal";
+  index: number;
+  period: number;
+  offset: number;
+  side: 1 | -1;
 };
 
 export type World = {
@@ -36,6 +48,7 @@ export type World = {
   length: number;
   samples: Sample[];
   hazards: Hazard[];
+  crossers: Crosser[];
   horizon: string;
   zenith: string;
   sun: [number, number, number];
@@ -115,9 +128,13 @@ function curve(id: WorldId, t: number) {
       z: 95 * Math.sin(u) + 8 * Math.sin(3 * u),
     };
   }
+  const c = Math.cos(u);
+  const s = Math.sin(u);
+  const gate = Math.exp(-((u - Math.PI / 2) ** 2) / 0.015);
+  const wiggle = gate * 34 * Math.sin((u - Math.PI / 2) * 14);
   return {
-    x: 250 * Math.cos(u) + 12 * Math.cos(2 * u),
-    z: 130 * Math.sin(u) + 18 * Math.sin(2 * u),
+    x: 340 * Math.sign(c) * Math.abs(c) ** 0.62 + wiggle,
+    z: 86 * Math.sign(s) * Math.abs(s) ** 0.5,
   };
 }
 
@@ -166,7 +183,7 @@ function buildHash(samples: Sample[]) {
 
 const SPECS: Record<
   WorldId,
-  Omit<World, "samples" | "hazards" | "length" | "hash">
+  Omit<World, "samples" | "hazards" | "crossers" | "length" | "hash">
 > = {
   hellas: {
     id: "hellas",
@@ -245,6 +262,40 @@ const SPECS: Record<
   },
 };
 
+function sampleAwayFromStart(samples: Sample[], rng: () => number) {
+  const n = samples.length;
+  for (let guard = 0; guard < 12; guard++) {
+    const idx = Math.floor(rng() * n);
+    const s = samples[idx]!.s;
+    const start = 48;
+    const span = Math.min(Math.abs(s - start), samples[n - 1]!.s - Math.abs(s - start));
+    if (span > 70) return idx;
+  }
+  return Math.floor(n * 0.45);
+}
+
+export function crosserAt(world: World, c: Crosser, time: number) {
+  const s = world.samples[c.index]!;
+  const cycle = ((time + c.offset) % c.period) / c.period;
+  const edge = world.halfWidth + 4.5;
+  let lat: number;
+  if (cycle < 0.64) lat = c.side * edge;
+  else if (cycle < 0.84) {
+    const u = (cycle - 0.64) / 0.2;
+    lat = c.side * edge * (1 - 2 * u);
+  } else lat = -c.side * edge;
+  const x = s.x + s.lx * lat;
+  const z = s.z + s.lz * lat;
+  return {
+    x,
+    z,
+    y: 0,
+    yaw: Math.atan2(s.lx, s.lz),
+    lat,
+    onRoad: Math.abs(lat) < world.halfWidth + 0.3,
+  };
+}
+
 export function buildWorld(id: WorldId): World {
   const spec = SPECS[id];
   const raw = resample(id);
@@ -305,52 +356,121 @@ export function buildWorld(id: WorldId): World {
     ),
     samples,
     hazards: [],
+    crossers: [],
     hash: buildHash(samples),
   };
 
   const rng = mulberry32(id === "hellas" ? 11 : id === "underwood" ? 29 : 47);
-  const pits = id === "hellas" ? 14 : id === "underwood" ? 10 : 7;
+  const pits = id === "hellas" ? 11 : id === "underwood" ? 8 : 6;
   for (let i = 0; i < pits; i++) {
-    const idx = 28 + Math.floor(rng() * (n - 70));
+    const idx = sampleAwayFromStart(samples, rng);
     const s = samples[idx]!;
-    if (Math.abs(s.curvature) < 0.003 && rng() < 0.55) continue;
-    const inside = Math.sign(s.curvature) || (rng() < 0.5 ? -1 : 1);
-    const centered = rng() < 0.62;
-    const lat = centered
-      ? (rng() - 0.5) * 1.4
-      : inside * spec.halfWidth * (0.12 + rng() * 0.32);
+    const roll = rng();
+    const radius =
+      roll < 0.4 ? 1.15 + rng() * 0.75 : roll < 0.75 ? 1.85 + rng() * 0.85 : 2.5 + rng() * (id === "hellas" ? 1.5 : 0.9);
+    const side = rng() < 0.5 ? -1 : 1;
+    const room = Math.max(0.3, spec.halfWidth - radius - 0.9);
+    const lat = side * (0.35 + rng() * room);
     world.hazards.push({
       x: s.x + s.lx * lat,
       z: s.z + s.lz * lat,
-      radius: 4.2 + rng() * (id === "hellas" ? 4.4 : 2.8),
-      depth: -(0.7 + rng() * (id === "hellas" ? 1.25 : 0.75)),
+      radius,
+      depth: -(0.55 + rng() * (radius > 2.4 ? 0.9 : 0.45)),
       kind: "pit",
     });
   }
-  const stones = id === "circuit" ? 10 : 28;
-  for (let i = 0; i < stones; i++) {
-    const idx = 30 + Math.floor(rng() * (n - 60));
-    const s = samples[idx]!;
+
+  const onRoad = id === "circuit" ? 6 : id === "underwood" ? 8 : 9;
+  for (let i = 0; i < onRoad; i++) {
+    const s = samples[sampleAwayFromStart(samples, rng)]!;
+    const radius = 0.55 + rng() * (id === "hellas" ? 0.85 : 0.55);
     const side = rng() < 0.5 ? -1 : 1;
-    const lat = side * (spec.halfWidth + 0.6 + rng() * (id === "circuit" ? 2.2 : 4));
+    const room = Math.max(0.2, spec.halfWidth - radius - 1.1);
+    const lat = side * rng() * room;
     world.hazards.push({
       x: s.x + s.lx * lat,
       z: s.z + s.lz * lat,
-      radius: 1.1 + rng() * 1.5,
-      depth: 0.22 + rng() * 0.7,
+      radius,
+      depth: 0.4,
       kind: "stone",
     });
   }
+  const offRoad = id === "circuit" ? 6 : 16;
+  for (let i = 0; i < offRoad; i++) {
+    const s = samples[Math.floor(rng() * n)]!;
+    const side = rng() < 0.5 ? -1 : 1;
+    const lat = side * (spec.halfWidth + 1.2 + rng() * 6);
+    world.hazards.push({
+      x: s.x + s.lx * lat,
+      z: s.z + s.lz * lat,
+      radius: 0.4 + rng() * 0.9,
+      depth: 0.3,
+      kind: "stone",
+    });
+  }
+  if (id === "underwood") {
+    for (let i = 0; i < 4; i++) {
+      const s = samples[sampleAwayFromStart(samples, rng)]!;
+      const side = rng() < 0.5 ? -1 : 1;
+      const radius = 0.7 + rng() * 0.35;
+      const room = Math.max(0.2, spec.halfWidth - radius - 1);
+      world.hazards.push({
+        x: s.x + s.lx * side * rng() * room,
+        z: s.z + s.lz * side * rng() * room,
+        radius,
+        depth: 0.3,
+        kind: "bush",
+      });
+    }
+    for (let i = 0; i < 3; i++) {
+      const s = samples[sampleAwayFromStart(samples, rng)]!;
+      const side = rng() < 0.5 ? -1 : 1;
+      world.hazards.push({
+        x: s.x + s.lx * side * rng() * 1.6,
+        z: s.z + s.lz * side * rng() * 1.6,
+        radius: 0.38,
+        depth: 0.4,
+        kind: "log",
+        yaw: Math.atan2(s.tx, s.tz) + (rng() - 0.5) * 1.2,
+        span: 1.8 + rng() * 1.4,
+      });
+    }
+  }
 
-  const mark = samples.reduce((best, s, i) => (Math.abs(s.s - 50) < Math.abs(samples[best]!.s - 50) ? i : best), 0);
-  const gate = samples[mark]!;
+  const show = samples.reduce((best, s, i) => (Math.abs(s.s - 90) < Math.abs(samples[best]!.s - 90) ? i : best), 0);
+  const gate = samples[show]!;
+  const showR = id === "hellas" ? 3.3 : id === "underwood" ? 2.2 : 2.6;
   world.hazards.push({
-    x: gate.x,
-    z: gate.z,
-    radius: id === "hellas" ? 6.8 : 4.6,
-    depth: id === "hellas" ? -1.45 : -0.85,
+    x: gate.x + gate.lx * (id === "circuit" ? 1.4 : 2.1),
+    z: gate.z + gate.lz * (id === "circuit" ? 1.4 : 2.1),
+    radius: showR,
+    depth: id === "hellas" ? -1.15 : -0.7,
     kind: "pit",
   });
+
+  if (id === "hellas" || id === "underwood") {
+    const kind = id === "hellas" ? "alien" : "animal";
+    const spots = [0.34, 0.67];
+    spots.forEach((u, i) => {
+      const target = world.length * u;
+      let best = 0;
+      let bestD = Infinity;
+      for (let k = 0; k < n; k++) {
+        const ds = Math.abs(samples[k]!.s - target);
+        if (ds < bestD) {
+          bestD = ds;
+          best = k;
+        }
+      }
+      world.crossers.push({
+        kind,
+        index: best,
+        period: 30 + i * 11,
+        offset: 6 + i * 14,
+        side: i === 0 ? 1 : -1,
+      });
+    });
+  }
 
   for (let i = 0; i < n; i++) {
     const s = samples[i]!;
@@ -479,8 +599,6 @@ export function heightAt(world: World, x: number, z: number): number {
       const rim = Math.exp(-((u - 0.84) * (u - 0.84)) / 0.0075) * 0.22;
       const bowl = u < 0.93 ? Math.cos((u / 0.93) * Math.PI * 0.5) ** 1.25 : 0;
       h += rim + hz.depth * bowl;
-    } else {
-      h += hz.depth * (1 - u) * (1 - u);
     }
   }
   return h;

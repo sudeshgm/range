@@ -321,7 +321,7 @@ export function startGame(canvas: HTMLCanvasElement, hooks: Hooks): GameHandle {
     }
     if (held.has("KeyQ")) view.orbitBy(1.6 * dt, 0);
     if (held.has("KeyE")) view.orbitBy(-1.6 * dt, 0);
-    view.sync(race.cars, focusId(), camera, dt);
+    view.sync(race.cars, focusId(), camera, dt, race.time);
     view.render();
     if (recording) {
       recAcc += dt;

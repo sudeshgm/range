@@ -178,6 +178,88 @@ export function stepCar(car: Car, world: World, cmd: Command, dt: number, manual
   }
 }
 
+const BODY = 2.05;
+const SKIN = 0.9;
+
+function pushCircle(car: Car, ox: number, oz: number, rad: number) {
+  const b = basis(car.yaw);
+  const dx = ox - car.x;
+  const dz = oz - car.z;
+  const along = clamp(dx * b.fx + dz * b.fz, -BODY, BODY);
+  const cx = car.x + b.fx * along;
+  const cz = car.z + b.fz * along;
+  let vx = cx - ox;
+  let vz = cz - oz;
+  const d = Math.hypot(vx, vz) || 1e-4;
+  const min = rad + SKIN;
+  if (d >= min) return;
+  const pen = min - d;
+  car.x += (vx / d) * pen;
+  car.z += (vz / d) * pen;
+  if (car.v > 3) car.v *= pen > 0.4 ? 0.55 : 0.75;
+}
+
+export function resolveSolids(car: Car, world: World, extras: { x: number; z: number; r: number }[]) {
+  for (const hz of world.hazards) {
+    if (hz.kind === "pit") continue;
+    if (hz.kind === "log" && hz.span != null && hz.yaw != null) {
+      const c = Math.cos(hz.yaw);
+      const s = Math.sin(hz.yaw);
+      const along = clamp((car.x - hz.x) * c + (car.z - hz.z) * s, -hz.span, hz.span);
+      pushCircle(car, hz.x + c * along, hz.z + s * along, hz.radius);
+    } else {
+      pushCircle(car, hz.x, hz.z, hz.radius);
+    }
+  }
+  for (const extra of extras) pushCircle(car, extra.x, extra.z, extra.r);
+}
+
+export function separateCars(cars: Car[]) {
+  const min = SKIN * 2;
+  for (let i = 0; i < cars.length; i++) {
+    for (let j = i + 1; j < cars.length; j++) {
+      const a = cars[i]!;
+      const b = cars[j]!;
+      const ba = basis(a.yaw);
+      const bb = basis(b.yaw);
+      let best = 99;
+      let ax = a.x;
+      let az = a.z;
+      let bx = b.x;
+      let bz = b.z;
+      for (const ua of [-1, -0.35, 0.35, 1]) {
+        for (const ub of [-1, -0.35, 0.35, 1]) {
+          const x1 = a.x + ba.fx * ua * BODY;
+          const z1 = a.z + ba.fz * ua * BODY;
+          const x2 = b.x + bb.fx * ub * BODY;
+          const z2 = b.z + bb.fz * ub * BODY;
+          const d = Math.hypot(x1 - x2, z1 - z2);
+          if (d < best) {
+            best = d;
+            ax = x1;
+            az = z1;
+            bx = x2;
+            bz = z2;
+          }
+        }
+      }
+      if (best >= min) continue;
+      const pen = (min - best) * 0.5;
+      let nx = ax - bx;
+      let nz = az - bz;
+      const n = Math.hypot(nx, nz) || 1;
+      nx /= n;
+      nz /= n;
+      a.x += nx * pen;
+      a.z += nz * pen;
+      b.x -= nx * pen;
+      b.z -= nz * pen;
+      if (a.v > 6) a.v *= 0.86;
+      if (b.v > 6) b.v *= 0.86;
+    }
+  }
+}
+
 export function forecast(car: Car, world: World, cmd: Command, knowGround: boolean, beliefG: number, beliefMu: number) {
   const lag = 1 - Math.exp(-0.4 / 0.14);
   const throttle = car.throttle + (clamp(cmd.throttle, 0, 1) - car.throttle) * lag;
@@ -212,10 +294,10 @@ export function spawnCars(world: World): Car[] {
   const order: DriverId[] = ["jepa", "vla", "safety", "apex"];
   const lineS = 48;
   const slots = [
-    { back: 9, lat: -1.55 },
-    { back: 9, lat: 1.55 },
-    { back: 16, lat: -1.55 },
-    { back: 16, lat: 1.55 },
+    { back: 9, lat: -2.15 },
+    { back: 9, lat: 2.15 },
+    { back: 16, lat: -2.15 },
+    { back: 16, lat: 2.15 },
   ];
   return order.map((id, i) => {
     const slot = slots[i]!;
