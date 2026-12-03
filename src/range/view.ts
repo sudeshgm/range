@@ -380,9 +380,10 @@ export class CourseView {
       }
     }
     const uvs = new Float32Array(nx * nz * 2);
+    const tile = world.id === "hellas" ? 7 : 14;
     for (let k = 0; k < nx * nz; k++) {
-      uvs[k * 2] = pos[k * 3]! / 14;
-      uvs[k * 2 + 1] = pos[k * 3 + 2]! / 14;
+      uvs[k * 2] = pos[k * 3]! / tile;
+      uvs[k * 2 + 1] = pos[k * 3 + 2]! / tile;
     }
     const idx: number[] = [];
     for (let j = 0; j < seg; j++) {
@@ -477,9 +478,10 @@ export class CourseView {
       }
     }
     const uvs = new Float32Array(rows * cols * 2);
+    const tile = world.id === "hellas" ? 6 : 8;
     for (let k = 0; k < rows * cols; k++) {
-      uvs[k * 2] = pos[k * 3]! / 8;
-      uvs[k * 2 + 1] = pos[k * 3 + 2]! / 8;
+      uvs[k * 2] = pos[k * 3]! / tile;
+      uvs[k * 2 + 1] = pos[k * 3 + 2]! / tile;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
@@ -914,24 +916,23 @@ export class CourseView {
     return texture;
   }
 
-  private applyTex(mesh: THREE.Mesh | null, diff: THREE.Texture, nor: THREE.Texture, mars: boolean) {
+  private applyTex(mesh: THREE.Mesh | null, diff: THREE.Texture, nor: THREE.Texture) {
     if (!mesh) return;
     const mat = mesh.material as THREE.MeshStandardMaterial;
     mat.map = diff;
     mat.normalMap = nor;
-    mat.normalScale.set(mars ? 1.6 : 1.15, mars ? 1.6 : 1.15);
-    mat.roughness = mars ? 0.94 : 0.94;
-    mat.color.setRGB(mars ? 1.04 : 1, mars ? 0.82 : 1, mars ? 0.68 : 1);
+    mat.normalScale.set(1.15, 1.15);
+    mat.roughness = 0.94;
+    mat.color.setRGB(1, 1, 1);
     mat.needsUpdate = true;
   }
 
   private async dress(world: World) {
     const gen = ++this.dressGen;
-    const ground = world.id === "circuit" ? "grass" : world.id === "hellas" ? "hellas" : "forest";
+    const ground = world.id === "circuit" ? "grass" : world.id === "hellas" ? "slabs" : "forest";
     const road = world.id === "circuit" ? "asphalt" : ground;
-    const relief = world.id === "hellas" ? "slabs" : ground;
-    const roadRelief = world.id === "hellas" ? "slabs" : road;
-    const mars = world.id === "hellas";
+    const relief = ground;
+    const roadRelief = road;
     try {
       const [gd, gn, rd, rn] = await Promise.all([
         this.tex(`/assets/ground/${ground}_diff.jpg`, true),
@@ -940,8 +941,12 @@ export class CourseView {
         this.tex(`/assets/ground/${roadRelief}_nor.jpg`, false),
       ]);
       if (gen !== this.dressGen || this.world?.id !== world.id) return;
-      this.applyTex(this.terrainMesh, gd, gn, mars);
-      this.applyTex(this.roadMesh, rd, rn, mars);
+      this.applyTex(this.terrainMesh, gd, gn);
+      this.applyTex(this.roadMesh, rd, rn);
+      if (world.id === "hellas") {
+        this.rust(this.terrainMesh);
+        this.rust(this.roadMesh);
+      }
       if (world.id === "underwood") {
         const [mud, leaves] = await Promise.all([
           this.tex("/assets/ground/mud_diff.jpg", true),
@@ -954,6 +959,24 @@ export class CourseView {
     } catch (err) {
       console.warn("ground textures", err);
     }
+  }
+
+  private rust(mesh: THREE.Mesh | null) {
+    if (!mesh) return;
+    const mat = mesh.material as THREE.MeshStandardMaterial;
+    mat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+         {
+           float moss = diffuseColor.g - max(diffuseColor.r, diffuseColor.b);
+           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.15, 0.62, 0.45), clamp(moss * 8.0, 0.0, 1.0));
+           diffuseColor.rgb *= vec3(1.08, 0.8, 0.64);
+         }`,
+      );
+    };
+    mat.customProgramCacheKey = () => "mars-rust";
+    mat.needsUpdate = true;
   }
 
   private mixForest(mesh: THREE.Mesh | null, mud: THREE.Texture, leaves: THREE.Texture) {
