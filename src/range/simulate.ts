@@ -1,7 +1,6 @@
 import { DRIVERS } from "./drivers";
 import { act } from "./policies";
 import { forecast, resolveSolids, scoreForecast, separateCars, spawnCars, stepCar, updateProgress, type Car } from "./plant";
-import { crosserAt } from "./worlds";
 import type { Command, DriverId, TraceFile, WorldId } from "./types";
 import { buildWorld, type World } from "./worlds";
 
@@ -90,11 +89,7 @@ export function tick(race: Race, dt: number, manual: { id: DriverId; cmd: Comman
       Number(cmd.brake.toFixed(3)),
     ]);
   }
-  const extras = race.world.crossers.map((c) => {
-    const pose = crosserAt(race.world, c, race.time);
-    return pose.onRoad ? { x: pose.x, z: pose.z, r: c.kind === "alien" ? 0.7 : 0.85 } : null;
-  }).filter((e): e is { x: number; z: number; r: number } => e != null);
-  for (const car of race.cars) resolveSolids(car, race.world, extras);
+  for (const car of race.cars) resolveSolids(car, race.world, []);
   separateCars(race.cars);
   race.time += dt;
 }

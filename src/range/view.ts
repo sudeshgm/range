@@ -5,7 +5,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { CameraMode, DriverId } from "./types";
 import { DRIVERS } from "./drivers";
 import { basis, type Car } from "./plant";
-import { crosserAt, heightAt, projectGeom, type World } from "./worlds";
+import { heightAt, projectGeom, type World } from "./worlds";
 
 export type ViewCar = Pick<Car, "id" | "x" | "z" | "yaw" | "h" | "pitch" | "roll" | "v" | "wheel" | "brake">;
 
@@ -151,59 +151,6 @@ function makeVehicle(paint: number, kind: "rover" | "suv" | "race") {
   return { group, wheels, steered, lampMat, brakeMats: [] as THREE.MeshStandardMaterial[] };
 }
 
-function makeAlien() {
-  const group = new THREE.Group();
-  const skin = new THREE.MeshStandardMaterial({ color: 0x8d8a7a, roughness: 0.8 });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 8), skin);
-  body.scale.set(0.7, 0.85, 1.15);
-  body.position.y = 0.85;
-  group.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), skin);
-  head.position.set(0, 1.35, -0.35);
-  group.add(head);
-  for (const x of [-0.28, 0.28]) {
-    for (const z of [-0.25, 0.3]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.7, 6), skin);
-      leg.position.set(x, 0.35, z);
-      leg.name = "leg";
-      group.add(leg);
-    }
-  }
-  group.traverse((obj) => {
-    const mesh = obj as THREE.Mesh;
-    if (mesh.isMesh) mesh.castShadow = true;
-  });
-  return group;
-}
-
-function makeAnimal() {
-  const group = new THREE.Group();
-  const hide = new THREE.MeshStandardMaterial({ color: 0x6a4a32, roughness: 0.85 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.42, 1.15), hide);
-  body.position.set(0, 0.85, 0);
-  group.add(body);
-  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.4, 0.16), hide);
-  neck.position.set(0, 1.15, -0.48);
-  neck.rotation.x = 0.5;
-  group.add(neck);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.22, 0.38), hide);
-  head.position.set(0, 1.35, -0.72);
-  group.add(head);
-  for (const x of [-0.16, 0.16]) {
-    for (const z of [-0.38, 0.38]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.7, 6), hide);
-      leg.position.set(x, 0.35, z);
-      leg.name = "leg";
-      group.add(leg);
-    }
-  }
-  group.traverse((obj) => {
-    const mesh = obj as THREE.Mesh;
-    if (mesh.isMesh) mesh.castShadow = true;
-  });
-  return group;
-}
-
 function box(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   mesh.position.set(x, y, z);
@@ -219,7 +166,6 @@ export class CourseView {
   private readonly hemi: THREE.HemisphereLight;
   private dome: THREE.Mesh | null = null;
   private cars = new Map<DriverId, ReturnType<typeof makeVehicle>>();
-  private life: THREE.Group[] = [];
   private vehicleTemplates = new Map<string, THREE.Group>();
   private spin = new Map<DriverId, number>();
   private focus = new THREE.Vector3();
@@ -241,6 +187,12 @@ export class CourseView {
   private rockMat: THREE.Material | null = null;
   private shrubMat: THREE.Material | null = null;
   private fernMat: THREE.Material | null = null;
+  private hillGeo: THREE.BufferGeometry | null = null;
+  private hillMat: THREE.Material | null = null;
+  private pebbleGeo: THREE.BufferGeometry | null = null;
+  private pebbleMat: THREE.Material | null = null;
+  private bushGeo: THREE.BufferGeometry | null = null;
+  private bushMat: THREE.Material | null = null;
   private readonly keepGeo = new Set<THREE.BufferGeometry>();
   private readonly keepMat = new Set<THREE.Material>();
   private eyeRenderer: THREE.WebGLRenderer | null = null;
@@ -356,10 +308,9 @@ export class CourseView {
     }
 
     this.addHazards(world);
-    this.addLife(world);
     if (world.id === "hellas") this.addRegolith(world);
-    if (world.id === "hellas") this.addHills(world);
     if (world.trees) this.addTrees(world);
+    this.addFords(world);
     if (world.wall != null && world.id === "circuit") this.addBarriers(world);
     this.addFinish(world);
 
@@ -402,6 +353,7 @@ export class CourseView {
     const nz = seg + 1;
     const pos = new Float32Array(nx * nz * 3);
     const colors = new Float32Array(nx * nz * 3);
+    const muds = new Float32Array(nx * nz);
     const tint = new THREE.Color();
     const spanX = maxX - minX;
     const spanZ = maxZ - minZ;
@@ -424,6 +376,7 @@ export class CourseView {
         colors[k * 3] = tint.r;
         colors[k * 3 + 1] = tint.g;
         colors[k * 3 + 2] = tint.b;
+        muds[k] = q.ground === 1 ? 0.85 : q.ground === 2 ? 0.4 : 0;
       }
     }
     const uvs = new Float32Array(nx * nz * 2);
@@ -443,6 +396,7 @@ export class CourseView {
     }
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute("aMud", new THREE.BufferAttribute(muds, 1));
     geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
     geo.setIndex(idx);
     geo.computeVertexNormals();
@@ -486,6 +440,7 @@ export class CourseView {
     const rows = stations.length;
     const pos = new Float32Array(rows * cols * 3);
     const colors = new Float32Array(rows * cols * 3);
+    const muds = new Float32Array(rows * cols);
     const tint = new THREE.Color();
     for (let r = 0; r < rows; r++) {
       const s = stations[r]!;
@@ -507,6 +462,7 @@ export class CourseView {
         colors[k * 3] = tint.r;
         colors[k * 3 + 1] = tint.g;
         colors[k * 3 + 2] = tint.b;
+        muds[k] = q.ground === 1 ? 1 : q.ground === 2 ? 0.45 : 0;
       }
     }
     const idx: number[] = [];
@@ -528,6 +484,7 @@ export class CourseView {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute("aMud", new THREE.BufferAttribute(muds, 1));
     geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
     geo.setIndex(idx);
     geo.computeVertexNormals();
@@ -614,33 +571,77 @@ export class CourseView {
   }
 
   private addProps(world: World) {
-    const bark = new THREE.MeshStandardMaterial({ color: 0x4a3a2c, roughness: 1 });
-    const leaf = new THREE.MeshStandardMaterial({ color: 0x2c4a34, roughness: 0.9 });
+    const bark = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 });
+    void this.tex("/assets/ground/bark_diff.jpg", true).then((t) => {
+      bark.map = t;
+      bark.needsUpdate = true;
+    });
+    void this.tex("/assets/ground/bark_nor.jpg", false).then((t) => {
+      bark.normalMap = t;
+      bark.needsUpdate = true;
+    });
     for (const h of world.hazards) {
-      if (h.kind === "log") {
-        const geo = new THREE.CylinderGeometry(h.radius, h.radius * 1.08, (h.span ?? 1.6) * 2, 8);
-        geo.rotateZ(Math.PI / 2);
-        const mesh = new THREE.Mesh(geo, bark);
-        mesh.position.set(h.x, heightAt(world, h.x, h.z) + h.radius, h.z);
-        mesh.rotation.y = h.yaw ?? 0;
-        mesh.castShadow = true;
-        this.stage.add(mesh);
-      } else if (h.kind === "bush") {
-        const mesh = new THREE.Mesh(new THREE.SphereGeometry(h.radius, 10, 8), leaf);
-        mesh.scale.y = 0.62;
-        mesh.position.set(h.x, heightAt(world, h.x, h.z) + h.radius * 0.4, h.z);
-        mesh.castShadow = true;
-        this.stage.add(mesh);
-      }
+      if (h.kind !== "log") continue;
+      const geo = new THREE.CylinderGeometry(h.radius, h.radius * 1.08, (h.span ?? 1.2) * 2, 8);
+      geo.rotateZ(Math.PI / 2);
+      const mesh = new THREE.Mesh(geo, bark);
+      mesh.position.set(h.x, heightAt(world, h.x, h.z) + h.radius, h.z);
+      mesh.rotation.y = h.yaw ?? 0;
+      mesh.castShadow = true;
+      this.stage.add(mesh);
     }
   }
 
-  private addLife(world: World) {
-    this.life = [];
-    for (const c of world.crossers) {
-      const group = c.kind === "alien" ? makeAlien() : makeAnimal();
-      this.stage.add(group);
-      this.life.push(group);
+  private addFords(world: World) {
+    if (world.id !== "underwood") return;
+    const n = world.samples.length;
+    const spans: { a: number; b: number }[] = [];
+    let start = -1;
+    for (let i = 0; i < n; i++) {
+      const wet = world.samples[i]!.ground === 2;
+      if (wet && start < 0) start = i;
+      if (!wet && start >= 0) {
+        spans.push({ a: start, b: i - 1 });
+        start = -1;
+      }
+    }
+    if (start >= 0) spans.push({ a: start, b: n - 1 });
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x8a5a32,
+      roughness: 0.06,
+      metalness: 0.2,
+      transparent: true,
+      opacity: 0.88,
+    });
+    const reach = world.halfWidth + 0.8;
+    for (const span of spans) {
+      if (span.b <= span.a) continue;
+      const rows = span.b - span.a + 1;
+      const pos = new Float32Array(rows * 2 * 3);
+      for (let r = 0; r < rows; r++) {
+        const s = world.samples[span.a + r]!;
+        for (const side of [-1, 1]) {
+          const x = s.x + s.lx * side * reach;
+          const z = s.z + s.lz * side * reach;
+          const y = heightAt(world, x, z) + 0.04;
+          const k = r * 2 + (side < 0 ? 0 : 1);
+          pos[k * 3] = x;
+          pos[k * 3 + 1] = y;
+          pos[k * 3 + 2] = z;
+        }
+      }
+      const idx: number[] = [];
+      for (let r = 0; r < rows - 1; r++) {
+        const a = r * 2;
+        idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.name = "ford";
+      this.stage.add(mesh);
     }
   }
 
@@ -685,57 +686,46 @@ export class CourseView {
   private addTrees(world: World) {
     const rng = mulberry32(5);
     const spots: { x: number; z: number; h: number; r: number }[] = [];
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minZ = Infinity;
-    let maxZ = -Infinity;
-    for (const s of world.samples) {
-      minX = Math.min(minX, s.x);
-      maxX = Math.max(maxX, s.x);
-      minZ = Math.min(minZ, s.z);
-      maxZ = Math.max(maxZ, s.z);
-    }
-    for (let i = 0; i < 1600 && spots.length < 520; i++) {
-      const x = minX - 10 + rng() * (maxX - minX + 20);
-      const z = minZ - 10 + rng() * (maxZ - minZ + 20);
+    for (let i = 0; i < 1400 && spots.length < 160; i++) {
+      const s = world.samples[Math.floor(rng() * world.samples.length)]!;
+      const side = rng() < 0.5 ? -1 : 1;
+      const lat = side * (world.halfWidth + 2.4 + rng() * 14);
+      const x = s.x + s.lx * lat + s.tx * (rng() - 0.5) * 3;
+      const z = s.z + s.lz * lat + s.tz * (rng() - 0.5) * 3;
       const q = projectGeom(world, x, z);
-      if (q.dist < world.halfWidth + 2.4 || q.dist > 34) continue;
-      spots.push({ x, z, h: 7 + rng() * 9, r: 1.1 + rng() * 0.9 });
+      if (q.dist < world.halfWidth + 2.2) continue;
+      spots.push({ x, z, h: 7 + rng() * 6, r: 0.11 + rng() * 0.1 });
     }
     if (!spots.length) return;
-    const trunkGeo = new THREE.CylinderGeometry(0.12, 0.2, 1, 5);
+    const trunkGeo = new THREE.CylinderGeometry(1, 1.15, 1, 6);
     trunkGeo.translate(0, 0.5, 0);
-    const coneGeo = new THREE.ConeGeometry(1, 1, 6);
-    coneGeo.translate(0, 0.5, 0);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3a3228, roughness: 1 });
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x243328, roughness: 1 });
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94 });
+    void this.tex("/assets/ground/bark_diff.jpg", true).then((t) => {
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      trunkMat.map = t;
+      trunkMat.needsUpdate = true;
+    });
+    void this.tex("/assets/ground/bark_nor.jpg", false).then((t) => {
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      trunkMat.normalMap = t;
+      trunkMat.needsUpdate = true;
+    });
     const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, spots.length);
-    const leaves = new THREE.InstancedMesh(coneGeo, leafMat, spots.length);
     trunks.castShadow = true;
-    leaves.castShadow = true;
     const dummy = new THREE.Object3D();
-    const color = new THREE.Color();
     spots.forEach((s, i) => {
       const y = heightAt(world, s.x, s.z);
       dummy.position.set(s.x, y, s.z);
-      dummy.scale.set(1, s.h * 0.38, 1);
-      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(s.r, s.h, s.r);
+      dummy.rotation.set((rng() - 0.5) * 0.08, rng() * 6, (rng() - 0.5) * 0.08);
       dummy.updateMatrix();
       trunks.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(s.x, y + s.h * 0.34, s.z);
-      dummy.scale.set(s.r, s.h * 0.72, s.r);
-      dummy.updateMatrix();
-      leaves.setMatrixAt(i, dummy.matrix);
-      color.setRGB(0.12 + (i % 5) * 0.015, 0.18 + (i % 4) * 0.02, 0.11);
-      leaves.setColorAt(i, color);
     });
     trunks.instanceMatrix.needsUpdate = true;
-    leaves.instanceMatrix.needsUpdate = true;
-    if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
     trunks.name = "stand-tree";
-    leaves.name = "stand-tree";
     this.stage.add(trunks);
-    this.stage.add(leaves);
   }
 
   private addBarriers(world: World) {
@@ -836,19 +826,6 @@ export class CourseView {
     if (!focus) focus = cars[0];
     this.eyeFocus = focus ?? null;
     if (!focus) return;
-    if (this.world) {
-      this.world.crossers.forEach((c, i) => {
-        const group = this.life[i];
-        if (!group) return;
-        const pose = crosserAt(this.world!, c, time);
-        group.position.set(pose.x, heightAt(this.world!, pose.x, pose.z), pose.z);
-        group.rotation.y = pose.yaw + (c.side > 0 ? 0 : Math.PI);
-        const step = pose.onRoad ? Math.sin(time * 9) * 0.35 : 0;
-        group.traverse((obj) => {
-          if (obj.name === "leg") obj.rotation.x = step;
-        });
-      });
-    }
     const b = basis(focus.yaw);
     const ground = (x: number, z: number) => (this.world ? heightAt(this.world, x, z) : 0);
     const c = Math.cos(this.orbitYaw);
@@ -965,9 +942,48 @@ export class CourseView {
       if (gen !== this.dressGen || this.world?.id !== world.id) return;
       this.applyTex(this.terrainMesh, gd, gn, mars);
       this.applyTex(this.roadMesh, rd, rn, mars);
+      if (world.id === "underwood") {
+        const [mud, leaves] = await Promise.all([
+          this.tex("/assets/ground/mud_diff.jpg", true),
+          this.tex("/assets/ground/leaves_diff.jpg", true),
+        ]);
+        if (gen !== this.dressGen || this.world?.id !== world.id) return;
+        this.mixForest(this.terrainMesh, mud, leaves);
+        this.mixForest(this.roadMesh, mud, leaves);
+      }
     } catch (err) {
       console.warn("ground textures", err);
     }
+  }
+
+  private mixForest(mesh: THREE.Mesh | null, mud: THREE.Texture, leaves: THREE.Texture) {
+    if (!mesh) return;
+    const mat = mesh.material as THREE.MeshStandardMaterial;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.mudMap = { value: mud };
+      shader.uniforms.leafMap = { value: leaves };
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute float aMud;\nvarying float vMud;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvMud = aMud;");
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <common>",
+          "#include <common>\nuniform sampler2D mudMap;\nuniform sampler2D leafMap;\nvarying float vMud;",
+        )
+        .replace(
+          "#include <map_fragment>",
+          `#include <map_fragment>
+           {
+             vec3 mudC = texture2D(mudMap, vMapUv * 0.7).rgb;
+             vec3 leafC = texture2D(leafMap, vMapUv * 1.4).rgb;
+             float n = fract(sin(dot(floor(vMapUv * 5.0), vec2(12.9898, 78.233))) * 43758.5453);
+             diffuseColor.rgb = mix(diffuseColor.rgb, leafC, smoothstep(0.2, 0.85, n) * (1.0 - vMud) * 0.75);
+             diffuseColor.rgb = mix(diffuseColor.rgb, mudC, clamp(vMud, 0.0, 1.0));
+           }`,
+        );
+    };
+    mat.customProgramCacheKey = () => "forest-mix";
+    mat.needsUpdate = true;
   }
 
   private remember(root: THREE.Object3D) {
@@ -1107,6 +1123,31 @@ export class CourseView {
       this.fernMat = mesh.material as THREE.Material;
       this.applyLibrary();
     }).catch(fail("fern"));
+    const scanned: [string, string, "hill" | "pebble" | "bush"][] = [
+      ["/assets/scenery/rock_face_01/rock_face_01_1k.gltf", "rock_face_01", "hill"],
+      ["/assets/scenery/rock_07/rock_07_1k.gltf", "rock_07", "pebble"],
+      ["/assets/scenery/shrub_03/shrub_03_1k.gltf", "shrub_03_a", "bush"],
+    ];
+    for (const [url, node, slot] of scanned) {
+      void loader.loadAsync(url).then((gltf) => {
+        const mesh = gltf.scene.getObjectByName(node) as THREE.Mesh | undefined;
+        if (!mesh?.isMesh) return;
+        this.remember(gltf.scene);
+        const geo = this.baked(mesh);
+        const mat = mesh.material as THREE.Material;
+        if (slot === "hill") {
+          this.hillGeo = geo;
+          this.hillMat = mat;
+        } else if (slot === "pebble") {
+          this.pebbleGeo = geo;
+          this.pebbleMat = mat;
+        } else {
+          this.bushGeo = geo;
+          this.bushMat = mat;
+        }
+        this.applyLibrary();
+      }).catch(fail(slot));
+    }
     const cars: [string, string, number][] = [
       ["rover", "/assets/cars/rover.glb", 3.6],
       ["truck", "/assets/cars/truck.glb", 4.4],
@@ -1121,6 +1162,7 @@ export class CourseView {
   }
 
   private addHills(world: World) {
+    if (!this.hillGeo || !this.hillMat) return;
     let cx = 0;
     let cz = 0;
     for (const s of world.samples) {
@@ -1131,22 +1173,26 @@ export class CourseView {
     cz /= world.samples.length;
     let far = 0;
     for (const s of world.samples) far = Math.max(far, Math.hypot(s.x - cx, s.z - cz));
-    const mat = new THREE.MeshStandardMaterial({ color: 0xb3a18c, roughness: 1, metalness: 0 });
     const rng = mulberry32(3);
-    for (let i = 0; i < 11; i++) {
-      const ang = (i / 11) * Math.PI * 2 + rng() * 0.2;
-      const w = 28 + rng() * 36;
-      const h = 5 + rng() * 11;
-      const dist = far + w + 70 + rng() * 40;
-      const geo = new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2);
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.scale.set(w, h, w * (0.7 + rng() * 0.4));
+    const places: { x: number; y: number; z: number; s: number; ry: number; flat?: number; wide?: number; deep?: number }[] = [];
+    for (let i = 0; i < 9; i++) {
+      const ang = (i / 9) * Math.PI * 2 + rng() * 0.25;
+      const size = 16 + rng() * 18;
+      const dist = far + world.halfWidth + 10 + size * 0.55;
       const x = cx + Math.cos(ang) * dist;
       const z = cz + Math.sin(ang) * dist;
-      mesh.position.set(x, heightAt(world, x, z) - 2, z);
-      mesh.receiveShadow = true;
-      this.stage.add(mesh);
+      places.push({
+        x,
+        y: heightAt(world, x, z) - 1.2,
+        z,
+        s: size,
+        ry: rng() * 6,
+        flat: 0.5 + rng() * 0.35,
+        wide: 1.2 + rng() * 0.8,
+        deep: 0.85 + rng() * 0.5,
+      });
     }
+    this.scatter("photo-hill", this.hillGeo, this.hillMat, places);
   }
 
   private scatter(
@@ -1182,12 +1228,17 @@ export class CourseView {
     const drop: THREE.Object3D[] = [];
     if (this.rockGeo) {
       this.stage.traverse((obj) => {
-        if (obj.name === "stand-stone" || obj.name === "photo-stone") drop.push(obj);
+        if (obj.name === "stand-stone" || obj.name === "photo-stone" || obj.name === "photo-hill") drop.push(obj);
       });
     }
-    if (this.shrubGeo && world.trees) {
+    if (this.hillGeo) {
       this.stage.traverse((obj) => {
-        if (obj.name === "photo-plant") drop.push(obj);
+        if (obj.name === "photo-hill") drop.push(obj);
+      });
+    }
+    if ((this.shrubGeo || this.bushGeo) && world.trees) {
+      this.stage.traverse((obj) => {
+        if (obj.name === "photo-plant" || obj.name === "photo-bush") drop.push(obj);
       });
     }
     for (const obj of drop) {
@@ -1195,14 +1246,17 @@ export class CourseView {
       const mesh = obj as THREE.Mesh;
       if (mesh.geometry && !this.keepGeo.has(mesh.geometry)) mesh.geometry.dispose?.();
     }
-    if (this.rockGeo && this.rockMat) {
+    if (world.id === "hellas") this.addHills(world);
+    const stoneGeo = world.id === "underwood" && this.pebbleGeo ? this.pebbleGeo : this.rockGeo;
+    const stoneMat = world.id === "underwood" && this.pebbleMat ? this.pebbleMat : this.rockMat;
+    if (stoneGeo && stoneMat) {
       const stones = world.hazards.filter((h) => h.kind === "stone");
       const places = stones.map((h) => ({
         x: h.x,
         y: heightAt(world, h.x, h.z),
         z: h.z,
-        s: h.radius * 2,
-        flat: 0.65,
+        s: world.id === "underwood" ? h.radius * 2.4 : h.radius * 2,
+        flat: world.id === "underwood" ? 0.85 : 0.65,
         ry: h.x * 0.7,
       }));
       if (world.id === "hellas") {
@@ -1230,37 +1284,38 @@ export class CourseView {
           });
         }
       }
-      this.scatter("photo-stone", this.rockGeo, this.rockMat, places);
+      this.scatter("photo-stone", stoneGeo, stoneMat, places);
     }
-    if (world.trees && this.shrubGeo && this.shrubMat) {
+    if (world.trees && ((this.bushGeo && this.bushMat) || (this.shrubGeo && this.shrubMat))) {
+      const geo = this.bushGeo ?? this.shrubGeo!;
+      const mat = this.bushMat ?? this.shrubMat!;
       const rng = mulberry32(5);
       const plants: { x: number; y: number; z: number; s: number; ry: number }[] = [];
-      let minX = Infinity;
-      let maxX = -Infinity;
-      let minZ = Infinity;
-      let maxZ = -Infinity;
-      for (const s of world.samples) {
-        minX = Math.min(minX, s.x);
-        maxX = Math.max(maxX, s.x);
-        minZ = Math.min(minZ, s.z);
-        maxZ = Math.max(maxZ, s.z);
+      for (const h of world.hazards) {
+        if (h.kind !== "bush") continue;
+        plants.push({ x: h.x, y: heightAt(world, h.x, h.z), z: h.z, s: 0.85 + (h.x % 0.3), ry: h.z });
       }
-      for (let i = 0; i < 900 && plants.length < 70; i++) {
-        const x = minX + rng() * (maxX - minX);
-        const z = minZ + rng() * (maxZ - minZ);
+      for (let i = 0; i < 500 && plants.length < 80; i++) {
+        const s = world.samples[Math.floor(rng() * world.samples.length)]!;
+        const side = rng() < 0.5 ? -1 : 1;
+        const lat = side * (world.halfWidth + 1.5 + rng() * 8);
+        const x = s.x + s.lx * lat;
+        const z = s.z + s.lz * lat;
         const q = projectGeom(world, x, z);
-        if (q.dist < world.halfWidth + 2.2 || q.dist > 28) continue;
-        plants.push({ x, y: heightAt(world, x, z), z, s: 2.4 + rng() * 2.8, ry: rng() * 6 });
+        if (q.dist < world.halfWidth + 1.3) continue;
+        plants.push({ x, y: heightAt(world, x, z), z, s: 0.7 + rng() * 0.7, ry: rng() * 6 });
       }
-      this.scatter("photo-plant", this.shrubGeo, this.shrubMat, plants);
+      this.scatter("photo-bush", geo, mat, plants);
       if (this.fernGeo && this.fernMat) {
         const ferns: { x: number; y: number; z: number; s: number; ry: number }[] = [];
-        for (let i = 0; i < 400 && ferns.length < 48; i++) {
-          const x = minX + rng() * (maxX - minX);
-          const z = minZ + rng() * (maxZ - minZ);
-          const q = projectGeom(world, x, z);
-          if (q.dist < world.halfWidth + 1.4 || q.dist > 16) continue;
-          ferns.push({ x, y: heightAt(world, x, z), z, s: 0.7 + rng() * 0.8, ry: rng() * 6 });
+        for (let i = 0; i < 400 && ferns.length < 40; i++) {
+          const s = world.samples[Math.floor(rng() * world.samples.length)]!;
+          const side = rng() < 0.5 ? -1 : 1;
+          const lat = side * (world.halfWidth + 1.1 + rng() * 5);
+          const x = s.x + s.lx * lat;
+          const z = s.z + s.lz * lat;
+          if (projectGeom(world, x, z).dist < world.halfWidth + 0.8) continue;
+          ferns.push({ x, y: heightAt(world, x, z), z, s: 0.55 + rng() * 0.45, ry: rng() * 6 });
         }
         this.scatter("photo-plant", this.fernGeo, this.fernMat, ferns);
       }

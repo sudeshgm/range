@@ -2,7 +2,7 @@ import { driverById } from "./drivers";
 import { basis, clamp, type Car } from "./plant";
 import type { Command } from "./types";
 import { vlaCommand } from "./vla";
-import { projectGeom, crosserAt, type World } from "./worlds";
+import { projectGeom, type World } from "./worlds";
 
 type Ahead = {
   dist: number;
@@ -89,7 +89,7 @@ export function scriptedAct(car: Car, world: World, dt: number, time = 0): Comma
 
   let desiredLat = clamp(look.curvature * 22, -1, 1) * meta.apex * world.halfWidth;
   if (meta.knowsGround) {
-    const block = nearestBlock(car, world, horizon, time);
+    const block = nearestBlock(car, world, horizon);
     if (block) {
       const away = Math.abs(block.lat) < 0.45 ? Math.sign(q.lateral || 1) : -Math.sign(block.lat);
       desiredLat = away * Math.min(world.halfWidth * 0.7, Math.abs(block.lat) + block.clear);
@@ -135,24 +135,18 @@ export function scriptedAct(car: Car, world: World, dt: number, time = 0): Comma
   return { steer, throttle, brake };
 }
 
-function nearestBlock(car: Car, world: World, horizon: number, time: number) {
+function nearestBlock(car: Car, world: World, horizon: number) {
   const q = projectGeom(world, car.x, car.z);
   let best: { dist: number; lat: number; clear: number } | null = null;
-  const consider = (x: number, z: number, clear: number) => {
-    const hq = projectGeom(world, x, z);
-    let along = hq.s - q.s;
-    if (along < -world.length * 0.5) along += world.length;
-    if (along < 2.5 || along > horizon) return;
-    if (Math.abs(hq.lateral) > world.halfWidth + 0.4) return;
-    if (!best || along < best.dist) best = { dist: along, lat: hq.lateral, clear };
-  };
   for (const hz of world.hazards) {
     if (hz.kind === "pit") continue;
-    consider(hz.x, hz.z, hz.radius + (hz.span ?? 0) * 0.35 + 1.5);
-  }
-  for (const c of world.crossers) {
-    const pose = crosserAt(world, c, time);
-    if (pose.onRoad) consider(pose.x, pose.z, 2.2);
+    const hq = projectGeom(world, hz.x, hz.z);
+    let along = hq.s - q.s;
+    if (along < -world.length * 0.5) along += world.length;
+    if (along < 2.5 || along > horizon) continue;
+    if (Math.abs(hq.lateral) > world.halfWidth + 0.4) continue;
+    const clear = hz.radius + (hz.span ?? 0) * 0.35 + 1.5;
+    if (!best || along < best.dist) best = { dist: along, lat: hq.lateral, clear };
   }
   return best;
 }

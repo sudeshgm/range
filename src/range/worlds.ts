@@ -13,6 +13,8 @@ export type Sample = {
   pit: number;
   pitSide: number;
   roughness: number;
+  /** 0 dry dirt, 1 mud, 2 stream. */
+  ground: number;
 };
 
 export type Hazard = {
@@ -313,6 +315,7 @@ export function buildWorld(id: WorldId): World {
     pit: 0,
     pitSide: 0,
     roughness: 0,
+    ground: 0,
   }));
 
   for (let i = 0; i < n; i++) {
@@ -383,10 +386,10 @@ export function buildWorld(id: WorldId): World {
   const onRoad = id === "circuit" ? 6 : id === "underwood" ? 8 : 9;
   for (let i = 0; i < onRoad; i++) {
     const s = samples[sampleAwayFromStart(samples, rng)]!;
-    const radius = 0.55 + rng() * (id === "hellas" ? 0.85 : 0.55);
+    const radius = id === "underwood" ? 0.26 + rng() * 0.22 : 0.55 + rng() * (id === "hellas" ? 0.85 : 0.55);
     const side = rng() < 0.5 ? -1 : 1;
     const room = Math.max(0.2, spec.halfWidth - radius - 1.1);
-    const lat = side * rng() * room;
+    const lat = id === "underwood" ? side * (1.55 + rng() * 1.5) : side * rng() * room;
     world.hazards.push({
       x: s.x + s.lx * lat,
       z: s.z + s.lz * lat,
@@ -409,32 +412,44 @@ export function buildWorld(id: WorldId): World {
     });
   }
   if (id === "underwood") {
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       const s = samples[sampleAwayFromStart(samples, rng)]!;
       const side = rng() < 0.5 ? -1 : 1;
-      const radius = 0.7 + rng() * 0.35;
-      const room = Math.max(0.2, spec.halfWidth - radius - 1);
       world.hazards.push({
-        x: s.x + s.lx * side * rng() * room,
-        z: s.z + s.lz * side * rng() * room,
-        radius,
-        depth: 0.3,
+        x: s.x + s.lx * side * (1.7 + rng() * 1.3),
+        z: s.z + s.lz * side * (1.7 + rng() * 1.3),
+        radius: 0.42,
+        depth: 0.25,
         kind: "bush",
       });
     }
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       const s = samples[sampleAwayFromStart(samples, rng)]!;
       const side = rng() < 0.5 ? -1 : 1;
       world.hazards.push({
-        x: s.x + s.lx * side * rng() * 1.6,
-        z: s.z + s.lz * side * rng() * 1.6,
-        radius: 0.38,
-        depth: 0.4,
+        x: s.x + s.lx * side * (spec.halfWidth - 0.7),
+        z: s.z + s.lz * side * (spec.halfWidth - 0.7),
+        radius: 0.28,
+        depth: 0.3,
         kind: "log",
-        yaw: Math.atan2(s.tx, s.tz) + (rng() - 0.5) * 1.2,
-        span: 1.8 + rng() * 1.4,
+        yaw: Math.atan2(s.tz, s.tx),
+        span: 1.15,
       });
     }
+    const length = world.length;
+    const paint = (center: number, half: number, kind: number) => {
+      for (const s of samples) {
+        let ds = Math.abs(s.s - center);
+        ds = Math.min(ds, length - ds);
+        const fromStart = Math.min(Math.abs(s.s - 48), length - Math.abs(s.s - 48));
+        if (ds < half && fromStart > 55 && s.ground === 0) s.ground = kind;
+      }
+    };
+    paint(length * 0.16, 9, 2);
+    paint(length * 0.24, 20, 1);
+    paint(length * 0.48, 16, 1);
+    paint(length * 0.7, 22, 1);
+    paint(length * 0.84, 8, 2);
   }
 
   const show = samples.reduce((best, s, i) => (Math.abs(s.s - 90) < Math.abs(samples[best]!.s - 90) ? i : best), 0);
@@ -447,30 +462,6 @@ export function buildWorld(id: WorldId): World {
     depth: id === "hellas" ? -1.15 : -0.7,
     kind: "pit",
   });
-
-  if (id === "hellas" || id === "underwood") {
-    const kind = id === "hellas" ? "alien" : "animal";
-    const spots = [0.34, 0.67];
-    spots.forEach((u, i) => {
-      const target = world.length * u;
-      let best = 0;
-      let bestD = Infinity;
-      for (let k = 0; k < n; k++) {
-        const ds = Math.abs(samples[k]!.s - target);
-        if (ds < bestD) {
-          bestD = ds;
-          best = k;
-        }
-      }
-      world.crossers.push({
-        kind,
-        index: best,
-        period: 30 + i * 11,
-        offset: 6 + i * 14,
-        side: i === 0 ? 1 : -1,
-      });
-    });
-  }
 
   for (let i = 0; i < n; i++) {
     const s = samples[i]!;
@@ -516,6 +507,7 @@ export type Projection = {
   pit: number;
   pitSide: number;
   roughness: number;
+  ground: number;
 };
 
 export function projectGeom(world: World, x: number, z: number): Projection {
@@ -564,6 +556,7 @@ export function projectGeom(world: World, x: number, z: number): Projection {
     pit: s.pit,
     pitSide: s.pitSide,
     roughness: s.roughness,
+    ground: s.ground,
   };
 }
 
@@ -583,6 +576,13 @@ export function heightAt(world: World, x: number, z: number): number {
   if (world.berm && Math.abs(q.dist - world.halfWidth) < 0.85) {
     const e = 1 - Math.abs(q.dist - world.halfWidth) / 0.85;
     h += 0.28 * e * e;
+  }
+  const ground = world.samples[q.index]!.ground;
+  if (ground === 2 && q.dist < world.halfWidth + 0.6) {
+    const e = Math.max(0, 1 - q.dist / (world.halfWidth + 0.2));
+    h -= 0.28 * e;
+  } else if (ground === 1 && q.dist < world.halfWidth) {
+    h -= 0.07;
   }
   if (world.curbs && Math.abs(q.dist - world.halfWidth) < 0.4) {
     const e = 1 - Math.abs(q.dist - world.halfWidth) / 0.4;

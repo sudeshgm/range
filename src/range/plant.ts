@@ -52,11 +52,13 @@ export function gripAccel(throttle: number, brake: number, mu: number, g: number
   return { ax, aMax };
 }
 
-export function muHere(world: World, dist: number, h: number, roadH: number) {
+export function muHere(world: World, dist: number, h: number, roadH: number, ground = 0) {
   const inLane = dist < world.halfWidth;
   let mu = inLane ? world.muRoad : world.muOff;
   const drop = Math.max(0, roadH - h);
   if (drop > 0.15) mu *= clamp(1 - drop * 0.28, 0.5, 1);
+  if (inLane && ground === 1) mu *= 0.5;
+  if (inLane && ground === 2) mu *= 0.32;
   return { mu, onRoad: inLane, drop };
 }
 
@@ -111,7 +113,7 @@ export function stepCar(car: Car, world: World, cmd: Command, dt: number, manual
 
   const q = projectGeom(world, car.x, car.z);
   const h0 = heightAt(world, car.x, car.z);
-  const grip = muHere(world, q.dist, h0, q.roadH);
+  const grip = muHere(world, q.dist, h0, q.roadH, q.ground);
   const slope = slopeAlong(world, car.x, car.z, car.yaw);
   const { ax, aMax } = gripAccel(car.throttle, car.brake, grip.mu, world.g);
   let a = ax + slope - 0.011 * car.v * Math.abs(car.v) - 0.05;
@@ -133,6 +135,8 @@ export function stepCar(car: Car, world: World, cmd: Command, dt: number, manual
   }
   car.slip = lerpExp(car.slip, slip, dt, 0.18);
   car.v = Math.max(0, car.v - car.slip * 5 * dt);
+  if (q.ground === 2 && q.dist < world.halfWidth + 0.4) car.v = Math.max(0, car.v - 7 * dt);
+  else if (q.ground === 1 && q.dist < world.halfWidth) car.v = Math.max(0, car.v - 1.6 * dt);
   car.yaw += yawRate * dt;
 
   const b = basis(car.yaw);
@@ -266,7 +270,7 @@ export function forecast(car: Car, world: World, cmd: Command, knowGround: boole
   const brake = car.brake + (clamp(cmd.brake, 0, 1) - car.brake) * lag;
   const q = projectGeom(world, car.x, car.z);
   const h = heightAt(world, car.x, car.z);
-  const actual = muHere(world, q.dist, h, q.roadH);
+  const actual = muHere(world, q.dist, h, q.roadH, q.ground);
   const mu = knowGround ? actual.mu : beliefMu;
   const g = knowGround ? world.g : beliefG;
   const slope = knowGround ? slopeAlong(world, car.x, car.z, car.yaw) : 0;
