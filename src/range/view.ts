@@ -1,6 +1,7 @@
 // @ts-nocheck
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { CameraMode, DriverId } from "./types";
 import { DRIVERS } from "./drivers";
 import { basis, type Car } from "./plant";
@@ -128,7 +129,8 @@ function makeCar(paint: number, stripe: boolean) {
     }
     wheels.push(mesh);
   }
-  return { group, wheels, steered, lampMat };
+  const brakeMats: THREE.MeshStandardMaterial[] = [];
+  return { group, wheels, steered, lampMat, brakeMats };
 }
 
 export class CourseView {
@@ -151,6 +153,19 @@ export class CourseView {
   private world: World | null = null;
   private pmrem: THREE.PMREMGenerator;
   private envTex: THREE.Texture | null = null;
+  private terrainMesh: THREE.Mesh | null = null;
+  private roadMesh: THREE.Mesh | null = null;
+  private dressGen = 0;
+  private rockGeo: THREE.BufferGeometry | null = null;
+  private shrubGeo: THREE.BufferGeometry | null = null;
+  private fernGeo: THREE.BufferGeometry | null = null;
+  private rockMat: THREE.Material | null = null;
+  private shrubMat: THREE.Material | null = null;
+  private fernMat: THREE.Material | null = null;
+  private carTemplate: THREE.Object3D | null = null;
+  private readonly keepGeo = new Set<THREE.BufferGeometry>();
+  private readonly keepMat = new Set<THREE.Material>();
+  private readonly texCache = new Map<string, THREE.Texture>();
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({
@@ -186,6 +201,7 @@ export class CourseView {
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envTex = this.pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environment = this.envTex;
+    void this.preloadAssets();
   }
 
   setSize(width: number, height: number) {
@@ -274,6 +290,8 @@ export class CourseView {
     }
     this.currentWorld(world);
     this.ready = true;
+    void this.dress(world);
+    this.applyLibrary();
   }
 
   private currentWorld(world: World) {
@@ -323,12 +341,17 @@ export class CourseView {
         const n = (Math.sin(x * 0.07) * Math.cos(z * 0.055) + 1) * 0.5;
         const bowl = drop > 0.12 ? Math.min(0.62, (drop - 0.12) * 0.55) : 0;
         const a = q.dist < world.halfWidth + 0.3 ? world.road : n > 0.45 ? world.soilA : world.soilB;
-        const shade = 1 - bowl;
-        tint.setRGB(a[0] * shade, a[1] * shade, a[2] * shade);
+        const shade = Math.max(0.28, 1 - bowl * 0.85);
+        tint.setRGB(shade, shade, shade);
         colors[k * 3] = tint.r;
         colors[k * 3 + 1] = tint.g;
         colors[k * 3 + 2] = tint.b;
       }
+    }
+    const uvs = new Float32Array(nx * nz * 2);
+    for (let k = 0; k < nx * nz; k++) {
+      uvs[k * 2] = pos[k * 3]! / 14;
+      uvs[k * 2 + 1] = pos[k * 3 + 2]! / 14;
     }
     const idx: number[] = [];
     for (let j = 0; j < seg; j++) {
@@ -339,6 +362,7 @@ export class CourseView {
     }
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
     geo.setIndex(idx);
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(
@@ -346,6 +370,8 @@ export class CourseView {
       new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }),
     );
     mesh.receiveShadow = true;
+    mesh.name = "terrain";
+    this.terrainMesh = mesh;
     return mesh;
   }
 
@@ -393,14 +419,10 @@ export class CourseView {
         pos[k * 3 + 2] = z;
         const q = projectGeom(world, x, z);
         const drop = q.roadH - y;
-        const grain = (Math.sin(x * 0.21 + z * 0.07) * Math.cos(z * 0.17) + 1) * 0.5;
         const bowl = drop > 0.1 ? Math.min(0.88, (drop - 0.1) * 0.85) : 0;
         const lip = y > q.roadH + 0.1 && drop < 0.08 && q.dist < world.halfWidth + 2 ? 0.22 : 0;
-        const on = q.dist < world.halfWidth;
-        const base = on ? world.road : grain > 0.55 ? world.soilB : world.soilA;
-        const shade = Math.min(1.15, 1 - bowl + lip);
-        const wob = 0.9 + grain * 0.16;
-        tint.setRGB(base[0] * shade * wob, base[1] * shade * wob, base[2] * shade * wob);
+        const shade = Math.max(0.2, Math.min(1.05, 1 - bowl * 0.9 + lip));
+        tint.setRGB(shade, shade, shade);
         colors[k * 3] = tint.r;
         colors[k * 3 + 1] = tint.g;
         colors[k * 3 + 2] = tint.b;
@@ -417,9 +439,15 @@ export class CourseView {
         idx.push(a, b, d, d, b, e);
       }
     }
+    const uvs = new Float32Array(rows * cols * 2);
+    for (let k = 0; k < rows * cols; k++) {
+      uvs[k * 2] = pos[k * 3]! / 8;
+      uvs[k * 2 + 1] = pos[k * 3 + 2]! / 8;
+    }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
     geo.setIndex(idx);
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(
@@ -434,6 +462,8 @@ export class CourseView {
       }),
     );
     mesh.receiveShadow = true;
+    mesh.name = "road";
+    this.roadMesh = mesh;
     return mesh;
   }
 
@@ -497,6 +527,7 @@ export class CourseView {
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.name = "stand-stone";
     this.stage.add(mesh);
   }
 
@@ -534,6 +565,7 @@ export class CourseView {
     mesh.count = n;
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.name = "stand-stone";
     this.stage.add(mesh);
   }
 
@@ -587,6 +619,8 @@ export class CourseView {
     trunks.instanceMatrix.needsUpdate = true;
     leaves.instanceMatrix.needsUpdate = true;
     if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
+    trunks.name = "stand-tree";
+    leaves.name = "stand-tree";
     this.stage.add(trunks);
     this.stage.add(leaves);
   }
@@ -680,6 +714,10 @@ export class CourseView {
       for (const w of built.wheels) w.rotation.x = spin;
       for (const s of built.steered) s.rotation.y = car.wheel;
       built.lampMat.emissive.setHex(car.brake > 0.25 ? 0x9a2a18 : 0x000000);
+      for (const mat of built.brakeMats) {
+        mat.emissive.setHex(car.brake > 0.25 ? 0xff3a22 : 0x1a0504);
+        mat.emissiveIntensity = car.brake > 0.25 ? 3 : 0.35;
+      }
       if (car.id === focusId) focus = car;
     }
     if (!focus) focus = cars[0];
@@ -726,15 +764,275 @@ export class CourseView {
     this.renderer.dispose();
   }
 
+  private async tex(url: string, color: boolean) {
+    const hit = this.texCache.get(url);
+    if (hit) return hit;
+    const texture = await new THREE.TextureLoader().loadAsync(url);
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    texture.anisotropy = 8;
+    this.texCache.set(url, texture);
+    return texture;
+  }
+
+  private applyTex(mesh: THREE.Mesh | null, diff: THREE.Texture, nor: THREE.Texture) {
+    if (!mesh) return;
+    const mat = mesh.material as THREE.MeshStandardMaterial;
+    mat.map = diff;
+    mat.normalMap = nor;
+    mat.normalScale.set(1.15, 1.15);
+    mat.roughness = 0.94;
+    mat.needsUpdate = true;
+  }
+
+  private async dress(world: World) {
+    const gen = ++this.dressGen;
+    const ground = world.id === "circuit" ? "grass" : world.id === "hellas" ? "hellas" : "forest";
+    const road = world.id === "circuit" ? "asphalt" : ground;
+    try {
+      const [gd, gn, rd, rn] = await Promise.all([
+        this.tex(`/assets/ground/${ground}_diff.jpg`, true),
+        this.tex(`/assets/ground/${ground}_nor.jpg`, false),
+        this.tex(`/assets/ground/${road}_diff.jpg`, true),
+        this.tex(`/assets/ground/${road}_nor.jpg`, false),
+      ]);
+      if (gen !== this.dressGen || this.world?.id !== world.id) return;
+      this.applyTex(this.terrainMesh, gd, gn);
+      this.applyTex(this.roadMesh, rd, rn);
+    } catch (err) {
+      console.warn("ground textures", err);
+    }
+  }
+
+  private remember(root: THREE.Object3D) {
+    root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      this.keepGeo.add(mesh.geometry);
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) this.keepMat.add(mat);
+    });
+  }
+
+  private baked(mesh: THREE.Mesh) {
+    mesh.updateWorldMatrix(true, false);
+    const geo = mesh.geometry.clone();
+    geo.applyMatrix4(mesh.matrixWorld);
+    geo.computeBoundingBox();
+    const box = geo.boundingBox!;
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+    const s = 1 / Math.max(size.x, size.y, size.z, 1e-4);
+    geo.translate(-center.x, -box.min.y, -center.z);
+    geo.scale(s, s, s);
+    this.keepGeo.add(geo);
+    return geo;
+  }
+
+  private preloadAssets() {
+    const loader = new GLTFLoader();
+    const fail = (label: string) => (err: unknown) => {
+      console.error(label, err);
+      (window as unknown as { __assetError?: string }).__assetError = label + " " + String(err);
+    };
+    void loader.loadAsync("/assets/scenery/moon_rock_01/moon_rock_01_1k.gltf").then((gltf) => {
+      const mesh = gltf.scene.getObjectByName("moon_rock_01_LOD2") as THREE.Mesh | undefined;
+      if (!mesh?.isMesh) return;
+      this.remember(gltf.scene);
+      this.rockGeo = this.baked(mesh);
+      this.rockMat = mesh.material as THREE.Material;
+      this.applyLibrary();
+    }).catch(fail("rock"));
+    void loader.loadAsync("/assets/scenery/shrub_02/shrub_02_1k.gltf").then((gltf) => {
+      const mesh = gltf.scene.getObjectByName("shrub_02_a") as THREE.Mesh | undefined;
+      if (!mesh?.isMesh) return;
+      this.remember(gltf.scene);
+      this.shrubGeo = this.baked(mesh);
+      this.shrubMat = mesh.material as THREE.Material;
+      this.applyLibrary();
+    }).catch(fail("shrub"));
+    void loader.loadAsync("/assets/scenery/fern_02/fern_02_1k.gltf").then((gltf) => {
+      const mesh = gltf.scene.getObjectByName("fern_02_a") as THREE.Mesh | undefined;
+      if (!mesh?.isMesh) return;
+      this.remember(gltf.scene);
+      this.fernGeo = this.baked(mesh);
+      this.fernMat = mesh.material as THREE.Material;
+      this.applyLibrary();
+    }).catch(fail("fern"));
+  }
+
+  private scatter(
+    name: string,
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    places: { x: number; y: number; z: number; s: number; ry: number }[],
+  ) {
+    if (!places.length) return;
+    const mesh = new THREE.InstancedMesh(geo, mat, places.length);
+    mesh.name = name;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    const dummy = new THREE.Object3D();
+    places.forEach((p, i) => {
+      dummy.position.set(p.x, p.y, p.z);
+      dummy.rotation.set(0, p.ry, 0);
+      dummy.scale.setScalar(p.s);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    this.stage.add(mesh);
+  }
+
+  private applyLibrary() {
+    const world = this.world;
+    if (!world) return;
+    const drop: THREE.Object3D[] = [];
+    if (this.rockGeo) {
+      this.stage.traverse((obj) => {
+        if (obj.name === "stand-stone" || obj.name === "photo-stone") drop.push(obj);
+      });
+    }
+    if (this.shrubGeo && world.trees) {
+      this.stage.traverse((obj) => {
+        if (obj.name === "stand-tree" || obj.name === "photo-plant") drop.push(obj);
+      });
+    }
+    for (const obj of drop) {
+      obj.parent?.remove(obj);
+      const mesh = obj as THREE.Mesh;
+      if (mesh.geometry && !this.keepGeo.has(mesh.geometry)) mesh.geometry.dispose?.();
+    }
+    if (this.rockGeo && this.rockMat) {
+      const stones = world.hazards.filter((h) => h.kind === "stone");
+      const places = stones.map((h) => ({
+        x: h.x,
+        y: heightAt(world, h.x, h.z),
+        z: h.z,
+        s: Math.max(0.35, h.radius * 1.6),
+        ry: h.x * 0.7,
+      }));
+      if (world.id === "hellas") {
+        const rng = mulberry32(19);
+        for (let i = 0; i < 140; i++) {
+          const s = world.samples[Math.floor(rng() * world.samples.length)]!;
+          const side = rng() < 0.5 ? -1 : 1;
+          const lat = side * (world.halfWidth + 1.4 + rng() * 22);
+          const x = s.x + s.lx * lat;
+          const z = s.z + s.lz * lat;
+          const q = projectGeom(world, x, z);
+          if (q.dist < world.halfWidth + 0.8) continue;
+          places.push({
+            x,
+            y: heightAt(world, x, z),
+            z,
+            s: 0.18 + rng() * (rng() < 0.12 ? 1.4 : 0.55),
+            ry: rng() * 6,
+          });
+        }
+      }
+      this.scatter("photo-stone", this.rockGeo, this.rockMat, places);
+    }
+    if (world.trees && this.shrubGeo && this.shrubMat) {
+      const rng = mulberry32(5);
+      const plants: { x: number; y: number; z: number; s: number; ry: number }[] = [];
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minZ = Infinity;
+      let maxZ = -Infinity;
+      for (const s of world.samples) {
+        minX = Math.min(minX, s.x);
+        maxX = Math.max(maxX, s.x);
+        minZ = Math.min(minZ, s.z);
+        maxZ = Math.max(maxZ, s.z);
+      }
+      for (let i = 0; i < 900 && plants.length < 70; i++) {
+        const x = minX + rng() * (maxX - minX);
+        const z = minZ + rng() * (maxZ - minZ);
+        const q = projectGeom(world, x, z);
+        if (q.dist < world.halfWidth + 2.2 || q.dist > 28) continue;
+        plants.push({ x, y: heightAt(world, x, z), z, s: 2.4 + rng() * 2.8, ry: rng() * 6 });
+      }
+      this.scatter("photo-plant", this.shrubGeo, this.shrubMat, plants);
+      if (this.fernGeo && this.fernMat) {
+        const ferns: { x: number; y: number; z: number; s: number; ry: number }[] = [];
+        for (let i = 0; i < 400 && ferns.length < 48; i++) {
+          const x = minX + rng() * (maxX - minX);
+          const z = minZ + rng() * (maxZ - minZ);
+          const q = projectGeom(world, x, z);
+          if (q.dist < world.halfWidth + 1.4 || q.dist > 16) continue;
+          ferns.push({ x, y: heightAt(world, x, z), z, s: 0.7 + rng() * 0.8, ry: rng() * 6 });
+        }
+        this.scatter("photo-plant", this.fernGeo, this.fernMat, ferns);
+      }
+    }
+    if (this.carTemplate) this.mountCars();
+    (window as unknown as { __assets?: unknown }).__assets = {
+      rock: Boolean(this.rockGeo),
+      shrub: Boolean(this.shrubGeo),
+      fern: Boolean(this.fernGeo),
+      world: world.id,
+    };
+  }
+
+  private mountCars() {
+    const template = this.carTemplate;
+    if (!template || this.cars.size === 0) return;
+    for (const d of DRIVERS) {
+      const built = this.cars.get(d.id);
+      if (!built || built.group.userData.glb) continue;
+      const model = template.clone(true);
+      const length = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()).z || 4.3;
+      model.scale.setScalar(4.05 / length);
+      model.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(model);
+      model.position.y -= box.min.y;
+      model.position.x -= (box.min.x + box.max.x) / 2;
+      model.position.z -= (box.min.z + box.max.z) / 2;
+      const brakeMats: THREE.MeshStandardMaterial[] = [];
+      model.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const body = /Body|Hood|Door|Roof|Panel/.test(mesh.name);
+        mesh.castShadow = body && !/Window|Glass|Interior/.test(mesh.name);
+        mesh.receiveShadow = true;
+        const source = mesh.material as THREE.MeshStandardMaterial;
+        if (!source || Array.isArray(source)) return;
+        if (source?.name?.startsWith("Paint 1")) {
+          const mat = source.clone();
+          mat.color.setHex(d.paint);
+          mesh.material = mat;
+        } else if (source.name === "Brakelight") {
+          const mat = source.clone();
+          mat.emissive = new THREE.Color(0x1a0504);
+          brakeMats.push(mat);
+          mesh.material = mat;
+        }
+      });
+      built.group.clear();
+      built.group.add(model);
+      built.wheels = [];
+      built.steered = [];
+      built.brakeMats = brakeMats;
+      built.group.userData.glb = true;
+    }
+  }
+
   private clearStage() {
     const dump: THREE.Object3D[] = [];
     this.stage.traverse((obj) => dump.push(obj));
     for (const obj of dump) {
       const mesh = obj as THREE.Mesh;
-      mesh.geometry?.dispose?.();
       const mat = mesh.material;
-      if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-      else mat?.dispose?.();
+      const dropMat = (m: THREE.Material) => {
+        if (!this.keepMat.has(m)) m.dispose();
+      };
+      if (mesh.geometry && !this.keepGeo.has(mesh.geometry)) mesh.geometry.dispose?.();
+      if (Array.isArray(mat)) mat.forEach(dropMat);
+      else if (mat) dropMat(mat);
     }
     this.stage.clear();
     if (this.dome) {

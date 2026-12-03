@@ -19,7 +19,9 @@ npm install
 npm run dev
 ```
 
-`npm run build` produces the production bundle. Retrain the camera net with:
+Ground, rocks, and plants are [Poly Haven](https://polyhaven.com/) scans (CC0). See [public/assets/CREDITS.md](public/assets/CREDITS.md). The cars are still built in code. A 12 MB concept-car glTF froze the page, so it is not in the repo.
+
+Retrain the camera net with:
 
 ```bash
 npx esbuild scripts/train-vla.ts --bundle --platform=node --format=esm --outfile=/tmp/train-vla.mjs

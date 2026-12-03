@@ -263,6 +263,9 @@ export function RangeApp() {
           A and D steer, W is throttle, S brakes. Positive steer is left. A GPU trace should be actions, not poses, so
           this plant can still reject a bad plan.
         </p>
+        <p className="text-xs text-muted">
+          Ground and plants are Poly Haven scans, CC0. The cars are still built in code.
+        </p>
       </aside>
     </main>
   );
