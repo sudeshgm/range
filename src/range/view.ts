@@ -441,6 +441,9 @@ export class CourseView {
     for (let j = 0; j < seg; j++) {
       for (let i = 0; i < seg; i++) {
         const a = j * nx + i;
+        const cx = (pos[a * 3]! + pos[(a + 1) * 3]! + pos[(a + nx) * 3]!) / 3;
+        const cz = (pos[a * 3 + 2]! + pos[(a + 1) * 3 + 2]! + pos[(a + nx) * 3 + 2]!) / 3;
+        if (projectGeom(world, cx, cz).dist < world.halfWidth + world.shoulder + 1.5) continue;
         idx.push(a, a + nx, a + 1, a + 1, a + nx, a + nx + 1);
       }
     }
@@ -503,9 +506,9 @@ export class CourseView {
         pos[k * 3 + 2] = z;
         const q = projectGeom(world, x, z);
         const drop = q.roadH - y;
-        const bowl = drop > 0.1 ? Math.min(0.88, (drop - 0.1) * 0.85) : 0;
-        const lip = y > q.roadH + 0.1 && drop < 0.08 && q.dist < world.halfWidth + 2 ? 0.22 : 0;
-        const shade = Math.max(0.2, Math.min(1.05, 1 - bowl * 0.9 + lip));
+        const bowl = drop > 0.08 ? Math.min(1, (drop - 0.08) * 1.15) : 0;
+        const lip = y > q.roadH + 0.08 ? 0.18 : 0;
+        const shade = Math.max(0.04, 1 - bowl * 0.96 + lip);
         tint.setRGB(shade, shade, shade);
         colors[k * 3] = tint.r;
         colors[k * 3 + 1] = tint.g;
@@ -945,38 +948,25 @@ export class CourseView {
     const mat = mesh.material as THREE.MeshStandardMaterial;
     mat.map = diff;
     mat.normalMap = nor;
-    mat.normalScale.set(mars ? 1.8 : 1.15, mars ? 1.8 : 1.15);
-    mat.roughness = mars ? 0.92 : 0.94;
+    mat.normalScale.set(mars ? 1.6 : 1.15, mars ? 1.6 : 1.15);
+    mat.roughness = mars ? 0.94 : 0.94;
     mat.color.setRGB(1, 1, 1);
-    if (mars) {
-      mat.onBeforeCompile = (shader) => {
-        shader.fragmentShader = shader.fragmentShader.replace(
-          "#include <map_fragment>",
-          `#include <map_fragment>
-           {
-             float l = dot(diffuseColor.rgb, vec3(0.4, 0.48, 0.12));
-             vec3 dust = vec3(0.55, 0.44, 0.33);
-             vec3 pale = vec3(0.78, 0.68, 0.54);
-             diffuseColor.rgb = mix(dust, pale, clamp(l * 1.45, 0.0, 1.0));
-           }`,
-        );
-      };
-      mat.customProgramCacheKey = () => "mars-slabs";
-    }
     mat.needsUpdate = true;
   }
 
   private async dress(world: World) {
     const gen = ++this.dressGen;
-    const ground = world.id === "circuit" ? "grass" : world.id === "hellas" ? "slabs" : "forest";
+    const ground = world.id === "circuit" ? "grass" : world.id === "hellas" ? "hellas" : "forest";
     const road = world.id === "circuit" ? "asphalt" : ground;
+    const relief = world.id === "hellas" ? "slabs" : ground;
+    const roadRelief = world.id === "hellas" ? "slabs" : road;
     const mars = world.id === "hellas";
     try {
       const [gd, gn, rd, rn] = await Promise.all([
         this.tex(`/assets/ground/${ground}_diff.jpg`, true),
-        this.tex(`/assets/ground/${ground}_nor.jpg`, false),
+        this.tex(`/assets/ground/${relief}_nor.jpg`, false),
         this.tex(`/assets/ground/${road}_diff.jpg`, true),
-        this.tex(`/assets/ground/${road}_nor.jpg`, false),
+        this.tex(`/assets/ground/${roadRelief}_nor.jpg`, false),
       ]);
       if (gen !== this.dressGen || this.world?.id !== world.id) return;
       this.applyTex(this.terrainMesh, gd, gn, mars);
