@@ -165,6 +165,9 @@ export class CourseView {
   private carTemplate: THREE.Object3D | null = null;
   private readonly keepGeo = new Set<THREE.BufferGeometry>();
   private readonly keepMat = new Set<THREE.Material>();
+  private eyeRenderer: THREE.WebGLRenderer | null = null;
+  private readonly eyeCam = new THREE.PerspectiveCamera(62, 16 / 9, 0.15, 800);
+  private eyeFocus: ViewCar | null = null;
   private readonly texCache = new Map<string, THREE.Texture>();
 
   constructor(canvas: HTMLCanvasElement) {
@@ -276,6 +279,7 @@ export class CourseView {
 
     this.addHazards(world);
     if (world.id === "hellas") this.addRegolith(world);
+    if (world.id === "hellas") this.addHills(world);
     if (world.trees) this.addTrees(world);
     if (world.wall != null && world.id === "circuit") this.addBarriers(world);
     this.addFinish(world);
@@ -721,6 +725,7 @@ export class CourseView {
       if (car.id === focusId) focus = car;
     }
     if (!focus) focus = cars[0];
+    this.eyeFocus = focus ?? null;
     if (!focus) return;
     const b = basis(focus.yaw);
     const ground = (x: number, z: number) => (this.world ? heightAt(this.world, x, z) : 0);
@@ -755,12 +760,46 @@ export class CourseView {
 
   render() {
     this.renderer.render(this.scene, this.camera);
+    this.renderEye();
+  }
+
+  attachEye(canvas: HTMLCanvasElement) {
+    this.eyeRenderer?.dispose();
+    this.eyeRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+    this.eyeRenderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.eyeRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.eyeRenderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  }
+
+  private renderEye() {
+    const eye = this.eyeRenderer;
+    const focus = this.eyeFocus;
+    const world = this.world;
+    if (!eye || !focus || !world) return;
+    const canvas = eye.domElement;
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (w < 4 || h < 4) return;
+    if (canvas.width !== Math.floor(w * eye.getPixelRatio()) || canvas.height !== Math.floor(h * eye.getPixelRatio())) {
+      eye.setSize(w, h, false);
+    }
+    eye.toneMappingExposure = this.renderer.toneMappingExposure;
+    const b = basis(focus.yaw);
+    this.eyeCam.aspect = w / h;
+    this.eyeCam.position.set(focus.x + b.fx * 1.05, focus.h + 1.45, focus.z + b.fz * 1.05);
+    this.eyeCam.up.set(0, 1, 0);
+    this.eyeCam.lookAt(focus.x + b.fx * 40, focus.h + 0.85 - focus.pitch * 10, focus.z + b.fz * 40);
+    this.eyeCam.updateProjectionMatrix();
+    if (this.dome) this.dome.position.copy(this.eyeCam.position);
+    eye.render(this.scene, this.eyeCam);
+    if (this.dome) this.dome.position.copy(this.camera.position);
   }
 
   dispose() {
     this.clearStage();
     this.envTex?.dispose();
     this.pmrem.dispose();
+    this.eyeRenderer?.dispose();
     this.renderer.dispose();
   }
 
@@ -776,20 +815,37 @@ export class CourseView {
     return texture;
   }
 
-  private applyTex(mesh: THREE.Mesh | null, diff: THREE.Texture, nor: THREE.Texture) {
+  private applyTex(mesh: THREE.Mesh | null, diff: THREE.Texture, nor: THREE.Texture, mars: boolean) {
     if (!mesh) return;
     const mat = mesh.material as THREE.MeshStandardMaterial;
     mat.map = diff;
     mat.normalMap = nor;
-    mat.normalScale.set(1.15, 1.15);
-    mat.roughness = 0.94;
+    mat.normalScale.set(mars ? 1.8 : 1.15, mars ? 1.8 : 1.15);
+    mat.roughness = mars ? 0.92 : 0.94;
+    mat.color.setRGB(1, 1, 1);
+    if (mars) {
+      mat.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          "#include <map_fragment>",
+          `#include <map_fragment>
+           {
+             float l = dot(diffuseColor.rgb, vec3(0.4, 0.48, 0.12));
+             vec3 dust = vec3(0.55, 0.44, 0.33);
+             vec3 pale = vec3(0.78, 0.68, 0.54);
+             diffuseColor.rgb = mix(dust, pale, clamp(l * 1.45, 0.0, 1.0));
+           }`,
+        );
+      };
+      mat.customProgramCacheKey = () => "mars-slabs";
+    }
     mat.needsUpdate = true;
   }
 
   private async dress(world: World) {
     const gen = ++this.dressGen;
-    const ground = world.id === "circuit" ? "grass" : world.id === "hellas" ? "hellas" : "forest";
+    const ground = world.id === "circuit" ? "grass" : world.id === "hellas" ? "slabs" : "forest";
     const road = world.id === "circuit" ? "asphalt" : ground;
+    const mars = world.id === "hellas";
     try {
       const [gd, gn, rd, rn] = await Promise.all([
         this.tex(`/assets/ground/${ground}_diff.jpg`, true),
@@ -798,8 +854,8 @@ export class CourseView {
         this.tex(`/assets/ground/${road}_nor.jpg`, false),
       ]);
       if (gen !== this.dressGen || this.world?.id !== world.id) return;
-      this.applyTex(this.terrainMesh, gd, gn);
-      this.applyTex(this.roadMesh, rd, rn);
+      this.applyTex(this.terrainMesh, gd, gn, mars);
+      this.applyTex(this.roadMesh, rd, rn, mars);
     } catch (err) {
       console.warn("ground textures", err);
     }
@@ -864,11 +920,38 @@ export class CourseView {
     }).catch(fail("fern"));
   }
 
+  private addHills(world: World) {
+    let cx = 0;
+    let cz = 0;
+    for (const s of world.samples) {
+      cx += s.x;
+      cz += s.z;
+    }
+    cx /= world.samples.length;
+    cz /= world.samples.length;
+    const mat = new THREE.MeshStandardMaterial({ color: 0xb3a18c, roughness: 1, metalness: 0 });
+    const rng = mulberry32(3);
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2 + rng() * 0.25;
+      const dist = 170 + rng() * 110;
+      const geo = new THREE.SphereGeometry(1, 22, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+      const mesh = new THREE.Mesh(geo, mat);
+      const w = 48 + rng() * 90;
+      const h = 14 + rng() * (i % 3 === 0 ? 62 : 36);
+      mesh.scale.set(w, h, w * (0.65 + rng() * 0.55));
+      const x = cx + Math.cos(ang) * dist;
+      const z = cz + Math.sin(ang) * dist;
+      mesh.position.set(x, heightAt(world, x, z) - 1.5, z);
+      mesh.receiveShadow = true;
+      this.stage.add(mesh);
+    }
+  }
+
   private scatter(
     name: string,
     geo: THREE.BufferGeometry,
     mat: THREE.Material,
-    places: { x: number; y: number; z: number; s: number; ry: number }[],
+    places: { x: number; y: number; z: number; s: number; ry: number; flat?: number; wide?: number; deep?: number; tint?: number }[],
   ) {
     if (!places.length) return;
     const mesh = new THREE.InstancedMesh(geo, mat, places.length);
@@ -876,14 +959,18 @@ export class CourseView {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
     places.forEach((p, i) => {
       dummy.position.set(p.x, p.y, p.z);
       dummy.rotation.set(0, p.ry, 0);
-      dummy.scale.setScalar(p.s);
+      dummy.scale.set(p.s * (p.wide ?? 1), p.s * (p.flat ?? 1), p.s * (p.deep ?? 1));
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
+      color.setHex(p.tint ?? 0xffffff);
+      mesh.setColorAt(i, color);
     });
     mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     this.stage.add(mesh);
   }
 
@@ -917,20 +1004,27 @@ export class CourseView {
       }));
       if (world.id === "hellas") {
         const rng = mulberry32(19);
-        for (let i = 0; i < 140; i++) {
+        const tints = [0xc8b49a, 0xb7a48c, 0x9a8b78, 0xd2c2ac];
+        for (let i = 0; i < 220; i++) {
           const s = world.samples[Math.floor(rng() * world.samples.length)]!;
           const side = rng() < 0.5 ? -1 : 1;
-          const lat = side * (world.halfWidth + 1.4 + rng() * 22);
-          const x = s.x + s.lx * lat;
-          const z = s.z + s.lz * lat;
+          const lat = side * (world.halfWidth * 0.35 + rng() * 28);
+          const x = s.x + s.lx * lat + s.tx * (rng() - 0.5) * 6;
+          const z = s.z + s.lz * lat + s.tz * (rng() - 0.5) * 6;
           const q = projectGeom(world, x, z);
-          if (q.dist < world.halfWidth + 0.8) continue;
+          if (q.dist < 1.6) continue;
+          const onRoad = q.dist < world.halfWidth + 0.4;
+          const slab = rng() < 0.72;
           places.push({
             x,
             y: heightAt(world, x, z),
             z,
-            s: 0.18 + rng() * (rng() < 0.12 ? 1.4 : 0.55),
+            s: onRoad ? 0.55 + rng() * 1.3 : slab ? 0.8 + rng() * 2.2 : 0.3 + rng() * 0.8,
             ry: rng() * 6,
+            flat: onRoad ? 0.07 + rng() * 0.05 : slab ? 0.14 + rng() * 0.18 : 0.45,
+            wide: slab ? 1.5 + rng() * 1.2 : 1,
+            deep: slab ? 1.2 + rng() * 0.7 : 1,
+            tint: tints[i % tints.length],
           });
         }
       }

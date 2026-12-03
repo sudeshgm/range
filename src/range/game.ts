@@ -15,6 +15,7 @@ export type GameHandle = {
   loadTrace: (data: unknown) => void;
   exportActions: () => void;
   setInstruction: (text: string) => void;
+  attachEye: (canvas: HTMLCanvasElement) => void;
   vlaFrame: () => Float32Array;
   dispose: () => void;
 };
@@ -421,6 +422,7 @@ export function startGame(canvas: HTMLCanvasElement, hooks: Hooks): GameHandle {
       setVlaInstruction(text);
       emit();
     },
+    attachEye: (canvas) => view.attachEye(canvas),
     vlaFrame: () => vlaFrame(),
     dispose: () => {
       disposed = true;

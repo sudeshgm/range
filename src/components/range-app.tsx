@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { GameHandle } from "@/range/game";
 import type { CameraMode, DriverId, HudState, WorldId } from "@/range/types";
-import { VLA_CAM_H, VLA_CAM_W, VLA_LINES } from "@/range/vla";
+import { VLA_LINES } from "@/range/vla";
 
 const WORLDS: { id: WorldId; label: string }[] = [
   { id: "hellas", label: "Hellas" },
@@ -41,24 +41,10 @@ export function RangeApp() {
         },
       });
       gameRef.current = handle;
+      if (eyeRef.current) handle.attachEye(eyeRef.current);
     });
-    const eye = eyeRef.current;
-    const ctx = eye?.getContext("2d");
-    const timer = window.setInterval(() => {
-      const img = gameRef.current?.vlaFrame();
-      if (!img || !eye || !ctx) return;
-      const pixels = ctx.createImageData(VLA_CAM_W, VLA_CAM_H);
-      for (let i = 0; i < VLA_CAM_W * VLA_CAM_H; i++) {
-        pixels.data[i * 4] = Math.round((img[i * 3] ?? 0) * 255);
-        pixels.data[i * 4 + 1] = Math.round((img[i * 3 + 1] ?? 0) * 255);
-        pixels.data[i * 4 + 2] = Math.round((img[i * 3 + 2] ?? 0) * 255);
-        pixels.data[i * 4 + 3] = 255;
-      }
-      ctx.putImageData(pixels, 0, 0);
-    }, 180);
     return () => {
       dead = true;
-      window.clearInterval(timer);
       handle?.dispose();
       gameRef.current = null;
     };
@@ -140,12 +126,10 @@ export function RangeApp() {
           </div>
           <canvas
             ref={eyeRef}
-            width={VLA_CAM_W}
-            height={VLA_CAM_H}
-            className="mt-2 h-16 w-32 border border-line bg-bg"
-            style={{ imageRendering: "pixelated" }}
-            aria-label="What the tiny VLA sees"
+            className="mt-2 aspect-video w-full border border-line bg-bg"
+            aria-label="Onboard camera of the selected car"
           />
+          <p className="mt-1 text-xs text-muted">Onboard camera of the selected car, the view in front of it.</p>
         </div>
 
         <dl className="grid grid-cols-3 gap-2 text-sm">
