@@ -2,14 +2,14 @@
 
 Run a real forward. Do not invent steer, throttle, or brake. Do not download the NAVSIM metric caches.
 
-Repo https://github.com/sudeshgm/range branch `main`.
+Repo https://github.com/sudeshgm/range branch `main` at SHA `0a34cd99f779c1d42794ce7f8f116400e9f408b6`.
 
 ```bash
 cd /kaggle/working
 rm -rf range
 git clone https://github.com/sudeshgm/range.git
 cd range
-git checkout main
+git checkout 0a34cd99f779c1d42794ce7f8f116400e9f408b6
 git log -1 --format=%H > /kaggle/working/commit.txt
 nvidia-smi > /kaggle/working/nvidia_smi.txt
 python3 -m pip install --quiet einops pyyaml huggingface_hub
