@@ -1,0 +1,19 @@
+{
+  "paid": 0,
+  "smoke": true,
+  "clip": null,
+  "rovers": {
+    "djepa": {
+      "state": "blocked",
+      "why": "perception-free ViT-L weights not on this machine"
+    },
+    "ipad": {
+      "state": "blocked",
+      "why": "ResNet-34 iPad weights not on this machine"
+    },
+    "sgdrive": {
+      "state": "blocked",
+      "why": "SGDrive-2B weights were not public when this job was written"
+    }
+  }
+}

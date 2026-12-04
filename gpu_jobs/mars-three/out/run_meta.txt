@@ -1,0 +1,36 @@
+rc=0 wall_s=0 paid=0
+
+platform=modal suduec74 (ephemeral detached app gpubot-range-mars-three-smoke, fc-01M90W318RWN0WT9P58JJVRBXY), gpu=T4:2
+range_main_sha=30907b180df3b0eab57fe66adfdc6a845d86564c
+command=python3 gpu_jobs/mars-three/infer.py --smoke
+torch=not installed in the Modal image; not installed by this job (rule: do not pip-install torch). infer.py uses only the stdlib.
+kaggle=hiddenslave/range-mars-three-smoke pushed 20:15 IST, still QUEUED (no GPU allocated); not used for this result
+
+--- nvidia-smi ---
+Fri Dec  4 16:12:14 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 620.70.06              KMD Version: 620.70.06     CUDA UMD Version: 13.5     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  Tesla T4                       On  |   00000000:00:07.0 Off |                    0 |
+| N/A   54C    P8             11W /   70W |       3MiB /  15360MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+|   1  Tesla T4                       On  |   00000000:00:08.0 Off |                    0 |
+| N/A   50C    P8             10W /   70W |       3MiB /  15360MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+--- nvidia-smi -L ---
+GPU 0: Tesla T4 (UUID: GPU-2d30f29e-bf29-1495-b682-b6be3376b95e)
+GPU 1: Tesla T4 (UUID: GPU-8c4eccb1-6179-e2fe-4c91-a6ab3ef6663f)

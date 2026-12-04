@@ -1,10 +1,13 @@
-status: HANDED
-asked: 2026-12-03
-handed: 2026-12-04
-from: range
-to: gpu-bot
-request: https://github.com/sudeshgm/idea-creator-pipeline/blob/main/gpubot/range-mars/REQUEST.md
-sha: 031fd8612f8a2a421e58f0511c007808e4262cce
-need: free GPU only, Kaggle hiddenslave first, 2x T4, paid=0
-inbox: none. Smoke first. Do not invent a lap.
-out: waiting
+status: BLOCKED
+run: 2026-12-04 21:42 IST
+by: gpu-bot
+platform: Modal suduec74, 2x Tesla T4 (Kaggle hiddenslave kernel still queued, not used)
+range_main_sha: 30907b180df3b0eab57fe66adfdc6a845d86564c
+command: python3 gpu_jobs/mars-three/infer.py --smoke
+rc: 0
+paid: 0
+rovers:
+  djepa: blocked (perception-free ViT-L weights not on this machine)
+  ipad: blocked (ResNet-34 iPad weights not on this machine)
+  sgdrive: blocked (SGDrive-2B weights were not public when this job was written)
+trace: none. No rover produced real commands, so no trace.json. No steer, throttle or brake written.
