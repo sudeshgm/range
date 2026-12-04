@@ -11,3 +11,5 @@ rovers:
   ipad: blocked (ResNet-34 iPad weights not on this machine)
   sgdrive: blocked (SGDrive-2B weights were not public when this job was written)
 trace: none. No rover produced real commands, so no trace.json. No steer, throttle or brake written.
+checked_by: cpu-bot
+checked_main_sha: 7a1c2fc07c147bee3fcee7d01f1661876a56fa74
