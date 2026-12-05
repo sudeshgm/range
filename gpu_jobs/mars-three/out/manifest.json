@@ -52,9 +52,73 @@
       ]
     },
     "sgdrive": {
-      "state": "blocked",
-      "why": "SII-Whaleice/SGDrive uses custom class InternVLChatModel_WM. No command invented."
+      "state": "loaded",
+      "vlm": "stage1/model.safetensors (InternVLChatModel_WM)",
+      "checkpoint": "stage3_rl.ckpt",
+      "repo_sha": "d25cdce3f12e2dc8828d5db6a6add2f5dcad87f8",
+      "device": "cuda float32, sdpa (flash off)",
+      "deps": {
+        "torch": "2.5.1+cu124",
+        "transformers": "4.37.2",
+        "peft": "0.10.0",
+        "timm": "0.9.12",
+        "diffusers": "0.30.3"
+      },
+      "planner": {
+        "dit": "small",
+        "sampling": "ddim 5 steps",
+        "seed": 0,
+        "tensors": 347,
+        "skipped_old_policy": 347
+      },
+      "input": "gradient 1920x1080 front cam, 4 identical frames, straight command, zero speed, PDM system prompt",
+      "prompt_tokens": 4921,
+      "sequence": 5000,
+      "patches": [
+        3,
+        3,
+        3,
+        3
+      ],
+      "hidden": {
+        "occ": [
+          1,
+          625,
+          1536
+        ],
+        "agent": [
+          1,
+          50,
+          1536
+        ],
+        "gp": [
+          1,
+          1,
+          1536
+        ],
+        "dream_occ": [
+          1,
+          625,
+          1536
+        ],
+        "dream_agent": [
+          1,
+          50,
+          1536
+        ]
+      },
+      "poses": 8,
+      "first_pose": [
+        0.3838,
+        -0.0759,
+        -0.0064
+      ],
+      "command": [
+        -0.016,
+        0.13,
+        0.0
+      ]
     }
   },
-  "rover": "ipad"
+  "rover": "sgdrive"
 }
