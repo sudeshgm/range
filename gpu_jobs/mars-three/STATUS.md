@@ -13,3 +13,4 @@ rovers:
   sgdrive: blocked (SII-Whaleice/SGDrive uses custom class InternVLChatModel_WM. No command invented.)
 trace: out/trace.json holds the single djepa command from the real forward. No commands for ipad or sgdrive.
 note: Kaggle T4x2 (Python 3.13) fails this runner: Drive-JEPA StateSE2Index (@classmethod @property) needs Python <= 3.12. See out/run_meta.txt.
+cpu-bot checked: manifest matches, every rover loaded or blocked. 2026-12-05
