@@ -4,14 +4,14 @@ Run on Kaggle only. Do not use Modal. The December Modal cap is $24.94 of $27, a
 
 Python 3.13 is fine. The heading-index crash is fixed in this runner.
 
-Repo https://github.com/sudeshgm/range branch `main`.
+Repo https://github.com/sudeshgm/range branch `main` at SHA 14376f5f825898de29cb3ae6f7f0c4fffba63fc9.
 
 ```bash
 cd /kaggle/working
 rm -rf range
 git clone https://github.com/sudeshgm/range.git
 cd range
-git checkout main
+git checkout 14376f5f825898de29cb3ae6f7f0c4fffba63fc9
 git log -1 --format=%H > /kaggle/working/commit.txt
 nvidia-smi > /kaggle/working/nvidia_smi.txt
 python3 -m pip install --quiet einops pyyaml huggingface_hub
