@@ -19,22 +19,19 @@ if want djepa; then
     drive_jepa_perception_free_agent_vitl.ckpt \
     vitl_merge_3dataset_e50.pt \
     --repo-type dataset \
-    --local-dir "$W/djepa" || { echo "FAILED: djepa download" >&2; fail=1; }
+    --local-dir "$W/djepa" ${HF_TOKEN:+--token "$HF_TOKEN"} || { echo "FAILED: djepa download" >&2; fail=1; }
 fi
 
 if want sgdrive; then
+  # SII-Whaleice/SGDrive is public (not gated, checked 2026-12-05). HF_TOKEN is used if set.
+  # Inference needs the stage-1 VLM dir and the final RL planner; stage2_h20_171.ckpt is not used.
   mkdir -p "$W/sgdrive"
-  EXPECT+=(sgdrive/stage2_h20_171.ckpt sgdrive/stage3_rl.ckpt sgdrive/stage1/model.safetensors
-           sgdrive/stage1/config.json sgdrive/stage1/tokenizer_config.json sgdrive/stage1/vocab.json sgdrive/stage1/merges.txt)
-  hf download SII-Whaleice/SGDrive \
-    stage2_h20_171.ckpt \
-    stage3_rl.ckpt \
-    stage1/model.safetensors \
-    stage1/config.json \
-    stage1/tokenizer_config.json \
-    stage1/vocab.json \
-    stage1/merges.txt \
-    --local-dir "$W/sgdrive" || { echo "FAILED: sgdrive download" >&2; fail=1; }
+  SG_FILES=(stage1/model.safetensors stage1/config.json stage1/tokenizer_config.json stage1/vocab.json
+            stage1/merges.txt stage1/added_tokens.json stage1/special_tokens_map.json
+            stage1/generation_config.json stage3_rl.ckpt)
+  for f in "${SG_FILES[@]}"; do EXPECT+=("sgdrive/$f"); done
+  hf download SII-Whaleice/SGDrive "${SG_FILES[@]}" \
+    --local-dir "$W/sgdrive" ${HF_TOKEN:+--token "$HF_TOKEN"} || { echo "FAILED: sgdrive download" >&2; fail=1; }
 fi
 
 if want ipad; then
@@ -53,7 +50,12 @@ import hashlib, json, os, sys
 from pathlib import Path
 root, job, expect = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
 # Known digests (from Kaggle weights.json, 74b6c90). A gdown quota page would not match.
-known = {"ipad/navsim.ckpt": "aa0c6eb493c9641070829732df51da0ecfc7ace0b0dc974682f241d2594db82d"}
+known = {
+    "ipad/navsim.ckpt": "aa0c6eb493c9641070829732df51da0ecfc7ace0b0dc974682f241d2594db82d",
+    # LFS sha256 from the Hugging Face API for SII-Whaleice/SGDrive (main)
+    "sgdrive/stage1/model.safetensors": "0a483311eff40bd6f058c0d6c8d84f467d0faec31f1d2581e03f08f891c5a00f",
+    "sgdrive/stage3_rl.ckpt": "028f1e0ba974a890214e3a820790fbb4ac2ebe304f989f14553aacbc6f6cfe98",
+}
 rows = []
 for path in sorted(root.rglob("*")):
     if not path.is_file() or ".cache" in path.parts:
