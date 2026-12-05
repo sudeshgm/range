@@ -5,18 +5,42 @@
   "rovers": {
     "djepa": {
       "state": "loaded",
+      "mode": "mars",
       "checkpoint": "drive_jepa_perception_free_agent_vitl.ckpt",
       "encoder": "vitl_merge_3dataset_e50.pt",
-      "poses": 8,
+      "repo_sha": "548bb8215e3aae18e162a0f12f1ba83b4d3eb57e",
+      "input": "rendered Hellas frames (cam_f0 512x256), ego status from the simulated plant, route command",
+      "steps": 20,
+      "dt": 0.5,
+      "world_json": "2ffd0b6f29226f0c",
+      "port_check": {
+        "height_max_err": 1.9539925233402755e-13,
+        "index_mismatch": 0,
+        "plant_max_err": 5.684341886080802e-14
+      },
+      "renderer": "torch ray-march on cuda",
+      "seconds": {
+        "load": 20.5,
+        "render": 47.4,
+        "forward": 10.5
+      },
+      "distance_m": 0.08,
+      "final_v": 0.0,
+      "on_road": true,
       "first_pose": [
-        0.0042,
-        0.0006,
-        -0.0036
+        -0.0095,
+        -0.0005,
+        -0.0014
       ],
       "command": [
-        -0.009,
+        -0.2775,
         0.0,
-        1.0
+        0.0081
+      ],
+      "commands": 20,
+      "frames": [
+        "frames/djepa_step00_cam_f0.png",
+        "frames/djepa_step19_cam_f0.png"
       ]
     },
     "ipad": {
@@ -120,5 +144,6 @@
       ]
     }
   },
-  "rover": "sgdrive"
+  "rover": "djepa",
+  "mode": "mars"
 }
