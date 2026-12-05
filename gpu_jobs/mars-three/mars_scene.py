@@ -1,0 +1,886 @@
+#!/usr/bin/env python3
+"""Headless Hellas (Mars) scene for the closed-loop rovers: world, plant and camera renderer.
+
+The world is the viewer's own: scripts/mars-world/export.ts runs src/range/worlds.ts + plant.ts under node and bakes
+the track samples, hazards, spawn poses and dressing props into mars/hellas.json. This file ports, line for line,
+worlds.ts heightAt/projectGeom and plant.ts stepCar/resolveSolids (checked against reference values stored in that
+JSON), and renders camera frames by ray-marching the same height function, textured with the viewer's
+public/assets/ground/slabs_diff.jpg + its Mars "rust" shader tint, the sky dome shader, exp2 fog and ACES tone
+mapping. Rendering is plain torch (CUDA if present, else CPU): no OpenGL, EGL or OSMesa needed on Kaggle.
+
+  python3 gpu_jobs/mars-three/mars_scene.py --check            # port vs. TypeScript reference values
+  python3 gpu_jobs/mars-three/mars_scene.py --sample DIR        # render every rover's cameras at spawn
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+JOB = Path(__file__).resolve().parent
+ROOT = JOB.parents[1]
+WORLD_JSON = JOB / "mars" / "hellas.json"
+TEXTURE = ROOT / "public" / "assets" / "ground" / "slabs_diff.jpg"  # view.ts dress(): hellas ground = road = "slabs"
+CELL = 28
+WHEELBASE = 2.8
+TRACK = 1.6
+BODY = 2.05
+SKIN = 0.9
+TICK = 1.0 / 60.0  # game.ts STEP
+
+# ---------------------------------------------------------------- noise (worlds.ts hash2/noise/fbm, uint32 exact)
+
+M32 = 0xFFFFFFFF
+
+
+def _hash2(ix: int, iz: int) -> float:
+    n = ((ix & M32) * 374761393 + (iz & M32) * 668265263) & M32
+    n = (n ^ (n >> 13)) & M32
+    n = (n * 1274126177) & M32
+    return ((n ^ (n >> 16)) & M32) / 4294967296.0
+
+
+def _noise(x: float, z: float) -> float:
+    x0 = math.floor(x)
+    z0 = math.floor(z)
+    fx = x - x0
+    fz = z - z0
+    sx = fx * fx * (3 - 2 * fx)
+    sz = fz * fz * (3 - 2 * fz)
+    a = _hash2(x0, z0)
+    b = _hash2(x0 + 1, z0)
+    c = _hash2(x0, z0 + 1)
+    d = _hash2(x0 + 1, z0 + 1)
+    return a + (b - a) * sx + (c - a) * sz + (a - b - c + d) * sx * sz
+
+
+def fbm(x: float, z: float) -> float:
+    a = 0.0
+    w = 0.5
+    f = 1.0
+    for _ in range(5):
+        a += w * _noise(x * f, z * f)
+        w *= 0.5
+        f *= 2
+    return a
+
+
+def _hash2_v(ix: np.ndarray, iz: np.ndarray) -> np.ndarray:
+    a = (ix.astype(np.int64) & M32).astype(np.uint64)
+    b = (iz.astype(np.int64) & M32).astype(np.uint64)
+    n = (a * np.uint64(374761393) + b * np.uint64(668265263)) & np.uint64(M32)
+    n = (n ^ (n >> np.uint64(13))) & np.uint64(M32)
+    n = (n * np.uint64(1274126177)) & np.uint64(M32)
+    return ((n ^ (n >> np.uint64(16))) & np.uint64(M32)).astype(np.float64) / 4294967296.0
+
+
+def fbm_v(x: np.ndarray, z: np.ndarray) -> np.ndarray:
+    out = np.zeros_like(x, dtype=np.float64)
+    w, f = 0.5, 1.0
+    for _ in range(5):
+        xs, zs = x * f, z * f
+        x0, z0 = np.floor(xs), np.floor(zs)
+        fx, fz = xs - x0, zs - z0
+        sx, sz = fx * fx * (3 - 2 * fx), fz * fz * (3 - 2 * fz)
+        a = _hash2_v(x0, z0)
+        b = _hash2_v(x0 + 1, z0)
+        c = _hash2_v(x0, z0 + 1)
+        d = _hash2_v(x0 + 1, z0 + 1)
+        out += w * (a + (b - a) * sx + (c - a) * sz + (a - b - c + d) * sx * sz)
+        w *= 0.5
+        f *= 2
+    return out
+
+
+def srgb_to_linear(c):
+    c = np.asarray(c, dtype=np.float64)
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def hex_linear(text: str) -> np.ndarray:
+    text = text.lstrip("#")
+    return srgb_to_linear([int(text[i:i + 2], 16) / 255.0 for i in (0, 2, 4)])
+
+
+# ---------------------------------------------------------------- world
+
+
+class World:
+    def __init__(self, path: Path = WORLD_JSON, check_sources: bool = True) -> None:
+        raw = path.read_bytes()
+        data = json.loads(raw)
+        self.digest = hashlib.sha256(raw).hexdigest()[:16]
+        if check_sources:
+            stale = []
+            for rel, want in data["sources"].items():
+                src = ROOT / rel
+                if src.exists() and hashlib.sha256(src.read_bytes()).hexdigest() != want:
+                    stale.append(rel)
+            if stale:
+                raise SystemExit(
+                    f"{path.name} is stale for {stale}. Regenerate: node --experimental-strip-types "
+                    "--import ./scripts/mars-world/register.mjs scripts/mars-world/export.ts"
+                )
+        self.data = data
+        spec = data["world"]
+        self.spec = spec
+        self.g = spec["g"]
+        self.mu_road = spec["muRoad"]
+        self.mu_off = spec["muOff"]
+        self.half = spec["halfWidth"]
+        self.shoulder = spec["shoulder"]
+        self.length = spec["length"]
+        self.berm = spec["berm"]
+        self.curbs = spec["curbs"]
+        self.wall = spec["wall"]
+        self.grade = spec["grade"]
+        self.detail = spec["detail"]
+        s = data["samples"]
+        self.s = {k: np.asarray(v, dtype=np.float64) for k, v in s.items()}
+        self.n = len(self.s["x"])
+        self.sx = self.s["x"].tolist()
+        self.sz = self.s["z"].tolist()
+        self.hazards = data["hazards"]
+        self.pits = [h for h in self.hazards if h["kind"] == "pit"]
+        self.solids = [h for h in self.hazards if h["kind"] != "pit"]
+        self.hash: dict[int, list[int]] = {}
+        for i, (x, z) in enumerate(zip(self.sx, self.sz)):
+            self.hash.setdefault(math.floor(x / CELL) * 8192 + math.floor(z / CELL), []).append(i)
+        self.spawn = {c["id"]: c for c in data["spawn"]}
+        self.props = data["props"]
+
+    # worlds.ts projectGeom (exact, scalar)
+    def project_index(self, x: float, z: float) -> int:
+        ix = math.floor(x / CELL)
+        iz = math.floor(z / CELL)
+        best, best_d = 0, math.inf
+        sx, sz = self.sx, self.sz
+        for dx in range(-2, 3):
+            for dz in range(-2, 3):
+                arr = self.hash.get((ix + dx) * 8192 + (iz + dz))
+                if not arr:
+                    continue
+                for i in arr:
+                    d = (x - sx[i]) ** 2 + (z - sz[i]) ** 2
+                    if d < best_d:
+                        best_d, best = d, i
+        if best_d > 36 * 36:
+            def consider(i: int) -> None:
+                nonlocal best, best_d
+                d = (x - sx[i]) ** 2 + (z - sz[i]) ** 2
+                if d < best_d:
+                    best_d, best = d, i
+            for i in range(0, self.n, 8):
+                consider(i)
+            for i in range(max(0, best - 10), min(self.n - 1, best + 10) + 1):
+                consider(i)
+        return best
+
+    def project(self, x: float, z: float) -> dict:
+        i = self.project_index(x, z)
+        s = self.s
+        lateral = (x - s["x"][i]) * s["lx"][i] + (z - s["z"][i]) * s["lz"][i]
+        return {"index": i, "s": float(s["s"][i]), "lateral": float(lateral), "dist": abs(float(lateral)),
+                "tx": float(s["tx"][i]), "tz": float(s["tz"][i]), "lx": float(s["lx"][i]), "lz": float(s["lz"][i]),
+                "roadH": float(s["roadH"][i]), "ground": int(s["ground"][i])}
+
+    # worlds.ts heightAt (exact, scalar)
+    def height(self, x: float, z: float) -> float:
+        q = self.project(x, z)
+        detail = (fbm(x * 0.045, z * 0.045) - 0.5) * self.detail
+        low = (fbm(x * 0.007, z * 0.007) - 0.45) * self.grade * 0.35
+        h = q["roadH"] + low + detail
+        shoulder = self.half + self.shoulder
+        dist = q["dist"]
+        if dist < shoulder:
+            t = 0.0 if dist <= self.half else (dist - self.half) / self.shoulder
+            u = t * t * (3 - 2 * t)
+            h = q["roadH"] * (1 - u) + h * u
+        if self.berm and abs(dist - self.half) < 0.85:
+            e = 1 - abs(dist - self.half) / 0.85
+            h += 0.28 * e * e
+        ground = q["ground"]
+        if ground == 2 and dist < self.half + 0.6:
+            e = max(0.0, 1 - dist / (self.half + 0.2))
+            h -= 0.28 * e
+        elif ground == 1 and dist < self.half:
+            h -= 0.07
+        if self.curbs and abs(dist - self.half) < 0.4:
+            e = 1 - abs(dist - self.half) / 0.4
+            h += 0.06 * e
+        for hz in self.pits:
+            dx = x - hz["x"]
+            dz = z - hz["z"]
+            r2 = dx * dx + dz * dz
+            r = hz["radius"]
+            if r2 >= r * r:
+                continue
+            u = math.sqrt(r2) / r
+            rim = math.exp(-((u - 0.84) * (u - 0.84)) / 0.0075) * 0.22
+            bowl = math.cos((u / 0.93) * math.pi * 0.5) ** 1.25 if u < 0.93 else 0.0
+            h += rim + hz["depth"] * bowl
+        return h
+
+    # Vectorised heightAt for the render grid. Nearest sample by exact nearest neighbour (the TS hash search finds
+    # the same sample everywhere near the track; far off-track it may pick a different, equally distant one).
+    def fields_v(self, x: np.ndarray, z: np.ndarray) -> dict:
+        pts = np.stack([x.ravel(), z.ravel()], 1)
+        idx = _nearest(np.stack([self.s["x"], self.s["z"]], 1), pts).reshape(x.shape)
+        s = self.s
+        lateral = (x - s["x"][idx]) * s["lx"][idx] + (z - s["z"][idx]) * s["lz"][idx]
+        dist = np.abs(lateral)
+        road_h = s["roadH"][idx]
+        ground = s["ground"][idx].astype(np.int64)
+        detail = (fbm_v(x * 0.045, z * 0.045) - 0.5) * self.detail
+        low = (fbm_v(x * 0.007, z * 0.007) - 0.45) * self.grade * 0.35
+        h = road_h + low + detail
+        shoulder = self.half + self.shoulder
+        t = np.where(dist <= self.half, 0.0, (dist - self.half) / self.shoulder)
+        u = t * t * (3 - 2 * t)
+        h = np.where(dist < shoulder, road_h * (1 - u) + h * u, h)
+        if self.berm:
+            e = 1 - np.abs(dist - self.half) / 0.85
+            h = h + np.where(np.abs(dist - self.half) < 0.85, 0.28 * e * e, 0.0)
+        e2 = np.maximum(0.0, 1 - dist / (self.half + 0.2))
+        m2 = (ground == 2) & (dist < self.half + 0.6)
+        m1 = (~m2) & (ground == 1) & (dist < self.half)
+        h = h - np.where(m2, 0.28 * e2, 0.0) - np.where(m1, 0.07, 0.0)
+        if self.curbs:
+            e = 1 - np.abs(dist - self.half) / 0.4
+            h = h + np.where(np.abs(dist - self.half) < 0.4, 0.06 * e, 0.0)
+        for hz in self.pits:
+            r2 = (x - hz["x"]) ** 2 + (z - hz["z"]) ** 2
+            r = hz["radius"]
+            m = r2 < r * r
+            if not m.any():
+                continue
+            u = np.sqrt(r2[m]) / r
+            rim = np.exp(-((u - 0.84) ** 2) / 0.0075) * 0.22
+            bowl = np.where(u < 0.93, np.cos(np.minimum(u, 0.93) / 0.93 * np.pi * 0.5).clip(0) ** 1.25, 0.0)
+            h[m] += rim + hz["depth"] * bowl
+        return {"h": h, "lateral": lateral, "roadH": road_h, "ground": ground}
+
+
+def _nearest(ref: np.ndarray, pts: np.ndarray) -> np.ndarray:
+    try:
+        from scipy.spatial import cKDTree
+
+        return cKDTree(ref).query(pts)[1]
+    except ImportError:
+        out = np.empty(len(pts), dtype=np.int64)
+        for i in range(0, len(pts), 65536):
+            p = pts[i:i + 65536]
+            d = ((p[:, None, :] - ref[None]) ** 2).sum(-1)
+            out[i:i + 65536] = d.argmin(1)
+        return out
+
+
+# ---------------------------------------------------------------- plant (plant.ts, exact)
+
+
+def clamp(v: float, lo: float, hi: float) -> float:
+    return max(lo, min(hi, v))
+
+
+def basis(yaw: float) -> tuple[float, float, float, float]:
+    return -math.sin(yaw), -math.cos(yaw), -math.cos(yaw), math.sin(yaw)  # fx, fz, lx, lz
+
+
+def _sign(v: float) -> float:
+    return (v > 0) - (v < 0)
+
+
+@dataclass
+class Car:
+    id: str
+    x: float
+    z: float
+    yaw: float
+    v: float = 0.0
+    wheel: float = 0.0
+    throttle: float = 0.0
+    brake: float = 0.0
+    pitch: float = 0.0
+    roll: float = 0.0
+    slip: float = 0.0
+    h: float = 0.0
+    prevH: float = 0.0
+    bite: float = 0.0
+    onRoad: bool = True
+    extra: dict = field(default_factory=dict)
+
+    @classmethod
+    def spawn(cls, world: World, rover: str) -> "Car":
+        s = world.spawn[rover]
+        return cls(id=rover, x=s["x"], z=s["z"], yaw=s["yaw"], h=s["h"], prevH=s["h"], pitch=s["pitch"], roll=s["roll"])
+
+
+def mu_here(world: World, dist: float, h: float, road_h: float, ground: int = 0) -> tuple[float, bool]:
+    in_lane = dist < world.half
+    mu = world.mu_road if in_lane else world.mu_off
+    drop = max(0.0, road_h - h)
+    if drop > 0.15:
+        mu *= clamp(1 - drop * 0.28, 0.5, 1)
+    if in_lane and ground == 1:
+        mu *= 0.5
+    if in_lane and ground == 2:
+        mu *= 0.32
+    return mu, in_lane
+
+
+def slope_along(world: World, x: float, z: float, yaw: float) -> float:
+    fx, fz, _, _ = basis(yaw)
+    eps = 0.8
+    h1 = world.height(x + fx * eps, z + fz * eps)
+    h0 = world.height(x - fx * eps, z - fz * eps)
+    return -world.g * ((h1 - h0) / (2 * eps))
+
+
+def pitch_at(world: World, x: float, z: float, yaw: float) -> tuple[float, float]:
+    fx, fz, lx, lz = basis(yaw)
+    H = world.height
+    hf = (H(x + fx * 1.35 + lx * 0.75, z + fz * 1.35 + lz * 0.75) + H(x + fx * 1.35 - lx * 0.75, z + fz * 1.35 - lz * 0.75)) * 0.5
+    hr = (H(x - fx * 1.35 + lx * 0.75, z - fz * 1.35 + lz * 0.75) + H(x - fx * 1.35 - lx * 0.75, z - fz * 1.35 - lz * 0.75)) * 0.5
+    hl = (H(x + lx * 0.78, z + lz * 0.78) + H(x + fx * 0.2 + lx * 0.78, z + fz * 0.2 + lz * 0.78)) * 0.5
+    hrr = (H(x - lx * 0.78, z - lz * 0.78) + H(x + fx * 0.2 - lx * 0.78, z + fz * 0.2 - lz * 0.78)) * 0.5
+    return clamp(math.atan2(hf - hr, WHEELBASE), -0.55, 0.55), clamp(math.atan2(hl - hrr, TRACK), -0.5, 0.5)
+
+
+def max_wheel(v: float) -> float:
+    return min(0.5, 0.2 + 0.45 / (1 + v * 0.12))
+
+
+def grip_accel(throttle: float, brake: float, mu: float, g: float) -> tuple[float, float]:
+    a_max = max(0.45, mu * g)
+    return clamp(throttle * a_max * 0.45 - brake * a_max * 1.2, -a_max, a_max * 0.55), a_max
+
+
+def lerp_exp(cur: float, target: float, dt: float, tau: float) -> float:
+    return cur + (target - cur) * (1 - math.exp(-dt / tau))
+
+
+def step_car(car: Car, world: World, steer: float, throttle: float, brake: float, dt: float) -> None:
+    """plant.ts stepCar with manual=false (how the viewer replays trace.json)."""
+    lag = 1 - math.exp(-dt / 0.14)
+    target_wheel = clamp(steer, -1, 1) * max_wheel(car.v)
+    car.wheel += (target_wheel - car.wheel) * lag
+    car.throttle += (clamp(throttle, 0, 1) - car.throttle) * lag
+    car.brake += (clamp(brake, 0, 1) - car.brake) * lag
+
+    q = world.project(car.x, car.z)
+    h0 = world.height(car.x, car.z)
+    mu, on_road = mu_here(world, q["dist"], h0, q["roadH"], q["ground"])
+    slope = slope_along(world, car.x, car.z, car.yaw)
+    ax, a_max = grip_accel(car.throttle, car.brake, mu, world.g)
+    a = ax + slope - 0.011 * car.v * abs(car.v) - 0.05
+    if not on_road:
+        a -= 1.35
+    car.v = max(0.0, car.v + a * dt)
+
+    yaw_cmd = (car.v * math.tan(car.wheel)) / WHEELBASE
+    a_lat = car.v * yaw_cmd
+    lat_max = math.sqrt(max(0.0, a_max * a_max - min(a_max, abs(ax)) ** 2))
+    yaw_rate = yaw_cmd
+    slip = 0.0
+    if abs(a_lat) > lat_max and car.v > 0.4:
+        yaw_rate = (_sign(yaw_cmd) * lat_max) / car.v
+        slip = (abs(a_lat) - lat_max) / a_max
+    car.slip = lerp_exp(car.slip, slip, dt, 0.18)
+    car.v = max(0.0, car.v - car.slip * 5 * dt)
+    if q["ground"] == 2 and q["dist"] < world.half + 0.4:
+        car.v = max(0.0, car.v - 7 * dt)
+    elif q["ground"] == 1 and q["dist"] < world.half:
+        car.v = max(0.0, car.v - 1.6 * dt)
+    car.yaw += yaw_rate * dt
+
+    fx, fz, lx, lz = basis(car.yaw)
+    slide = -(_sign(yaw_cmd) or 1) * car.slip * min(car.v, 12)
+    car.x += (fx * car.v + lx * slide) * dt
+    car.z += (fz * car.v + lz * slide) * dt
+
+    q2 = world.project(car.x, car.z)
+    if world.wall is not None and q2["dist"] > world.half + world.wall:
+        pen = q2["dist"] - (world.half + world.wall)
+        sign = _sign(q2["lateral"]) or 1
+        car.x -= q2["lx"] * sign * pen
+        car.z -= q2["lz"] * sign * pen
+        car.v *= max(0.62, 1 - pen * 0.25)
+        q2 = world.project(car.x, car.z)
+
+    h = world.height(car.x, car.z)
+    rise = h - car.prevH
+    if rise > 0.04:
+        vert = rise / dt
+        car.v = max(0.0, car.v - max(0.0, vert - 1.2) * 0.22)
+    fall = car.prevH - h
+    drop = max(0.0, q2["roadH"] - h)
+    car.bite = max(0.0, car.bite - dt)
+    if fall > 0.05 and drop > 0.22 and car.bite <= 0:
+        car.v *= clamp(1 - fall * 3.2, 0.62, 1)
+        car.bite = 0.75
+    car.prevH = h
+    car.h = h
+    pitch, roll = pitch_at(world, car.x, car.z, car.yaw)
+    car.pitch = lerp_exp(car.pitch, pitch, dt, 0.1)
+    car.roll = lerp_exp(car.roll, roll, dt, 0.1)
+    car.onRoad = q2["dist"] < world.half
+    if not (math.isfinite(car.v) and math.isfinite(car.x)):
+        raise FloatingPointError(f"plant produced non-finite state for {car.id}")
+
+
+def _push_circle(car: Car, ox: float, oz: float, rad: float) -> None:
+    fx, fz, _, _ = basis(car.yaw)
+    along = clamp((ox - car.x) * fx + (oz - car.z) * fz, -BODY, BODY)
+    vx = car.x + fx * along - ox
+    vz = car.z + fz * along - oz
+    d = math.hypot(vx, vz) or 1e-4
+    m = rad + SKIN
+    if d >= m:
+        return
+    pen = m - d
+    car.x += (vx / d) * pen
+    car.z += (vz / d) * pen
+    if car.v > 3:
+        car.v *= 0.55 if pen > 0.4 else 0.75
+
+
+def resolve_solids(car: Car, world: World) -> None:
+    for hz in world.solids:
+        if hz["kind"] == "log" and hz.get("span") is not None and hz.get("yaw") is not None:
+            c, s = math.cos(hz["yaw"]), math.sin(hz["yaw"])
+            along = clamp((car.x - hz["x"]) * c + (car.z - hz["z"]) * s, -hz["span"], hz["span"])
+            _push_circle(car, hz["x"] + c * along, hz["z"] + s * along, hz["radius"])
+        else:
+            _push_circle(car, hz["x"], hz["z"], hz["radius"])
+
+
+def check_port(world: World) -> dict:
+    """Compare the Python port with the TypeScript reference values in hellas.json."""
+    ref = world.data["check"]
+    hmax = 0.0
+    idx_bad = 0
+    for x, z, h, index, lateral in ref["heights"]:
+        hmax = max(hmax, abs(world.height(x, z) - h))
+        idx_bad += world.project_index(x, z) != index
+    pmax = 0.0
+    for run in ref["plant"]:
+        st = run["start"]
+        car = Car(id=run["id"], x=st["x"], z=st["z"], yaw=st["yaw"], v=st["v"], wheel=st["wheel"],
+                  throttle=st["throttle"], brake=st["brake"], pitch=st["pitch"], roll=st["roll"], slip=st["slip"],
+                  h=st["h"], prevH=st["prevH"], bite=st["bite"])
+        for cmd, want in zip(run["cmds"], run["states"]):
+            for _ in range(30):
+                step_car(car, world, cmd[0], cmd[1], cmd[2], TICK)
+                resolve_solids(car, world)
+            got = [car.x, car.z, car.yaw, car.v, car.h, car.pitch, car.roll, car.wheel, car.slip]
+            pmax = max(pmax, max(abs(a - b) for a, b in zip(got, want)))
+    out = {"height_max_err": hmax, "index_mismatch": idx_bad, "plant_max_err": pmax}
+    if hmax > 1e-6 or idx_bad or pmax > 1e-4:
+        raise RuntimeError(f"Python port drifted from src/range: {out}")
+    return out
+
+
+# ---------------------------------------------------------------- cameras
+
+
+@dataclass
+class Cam:
+    """Pinhole camera on the rover body. fx/fy/cx/cy in output pixels; yaw_deg is left-positive about body up."""
+    name: str
+    width: int
+    height: int
+    fx: float
+    fy: float
+    cx: float
+    cy: float
+    yaw_deg: float = 0.0
+    forward: float = 0.0
+    up: float = 1.45
+
+
+def navsim_cam(name: str, width: int, height: int, *, crop_top: int = 0, crop_bottom: int = 0, yaw_deg: float = 0.0,
+               forward: float = 0.0, up: float = 1.45) -> Cam:
+    """NAVSIM-like 1920x1080 camera (f=1545 px, principal point 960,560), cropped then resized to width x height."""
+    src_w, src_h = 1920.0, 1080.0 - crop_top - crop_bottom
+    sx, sy = width / src_w, height / src_h
+    return Cam(name, width, height, 1545.0 * sx, 1545.0 * sy, 960.0 * sx, (560.0 - crop_top) * sy, yaw_deg, forward, up)
+
+
+def rover_cams(rover: str) -> list[Cam]:
+    if rover == "djepa":
+        # drive_jepa_features: cam_f0.image[28:-28] -> cv2.resize (512, 256); current and previous frame
+        return [navsim_cam("cam_f0", 512, 256, crop_top=28, crop_bottom=28, forward=1.05)]
+    if rover == "ipad":
+        # pad bev_feature_build: cam_b0, cam_f0, cam_l0, cam_r0 at 1920x1080, RandomScale 0.4 -> 768x432 (pad to 448)
+        return [navsim_cam(n, 768, 432, yaw_deg=y) for n, y in (("cam_b0", 180.0), ("cam_f0", 0.0), ("cam_l0", 55.0),
+                                                                ("cam_r0", -55.0))]
+    if rover == "sgdrive":
+        # sgdrive_features: cam_f0 1920x1080 file per history frame -> internvl load_image. Rendered at half size and
+        # upsampled to 1920x1080 (InternVL tiles at 448 px, so detail above 960x540 never reaches the model).
+        return [navsim_cam("cam_f0", 960, 540, forward=1.05)]
+    raise ValueError(rover)
+
+
+# ---------------------------------------------------------------- renderer
+
+
+ACES_IN = np.array([[0.59719, 0.07600, 0.02840], [0.35458, 0.90834, 0.13383], [0.04823, 0.01566, 0.83777]]).T
+ACES_OUT = np.array([[1.60475, -0.10208, -0.00327], [-0.53108, 1.10813, -0.07276], [-0.07367, -0.00605, 1.07602]]).T
+
+
+class Renderer:
+    """Ray-marches the Hellas heightfield (+ ellipsoid stand-ins for the viewer's rocks, hills and regolith)."""
+
+    def __init__(self, world: World, cache: Path, device: str | None = None, res: float = 0.25) -> None:
+        import torch
+
+        self.torch = torch
+        self.world = world
+        self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
+        spec = world.spec
+        self.horizon = hex_linear(spec["horizon"])
+        self.zenith = hex_linear(spec["zenith"])
+        self.sun_color = hex_linear(spec["sunColor"])
+        sun = np.asarray(spec["sun"], dtype=np.float64)
+        self.sun_dir = sun / np.linalg.norm(sun)
+        self.fog = spec["fog"]
+        self.exposure = spec["exposure"]
+        self.res = res
+        self.reach = world.half + world.shoulder + 8  # view.ts corridor reach (road mesh, tile 6)
+        self._grid(cache)
+        self._texture()
+        self.props = world.props
+
+    def _grid(self, cache: Path) -> None:
+        torch = self.torch
+        w = self.world
+        pad = 70.0  # view.ts terrain(): sample bounds + 70 m
+        x0, x1 = w.s["x"].min() - pad, w.s["x"].max() + pad
+        z0, z1 = w.s["z"].min() - pad, w.s["z"].max() + pad
+        nx = int(math.ceil((x1 - x0) / self.res)) + 1
+        nz = int(math.ceil((z1 - z0) / self.res)) + 1
+        path = cache / f"hellas_grid_{w.digest}_{self.res}.npz"
+        if path.exists():
+            blob = np.load(path)
+            h, lateral, road_h = blob["h"], blob["lateral"], blob["roadH"]
+        else:
+            t0 = time.time()
+            xs = x0 + np.arange(nx) * self.res
+            zs = z0 + np.arange(nz) * self.res
+            X, Z = np.meshgrid(xs, zs)
+            h = np.empty((nz, nx), np.float32)
+            lateral = np.empty((nz, nx), np.float32)
+            road_h = np.empty((nz, nx), np.float32)
+            for j in range(0, nz, 256):
+                f = w.fields_v(X[j:j + 256], Z[j:j + 256])
+                h[j:j + 256], lateral[j:j + 256], road_h[j:j + 256] = f["h"], f["lateral"], f["roadH"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            np.savez(path, h=h, lateral=lateral, roadH=road_h)
+            print(f"[mars] baked {nx}x{nz} height grid in {time.time() - t0:.1f}s -> {path}", flush=True)
+        self.x0, self.z0, self.nx, self.nz = float(x0), float(z0), nx, nz
+        # view.ts vertex shading: corridor (|lat| < reach) and terrain bowls darken where the ground drops below the road
+        dist = np.abs(lateral)
+        drop = road_h - h
+        bowl_c = np.where(drop > 0.08, np.minimum(1.0, (drop - 0.08) * 1.15), 0.0)
+        lip = np.where(h > road_h + 0.08, 0.18, 0.0)
+        shade_c = np.maximum(0.04, 1 - bowl_c * 0.96 + lip)
+        bowl_t = np.where(drop > 0.12, np.minimum(0.62, (drop - 0.12) * 0.55), 0.0)
+        shade_t = np.maximum(0.28, 1 - bowl_t * 0.85)
+        shade = np.where(dist < self.reach, shade_c, shade_t)
+        dev = self.device
+        self.H = torch.from_numpy(h.astype(np.float32)).to(dev)
+        self.L = torch.from_numpy(lateral.astype(np.float32)).to(dev)
+        self.S = torch.from_numpy(shade.astype(np.float32)).to(dev)
+        gz, gx = np.gradient(h.astype(np.float64), self.res)
+        self.GX = torch.from_numpy(gx.astype(np.float32)).to(dev)
+        self.GZ = torch.from_numpy(gz.astype(np.float32)).to(dev)
+        self.hmax = float(h.max())
+        self.hmin = float(h.min())
+
+    def _texture(self) -> None:
+        torch = self.torch
+        from PIL import Image
+
+        img = np.asarray(Image.open(TEXTURE).convert("RGB"), dtype=np.float64) / 255.0
+        lin = srgb_to_linear(img)
+        # view.ts rust(): moss correction then * (1.22, 0.7, 0.5), applied to the linear diffuse colour
+        moss = lin[..., 1] - np.maximum(lin[..., 0], lin[..., 2])
+        k = np.clip(moss * 8.0, 0, 1)[..., None]
+        lin = lin * (1 - k) + lin * np.array([1.15, 0.62, 0.45]) * k
+        lin = lin * np.array([1.22, 0.7, 0.5])
+        levels = [lin.astype(np.float32)]
+        while levels[-1].shape[0] > 1:
+            a = levels[-1]
+            levels.append(0.25 * (a[0::2, 0::2] + a[1::2, 0::2] + a[0::2, 1::2] + a[1::2, 1::2]))
+        self.tex = [torch.from_numpy(np.ascontiguousarray(t)).to(self.device) for t in levels]
+        self.tex_size = img.shape[0]
+
+    # ---- sampling helpers
+    def _bilinear(self, grid, x, z):
+        torch = self.torch
+        gx = (x - self.x0) / self.res
+        gz = (z - self.z0) / self.res
+        gx = gx.clamp(0, self.nx - 1.001)
+        gz = gz.clamp(0, self.nz - 1.001)
+        i = gx.floor().long()
+        j = gz.floor().long()
+        fx = gx - i
+        fz = gz - j
+        a = grid[j, i]
+        b = grid[j, i + 1]
+        c = grid[j + 1, i]
+        d = grid[j + 1, i + 1]
+        return (a * (1 - fx) + b * fx) * (1 - fz) + (c * (1 - fx) + d * fx) * fz
+
+    def _inside(self, x, z):
+        return (x >= self.x0) & (x <= self.x0 + (self.nx - 1) * self.res) & (z >= self.z0) & (z <= self.z0 + (self.nz - 1) * self.res)
+
+    def _tex(self, u, v, level):
+        """Trilinear lookup, RepeatWrapping, three.js flipY (v=0 is the bottom row)."""
+        torch = self.torch
+        out = torch.zeros(u.shape + (3,), device=self.device)
+        lv = level.clamp(0, len(self.tex) - 1.0)
+        l0 = lv.floor().long()
+        fr = (lv - l0)[:, None]
+        for L in range(len(self.tex)):
+            m = l0 == L
+            if not m.any():
+                continue
+            a = self._tex_level(L, u[m], v[m])
+            b = self._tex_level(min(L + 1, len(self.tex) - 1), u[m], v[m])
+            out[m] = a * (1 - fr[m]) + b * fr[m]
+        return out
+
+    def _tex_level(self, L, u, v):
+        t = self.tex[L]
+        size = t.shape[0]
+        px = (u - u.floor()) * size - 0.5
+        py = (1 - (v - v.floor())) * size - 0.5
+        i = px.floor().long()
+        j = py.floor().long()
+        fx = (px - i)[:, None]
+        fy = (py - j)[:, None]
+        i0, i1 = i % size, (i + 1) % size
+        j0, j1 = j % size, (j + 1) % size
+        return (t[j0, i0] * (1 - fx) + t[j0, i1] * fx) * (1 - fy) + (t[j1, i0] * (1 - fx) + t[j1, i1] * fx) * fy
+
+    # ---- camera rays
+    def rays(self, car: Car, cam: Cam):
+        torch = self.torch
+        fx, fz, lx, lz = basis(car.yaw)
+        f = np.array([fx, 0.0, fz])
+        left = np.array([lx, 0.0, lz])
+        up = np.array([0.0, 1.0, 0.0])
+        p, r = car.pitch, car.roll  # nose-up and left-side-up positive (plant.ts pitchAt)
+        f2 = f * math.cos(p) + up * math.sin(p)
+        up2 = up * math.cos(p) - f * math.sin(p)
+        left2 = left * math.cos(r) + up2 * math.sin(r)
+        up3 = up2 * math.cos(r) - left * math.sin(r)
+        a = math.radians(cam.yaw_deg)
+        cf = f2 * math.cos(a) + left2 * math.sin(a)
+        cl = left2 * math.cos(a) - f2 * math.sin(a)
+        origin = np.array([car.x, car.h, car.z]) + up3 * cam.up + f2 * cam.forward
+        u = (torch.arange(cam.width, device=self.device, dtype=torch.float64) + 0.5 - cam.cx) / cam.fx
+        v = (torch.arange(cam.height, device=self.device, dtype=torch.float64) + 0.5 - cam.cy) / cam.fy
+        V, U = torch.meshgrid(v, u, indexing="ij")
+        T = lambda a_: torch.tensor(a_, device=self.device, dtype=torch.float64)  # noqa: E731
+        d = T(cf)[None, None] + U[..., None] * (-T(cl))[None, None] - V[..., None] * T(up3)[None, None]
+        d = d / d.norm(dim=-1, keepdim=True)
+        return T(origin).float(), d.reshape(-1, 3).float()
+
+    # ---- render
+    def render(self, car: Car, cam: Cam) -> np.ndarray:
+        torch = self.torch
+        o, d = self.rays(car, cam)
+        n = d.shape[0]
+        t_hit = self._march(o, d)
+        t_prop, n_prop, c_prop = self._props(o, d, car, t_hit)
+        use_prop = t_prop < t_hit
+        t = torch.where(use_prop, t_prop, t_hit)
+        hit = torch.isfinite(t)
+        color = torch.zeros(n, 3, device=self.device)
+        # sky dome (ShaderMaterial: no tone mapping, no colour-space conversion, no fog)
+        hor = torch.tensor(self.horizon, device=self.device, dtype=torch.float32)
+        zen = torch.tensor(self.zenith, device=self.device, dtype=torch.float32)
+        sund = torch.tensor(self.sun_dir, device=self.device, dtype=torch.float32)
+        sunc = torch.tensor(self.sun_color, device=self.device, dtype=torch.float32)
+        sky = ~hit
+        if sky.any():
+            ds = d[sky]
+            hh = ds[:, 1].clamp(0, 1)
+            s = (hh / 0.62).clamp(0, 1)
+            s = s * s * (3 - 2 * s)
+            col = hor * (1 - s[:, None]) + zen * s[:, None]
+            dot = (ds @ sund).clamp(min=0)
+            col = col + sunc * (dot ** 1200 * 1.4)[:, None] + sunc * (dot ** 5 * 0.28)[:, None]
+            color[sky] = col.clamp(0, 1)
+        if hit.any():
+            th = t[hit]
+            dh = d[hit]
+            p = o + th[:, None] * dh
+            terr = ~use_prop[hit]
+            albedo = torch.zeros_like(p)
+            normal = torch.zeros_like(p)
+            if terr.any():
+                pt = p[terr]
+                x, z = pt[:, 0], pt[:, 2]
+                gx = self._bilinear(self.GX, x, z)
+                gz = self._bilinear(self.GZ, x, z)
+                nrm = torch.stack([-gx, torch.ones_like(gx), -gz], 1)
+                nrm = nrm / nrm.norm(dim=1, keepdim=True)
+                lat = self._bilinear(self.L, x, z)
+                shade = self._bilinear(self.S, x, z)
+                tile = torch.where(lat.abs() < self.reach, 6.0, 7.0)
+                footprint = th[terr] / min(cam.fx, cam.fy) / (dh[terr] * nrm).sum(1).abs().clamp(min=0.12)
+                level = torch.log2((footprint * self.tex_size / tile).clamp(min=1.0))
+                alb = self._tex(x / tile, z / tile, level) * shade[:, None]
+                # view.ts offsetStrip: painted edge lines at |lat| = halfWidth - 0.55, 0.16 m wide, colour 0xe6e0d6
+                paint = torch.tensor(hex_linear("#e6e0d6"), device=self.device, dtype=torch.float32)
+                edge = (lat.abs() - (self.world.half - 0.55)).abs()
+                cover = ((0.08 + footprint * 0.5 - edge) / footprint.clamp(min=1e-3)).clamp(0, 1)
+                alb = alb * (1 - cover[:, None]) + paint * cover[:, None]
+                albedo[terr] = alb
+                normal[terr] = nrm
+            if (~terr).any():
+                albedo[~terr] = c_prop[hit][~terr]
+                normal[~terr] = n_prop[hit][~terr]
+            # MeshStandardMaterial, rough dielectric: sun (5.2, physically based, /pi) + hemisphere (0.55) + room env
+            ndl = (normal @ sund).clamp(min=0)
+            hemi_sky = torch.tensor(hex_linear("#f0b090"), device=self.device, dtype=torch.float32)
+            hemi_gnd = torch.tensor(hex_linear("#9a4528"), device=self.device, dtype=torch.float32)
+            wsky = (0.5 * normal[:, 1] + 0.5)[:, None]
+            hemi = (hemi_gnd * (1 - wsky) + hemi_sky * wsky) * 0.55
+            irr = sunc * (5.2 * ndl)[:, None] + hemi + 0.45 * math.pi  # room environment as a flat ambient
+            radiance = albedo * irr / math.pi
+            ldr = self._aces(radiance)
+            srgb = torch.where(ldr <= 0.0031308, ldr * 12.92, 1.055 * ldr.clamp(min=1e-8) ** (1 / 2.4) - 0.055)
+            fogf = (1 - torch.exp(-((self.fog * th) ** 2)))[:, None]
+            color[hit] = srgb * (1 - fogf) + hor * fogf
+        img = (color.clamp(0, 1) * 255 + 0.5).to(torch.uint8).reshape(cam.height, cam.width, 3)
+        return img.cpu().numpy()
+
+    def _aces(self, c):
+        torch = self.torch
+        c = c * (self.exposure / 0.6)
+        c = c @ torch.tensor(ACES_IN.T, device=self.device, dtype=torch.float32)
+        a = c * (c + 0.0245786) - 0.000090537
+        b = c * (0.983729 * c + 0.4329510) + 0.238081
+        c = a / b
+        c = c @ torch.tensor(ACES_OUT.T, device=self.device, dtype=torch.float32)
+        return c.clamp(0, 1)
+
+    def _march(self, o, d, t_near: float = 0.3, t_far: float = 800.0, iters: int = 420):
+        torch = self.torch
+        n = d.shape[0]
+        t_out = torch.full((n,), float("inf"), device=self.device)
+        idx = torch.arange(n, device=self.device)
+        t = torch.full((n,), t_near, device=self.device)
+        t_prev = t.clone()
+        dd = d
+        for _ in range(iters):
+            if idx.numel() == 0:
+                break
+            p = o + t[:, None] * dd
+            inside = self._inside(p[:, 0], p[:, 2])
+            h = self._bilinear(self.H, p[:, 0], p[:, 2])
+            dy = p[:, 1] - h
+            below = inside & (dy < 0)
+            if below.any():
+                lo, hi = t_prev[below], t[below]
+                db = dd[below]
+                for _ in range(8):  # bisection refine between the last point above and the first point below
+                    mid = 0.5 * (lo + hi)
+                    pm = o + mid[:, None] * db
+                    under = pm[:, 1] < self._bilinear(self.H, pm[:, 0], pm[:, 2])
+                    hi = torch.where(under, mid, hi)
+                    lo = torch.where(under, lo, mid)
+                t_out[idx[below]] = 0.5 * (lo + hi)
+            gone = (t > t_far) | ((p[:, 1] > self.hmax) & (dd[:, 1] >= 0)) | (~inside & self._leaving(p, dd))
+            keep = ~(below | gone)
+            idx, t, dd, dy, t_prev = idx[keep], t[keep], dd[keep], dy[keep], t[keep]
+            step = torch.maximum(dy.clamp(min=0) * 0.45, 0.004 * t + 0.01)
+            step = torch.where(dy > self.hmax - self.hmin + 1, dy.clamp(max=60.0), step)
+            t = t + step
+        return t_out
+
+    def _leaving(self, p, d):
+        x1 = self.x0 + (self.nx - 1) * self.res
+        z1 = self.z0 + (self.nz - 1) * self.res
+        return ((p[:, 0] < self.x0) & (d[:, 0] <= 0)) | ((p[:, 0] > x1) & (d[:, 0] >= 0)) | \
+               ((p[:, 2] < self.z0) & (d[:, 2] <= 0)) | ((p[:, 2] > z1) & (d[:, 2] >= 0))
+
+    def _props(self, o, d, car: Car, t_terrain):
+        torch = self.torch
+        n = d.shape[0]
+        best = torch.full((n,), float("inf"), device=self.device)
+        nrm = torch.zeros(n, 3, device=self.device)
+        col = torch.zeros(n, 3, device=self.device)
+        reach = {"hill": 1e9, "rock": 220.0, "stone": 160.0, "regolith": 60.0}
+        oc = o.cpu().numpy()
+        keep = [p for p in self.props if math.hypot(p["x"] - oc[0], p["z"] - oc[2]) < reach[p["kind"]]]
+        for p in keep:
+            c = torch.tensor([p["x"], p["y"], p["z"]], device=self.device, dtype=torch.float32)
+            r = torch.tensor([p["rx"], p["ry"], p["rz"]], device=self.device, dtype=torch.float32)
+            oo = (o - c) / r
+            dd = d / r
+            a = (dd * dd).sum(1)
+            b = 2 * (dd * oo).sum(1)
+            cc = (oo * oo).sum() - 1
+            disc = b * b - 4 * a * cc
+            m = disc > 0
+            if not m.any():
+                continue
+            tt = torch.full((n,), float("inf"), device=self.device)
+            tt[m] = (-b[m] - disc[m].sqrt()) / (2 * a[m])
+            win = m & (tt > 0.05) & (tt < best) & (tt < t_terrain + 0.02)
+            if not win.any():
+                continue
+            best[win] = tt[win]
+            ph = o + tt[win][:, None] * d[win]
+            g = (ph - c) / (r * r)
+            nrm[win] = g / g.norm(dim=1, keepdim=True)
+            col[win] = torch.tensor(p["color"], device=self.device, dtype=torch.float32)
+        return best, nrm, col
+
+
+def save_png(img: np.ndarray, path: Path, width: int | None = None) -> None:
+    from PIL import Image
+
+    im = Image.fromarray(img)
+    if width and im.width > width:
+        im = im.resize((width, round(im.height * width / im.width)), Image.BILINEAR)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    im.save(path, optimize=True)
+
+
+def main() -> None:
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--check", action="store_true")
+    ap.add_argument("--sample", type=Path)
+    ap.add_argument("--cache", type=Path, default=JOB / "cache" / "mars")
+    args = ap.parse_args()
+    world = World()
+    if args.check or args.sample:
+        print(json.dumps(check_port(world)))
+    if args.sample:
+        r = Renderer(world, args.cache)
+        for rover in ("djepa", "ipad", "sgdrive"):
+            car = Car.spawn(world, rover)
+            for cam in rover_cams(rover):
+                t0 = time.time()
+                img = r.render(car, cam)
+                save_png(img, args.sample / f"{rover}_{cam.name}_{cam.width}x{cam.height}.png")
+                print(f"{rover} {cam.name} {cam.width}x{cam.height} {time.time() - t0:.1f}s", flush=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

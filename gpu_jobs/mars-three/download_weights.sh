@@ -8,7 +8,11 @@ ROVER="${ROVER:-all}"
 case "$ROVER" in djepa|ipad|sgdrive|all) ;; *) echo "unknown ROVER=$ROVER (djepa|ipad|sgdrive|all)" >&2; exit 2 ;; esac
 want() { [ "$ROVER" = all ] || [ "$ROVER" = "$1" ]; }
 
-python3 -m pip install --quiet huggingface_hub gdown
+# hf download (huggingface_hub >= 1.0) needs brotli >= 1.2 for compressed Hub responses; older brotli fails on Kaggle.
+python3 -m pip install --quiet "huggingface_hub>=1.0" "brotli>=1.2" gdown
+python3 -c "import brotli, sys; v = tuple(int(x) for x in brotli.__version__.split('.')[:2]); sys.exit(v < (1, 2))" \
+  || { echo "brotli>=1.2 is required for hf download" >&2; exit 1; }
+command -v hf >/dev/null || { echo "hf CLI not on PATH after installing huggingface_hub" >&2; exit 1; }
 fail=0
 EXPECT=()
 

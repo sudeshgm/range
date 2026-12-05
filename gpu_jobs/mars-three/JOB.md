@@ -39,3 +39,22 @@ Commit only these, on `main`, message starting with `gpu-bot:`:
 ```
 
 Each row is `[steer, throttle, brake]`. Steer is -1..1, positive left. Do not write poses. Do not commit weights, datasets, or the Mars rover mesh.
+
+## Mars closed loop (MODE=mars)
+
+```bash
+ROVER=djepa bash gpu_jobs/mars-three/download_weights.sh
+MODE=mars STEPS=20 ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # or ROVER=ipad / ROVER=sgdrive
+```
+
+- Scene: `mars/hellas.json` is baked from `src/range/worlds.ts`, `plant.ts` and `view.ts` by
+  `node --experimental-strip-types --import ./scripts/mars-world/register.mjs scripts/mars-world/export.ts`.
+  `infer.py` refuses to run if those sources changed since the bake. `mars_scene.py --check` proves the Python port
+  of heightAt and stepCar matches the TypeScript reference values.
+- Cameras (official feature builders): djepa cam_f0 512x256 (crop 28 px top/bottom, current + previous frame);
+  ipad cam_b0/f0/l0/r0 768x432 each (0.4 x 1920x1080, padded to 448, BGR order as the official normalize does);
+  sgdrive cam_f0 1920x1080 files, 4 history frames.
+- Each step: render, forward, invert the plant to reach the model's own predicted pose at +dt, step the plant at
+  1/60 s exactly as the viewer replays `trace.json`. Rows go to `out/trace.json` under `cars.<rover>`; other rovers
+  are kept. Per-step details in `out/mars_<rover>.json`; frames for the first and last step in `out/frames/`.
+- `scripts/mars-world/replay.ts out/trace.json` replays a trace through the viewer's own simulate.ts.
