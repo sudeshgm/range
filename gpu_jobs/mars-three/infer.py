@@ -29,6 +29,10 @@ import torch
 
 ROOT = Path(__file__).resolve().parents[2]
 JOB = Path(__file__).resolve().parent
+if str(JOB) not in sys.path:
+    sys.path.insert(0, str(JOB))
+import navsim_path
+
 REPO = "https://github.com/linhanwang/Drive-JEPA.git"
 REPO_SHA = "548bb8215e3aae18e162a0f12f1ba83b4d3eb57e"
 HF_REPO = "LinhanWang/Drive-JEPA"
@@ -75,79 +79,46 @@ def ensure_weights(folder: Path) -> tuple[Path, Path]:
     return paths[0], paths[1]
 
 
-def stub_nuplan() -> None:
-    name = "nuplan.planning.simulation.trajectory.trajectory_sampling"
-    if name in sys.modules and hasattr(sys.modules[name], "TrajectorySampling"):
-        return
-    parts = name.split(".")
-    for i in range(len(parts)):
-        mod = ".".join(parts[: i + 1])
-        sys.modules.setdefault(mod, types.ModuleType(mod))
-
-    class TrajectorySampling:
-        def __init__(self, time_horizon: float = 4.0, interval_length: float = 0.5, **_: object) -> None:
-            self.time_horizon = time_horizon
-            self.interval_length = interval_length
-            self.num_poses = int(round(time_horizon / interval_length))
-
-    sys.modules[name].TrajectorySampling = TrajectorySampling
-
-
-def stub_enums() -> None:
-    """Python 3.13 rejects @classmethod stacked on @property, which is how Drive-JEPA exposes HEADING."""
-    for mod in ("navsim", "navsim.common", "navsim.common.enums"):
-        sys.modules.setdefault(mod, types.ModuleType(mod))
-
-    class StateSE2Index:
-        _X = 0
-        _Y = 1
-        _HEADING = 2
-        X = 0
-        Y = 1
-        HEADING = 2
-        POINT = slice(0, 2)
-        STATE_SE2 = slice(0, 3)
-
-        @staticmethod
-        def size() -> int:
-            return 3
-
-    sys.modules["navsim.common.enums"].StateSE2Index = StateSE2Index
+# navsim / nuplan imports are set up per rover in navsim_path (never stub the navsim package itself).
 
 
 def load_model(nav: Path, vit_path: Path, ckpt_path: Path) -> torch.nn.Module:
-    sys.path.insert(0, str(nav))
-    stub_nuplan()
-    stub_enums()
+    navsim_path.use_navsim(nav)
+    navsim_path.stub_nuplan()
+    # DriveJEPAModel opens ./vjepa2/configs/... relative to navsim_v1; restore cwd after construction.
+    prev = os.getcwd()
     os.chdir(nav)
-    from navsim.agents.drive_jepa_perception_free.drive_jepa_model import DriveJEPAModel
-    from nuplan.planning.simulation.trajectory.trajectory_sampling import TrajectorySampling
+    try:
+        from navsim.agents.drive_jepa_perception_free.drive_jepa_model import DriveJEPAModel
+        from nuplan.planning.simulation.trajectory.trajectory_sampling import TrajectorySampling
 
-    model = DriveJEPAModel(
-        TrajectorySampling(time_horizon=4.0, interval_length=0.5),
-        str(vit_path),
-        image_architecture="vit_large",
-        num_keyval=129,
-        front_only=True,
-        freeze_encoder=True,
-        double_image=True,
-        tf_dropout=0.0,
-    )
-    blob = torch.load(ckpt_path, map_location="cpu", weights_only=False)
-    raw = blob["state_dict"] if isinstance(blob, dict) and "state_dict" in blob else blob
-    own = model.state_dict()
-    cleaned = {}
-    for key, value in raw.items():
-        name = key[6:] if key.startswith("agent.") else key
-        if name.startswith("_model."):
-            name = name[len("_model.") :]
-        if name in own and tuple(own[name].shape) == tuple(value.shape):
-            cleaned[name] = value
-    missing = [key for key in own if key not in cleaned]
-    if len(cleaned) < int(0.9 * len(own)):
-        raise RuntimeError(f"checkpoint matched {len(cleaned)}/{len(own)} tensors, missing {len(missing)}")
-    model.load_state_dict(cleaned, strict=False)
-    return model
+        model = DriveJEPAModel(
+            TrajectorySampling(time_horizon=4.0, interval_length=0.5),
+            str(vit_path),
+            image_architecture="vit_large",
+            num_keyval=129,
+            front_only=True,
+            freeze_encoder=True,
+            double_image=True,
+            tf_dropout=0.0,
+        )
+        blob = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+        raw = blob["state_dict"] if isinstance(blob, dict) and "state_dict" in blob else blob
+        own = model.state_dict()
+        cleaned = {}
+        for key, value in raw.items():
+            name = key[6:] if key.startswith("agent.") else key
+            if name.startswith("_model."):
+                name = name[len("_model.") :]
+            if name in own and tuple(own[name].shape) == tuple(value.shape):
+                cleaned[name] = value
+        missing = [key for key in own if key not in cleaned]
+        if len(cleaned) < int(0.9 * len(own)):
+            raise RuntimeError(f"checkpoint matched {len(cleaned)}/{len(own)} tensors, missing {len(missing)}")
+        model.load_state_dict(cleaned, strict=False)
+        return model
+    finally:
+        os.chdir(prev)
 
 
 def forward(model: torch.nn.Module, image: torch.Tensor | None = None, status: torch.Tensor | None = None) -> torch.Tensor:
@@ -289,31 +260,6 @@ def ensure_ipad_deps(cache: Path) -> dict:
     return {"torch": torch.__version__, "mmcv": mmcv.__version__, "mmdet": mmdet.__version__}
 
 
-def stub_nuplan_for_pad() -> None:
-    """PadConfig imports three nuplan names only for type defaults. nuplan-devkit is not installed on Kaggle."""
-    stub_nuplan()
-    from enum import Enum
-
-    mods = {
-        "nuplan.common.actor_state.tracked_objects_types": (
-            "TrackedObjectType",
-            ["VEHICLE", "PEDESTRIAN", "BICYCLE", "TRAFFIC_CONE", "BARRIER", "CZONE_SIGN", "GENERIC_OBJECT", "EGO"],
-        ),
-        "nuplan.common.maps.abstract_map": (
-            "SemanticMapLayer",
-            ["LANE", "INTERSECTION", "STOP_LINE", "TURN_STOP", "CROSSWALK", "DRIVABLE_AREA", "YIELD",
-             "TRAFFIC_LIGHT", "STOP_SIGN", "EXTENDED_PUDO", "SPEED_BUMP", "LANE_CONNECTOR", "BASELINE_PATHS",
-             "BOUNDARIES", "WALKWAYS", "CARPARK_AREA", "PUDO", "ROADBLOCK", "ROADBLOCK_CONNECTOR"],
-        ),
-    }
-    for name, (cls, members) in mods.items():
-        parts = name.split(".")
-        for i in range(len(parts)):
-            sys.modules.setdefault(".".join(parts[: i + 1]), types.ModuleType(".".join(parts[: i + 1])))
-        if not hasattr(sys.modules[name], cls):
-            setattr(sys.modules[name], cls, Enum(cls, {m: i for i, m in enumerate(members)}))
-
-
 def pad_config_from_ckpt(config, state: dict) -> None:
     """Read the head layout from the checkpoint itself so the strict load matches the published model."""
     keys = list(state)
@@ -331,9 +277,9 @@ def pad_config_from_ckpt(config, state: dict) -> None:
 
 
 def load_ipad(repo: Path, ckpt_path: Path) -> tuple[torch.nn.Module, dict]:
-    stub_nuplan_for_pad()
+    navsim_path.use_navsim(repo)
+    navsim_path.stub_nuplan_for_pad()
     os.environ.setdefault("MPLBACKEND", "Agg")
-    sys.path.insert(0, str(repo))
     from navsim.agents.pad.navsim_config import PadConfig
     from navsim.agents.pad.pad_model import PadModel
 
@@ -550,32 +496,6 @@ def ensure_sg_deps(cache: Path) -> dict:
 
     return {"torch": torch.__version__, "transformers": transformers.__version__, "peft": peft.__version__,
             "timm": timm.__version__, "diffusers": diffusers.__version__}
-
-
-def stub_navsim_for_sg() -> None:
-    """The planner module imports NAVSIM/nuplan scoring only for GRPO training rewards. Inference never calls them."""
-    stub_nuplan()
-
-    class _Unused:
-        def __init__(self, *args, **kwargs):
-            self.args, self.kwargs = args, kwargs
-
-    def _unused_fn(*_a, **_k):
-        raise RuntimeError("NAVSIM PDM scoring is training-only and not available here")
-
-    names = {
-        "navsim.common.dataclasses": {"Trajectory": _Unused},
-        "navsim.common.dataloader": {"MetricCacheLoader": _Unused},
-        "navsim.evaluate.pdm_score": {"pdm_score": _unused_fn},
-        "navsim.planning.simulation.planner.pdm_planner.scoring.pdm_scorer": {"PDMScorer": _Unused,
-                                                                              "PDMScorerConfig": _Unused},
-        "navsim.planning.simulation.planner.pdm_planner.simulation.pdm_simulator": {"PDMSimulator": _Unused},
-    }
-    for name, attrs in names.items():
-        mod = types.ModuleType(name)
-        for key, value in attrs.items():
-            setattr(mod, key, value)
-        sys.modules[name] = mod
 
 
 def sg_backbone_constants(repo: Path) -> dict:
@@ -835,9 +755,9 @@ def sg_setup(cache: Path) -> dict:
     torch.backends.cuda.enable_flash_sdp(False)  # T4 has no FlashAttention; SDPA uses mem-efficient/math
     versions = ensure_sg_deps(cache)
     repo = ensure_sg_repo(cache / "SGDrive")
-    stub_navsim_for_sg()
+    navsim_path.use_navsim(repo)
+    navsim_path.stub_navsim_for_sg()
     sys.path.insert(0, str(repo / "internvl_chat"))
-    sys.path.insert(0, str(repo))
     dtype = sg_dtype()
     device = "cuda"
     model, tokenizer, consts = load_sg_vlm(repo, stage1, dtype, device)
