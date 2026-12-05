@@ -28,13 +28,17 @@ def gpu_text() -> str:
         return f"nvidia-smi failed: {exc}"
 
 
+def run(cmd: list[str], cwd: Path | None = None) -> None:
+    subprocess.check_call(cmd, cwd=cwd)
+
+
 def ensure_repo(dest: Path) -> Path:
     nav = dest / "navsim_v1"
     if not (nav / "vjepa2").exists():
         dest.parent.mkdir(parents=True, exist_ok=True)
         if dest.exists():
             subprocess.check_call(["rm", "-rf", str(dest)])
-        subprocess.check_call(["git", "clone", "--depth", "1", REPO, str(dest)])
+        run(["git", "clone", "--depth", "1", REPO, str(dest)])
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=dest, text=True).strip()
     if not sha.startswith(REPO_SHA[:12]):
         raise SystemExit(f"Drive-JEPA HEAD {sha} is not {REPO_SHA}")
@@ -70,9 +74,32 @@ def stub_nuplan() -> None:
     sys.modules[name].TrajectorySampling = TrajectorySampling
 
 
+def stub_enums() -> None:
+    """Python 3.13 rejects @classmethod stacked on @property, which is how Drive-JEPA exposes HEADING."""
+    for mod in ("navsim", "navsim.common", "navsim.common.enums"):
+        sys.modules.setdefault(mod, types.ModuleType(mod))
+
+    class StateSE2Index:
+        _X = 0
+        _Y = 1
+        _HEADING = 2
+        X = 0
+        Y = 1
+        HEADING = 2
+        POINT = slice(0, 2)
+        STATE_SE2 = slice(0, 3)
+
+        @staticmethod
+        def size() -> int:
+            return 3
+
+    sys.modules["navsim.common.enums"].StateSE2Index = StateSE2Index
+
+
 def load_model(nav: Path, vit_path: Path, ckpt_path: Path) -> torch.nn.Module:
     sys.path.insert(0, str(nav))
     stub_nuplan()
+    stub_enums()
     os.chdir(nav)
     from navsim.agents.drive_jepa_perception_free.drive_jepa_model import DriveJEPAModel
     from nuplan.planning.simulation.trajectory.trajectory_sampling import TrajectorySampling
@@ -97,8 +124,9 @@ def load_model(nav: Path, vit_path: Path, ckpt_path: Path) -> torch.nn.Module:
             name = name[len("_model.") :]
         if name in own and tuple(own[name].shape) == tuple(value.shape):
             cleaned[name] = value
+    missing = [key for key in own if key not in cleaned]
     if len(cleaned) < int(0.9 * len(own)):
-        raise RuntimeError(f"checkpoint matched {len(cleaned)}/{len(own)} tensors")
+        raise RuntimeError(f"checkpoint matched {len(cleaned)}/{len(own)} tensors, missing {len(missing)}")
     model.load_state_dict(cleaned, strict=False)
     return model
 
