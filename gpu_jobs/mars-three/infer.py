@@ -159,9 +159,11 @@ def main() -> None:
     out = JOB / "out"
     out.mkdir(parents=True, exist_ok=True)
     cache = JOB / "cache"
+    rover = os.environ.get("ROVER", "djepa")
     manifest: dict = {
         "paid": 0,
         "smoke": False,
+        "rover": rover,
         "input": "gradient 512x256, two identical frames, straight command, zero speed",
         "rovers": {
             "djepa": {"state": "blocked", "why": "not started"},
@@ -175,6 +177,10 @@ def main() -> None:
             },
         },
     }
+    if rover != "djepa":
+        (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        print(json.dumps(manifest["rovers"][rover], indent=2))
+        raise SystemExit(1)
     try:
         nav = ensure_repo(cache / "Drive-JEPA")
         ckpt, vit = ensure_weights(cache / "weights")
