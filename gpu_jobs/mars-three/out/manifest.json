@@ -1,19 +1,31 @@
 {
   "paid": 0,
-  "smoke": true,
-  "clip": null,
+  "smoke": false,
+  "input": "gradient 512x256, two identical frames, straight command, zero speed",
   "rovers": {
     "djepa": {
-      "state": "blocked",
-      "why": "perception-free ViT-L weights not on this machine"
+      "state": "loaded",
+      "checkpoint": "drive_jepa_perception_free_agent_vitl.ckpt",
+      "encoder": "vitl_merge_3dataset_e50.pt",
+      "poses": 8,
+      "first_pose": [
+        0.0042,
+        0.0006,
+        -0.0036
+      ],
+      "command": [
+        -0.009,
+        0.0,
+        1.0
+      ]
     },
     "ipad": {
       "state": "blocked",
-      "why": "ResNet-34 iPad weights not on this machine"
+      "why": "weights are on Google Drive, but PadModel is not wired. No command invented."
     },
     "sgdrive": {
       "state": "blocked",
-      "why": "SGDrive-2B weights were not public when this job was written"
+      "why": "SII-Whaleice/SGDrive uses custom class InternVLChatModel_WM. No command invented."
     }
   }
 }
