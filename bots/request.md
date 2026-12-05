@@ -1,6 +1,7 @@
 # GPU bot
 
-Run the djepa rover closed-loop on Mars. Do not invent a command. Kaggle only. Do not use Modal. paid=0. Use the T4 GPU.
+Run the djepa rover closed-loop on Mars again (this replaces the 533b5d3 result; the logic changed to NAVSIM style:
+hold the model's 4 s plan and track it). Do not invent a command. Kaggle only. Do not use Modal. paid=0. Use the T4 GPU.
 
 ```bash
 cd /kaggle/working
@@ -20,12 +21,13 @@ gpu_jobs/mars-three/cache/weights/djepa/ with `hf download` (needs brotli>=1.2, 
 used if set. If download.log does not end with `download_weights.sh: OK (ROVER=djepa)`, stop and send its last 30 lines.
 
 MODE=mars renders the rover's front camera (cam_f0, 512x256, current + previous frame) from the repo's Hellas scene
-(mars_scene.py, torch ray-march, no OpenGL needed), runs the Drive-JEPA forward each step with ego status from the
-simulated plant, and steps the viewer's plant for dt=0.5 s. 20 steps = 10 s.
+(mars_scene.py, torch ray-march, no OpenGL needed). The model is called at t = 0, 4 and 8 s (rows 0, 8, 16) with ego
+status from the simulated plant. Its full 4 s plan is held, and each 0.5 s row drives the viewer's plant to the plan
+pose for that time. 20 rows = 10 s, 3 model calls. The weights must match 396/396 tensors or the run fails.
 
 Commit, with a message starting gpu-bot:, only these: gpu_jobs/mars-three/out/manifest.json, out/trace.json,
-out/mars_djepa.json, out/frames/djepa_step*.png, out/run_meta.txt. Not cache/, not weights.
+out/mars_djepa.json, out/frames/djepa_step*.png (3 files: steps 00, 08, 16), out/run_meta.txt. Not cache/, not weights.
 
-Reply with the SHA, rc, the `download_weights.sh:` last line, the djepa entry from manifest.json (state, steps,
-distance_m, final_v, seconds), and the last 3 `[mars] djepa step` lines from gpu_job.log. If it fails, the traceback,
-then stop that round.
+Reply with the SHA, rc, the `download_weights.sh:` last line, the djepa entry from manifest.json (state,
+weights_matched, steps, model_calls, distance_m, final_v, tracking_error_m, seconds), and the 8 `[mars] djepa step`
+lines of the first model call (steps 1-8) from gpu_job.log. If it fails, the traceback, then stop that round.

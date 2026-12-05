@@ -2,10 +2,12 @@
 """Real forwards for the three Mars rovers (ROVER=djepa, ipad or sgdrive). Does not invent commands.
 
 MODE=single (default): one forward on a synthetic gradient image (the original load check).
-MODE=mars STEPS=20: closed loop in the repo's Hellas scene. Each step renders the rover's own cameras from the viewer's
-terrain (mars_scene.py), runs the model forward with ego status from the simulated state, turns the predicted
-trajectory into [steer, throttle, brake] for the viewer's plant, steps the ported plant for dt (from trace.json), and
-writes that rover's rows to out/trace.json under cars.<rover> (other rovers' rows are kept).
+MODE=mars STEPS=20: closed loop in the repo's Hellas scene, NAVSIM style (Option A). The model is called at t = 0, 4, 8 s
+(every PLAN_HOLD rows, default 8 = its full 4 s plan) on frames rendered from the viewer's terrain (mars_scene.py) with
+ego status from the simulated state. The plan is held, anchored in the world, and every 0.5 s row drives the viewer's
+plant (inverted, re-anchored to the rover's actual pose) to the plan's pose for that row's end time. Rows go to
+out/trace.json under cars.<rover> (other rovers' rows are kept); calls, raw plans and per-row details to
+out/mars_<rover>.json. The manifest records matched weight tensors; under 100% the run fails.
 """
 
 from __future__ import annotations
@@ -82,7 +84,7 @@ def ensure_weights(folder: Path) -> tuple[Path, Path]:
 # navsim / nuplan imports are set up per rover in navsim_path (never stub the navsim package itself).
 
 
-def load_model(nav: Path, vit_path: Path, ckpt_path: Path) -> torch.nn.Module:
+def load_model(nav: Path, vit_path: Path, ckpt_path: Path) -> tuple[torch.nn.Module, dict]:
     navsim_path.use_navsim(nav)
     navsim_path.stub_nuplan()
     # DriveJEPAModel opens ./vjepa2/configs/... relative to navsim_v1; restore cwd after construction.
@@ -112,11 +114,23 @@ def load_model(nav: Path, vit_path: Path, ckpt_path: Path) -> torch.nn.Module:
                 name = name[len("_model.") :]
             if name in own and tuple(own[name].shape) == tuple(value.shape):
                 cleaned[name] = value
+        # Every model tensor must come from the checkpoint with the right shape, and nothing may be left over.
+        # (Checked against the Kaggle file: 396 model tensors, 396 checkpoint tensors, no shape mismatch.)
+        mapped = {}
+        for key in raw:
+            name = key[6:] if key.startswith("agent.") else key
+            mapped[name[len("_model.") :] if name.startswith("_model.") else name] = key
         missing = [key for key in own if key not in cleaned]
-        if len(cleaned) < int(0.9 * len(own)):
-            raise RuntimeError(f"checkpoint matched {len(cleaned)}/{len(own)} tensors, missing {len(missing)}")
-        model.load_state_dict(cleaned, strict=False)
-        return model
+        unexpected = [name for name in mapped if name not in own]
+        mismatched = [name for name in mapped if name in own and name not in cleaned]
+        if missing or unexpected or mismatched:
+            raise RuntimeError(
+                f"Drive-JEPA checkpoint matched {len(cleaned)}/{len(own)} tensors: missing {len(missing)} "
+                f"{missing[:6]}, unexpected {len(unexpected)} {unexpected[:6]}, wrong shape {len(mismatched)} "
+                f"{mismatched[:6]}"
+            )
+        model.load_state_dict(cleaned, strict=True)
+        return model, {"weights_matched": f"{len(cleaned)}/{len(own)}", "checkpoint_tensors": len(raw)}
     finally:
         os.chdir(prev)
 
@@ -302,11 +316,15 @@ def load_ipad(repo: Path, ckpt_path: Path) -> tuple[torch.nn.Module, dict]:
             f"iPad checkpoint does not match PadModel: missing {len(result.missing_keys)} "
             f"{result.missing_keys[:8]}, unexpected {len(result.unexpected_keys)} {result.unexpected_keys[:8]}"
         )
+    own_count = len(model.state_dict())
+    if len(state) != own_count:
+        raise RuntimeError(f"iPad checkpoint has {len(state)} tensors, PadModel has {own_count}")
     info = {
         "ref_num": config.ref_num,
         "proposal_num": config.proposal_num,
         "double_score": config.double_score,
         "tensors": len(state),
+        "weights_matched": f"{own_count}/{own_count}",
     }
     return model, info
 
@@ -401,6 +419,7 @@ def run_ipad(cache: Path) -> dict:
         "state": "loaded",
         "checkpoint": IPAD_CKPT_NAME,
         "repo_sha": IPAD_SHA,
+        "weights_matched": info["weights_matched"],
         "device": "cpu fp32",
         "deps": versions,
         "config": info,
@@ -545,6 +564,8 @@ def load_sg_vlm(repo: Path, stage1: Path, dtype: torch.dtype, device: str):
             f"stage1/model.safetensors does not match InternVLChatModel_WM: missing {info.get('missing_keys')[:8]}, "
             f"unexpected {info.get('unexpected_keys')[:8]}, mismatched {info.get('mismatched_keys')[:8]}"
         )
+    vlm_total = len(model.state_dict())
+    model.range_weights_matched = f"{vlm_total - len(info.get('missing_keys') or [])}/{vlm_total}"
     model.config.llm_config._attn_implementation = attn
     model.config.llm_config.attn_implementation = attn
     model.language_model.config._attn_implementation = attn
@@ -622,7 +643,7 @@ def load_sg_planner(ckpt_path: Path, device: str):
     planner.load_state_dict({k: state[k] for k in own}, strict=True)
     planner.to(device).eval()
     return planner, {"tensors": len(own), "skipped_old_policy": sum(k.startswith("old_policy.") for k in state),
-                     "compile": mode}
+                     "compile": mode, "weights_matched": f"{len(own)}/{len(own)}"}
 
 
 def sg_forward(repo: Path, model, tokenizer, consts: dict, planner, cache: Path, dtype, device: str,
@@ -762,8 +783,13 @@ def sg_setup(cache: Path) -> dict:
     device = "cuda"
     model, tokenizer, consts = load_sg_vlm(repo, stage1, dtype, device)
     planner, pinfo = load_sg_planner(planner_ckpt, device)
+    matched = {"vlm": model.range_weights_matched, "planner": pinfo["weights_matched"]}
+    for part, text in matched.items():
+        have, total = (int(v) for v in text.split("/"))
+        if have != total:
+            raise RuntimeError(f"SGDrive {part} weights matched {text}; need every tensor")
     return {"repo": repo, "model": model, "tokenizer": tokenizer, "consts": consts, "planner": planner,
-            "dtype": dtype, "device": device, "versions": versions, "pinfo": pinfo}
+            "dtype": dtype, "device": device, "versions": versions, "pinfo": pinfo, "matched": matched}
 
 
 def run_sgdrive(cache: Path) -> dict:
@@ -777,6 +803,7 @@ def run_sgdrive(cache: Path) -> dict:
         "vlm": "stage1/model.safetensors (InternVLChatModel_WM)",
         "checkpoint": SG_PLANNER_CKPT,
         "repo_sha": SG_SHA,
+        "weights_matched": sg["matched"],
         "device": f"cuda {str(dtype).replace('torch.', '')}, sdpa (flash off)",
         "deps": versions,
         "planner": {"dit": "small", "sampling": "ddim 5 steps", "seed": 0, **pinfo},
@@ -807,11 +834,12 @@ def read_json(path: Path, default: dict) -> dict:
 def run_djepa(cache: Path) -> dict:
     nav = ensure_repo(cache / "Drive-JEPA")
     ckpt, vit = ensure_weights(cache / "weights" / "djepa")
-    model = load_model(nav, vit, ckpt)
+    model, match = load_model(nav, vit, ckpt)
     trajectory = forward(model)
     cmd = command(trajectory)
     return {
         "state": "loaded",
+        **match,
         "checkpoint": CKPT_NAME,
         "encoder": VITL_NAME,
         "poses": 8,
@@ -886,44 +914,73 @@ def pose_at(trajectory: torch.Tensor, t: float) -> list[float]:
     return poses[-1]
 
 
-def plant_action(trajectory: torch.Tensor, world, car, dt: float) -> dict:
-    """Invert the viewer's plant (plant.ts stepCar) so the rover drives to its own predicted pose at +dt.
-    Longitudinal: s = v dt + a dt^2 / 2 for the predicted arc length, plus the plant's own slope, drag, rolling and
-    off-road terms, divided by the plant's throttle/brake gains. Lateral: curvature of the arc through the predicted
-    point (2 y / (x^2 + y^2)), wheel = atan(k L), steer = wheel / maxWheel(v). Raw values are kept; trace.json gets
-    them limited to the plant's own input range ([-1, 1], [0, 1]), which is exactly what stepCar applies."""
+def _basis(yaw: float) -> tuple[float, float, float, float]:
+    """Plant frame: forward = (-sin yaw, -cos yaw), left = (-cos yaw, sin yaw); yaw grows when turning left."""
+    return -math.sin(yaw), -math.cos(yaw), -math.cos(yaw), math.sin(yaw)
+
+
+def ego_to_world(anchor: tuple[float, float, float], pose: list[float]) -> list[float]:
+    """Ego-frame pose (x forward, y left, heading) of the anchor frame -> world (x, z, yaw)."""
+    fx, fz, lx, lz = _basis(anchor[2])
+    return [anchor[0] + pose[0] * fx + pose[1] * lx, anchor[1] + pose[0] * fz + pose[1] * lz,
+            anchor[2] + pose[2]]
+
+
+def world_to_ego(car, target: list[float]) -> list[float]:
+    """World (x, z, yaw) -> pose in the rover's current ego frame."""
+    fx, fz, lx, lz = _basis(car.yaw)
+    dx, dz = target[0] - car.x, target[1] - car.z
+    return [dx * fx + dz * fz, dx * lx + dz * lz, math.remainder(target[2] - car.yaw, 2 * math.pi)]
+
+
+def plant_action(target: list[float], world, car, dt: float) -> dict:
+    """Invert the viewer's plant (plant.ts stepCar, as replayed from trace.json) so that, from the rover's CURRENT
+    state, it reaches `target` (ego-frame pose now, taken from the held model plan) after dt seconds.
+
+    Longitudinal: the arc length to the target s (chord d, chord angle th -> s = d th / sin th) must equal
+    v dt + a dt^2 / 2, so the mean acceleration is a = 2 (s - v dt) / dt^2. The plant's own terms (slope, drag,
+    rolling 0.05, off-road 1.35) are added back, and the result is divided by the plant's throttle / brake gains
+    (0.45 a_max, 1.2 a_max). The plant's first-order lag (tau 0.14 s) is inverted too: over dt the lagged input
+    averages u (1 - eta) + u_now eta with eta = tau / dt (1 - exp(-dt / tau)), where u_now is the plant's current
+    throttle / brake / wheel state; so the command is (needed - u_now eta) / (1 - eta).
+    Lateral: the arc tangent to the current heading through the target has curvature 2 y / (x^2 + y^2); the wheel
+    is atan(kappa L) (lag-inverted the same way) and steer = wheel / maxWheel(v).
+    There are no gains here: everything comes from the plant equations. Raw values are kept; trace.json gets them
+    limited to the plant's own input range ([-1, 1], [0, 1]), which is exactly what stepCar applies."""
     import mars_scene as ms
 
-    x, y, heading = pose_at(trajectory, dt)
-    arc = math.hypot(x, y)
+    x, y, heading = target
+    d = math.hypot(x, y)
+    theta = math.atan2(y, x) if x >= 0 else 0.0
+    arc = d * theta / math.sin(theta) if abs(theta) > 1e-6 else d
     q = world.project(car.x, car.z)
     h0 = world.height(car.x, car.z)
     mu, on_road = ms.mu_here(world, q["dist"], h0, q["roadH"], q["ground"])
     a_max = max(0.45, mu * world.g)
     slope = ms.slope_along(world, car.x, car.z, car.yaw)
-    signed = arc if x >= 0 else -arc  # the plant cannot reverse; a pose behind means stop
+    signed = arc if x >= 0 else -d  # the plant cannot reverse; a target behind means stop
     a_need = 2.0 * (signed - car.v * dt) / (dt * dt)
     ax = a_need - slope + 0.011 * car.v * abs(car.v) + 0.05 + (0.0 if on_road else 1.35)
-    throttle = ax / (0.45 * a_max) if ax > 0 else 0.0
-    brake = -ax / (1.2 * a_max) if ax < 0 else 0.0
-    steer_from = "pose@dt"
-    px, py = x, y
-    if arc < 0.2:  # too short to define a curvature: use the first predicted pose that is at least 0.2 m away
-        steer_from = "none"
-        for pose in trajectory[0].double().tolist():
-            if math.hypot(pose[0], pose[1]) >= 0.2:
-                px, py, steer_from = pose[0], pose[1], "first pose >= 0.2 m"
-                break
-    if steer_from == "none":
-        steer = 0.0  # the model predicts no motion; steering is undefined and has no effect at v = 0
+    eta = (0.14 / dt) * (1 - math.exp(-dt / 0.14))
+    held = eta * (car.throttle * 0.45 * a_max - car.brake * 1.2 * a_max)  # what the lagging inputs still give
+    cmd_ax = (ax - held) / (1 - eta)  # = 0.45 a_max u_throttle - 1.2 a_max u_brake
+    throttle = cmd_ax / (0.45 * a_max) if cmd_ax > 0 else 0.0
+    brake = -cmd_ax / (1.2 * a_max) if cmd_ax < 0 else 0.0
+    if d < 0.2 or x < 0:
+        steer_from = "none"  # target closer than 0.2 m (or behind): curvature undefined; no effect at v = 0
+        steer = 0.0
     else:
-        kappa = 2.0 * py / (px * px + py * py)
-        steer = math.atan(kappa * ms.WHEELBASE) / ms.max_wheel(car.v)
+        steer_from = "target pose"
+        kappa = 2.0 * y / (x * x + y * y)
+        wheel_now = math.atan(kappa * ms.WHEELBASE)
+        wheel_cmd = (wheel_now - car.wheel * eta) / (1 - eta)
+        steer = wheel_cmd / ms.max_wheel(car.v)
     raw = [steer, throttle, brake]
     applied = [min(1.0, max(-1.0, steer)), min(1.0, max(0.0, throttle)), min(1.0, max(0.0, brake))]
     return {"raw": [round(v, 4) for v in raw], "applied": [round(v, 4) for v in applied],
-            "saturated": [abs(a - b) > 1e-9 for a, b in zip(raw, applied)], "pose_dt": [round(v, 4) for v in (x, y, heading)],
-            "steer_from": steer_from}
+            "saturated": [abs(a - b) > 1e-9 for a, b in zip(raw, applied)],
+            "target_now": [round(v, 4) for v in (x, y, heading)], "arc_m": round(signed, 4),
+            "a_need": round(a_need, 4), "steer_from": steer_from}
 
 
 class MarsRover:
@@ -936,8 +993,8 @@ class MarsRover:
         if rover == "djepa":
             nav = ensure_repo(cache / "Drive-JEPA")
             ckpt, vit = ensure_weights(cache / "weights" / "djepa")
-            self.model = load_model(nav, vit, ckpt)
-            self.info = {"checkpoint": CKPT_NAME, "encoder": VITL_NAME, "repo_sha": REPO_SHA}
+            self.model, match = load_model(nav, vit, ckpt)
+            self.info = {**match, "checkpoint": CKPT_NAME, "encoder": VITL_NAME, "repo_sha": REPO_SHA}
         elif rover == "ipad":
             ckpt = ipad_weights(cache / "weights" / "ipad")
             versions = ensure_ipad_deps(cache)
@@ -945,12 +1002,12 @@ class MarsRover:
             self.model, cfg = load_ipad(repo, ckpt)
             # official pipeline size: 1920x1080 * RandomScale 0.4 = 768x432, padded to 448 rows
             self.rig = ipad_rig(768, 432, shape=(448, 768))
-            self.info = {"checkpoint": IPAD_CKPT_NAME, "repo_sha": IPAD_SHA, "device": "cpu fp32", "deps": versions,
-                         "config": cfg}
+            self.info = {"checkpoint": IPAD_CKPT_NAME, "repo_sha": IPAD_SHA, "weights_matched": cfg["weights_matched"],
+                         "device": "cpu fp32", "deps": versions, "config": cfg}
         elif rover == "sgdrive":
             self.sg = sg_setup(cache)
             self.info = {"vlm": "stage1/model.safetensors (InternVLChatModel_WM)", "checkpoint": SG_PLANNER_CKPT,
-                         "repo_sha": SG_SHA, "device": f"cuda {str(self.sg['dtype']).replace('torch.', '')}, sdpa (flash off)",
+                         "repo_sha": SG_SHA, "weights_matched": self.sg["matched"], "device": f"cuda {str(self.sg['dtype']).replace('torch.', '')}, sdpa (flash off)",
                          "deps": self.sg["versions"],
                          "planner": {"dit": "small", "sampling": "ddim 5 steps", "seed": 0, **self.sg["pinfo"]}}
         else:
@@ -986,7 +1043,26 @@ class MarsRover:
         return traj, {"prompt_tokens": info["prompt_tokens"], "patches": info["patches"]}
 
 
+HISTORY_FRAMES = {"djepa": 2, "ipad": 1, "sgdrive": 4}  # NAVSIM frames each model reads (0.5 s apart, current last)
+
+
+def plan_hold_rows(dt: float) -> int:
+    """Rows executed from one model call: PLAN_HOLD plan poses (default 8 = the full 4 s plan, NAVSIM style)."""
+    poses = int(os.environ.get("PLAN_HOLD", "8"))
+    if not 1 <= poses <= 8:
+        raise SystemExit(f"PLAN_HOLD={poses}: must be 1..8 (poses of the 8 x 0.5 s plan)")
+    rows = int(round(poses * NAVSIM_DT / dt))
+    if rows < 1 or abs(rows * dt - poses * NAVSIM_DT) > 1e-6:
+        raise SystemExit(f"PLAN_HOLD={poses} poses ({poses * NAVSIM_DT} s) is not a whole number of dt={dt} rows")
+    return rows
+
+
 def run_mars(rover: str, cache: Path, out: Path) -> dict:
+    """Option A (NAVSIM style): the model is called at rows 0, H, 2H ... from the simulated state at that moment; its
+    full 4 s plan is held (anchored in the world at that moment) and every row until the next call drives the plant
+    to the held plan's pose for that row's end time, re-anchored to where the rover actually is."""
+    import copy
+
     sys.path.insert(0, str(JOB))
     import mars_scene as ms
 
@@ -995,6 +1071,7 @@ def run_mars(rover: str, cache: Path, out: Path) -> dict:
     if trace.get("world") != "hellas":
         raise SystemExit(f"out/trace.json is for world {trace.get('world')!r}, not hellas")
     dt = float(trace.get("dt", 0.5))
+    hold = plan_hold_rows(dt)
     world = ms.World()
     port = ms.check_port(world)
     renderer = ms.Renderer(world, cache / "mars")
@@ -1004,28 +1081,55 @@ def run_mars(rover: str, cache: Path, out: Path) -> dict:
     t0 = time.time()
     model = MarsRover(rover, cache)
     load_s = time.time() - t0
-    history: list[dict] = []
-    rows, log = [], []
     frames_dir = out / "frames"
-    sample_steps = {0, steps - 1}
+    for old in frames_dir.glob(f"{rover}_step*.png"):
+        old.unlink()
+    need = HISTORY_FRAMES[rover]
+    snaps: dict[int, object] = {}   # car state at the start of each row = the NAVSIM frame of that row
+    frame_cache: dict[int, dict] = {}
+    rows, log, calls = [], [], []
+    plan = None                     # the held plan of the latest call
     sim_time = 0.0
     render_s = forward_s = 0.0
+    errors: list[float] = []
     for k in range(steps):
-        t1 = time.time()
-        frame = {cam.name: renderer.render(car, cam) for cam in cams}
-        render_s += time.time() - t1
-        history = (history or [frame] * 3) + [frame]
-        history = history[-4:]
-        if k in sample_steps:
-            for name, img in frame.items():
+        snaps[k] = copy.copy(car)
+        if k % hold == 0:           # model call from the simulated state now
+            t1 = time.time()
+            history = []
+            for j in range(k - need + 1, k + 1):
+                j = max(j, 0)       # before t = 0 the rover was parked at its spawn
+                if j not in frame_cache:
+                    frame_cache[j] = {cam.name: renderer.render(snaps[j], cam) for cam in cams}
+                history.append(frame_cache[j])
+            render_s += time.time() - t1
+            saved = []
+            for name, img in frame_cache[k].items():
                 ms.save_png(img, frames_dir / f"{rover}_step{k:02d}_{name}.png", width=384)
-        ego = track.status(world, car)
-        t2 = time.time()
-        trajectory, extra = model.forward(history, ego)
-        forward_s += time.time() - t2
-        if trajectory.shape[-2:] != (8, 3) or not torch.isfinite(trajectory).all():
-            raise RuntimeError(f"{rover} trajectory {tuple(trajectory.shape)} is not finite (B, 8, 3)")
-        act = plant_action(trajectory, world, car, dt)
+                saved.append(f"{rover}_step{k:02d}_{name}.png")
+            ego = track.status(world, car)
+            t2 = time.time()
+            trajectory, extra = model.forward(history, ego)
+            forward_s += time.time() - t2
+            if trajectory.shape[-2:] != (8, 3) or not torch.isfinite(trajectory).all():
+                raise RuntimeError(f"{rover} trajectory {tuple(trajectory.shape)} is not finite (B, 8, 3)")
+            anchor = (car.x, car.z, car.yaw)
+            plan = {"call": len(calls), "step": k, "trajectory": trajectory, "anchor": anchor}
+            calls.append({
+                "call": len(calls), "step": k, "t": round(k * dt, 3),
+                "pose": [round(v, 3) for v in anchor], "v": round(car.v, 3),
+                "ego": {"command": ego["command"], "velocity": [round(v, 3) for v in ego["velocity"]],
+                            "acceleration": [round(v, 3) for v in ego["acceleration"]]},
+                "raw_plan": [[round(v, 4) for v in pose] for pose in trajectory[0].tolist()],
+                "world_plan": [[round(v, 3) for v in ego_to_world(anchor, pose)] for pose in trajectory[0].tolist()],
+                "rows": list(range(k, min(k + hold, steps))), "frames": saved, **extra,
+            })
+        m = k - plan["step"]       # row inside the held plan
+        t_plan = (m + 1) * dt      # the plan pose this row must reach by its end
+        target_ego_call = pose_at(plan["trajectory"], t_plan)
+        target_world = ego_to_world(plan["anchor"], target_ego_call)
+        target_now = world_to_ego(car, target_world)   # re-anchored to where the rover actually is
+        act = plant_action(target_now, world, car, dt)
         steer, throttle, brake = act["applied"]
         start = (car.x, car.z, car.yaw, car.v)
         # Replay exactly like simulate.ts tick(): the row index is floor(time / dt) on the accumulated 1/60 clock.
@@ -1038,21 +1142,27 @@ def run_mars(rover: str, cache: Path, out: Path) -> dict:
             sim_time += ms.TICK
             ticks += 1
         track.end_step(car, dt)
+        err = math.hypot(car.x - target_world[0], car.z - target_world[1])
+        errors.append(err)
         rows.append(act["applied"])
         log.append({
-            "step": k, "t": round(k * dt, 3),
-            "pose": [round(v, 3) for v in (start[0], start[1], start[2])], "v": round(start[3], 3),
-            "ego": {"command": ego["command"], "velocity": [round(v, 3) for v in ego["velocity"]],
-                    "acceleration": [round(v, 3) for v in ego["acceleration"]]},
-            "trajectory": [[round(v, 4) for v in p] for p in trajectory[0].tolist()],
-            "legacy_command": command(trajectory),
-            **act, "ticks": ticks, **extra,
+            "step": k, "t": round(k * dt, 3), "call": plan["call"], "plan_index": m, "plan_time": round(t_plan, 3),
+            "pose": [round(v, 3) for v in start[:3]], "v": round(start[3], 3),
+            "target_at_call": [round(v, 4) for v in target_ego_call],
+            "target_world": [round(v, 3) for v in target_world],
+            **act, "ticks": ticks,
             "after": {"x": round(car.x, 3), "z": round(car.z, 3), "yaw": round(car.yaw, 4), "v": round(car.v, 3),
                       "on_road": car.onRoad},
+            "tracking_error_m": round(err, 3),
+            "pose_in_plan_frame": [round(v, 3) for v in world_to_ego(
+                type("A", (), {"x": plan["anchor"][0], "z": plan["anchor"][1], "yaw": plan["anchor"][2]})(),
+                [car.x, car.z, car.yaw])],
         })
-        print(f"[mars] {rover} step {k + 1}/{steps} pose ({car.x:.2f}, {car.z:.2f}) v {car.v:.2f} m/s "
-              f"cmd {act['applied']} raw {act['raw']}", flush=True)
-    (out / f"mars_{rover}.json").write_text(json.dumps({"rover": rover, "dt": dt, "steps": log}, indent=1) + "\n")
+        print(f"[mars] {rover} step {k + 1}/{steps} call {plan['call']} plan row {m} pose ({car.x:.2f}, {car.z:.2f}) "
+              f"v {car.v:.2f} m/s err {err:.2f} m cmd {act['applied']} raw {act['raw']}", flush=True)
+    (out / f"mars_{rover}.json").write_text(json.dumps({
+        "rover": rover, "dt": dt, "plan_hold_rows": hold, "model_call_steps": [c["step"] for c in calls],
+        "calls": calls, "steps": log}, indent=1) + "\n")
     trace = read_json(out / "trace.json", {"world": "hellas", "dt": dt, "cars": {}})  # re-read: keep other rovers
     trace.setdefault("cars", {})[rover] = rows
     trace["world"], trace["dt"] = "hellas", dt
@@ -1062,11 +1172,15 @@ def run_mars(rover: str, cache: Path, out: Path) -> dict:
     return {
         "state": "loaded", "mode": "mars", **model.info,
         "input": f"rendered Hellas frames ({cam_text}), ego status from the simulated plant, route command",
-        "steps": steps, "dt": dt, "world_json": world.digest, "port_check": port,
+        "control": f"hold the model's 4 s plan, track it per {dt} s row through the inverted plant, "
+                   f"call again every {hold} rows",
+        "steps": steps, "dt": dt, "plan_hold_rows": hold, "model_calls": len(calls),
+        "model_call_steps": [c["step"] for c in calls], "world_json": world.digest, "port_check": port,
         "renderer": f"torch ray-march on {renderer.device}",
         "seconds": {"load": round(load_s, 1), "render": round(render_s, 1), "forward": round(forward_s, 1)},
         "distance_m": round(moved, 2), "final_v": round(car.v, 3), "on_road": car.onRoad,
-        "first_pose": log[0]["trajectory"][0], "command": rows[0], "commands": len(rows),
+        "tracking_error_m": {"mean": round(sum(errors) / len(errors), 3), "max": round(max(errors), 3)},
+        "plan_end_first_call": calls[0]["raw_plan"][-1], "command": rows[0], "commands": len(rows),
         "frames": sorted(str(p.relative_to(out)) for p in frames_dir.glob(f"{rover}_step*.png")),
     }
 

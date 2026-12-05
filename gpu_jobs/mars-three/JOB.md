@@ -54,7 +54,15 @@ MODE=mars STEPS=20 ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # or ROVER
 - Cameras (official feature builders): djepa cam_f0 512x256 (crop 28 px top/bottom, current + previous frame);
   ipad cam_b0/f0/l0/r0 768x432 each (0.4 x 1920x1080, padded to 448, BGR order as the official normalize does);
   sgdrive cam_f0 1920x1080 files, 4 history frames.
-- Each step: render, forward, invert the plant to reach the model's own predicted pose at +dt, step the plant at
-  1/60 s exactly as the viewer replays `trace.json`. Rows go to `out/trace.json` under `cars.<rover>`; other rovers
-  are kept. Per-step details in `out/mars_<rover>.json`; frames for the first and last step in `out/frames/`.
+- Control (NAVSIM style, "Option A"): the model is called at t = 0, 4, 8 s (rows 0, 8, 16; `PLAN_HOLD` poses, default
+  8 = the full 4 s plan) from the simulated state at that moment. The 8-pose plan is held, anchored in the world.
+  Each 0.5 s row inverts the viewer's plant (slope, drag, rolling, off-road terms, throttle/brake gains, the 0.14 s
+  input lag, true arc length, wheel = atan(kappa L)) so the rover reaches the plan's pose for that row's end time
+  from where it actually is. No gains, no tuning. A plan the plant cannot follow shows up as `saturated` commands
+  and `tracking_error_m` in the log; nothing is hidden. Rows go to `out/trace.json` under `cars.<rover>`; other
+  rovers are kept. `out/mars_<rover>.json` has `calls` (raw plan, world plan, ego, frames, which rows each call
+  fed) and `steps` (per row: call, plan index, target, raw/applied/saturated command, poses, tracking error).
+  Frames of every model-call step are in `out/frames/`.
+- Weights: manifest `weights_matched` is `n/total` tensors (djepa 396/396, ipad 423/423, sgdrive vlm + planner).
+  Anything under 100%, or extra checkpoint tensors, fails the run.
 - `scripts/mars-world/replay.ts out/trace.json` replays a trace through the viewer's own simulate.ts.
