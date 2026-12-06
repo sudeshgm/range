@@ -60,8 +60,10 @@
     },
     "ipad": {
       "state": "loaded",
+      "mode": "mars",
       "checkpoint": "navsim.ckpt",
       "repo_sha": "78f990a20cf07d4eebe301399c1161ce7fdb4b59",
+      "weights_matched": "423/423",
       "device": "cpu fp32",
       "deps": {
         "torch": "2.11.0+cu130",
@@ -72,22 +74,63 @@
         "ref_num": 4,
         "proposal_num": 64,
         "double_score": false,
-        "tensors": 423
+        "tensors": 423,
+        "weights_matched": "423/423"
       },
-      "input": "gradient 1024x256 x4 cams (b0 f0 l0 r0), synthetic pinhole rig, straight command, zero speed",
-      "poses": 8,
-      "first_pose": [
-        0.0021,
-        0.0157,
-        -0.0005
+      "input": "rendered Hellas frames (cam_b0 768x432, cam_f0 768x432, cam_l0 768x432, cam_r0 768x432), ego status from the simulated plant, route command",
+      "control": "hold the model's 4 s plan, track it per 0.5 s row through the inverted plant, call again every 8 rows",
+      "steps": 20,
+      "dt": 0.5,
+      "plan_hold_rows": 8,
+      "model_calls": 3,
+      "model_call_steps": [
+        0,
+        8,
+        16
       ],
-      "proposal": 11,
-      "proposals": 64,
-      "pdm_score": 0.9742,
+      "world_json": "2ffd0b6f29226f0c",
+      "port_check": {
+        "height_max_err": 1.9539925233402755e-13,
+        "index_mismatch": 0,
+        "plant_max_err": 5.684341886080802e-14
+      },
+      "renderer": "torch ray-march on cuda",
+      "seconds": {
+        "load": 25.5,
+        "render": 27.0,
+        "forward": 5.1
+      },
+      "distance_m": 6.37,
+      "final_v": 1.469,
+      "on_road": true,
+      "tracking_error_m": {
+        "mean": 0.462,
+        "max": 2.959
+      },
+      "plan_end_first_call": [
+        6.5854,
+        0.1093,
+        0.0899
+      ],
       "command": [
-        -0.001,
         0.0,
-        1.0
+        0.779,
+        0.0
+      ],
+      "commands": 20,
+      "frames": [
+        "frames/ipad_step00_cam_b0.png",
+        "frames/ipad_step00_cam_f0.png",
+        "frames/ipad_step00_cam_l0.png",
+        "frames/ipad_step00_cam_r0.png",
+        "frames/ipad_step08_cam_b0.png",
+        "frames/ipad_step08_cam_f0.png",
+        "frames/ipad_step08_cam_l0.png",
+        "frames/ipad_step08_cam_r0.png",
+        "frames/ipad_step16_cam_b0.png",
+        "frames/ipad_step16_cam_f0.png",
+        "frames/ipad_step16_cam_l0.png",
+        "frames/ipad_step16_cam_r0.png"
       ]
     },
     "sgdrive": {
@@ -159,6 +202,6 @@
       ]
     }
   },
-  "rover": "djepa",
+  "rover": "ipad",
   "mode": "mars"
 }
