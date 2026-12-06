@@ -5,3 +5,15 @@ Ground textures are Poly Haven CC0 scans, used as photographed. Mars color is `r
 Forest ground mixes Poly Haven `forest_floor`, `forest_leaves_02`, and `mud_forest`. Trunks use `pine_bark`. Bushes are `shrub_03`, small boulders are `rock_07`.
 
 The Mars vehicle is NASA/JPL-Caltech's Curiosity rover glTF (public domain). Forest and circuit vehicles are Kenney CC0.
+
+## Mars "nasa" look (ground/mars_*, sky/mars_*)
+
+The Hellas ground sets (`ground/mars_rocky_*`, `mars_bedrock_*`, `mars_sand_*`), the sky (`sky/mars_sky.jpg`) and the horizon band (`sky/mars_horizon.jpg`, `mars_horizon_a.png`) are derived from Perseverance raw images. Credit: **NASA/JPL-Caltech**. The Mastcam-Z frames used as the colour reference are **NASA/JPL-Caltech/ASU**.
+
+How we use them, following NASA's Images and Media Usage Guidelines: NASA imagery, including texture maps made from it, is generally not under US copyright. We name NASA as the source. Nothing here implies that NASA endorses this project, and no NASA insignia or logo is used. The raw images are not colour-calibrated. Our colour is an approximation balanced against Mastcam-Z. See `sky/README.md` for the source frames and how the assets were made. The older Poly Haven `slabs_*` ground is kept for `?marslook=classic`.
+
+Ground source frames. Albedo comes from the frame itself. Normal and roughness come from a monocular depth estimate made with depth-anything-v2-small, Apache-2.0; the model is not shipped.
+
+- `mars_rocky`: FLF_2057_0849551464_020ECM_N0930000FHAZ02008_04_090J (Front Hazcam, sol 2057).
+- `mars_bedrock`: FLF_0721_0730952813_309ECM_N0345120FHAZ02008_04_095J (Front Hazcam, sol 721).
+- `mars_sand`: NLF_2057_0849551359_488ECM_N0930000NCAM00709_02_090J (Navcam, sol 2057).

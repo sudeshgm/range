@@ -1,0 +1,13 @@
+{
+ "credit": "NASA/JPL-Caltech (Perseverance Navcam, site 93, sols 2022-2023)",
+ "sky": "mars_sky.jpg: equirect 2048x1024, u = (az + 180) / 360, el +90 (top) to -90 (bottom)",
+ "band": "mars_horizon.jpg (rgb) + mars_horizon_a.png (alpha = hills): 4096x640, u = (az + 180) / 360, el +20 (top) to -12 (bottom), alpha = hills",
+ "az": "rover-frame azimuth, clockwise from above (+X forward -> +Y right); world az = atan2(z, x) in the Y-up scene",
+ "sun_az_deg": 163.98945883144498,
+ "sun_el_deg": 64.2242329032289,
+ "fog_srgb": [
+  0.4044,
+  0.3487,
+  0.2851
+ ]
+}

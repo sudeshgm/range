@@ -9,6 +9,51 @@ import { heightAt, projectGeom, type World } from "./worlds";
 
 export type ViewCar = Pick<Car, "id" | "x" | "z" | "yaw" | "h" | "pitch" | "roll" | "v" | "wheel" | "brake">;
 
+/**
+ * Hellas look. "nasa": Perseverance-derived ground (mars_rocky terrain, mars_bedrock road), the Navcam sky photo and
+ * the 360 deg horizon band (public/assets/{ground,sky}/mars_*, credit NASA/JPL-Caltech), no rust tint and no
+ * procedural sun disc. "classic": Poly Haven slabs + rust tint and the gradient dome. `?marslook=classic|nasa`
+ * overrides the default. gpu_jobs/mars-three/mars_scene.py mirrors MARS_NASA number for number (MARS_LOOK env).
+ */
+export type MarsLook = "nasa" | "classic";
+export const MARS_LOOK_DEFAULT: MarsLook = "nasa";
+export const MARS_NASA = {
+  terrain: "mars_rocky", // terrain mesh, tile 7 m
+  road: "mars_bedrock", // corridor mesh, tile 6 m, fading into the terrain set past the road edge
+  // MeshStandardMaterial.color (linear): exposure + white balance for the warm Hellas sun / hemisphere light, so the
+  // lit ground lands near the Navcam hills' brightness and hue (~145,120,98 display). Not the classic rust tint.
+  albedoGain: [0.17, 0.2, 0.245] as [number, number, number],
+  // MeshStandardMaterial.envMapIntensity on the ground: the RoomEnvironment probe (shared with the cars) otherwise
+  // adds a flat grazing-angle sheen that washes the photo texture out. mars_scene.py scales its tables by it.
+  envIntensity: 0.4,
+  normalScale: 1.0,
+  roadBlend: [0.6, 2.6] as [number, number], // metres past halfWidth: bedrock -> terrain set inside the corridor
+  sunAzPhoto: 164.0, // Navcam-measured sun azimuth in the sky photo; rotated onto world.sun
+  bandEl: [20, -12] as [number, number], // mars_horizon.jpg / _a.png top / bottom elevation, degrees
+  fog: [0.4044, 0.3487, 0.2851] as [number, number, number], // mean opaque band colour at el -1..+1, display values
+};
+
+function readMarsLook(): MarsLook {
+  try {
+    const q = new URLSearchParams(window.location.search).get("marslook");
+    if (q === "nasa" || q === "classic") return q;
+  } catch {
+    /* no window (node) */
+  }
+  return MARS_LOOK_DEFAULT;
+}
+
+/** Photo azimuth = world atan2(z, x) + this offset (degrees), so the sky photo's sun sits over world.sun. */
+function skyAzOffset(world: World) {
+  return MARS_NASA.sunAzPhoto - (Math.atan2(world.sun[2], world.sun[0]) * 180) / Math.PI;
+}
+
+const DIR_TO_UV = `
+  uniform float azOff;
+  float azU(vec3 d) { return fract((degrees(atan(d.z, d.x)) + azOff + 180.0) / 360.0); }
+  float elDeg(vec3 d) { return degrees(asin(clamp(d.y, -1.0, 1.0))); }
+`;
+
 function mulberry32(seed: number) {
   let a = seed >>> 0;
   return () => {
@@ -198,7 +243,10 @@ export class CourseView {
   private eyeRenderer: THREE.WebGLRenderer | null = null;
   private readonly eyeCam = new THREE.PerspectiveCamera(62, 16 / 9, 0.15, 800);
   private eyeFocus: ViewCar | null = null;
+  private groundReady = false;
+  private skyReady = false;
   private readonly texCache = new Map<string, THREE.Texture>();
+  readonly marsLook: MarsLook = readMarsLook();
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({
@@ -247,8 +295,13 @@ export class CourseView {
 
   setWorld(world: World) {
     this.clearStage();
-    this.scene.background = new THREE.Color(world.horizon);
-    this.scene.fog = new THREE.FogExp2(new THREE.Color(world.horizon), world.fog);
+    const nasa = this.nasaLook(world);
+    const fogColor = new THREE.Color(world.horizon);
+    // nasa: fog fades to the photo horizon colour. fog_fragment mixes after the colour-space conversion, so store the
+    // display values as-is (LinearSRGBColorSpace = no conversion), exactly what the port does.
+    if (nasa) fogColor.setRGB(MARS_NASA.fog[0], MARS_NASA.fog[1], MARS_NASA.fog[2], THREE.LinearSRGBColorSpace);
+    this.scene.background = fogColor.clone();
+    this.scene.fog = new THREE.FogExp2(fogColor, world.fog);
     this.renderer.toneMappingExposure = world.exposure;
     this.sun.color.set(world.sunColor);
     this.sunDir.set(world.sun[0], world.sun[1], world.sun[2]).normalize();
@@ -271,6 +324,9 @@ export class CourseView {
         zenith: { value: new THREE.Color(world.zenith) },
         sunDir: { value: this.sunDir.clone() },
         sunColor: { value: new THREE.Color(world.sunColor) },
+        skyMap: { value: null },
+        useSky: { value: 0 },
+        azOff: { value: skyAzOffset(world) },
       },
       vertexShader: `
         varying vec3 vDir;
@@ -285,8 +341,16 @@ export class CourseView {
         uniform vec3 zenith;
         uniform vec3 sunDir;
         uniform vec3 sunColor;
+        uniform sampler2D skyMap;
+        uniform float useSky;
+        ${DIR_TO_UV}
         void main() {
           vec3 dir = normalize(vDir);
+          if (useSky > 0.5) {
+            // nasa look: Navcam sky photo (raw display values; it carries its own sun glow, so no procedural sun)
+            gl_FragColor = vec4(texture2D(skyMap, vec2(azU(dir), 0.5 + elDeg(dir) / 180.0)).rgb, 1.0);
+            return;
+          }
           float h = clamp(dir.y, 0.0, 1.0);
           vec3 col = mix(horizon, zenith, smoothstep(0.0, 0.62, h));
           float sun = pow(max(dot(dir, normalize(sunDir)), 0.0), 1200.0);
@@ -301,6 +365,7 @@ export class CourseView {
     this.dome.frustumCulled = false;
     this.dome.renderOrder = -1;
     this.scene.add(this.dome);
+    if (nasa) this.addSky(world, this.dome);
 
     this.stage.add(this.terrain(world));
     this.stage.add(this.corridor(world));
@@ -449,6 +514,7 @@ export class CourseView {
     const pos = new Float32Array(rows * cols * 3);
     const colors = new Float32Array(rows * cols * 3);
     const muds = new Float32Array(rows * cols);
+    const dists = new Float32Array(rows * cols);
     const tint = new THREE.Color();
     for (let r = 0; r < rows; r++) {
       const s = stations[r]!;
@@ -471,6 +537,7 @@ export class CourseView {
         colors[k * 3 + 1] = tint.g;
         colors[k * 3 + 2] = tint.b;
         muds[k] = q.ground === 1 ? 1 : q.ground === 2 ? 0.45 : 0;
+        dists[k] = q.dist;
       }
     }
     const idx: number[] = [];
@@ -494,6 +561,7 @@ export class CourseView {
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     geo.setAttribute("aMud", new THREE.BufferAttribute(muds, 1));
+    geo.setAttribute("aDist", new THREE.BufferAttribute(dists, 1));
     geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
     geo.setIndex(idx);
     geo.computeVertexNormals();
@@ -949,8 +1017,203 @@ export class CourseView {
     mat.needsUpdate = true;
   }
 
+  private nasaLook(world: World) {
+    return world.id === "hellas" && this.marsLook === "nasa";
+  }
+
+  /** Sky photo + horizon band textures: raw display values (no colour-space decode), bilinear, no mips. */
+  private async skyTex(url: string) {
+    const hit = this.texCache.get(url);
+    if (hit) return hit;
+    const texture = await new THREE.TextureLoader().loadAsync(url);
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.colorSpace = THREE.NoColorSpace;
+    texture.generateMipmaps = false;
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    this.texCache.set(url, texture);
+    return texture;
+  }
+
+  /**
+   * nasa look: the dome samples the sky photo, and a horizon band cylinder (child of the dome, so it follows the
+   * camera) composites the 360 deg hill strip over it. The band is drawn right after the dome with no depth test,
+   * i.e. at infinity, so every terrain or prop pixel covers it. Both are direction-sampled in the fragment shader,
+   * which is what mars_scene.py _sky_nasa() does for rays that miss the world.
+   */
+  private addSky(world: World, dome: THREE.Mesh) {
+    const [top, bot] = MARS_NASA.bandEl;
+    const r = 480;
+    const y0 = r * Math.tan(((bot - 2) * Math.PI) / 180);
+    const y1 = r * Math.tan(((top + 2) * Math.PI) / 180);
+    const geo = new THREE.CylinderGeometry(r, r, y1 - y0, 96, 1, true);
+    geo.translate(0, (y0 + y1) / 2, 0);
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
+      depthTest: false,
+      depthWrite: false,
+      transparent: false, // stays in the opaque list, ordered by renderOrder right after the dome
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+      uniforms: {
+        bandMap: { value: null },
+        bandAlpha: { value: null },
+        ready: { value: 0 },
+        azOff: { value: skyAzOffset(world) },
+        elTop: { value: top },
+        elBot: { value: bot },
+      },
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vDir;
+        uniform sampler2D bandMap;
+        uniform sampler2D bandAlpha;
+        uniform float ready;
+        uniform float elTop;
+        uniform float elBot;
+        ${DIR_TO_UV}
+        void main() {
+          vec3 dir = normalize(vDir);
+          float el = elDeg(dir);
+          if (ready < 0.5 || el > elTop || el < elBot) discard;
+          vec2 uv = vec2(azU(dir), (el - elBot) / (elTop - elBot));
+          gl_FragColor = vec4(texture2D(bandMap, uv).rgb, texture2D(bandAlpha, uv).r);
+        }
+      `,
+    });
+    const band = new THREE.Mesh(geo, mat);
+    band.frustumCulled = false;
+    band.renderOrder = -0.5;
+    band.name = "mars-horizon";
+    dome.add(band);
+    const domeMat = dome.material as THREE.ShaderMaterial;
+    // band colour and alpha are separate files: a browser decoding an RGBA image un-premultiplies it, which left a
+    // bright fringe on the crests (mars_scene.py reads the same two files)
+    void Promise.all([
+      this.skyTex("/assets/sky/mars_sky.jpg"),
+      this.skyTex("/assets/sky/mars_horizon.jpg"),
+      this.skyTex("/assets/sky/mars_horizon_a.png"),
+    ])
+      .then(([sky, hills, hillsA]) => {
+        if (this.dome !== dome) return;
+        domeMat.uniforms.skyMap.value = sky;
+        domeMat.uniforms.useSky.value = 1;
+        mat.uniforms.bandMap.value = hills;
+        mat.uniforms.bandAlpha.value = hillsA;
+        mat.uniforms.ready.value = 1;
+        this.skyReady = true;
+      })
+      .catch((err) => console.warn("mars sky", err));
+  }
+
+  /**
+   * nasa look ground. map + normalMap + roughnessMap, no rust tint, albedo gain via material colour. With `blend`
+   * (the corridor mesh) the road set fades into the terrain set (sampled at uv * 6/7, i.e. the terrain mesh's 7 m
+   * tile) by smoothstep(roadBlend) on the vertex distance from the centreline; mars_scene.py _ground_nasa() ports it.
+   */
+  private applyNasa(
+    mesh: THREE.Mesh | null,
+    set: [THREE.Texture, THREE.Texture, THREE.Texture],
+    blend: { set: [THREE.Texture, THREE.Texture, THREE.Texture]; halfWidth: number; uvk: number } | null,
+  ) {
+    if (!mesh) return;
+    const mat = mesh.material as THREE.MeshStandardMaterial;
+    mat.map = set[0];
+    mat.normalMap = set[1];
+    mat.roughnessMap = set[2];
+    mat.roughness = 1;
+    mat.normalScale.set(MARS_NASA.normalScale, MARS_NASA.normalScale);
+    mat.color.setRGB(MARS_NASA.albedoGain[0], MARS_NASA.albedoGain[1], MARS_NASA.albedoGain[2], THREE.LinearSRGBColorSpace);
+    // explicit envMap (= scene.environment): with envMap null three uses scene.environmentIntensity instead
+    mat.envMap = this.envTex;
+    mat.envMapIntensity = MARS_NASA.envIntensity;
+    if (blend) {
+      const [lo, hi] = MARS_NASA.roadBlend;
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.mapB = { value: blend.set[0] };
+        shader.uniforms.norB = { value: blend.set[1] };
+        shader.uniforms.rouB = { value: blend.set[2] };
+        shader.uniforms.blendLo = { value: blend.halfWidth + lo };
+        shader.uniforms.blendHi = { value: blend.halfWidth + hi };
+        shader.uniforms.uvk = { value: blend.uvk };
+        shader.vertexShader = shader.vertexShader
+          .replace("#include <common>", "#include <common>\nattribute float aDist;\nvarying float vDist;")
+          .replace("#include <begin_vertex>", "#include <begin_vertex>\nvDist = aDist;");
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            "#include <common>",
+            `#include <common>
+             uniform sampler2D mapB;
+             uniform sampler2D norB;
+             uniform sampler2D rouB;
+             uniform float blendLo;
+             uniform float blendHi;
+             uniform float uvk;
+             varying float vDist;`,
+          )
+          .replace(
+            "#include <map_fragment>",
+            `float wB = smoothstep(blendLo, blendHi, vDist);
+             diffuseColor *= mix(texture2D(map, vMapUv), texture2D(mapB, vMapUv * uvk), wB);`,
+          )
+          .replace(
+            "#include <roughnessmap_fragment>",
+            `float roughnessFactor = roughness *
+               mix(texture2D(roughnessMap, vRoughnessMapUv).g, texture2D(rouB, vRoughnessMapUv * uvk).g, wB);`,
+          )
+          .replace(
+            "#include <normal_fragment_maps>",
+            `vec3 mapN = mix(texture2D(normalMap, vNormalMapUv).xyz, texture2D(norB, vNormalMapUv * uvk).xyz, wB) * 2.0 - 1.0;
+             mapN.xy *= normalScale;
+             normal = normalize(tbn * mapN);`,
+          );
+      };
+      mat.customProgramCacheKey = () => "mars-nasa-road";
+    }
+    mat.needsUpdate = true;
+  }
+
+  private async dressNasa(world: World, gen: number) {
+    const load = (name: string) =>
+      Promise.all([
+        this.tex(`/assets/ground/${name}_diff.jpg`, true),
+        this.tex(`/assets/ground/${name}_nor.png`, false),
+        this.tex(`/assets/ground/${name}_rough.jpg`, false),
+      ]) as Promise<[THREE.Texture, THREE.Texture, THREE.Texture]>;
+    const [terrain, road] = await Promise.all([load(MARS_NASA.terrain), load(MARS_NASA.road)]);
+    if (gen !== this.dressGen || this.world?.id !== world.id) return;
+    this.applyNasa(this.terrainMesh, terrain, null);
+    this.applyNasa(this.roadMesh, road, { set: terrain, halfWidth: world.halfWidth, uvk: 6 / 7 });
+    this.groundReady = true;
+  }
+
+  /** True once the current world's ground (and, for the nasa look, sky + horizon) textures are in. */
+  isDressed() {
+    const world = this.world;
+    if (!world) return false;
+    if (!this.nasaLook(world)) return this.groundReady;
+    return this.groundReady && this.skyReady;
+  }
+
   private async dress(world: World) {
     const gen = ++this.dressGen;
+    this.groundReady = false;
+    if (this.nasaLook(world)) {
+      try {
+        await this.dressNasa(world, gen);
+      } catch (err) {
+        console.warn("mars ground textures", err);
+      }
+      return;
+    }
     const ground = world.id === "circuit" ? "grass" : world.id === "hellas" ? "slabs" : "forest";
     const road = world.id === "circuit" ? "asphalt" : ground;
     const relief = ground;
@@ -969,6 +1232,7 @@ export class CourseView {
         this.rust(this.terrainMesh);
         this.rust(this.roadMesh);
       }
+      this.groundReady = true;
       if (world.id === "underwood") {
         const [mud, leaves] = await Promise.all([
           this.tex("/assets/ground/mud_diff.jpg", true),
@@ -1520,11 +1784,17 @@ export class CourseView {
     }
     this.stage.clear();
     if (this.dome) {
+      for (const child of this.dome.children) {
+        const m = child as THREE.Mesh;
+        m.geometry?.dispose();
+        (m.material as THREE.Material | undefined)?.dispose();
+      }
       this.dome.geometry.dispose();
       (this.dome.material as THREE.Material).dispose();
       this.scene.remove(this.dome);
       this.dome = null;
     }
+    this.skyReady = false;
   }
 }
 
