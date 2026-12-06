@@ -1300,6 +1300,7 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None)
         "steps": len(rows), "dt": dt, "plan_hold_rows": hold, "model_calls": len(calls),
         "model_call_steps": [c["step"] for c in calls], "world_json": world.digest, "port_check": port,
         "renderer": f"torch ray-march on {getattr(renderer, 'device', 'cpu')}",
+        "look": getattr(renderer, "look", ms.LOOK),  # MARS_LOOK: "nasa" (Navcam ground / sky) or "classic"
         "seconds": {"load": round(load_s, 1), "render": round(render_s, 1), "forward": round(forward_s, 1)},
         "distance_m": round(moved, 2), "final_v": round(car.v, 3), "on_road": car.onRoad,
         "tracking_error_m": {"mean": round(sum(errors) / len(errors), 3) if errors else 0.0,
