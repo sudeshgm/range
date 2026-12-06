@@ -13,14 +13,23 @@
       "repo_sha": "548bb8215e3aae18e162a0f12f1ba83b4d3eb57e",
       "input": "rendered Hellas frames (cam_f0 512x256), ego status from the simulated plant, route command",
       "control": "hold the model's 4 s plan, track it per 0.5 s row through the inverted plant, call again every 8 rows",
-      "steps": 20,
+      "steps": 95,
       "dt": 0.5,
       "plan_hold_rows": 8,
-      "model_calls": 3,
+      "model_calls": 12,
       "model_call_steps": [
         0,
         8,
-        16
+        16,
+        24,
+        32,
+        40,
+        48,
+        56,
+        64,
+        72,
+        80,
+        88
       ],
       "world_json": "2ffd0b6f29226f0c",
       "port_check": {
@@ -30,16 +39,16 @@
       },
       "renderer": "torch ray-march on cuda",
       "seconds": {
-        "load": 19.1,
-        "render": 13.0,
-        "forward": 3.8
+        "load": 17.5,
+        "render": 56.3,
+        "forward": 5.2
       },
-      "distance_m": 14.0,
-      "final_v": 2.558,
-      "on_road": true,
+      "distance_m": 56.98,
+      "final_v": 0.0,
+      "on_road": false,
       "tracking_error_m": {
-        "mean": 0.613,
-        "max": 2.677
+        "mean": 1.198,
+        "max": 6.375
       },
       "plan_end_first_call": [
         5.7763,
@@ -51,11 +60,17 @@
         0.0,
         0.0112
       ],
-      "commands": 20,
+      "commands": 95,
+      "finished": false,
+      "stop_reason": "off_road",
+      "route_length_m": 930.364,
+      "need_m": 939.364,
+      "progress_m": 60.0,
+      "lap_time_s": null,
       "frames": [
         "frames/djepa_step00_cam_f0.png",
-        "frames/djepa_step08_cam_f0.png",
-        "frames/djepa_step16_cam_f0.png"
+        "frames/djepa_step64_cam_f0.png",
+        "frames/djepa_step94_cam_f0.png"
       ]
     },
     "ipad": {
@@ -202,6 +217,6 @@
       ]
     }
   },
-  "rover": "ipad",
+  "rover": "djepa",
   "mode": "mars"
 }
