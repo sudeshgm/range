@@ -81,7 +81,7 @@
       "weights_matched": "423/423",
       "device": "cpu fp32",
       "deps": {
-        "torch": "2.5.1+cu124",
+        "torch": "2.11.0+cu130",
         "mmcv": "1.7.2",
         "mmdet": "2.28.2"
       },
@@ -94,10 +94,10 @@
       },
       "input": "rendered Hellas frames (cam_b0 768x432, cam_f0 768x432, cam_l0 768x432, cam_r0 768x432), ego status from the simulated plant, route command",
       "control": "hold the model's 4 s plan, track it per 0.5 s row through the inverted plant, call again every 8 rows",
-      "steps": 145,
+      "steps": 81,
       "dt": 0.5,
       "plan_hold_rows": 8,
-      "model_calls": 19,
+      "model_calls": 11,
       "model_call_steps": [
         0,
         8,
@@ -109,69 +109,58 @@
         56,
         64,
         72,
-        80,
-        88,
-        96,
-        104,
-        112,
-        120,
-        128,
-        136,
-        144
+        80
       ],
-      "world_json": "2ffd0b6f29226f0c",
+      "world_json": "1cbe18f2767298ba",
       "port_check": {
         "height_max_err": 1.9539925233402755e-13,
         "index_mismatch": 0,
         "plant_max_err": 5.684341886080802e-14
       },
       "renderer": "torch ray-march on cuda",
+      "look": "nasa",
       "seconds": {
-        "load": 25.8,
-        "render": 157.8,
-        "forward": 10.1
+        "load": 34.9,
+        "render": 110.5,
+        "forward": 20.0
       },
-      "distance_m": 75.44,
+      "distance_m": 21.33,
       "final_v": 0.0,
       "on_road": false,
       "tracking_error_m": {
-        "mean": 1.378,
-        "max": 7.978
+        "mean": 2.128,
+        "max": 7.829
       },
       "plan_end_first_call": [
-        8.7606,
-        -1.7478,
-        -0.3229
+        4.0003,
+        -1.0247,
+        -0.4272
       ],
       "command": [
         0.0,
-        0.9664,
+        1.0,
         0.0
       ],
-      "commands": 145,
+      "commands": 81,
       "finished": false,
       "stop_reason": "off_road",
       "route_length_m": 930.364,
       "need_m": 939.364,
-      "progress_m": 72.0,
+      "progress_m": 18.0,
       "lap_time_s": null,
       "frames": [
         "frames/ipad_step00_cam_b0.png",
         "frames/ipad_step00_cam_f0.png",
         "frames/ipad_step00_cam_l0.png",
         "frames/ipad_step00_cam_r0.png",
-        "frames/ipad_step128_cam_b0.png",
-        "frames/ipad_step128_cam_f0.png",
-        "frames/ipad_step128_cam_l0.png",
-        "frames/ipad_step128_cam_r0.png",
-        "frames/ipad_step144_cam_b0.png",
-        "frames/ipad_step144_cam_f0.png",
-        "frames/ipad_step144_cam_l0.png",
-        "frames/ipad_step144_cam_r0.png",
         "frames/ipad_step64_cam_b0.png",
         "frames/ipad_step64_cam_f0.png",
         "frames/ipad_step64_cam_l0.png",
-        "frames/ipad_step64_cam_r0.png"
+        "frames/ipad_step64_cam_r0.png",
+        "frames/ipad_step80_cam_b0.png",
+        "frames/ipad_step80_cam_f0.png",
+        "frames/ipad_step80_cam_l0.png",
+        "frames/ipad_step80_cam_r0.png"
       ]
     },
     "sgdrive": {
@@ -280,6 +269,6 @@
       ]
     }
   },
-  "rover": "djepa",
+  "rover": "ipad",
   "mode": "mars"
 }
