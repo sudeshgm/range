@@ -177,12 +177,17 @@
     },
     "sgdrive": {
       "state": "loaded",
+      "mode": "mars",
       "vlm": "stage1/model.safetensors (InternVLChatModel_WM)",
       "checkpoint": "stage3_rl.ckpt",
       "repo_sha": "d25cdce3f12e2dc8828d5db6a6add2f5dcad87f8",
+      "weights_matched": {
+        "vlm": "1119/1119",
+        "planner": "347/347"
+      },
       "device": "cuda float32, sdpa (flash off)",
       "deps": {
-        "torch": "2.5.1+cu124",
+        "torch": "2.11.0+cu130",
         "transformers": "4.37.2",
         "peft": "0.10.0",
         "timm": "0.9.12",
@@ -193,57 +198,89 @@
         "sampling": "ddim 5 steps",
         "seed": 0,
         "tensors": 347,
-        "skipped_old_policy": 347
+        "skipped_old_policy": 347,
+        "compile": "torch.compile (cc), eager on compile error",
+        "weights_matched": "347/347"
       },
-      "input": "gradient 1920x1080 front cam, 4 identical frames, straight command, zero speed, PDM system prompt",
-      "prompt_tokens": 4921,
-      "sequence": 5000,
-      "patches": [
-        3,
-        3,
-        3,
-        3
+      "input": "rendered Hellas frames (cam_f0 960x540), ego status from the simulated plant, route command",
+      "control": "hold the model's 4 s plan, track it per 0.5 s row through the inverted plant, call again every 8 rows",
+      "steps": 202,
+      "dt": 0.5,
+      "plan_hold_rows": 8,
+      "model_calls": 26,
+      "model_call_steps": [
+        0,
+        8,
+        16,
+        24,
+        32,
+        40,
+        48,
+        56,
+        64,
+        72,
+        80,
+        88,
+        96,
+        104,
+        112,
+        120,
+        128,
+        136,
+        144,
+        152,
+        160,
+        168,
+        176,
+        184,
+        192,
+        200
       ],
-      "hidden": {
-        "occ": [
-          1,
-          625,
-          1536
-        ],
-        "agent": [
-          1,
-          50,
-          1536
-        ],
-        "gp": [
-          1,
-          1,
-          1536
-        ],
-        "dream_occ": [
-          1,
-          625,
-          1536
-        ],
-        "dream_agent": [
-          1,
-          50,
-          1536
-        ]
+      "world_json": "2ffd0b6f29226f0c",
+      "port_check": {
+        "height_max_err": 1.9539925233402755e-13,
+        "index_mismatch": 0,
+        "plant_max_err": 5.684341886080802e-14
       },
-      "poses": 8,
-      "first_pose": [
-        0.3838,
-        -0.0759,
-        -0.0064
+      "renderer": "torch ray-march on cuda",
+      "seconds": {
+        "load": 40.2,
+        "render": 234.7,
+        "forward": 281.8
+      },
+      "distance_m": 265.16,
+      "final_v": 0.0,
+      "on_road": false,
+      "tracking_error_m": {
+        "mean": 1.587,
+        "max": 9.811
+      },
+      "plan_end_first_call": [
+        7.7343,
+        -0.2224,
+        -0.0829
       ],
       "command": [
-        -0.016,
-        0.13,
+        -1.0,
+        1.0,
         0.0
+      ],
+      "commands": 202,
+      "finished": false,
+      "stop_reason": "off_road",
+      "route_length_m": 930.364,
+      "need_m": 946.364,
+      "progress_m": 280.0,
+      "lap_time_s": null,
+      "frames": [
+        "frames/sgdrive_step00_cam_f0.png",
+        "frames/sgdrive_step128_cam_f0.png",
+        "frames/sgdrive_step192_cam_f0.png",
+        "frames/sgdrive_step201_cam_f0.png",
+        "frames/sgdrive_step64_cam_f0.png"
       ]
     }
   },
-  "rover": "ipad",
+  "rover": "sgdrive",
   "mode": "mars"
 }
