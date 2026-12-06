@@ -2,12 +2,17 @@
 """Real forwards for the three Mars rovers (ROVER=djepa, ipad or sgdrive). Does not invent commands.
 
 MODE=single (default): one forward on a synthetic gradient image (the original load check).
-MODE=mars STEPS=20: closed loop in the repo's Hellas scene, NAVSIM style (Option A). The model is called at t = 0, 4, 8 s
-(every PLAN_HOLD rows, default 8 = its full 4 s plan) on frames rendered from the viewer's terrain (mars_scene.py) with
-ego status from the simulated state. The plan is held, anchored in the world, and every 0.5 s row drives the viewer's
-plant (inverted, re-anchored to the rover's actual pose) to the plan's pose for that row's end time. Rows go to
+MODE=mars STEPS=20: closed loop in the repo's Hellas scene, NAVSIM style (Option A), for a fixed number of 0.5 s rows.
+MODE=mars STEPS=finish: the same loop, but it runs until the rover crosses the viewer's finish line (plant.ts
+updateProgress: traveled >= need, the posts at s = 48 m), or until a safety cap (MAX_STEPS, default = 2x the route
+length at 1.5 m/s) or an early stop (stuck: < 0.5 m of along-track progress over 30 s; or off-road that long).
+The model is called every PLAN_HOLD rows (default 8 = its full 4 s plan) on frames rendered from the viewer's terrain
+(mars_scene.py) with ego status from the simulated state. The plan is held, anchored in the world, and every 0.5 s
+row drives the viewer's plant (inverted, re-anchored to the rover's actual pose) to the plan's pose for that row's
+end time. Commands still come only from that inverted plan; nothing invents steer, throttle or brake. Rows go to
 out/trace.json under cars.<rover> (other rovers' rows are kept); calls, raw plans and per-row details to
-out/mars_<rover>.json. The manifest records matched weight tensors; under 100% the run fails.
+out/mars_<rover>.json. Frames are saved for the first model call, every FRAME_EVERY-th call (default 1 for a fixed
+STEPS, 8 for STEPS=finish) and the last pose. The manifest records matched weight tensors; under 100% the run fails.
 """
 
 from __future__ import annotations
@@ -852,6 +857,12 @@ def run_djepa(cache: Path) -> dict:
 
 MARS_STEPS_DEFAULT = 20  # 20 x dt 0.5 s = 10 s of driving per rover
 NAVSIM_DT = 0.5  # the three planners predict 8 poses at 0.5 s
+# STEPS=finish cap: 2x the baked route length at 1.5 m/s, in 0.5 s rows (Hellas: 2481).
+FINISH_CAP_SPEED = 1.5
+FINISH_CAP_MARGIN = 2.0
+STUCK_PROGRESS_M = 0.5
+STUCK_S = 30.0
+OFF_ROAD_S = 30.0
 
 
 def mars_route_command(world, car) -> list[float]:
@@ -1046,6 +1057,43 @@ class MarsRover:
 HISTORY_FRAMES = {"djepa": 2, "ipad": 1, "sgdrive": 4}  # NAVSIM frames each model reads (0.5 s apart, current last)
 
 
+def default_max_steps(route_length_m: float, dt: float) -> int:
+    """Safety cap for STEPS=finish: 2x the route length at 1.5 m/s, in whole dt rows."""
+    if dt <= 0:
+        raise SystemExit(f"dt={dt}: must be positive")
+    return math.ceil((route_length_m / FINISH_CAP_SPEED) * FINISH_CAP_MARGIN / dt)
+
+
+def mars_step_limit(route_length_m: float, dt: float) -> tuple[int, bool]:
+    """Parse STEPS: a positive integer keeps a fixed length; 'finish' runs until the line, capped by MAX_STEPS."""
+    raw = os.environ.get("STEPS", str(MARS_STEPS_DEFAULT)).strip()
+    if raw.lower() == "finish":
+        cap_raw = os.environ.get("MAX_STEPS", "").strip()
+        cap = int(cap_raw) if cap_raw else default_max_steps(route_length_m, dt)
+        if cap < 1:
+            raise SystemExit(f"MAX_STEPS={cap}: must be >= 1")
+        return cap, True
+    try:
+        steps = int(raw)
+    except ValueError as exc:
+        raise SystemExit(f"STEPS={raw!r}: use a positive integer or 'finish'") from exc
+    if steps < 1:
+        raise SystemExit(f"STEPS={steps}: must be >= 1")
+    return steps, False
+
+
+def frame_every(until_finish: bool) -> int:
+    raw = os.environ.get("FRAME_EVERY", "").strip()
+    n = int(raw) if raw else (8 if until_finish else 1)
+    if n < 1:
+        raise SystemExit(f"FRAME_EVERY={n}: must be >= 1")
+    return n
+
+
+def should_save_call(call_index: int, every: int) -> bool:
+    return call_index == 0 or call_index % every == 0
+
+
 def plan_hold_rows(dt: float) -> int:
     """Rows executed from one model call: PLAN_HOLD plan poses (default 8 = the full 4 s plan, NAVSIM style)."""
     poses = int(os.environ.get("PLAN_HOLD", "8"))
@@ -1057,31 +1105,53 @@ def plan_hold_rows(dt: float) -> int:
     return rows
 
 
-def run_mars(rover: str, cache: Path, out: Path) -> dict:
+def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None) -> dict:
     """Option A (NAVSIM style): the model is called at rows 0, H, 2H ... from the simulated state at that moment; its
     full 4 s plan is held (anchored in the world at that moment) and every row until the next call drives the plant
-    to the held plan's pose for that row's end time, re-anchored to where the rover actually is."""
+    to the held plan's pose for that row's end time, re-anchored to where the rover actually is.
+
+    STEPS=N stops after N rows (or sooner if the rover finishes). STEPS=finish runs until traveled >= need, the same
+    test as the Hellas viewer, with MAX_STEPS / stuck / off-road stops. `planner` and `renderer` are for local loop
+    tests only; production leaves them unset so the official model and the torch ray-march renderer are used."""
     import copy
 
     sys.path.insert(0, str(JOB))
     import mars_scene as ms
 
-    steps = int(os.environ.get("STEPS", MARS_STEPS_DEFAULT))
     trace = read_json(out / "trace.json", {"world": "hellas", "dt": 0.5, "cars": {}})
     if trace.get("world") != "hellas":
         raise SystemExit(f"out/trace.json is for world {trace.get('world')!r}, not hellas")
     dt = float(trace.get("dt", 0.5))
     hold = plan_hold_rows(dt)
     world = ms.World()
+    limit, until_finish = mars_step_limit(world.length, dt)
+    every = frame_every(until_finish)
+    stuck_s = float(os.environ.get("STUCK_S", STUCK_S))
+    off_road_s = float(os.environ.get("OFF_ROAD_S", OFF_ROAD_S))
+    stuck_m = float(os.environ.get("STUCK_PROGRESS_M", STUCK_PROGRESS_M))
     port = ms.check_port(world)
-    renderer = ms.Renderer(world, cache / "mars")
+    if renderer is None:
+        renderer = ms.Renderer(world, cache / "mars")
     cams = ms.rover_cams(rover)
     car = ms.Car.spawn(world, rover)
     track = EgoTrack(car)
     t0 = time.time()
-    model = MarsRover(rover, cache)
-    load_s = time.time() - t0
+    if planner is None:
+        model = MarsRover(rover, cache)
+        load_s = time.time() - t0
+    else:
+        # Local tests only: a callable (world, car, ego) -> (trajectory, extra), or an object with .forward.
+        model = planner
+        load_s = 0.0
+
+    def call_planner(history, ego):
+        if hasattr(model, "forward"):
+            return model.forward(history, ego)
+        return model(world, car, ego)
+
+    model_info = getattr(model, "info", {"plan_source": "standin"})
     frames_dir = out / "frames"
+    frames_dir.mkdir(parents=True, exist_ok=True)
     for old in frames_dir.glob(f"{rover}_step*.png"):
         old.unlink()
     need = HISTORY_FRAMES[rover]
@@ -1092,7 +1162,12 @@ def run_mars(rover: str, cache: Path, out: Path) -> dict:
     sim_time = 0.0
     render_s = forward_s = 0.0
     errors: list[float] = []
-    for k in range(steps):
+    progress_at = [car.traveled]    # along-track travelled before step 0
+    off_road_from: int | None = None
+    stop_reason = "steps"
+    saved_steps: set[int] = set()
+    k = 0
+    while k < limit:
         snaps[k] = copy.copy(car)
         if k % hold == 0:           # model call from the simulated state now
             t1 = time.time()
@@ -1104,12 +1179,15 @@ def run_mars(rover: str, cache: Path, out: Path) -> dict:
                 history.append(frame_cache[j])
             render_s += time.time() - t1
             saved = []
-            for name, img in frame_cache[k].items():
-                ms.save_png(img, frames_dir / f"{rover}_step{k:02d}_{name}.png", width=384)
-                saved.append(f"{rover}_step{k:02d}_{name}.png")
+            if should_save_call(len(calls), every):
+                for name, img in frame_cache[k].items():
+                    dest = frames_dir / f"{rover}_step{k:02d}_{name}.png"
+                    ms.save_png(img, dest, width=384)
+                    saved.append(dest.name)
+                saved_steps.add(k)
             ego = track.status(world, car)
             t2 = time.time()
-            trajectory, extra = model.forward(history, ego)
+            trajectory, extra = call_planner(history, ego)
             forward_s += time.time() - t2
             if trajectory.shape[-2:] != (8, 3) or not torch.isfinite(trajectory).all():
                 raise RuntimeError(f"{rover} trajectory {tuple(trajectory.shape)} is not finite (B, 8, 3)")
@@ -1122,7 +1200,7 @@ def run_mars(rover: str, cache: Path, out: Path) -> dict:
                             "acceleration": [round(v, 3) for v in ego["acceleration"]]},
                 "raw_plan": [[round(v, 4) for v in pose] for pose in trajectory[0].tolist()],
                 "world_plan": [[round(v, 3) for v in ego_to_world(anchor, pose)] for pose in trajectory[0].tolist()],
-                "rows": list(range(k, min(k + hold, steps))), "frames": saved, **extra,
+                "rows": [], "frames": saved, **extra,
             })
         m = k - plan["step"]       # row inside the held plan
         t_plan = (m + 1) * dt      # the plan pose this row must reach by its end
@@ -1133,11 +1211,13 @@ def run_mars(rover: str, cache: Path, out: Path) -> dict:
         steer, throttle, brake = act["applied"]
         start = (car.x, car.z, car.yaw, car.v)
         # Replay exactly like simulate.ts tick(): the row index is floor(time / dt) on the accumulated 1/60 clock.
+        # updateProgress is called with the time at the start of each 1/60 tick, before time advances.
         ticks = 0
         while math.floor(sim_time / dt) <= k:
             before = (car.x, car.z, car.yaw)
             ms.step_car(car, world, steer, throttle, brake, ms.TICK)
             ms.resolve_solids(car, world)
+            ms.update_progress(car, world, sim_time)
             track.tick(before, car, ms.TICK)
             sim_time += ms.TICK
             ticks += 1
@@ -1145,6 +1225,7 @@ def run_mars(rover: str, cache: Path, out: Path) -> dict:
         err = math.hypot(car.x - target_world[0], car.z - target_world[1])
         errors.append(err)
         rows.append(act["applied"])
+        calls[plan["call"]]["rows"].append(k)
         log.append({
             "step": k, "t": round(k * dt, 3), "call": plan["call"], "plan_index": m, "plan_time": round(t_plan, 3),
             "pose": [round(v, 3) for v in start[:3]], "v": round(start[3], 3),
@@ -1152,17 +1233,53 @@ def run_mars(rover: str, cache: Path, out: Path) -> dict:
             "target_world": [round(v, 3) for v in target_world],
             **act, "ticks": ticks,
             "after": {"x": round(car.x, 3), "z": round(car.z, 3), "yaw": round(car.yaw, 4), "v": round(car.v, 3),
-                      "on_road": car.onRoad},
+                      "on_road": car.onRoad, "traveled": round(car.traveled, 3),
+                      "finished": None if car.finished is None else round(car.finished, 3)},
             "tracking_error_m": round(err, 3),
             "pose_in_plan_frame": [round(v, 3) for v in world_to_ego(
                 type("A", (), {"x": plan["anchor"][0], "z": plan["anchor"][1], "yaw": plan["anchor"][2]})(),
                 [car.x, car.z, car.yaw])],
         })
-        print(f"[mars] {rover} step {k + 1}/{steps} call {plan['call']} plan row {m} pose ({car.x:.2f}, {car.z:.2f}) "
-              f"v {car.v:.2f} m/s err {err:.2f} m cmd {act['applied']} raw {act['raw']}", flush=True)
+        cap_note = f"finish cap {limit}" if until_finish else str(limit)
+        print(f"[mars] {rover} step {k + 1}/{cap_note} call {plan['call']} plan row {m} pose ({car.x:.2f}, {car.z:.2f}) "
+              f"v {car.v:.2f} m/s traveled {car.traveled:.2f}/{car.need:.1f} m err {err:.2f} m "
+              f"cmd {act['applied']} raw {act['raw']}", flush=True)
+
+        progress_at.append(car.traveled)
+        if car.finished is not None:
+            stop_reason = "finished"
+            break
+        window = int(round(stuck_s / dt))
+        if window >= 1 and len(progress_at) > window and progress_at[-1] - progress_at[-(window + 1)] < stuck_m:
+            stop_reason = "stuck"
+            break
+        if not car.onRoad:
+            if off_road_from is None:
+                off_road_from = k
+            if (k - off_road_from + 1) * dt >= off_road_s:
+                stop_reason = "off_road"
+                break
+        else:
+            off_road_from = None
+        k += 1
+    else:
+        stop_reason = "max_steps" if until_finish else "steps"
+
+    last_k = len(rows) - 1
+    if last_k >= 0 and last_k not in saved_steps:
+        t1 = time.time()
+        last_frames = {cam.name: renderer.render(car, cam) for cam in cams}
+        render_s += time.time() - t1
+        for name, img in last_frames.items():
+            dest = frames_dir / f"{rover}_step{last_k:02d}_{name}.png"
+            ms.save_png(img, dest, width=384)
+        saved_steps.add(last_k)
+
     (out / f"mars_{rover}.json").write_text(json.dumps({
         "rover": rover, "dt": dt, "plan_hold_rows": hold, "model_call_steps": [c["step"] for c in calls],
-        "calls": calls, "steps": log}, indent=1) + "\n")
+        "finished": car.finished is not None, "stop_reason": stop_reason,
+        "route_length_m": world.length, "need_m": car.need, "progress_m": car.traveled,
+        "lap_time_s": car.finished, "calls": calls, "steps": log}, indent=1) + "\n")
     trace = read_json(out / "trace.json", {"world": "hellas", "dt": dt, "cars": {}})  # re-read: keep other rovers
     trace.setdefault("cars", {})[rover] = rows
     trace["world"], trace["dt"] = "hellas", dt
@@ -1170,17 +1287,23 @@ def run_mars(rover: str, cache: Path, out: Path) -> dict:
     cam_text = ", ".join(f"{c.name} {c.width}x{c.height}" for c in cams)
     moved = math.hypot(car.x - world.spawn[rover]["x"], car.z - world.spawn[rover]["z"])
     return {
-        "state": "loaded", "mode": "mars", **model.info,
+        "state": "loaded", "mode": "mars", **model_info,
         "input": f"rendered Hellas frames ({cam_text}), ego status from the simulated plant, route command",
         "control": f"hold the model's 4 s plan, track it per {dt} s row through the inverted plant, "
                    f"call again every {hold} rows",
-        "steps": steps, "dt": dt, "plan_hold_rows": hold, "model_calls": len(calls),
+        "steps": len(rows), "dt": dt, "plan_hold_rows": hold, "model_calls": len(calls),
         "model_call_steps": [c["step"] for c in calls], "world_json": world.digest, "port_check": port,
-        "renderer": f"torch ray-march on {renderer.device}",
+        "renderer": f"torch ray-march on {getattr(renderer, 'device', 'cpu')}",
         "seconds": {"load": round(load_s, 1), "render": round(render_s, 1), "forward": round(forward_s, 1)},
         "distance_m": round(moved, 2), "final_v": round(car.v, 3), "on_road": car.onRoad,
-        "tracking_error_m": {"mean": round(sum(errors) / len(errors), 3), "max": round(max(errors), 3)},
-        "plan_end_first_call": calls[0]["raw_plan"][-1], "command": rows[0], "commands": len(rows),
+        "tracking_error_m": {"mean": round(sum(errors) / len(errors), 3) if errors else 0.0,
+                             "max": round(max(errors), 3) if errors else 0.0},
+        "plan_end_first_call": calls[0]["raw_plan"][-1] if calls else None, "command": rows[0] if rows else None,
+        "commands": len(rows),
+        "finished": car.finished is not None, "stop_reason": stop_reason,
+        "route_length_m": round(world.length, 3), "need_m": round(car.need, 3),
+        "progress_m": round(car.traveled, 3),
+        "lap_time_s": None if car.finished is None else round(car.finished, 3),
         "frames": sorted(str(p.relative_to(out)) for p in frames_dir.glob(f"{rover}_step*.png")),
     }
 

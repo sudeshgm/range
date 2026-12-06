@@ -3,7 +3,7 @@
 
 The world is the viewer's own: scripts/mars-world/export.ts runs src/range/worlds.ts + plant.ts under node and bakes
 the track samples, hazards, spawn poses and dressing props into mars/hellas.json. This file ports, line for line,
-worlds.ts heightAt/projectGeom and plant.ts stepCar/resolveSolids (checked against reference values stored in that
+worlds.ts heightAt/projectGeom and plant.ts stepCar/resolveSolids/updateProgress (checked against reference values stored in that
 JSON), and renders camera frames by ray-marching the same height function, textured with the viewer's
 public/assets/ground/slabs_diff.jpg + its Mars "rust" shader tint, the sky dome shader, exp2 fog and ACES tone
 mapping. Rendering is plain torch (CUDA if present, else CPU): no OpenGL, EGL or OSMesa needed on Kaggle.
@@ -34,6 +34,11 @@ TRACK = 1.6
 BODY = 2.05
 SKIN = 0.9
 TICK = 1.0 / 60.0  # game.ts STEP
+# plant.ts spawnCars + updateProgress, view.ts addFinish: the finish posts sit at s = 48 m on the loop.
+# Each rover starts SPAWN_BACK metres before that line (djepa/ipad 9, sgdrive 16). A lap is done when
+# traveled >= need, with need = SPAWN_BACK + world.length — the same test the viewer HUD uses.
+FINISH_S = 48.0
+SPAWN_BACK = {"djepa": 9.0, "ipad": 9.0, "sgdrive": 16.0}
 
 # ---------------------------------------------------------------- noise (worlds.ts hash2/noise/fbm, uint32 exact)
 
@@ -314,12 +319,22 @@ class Car:
     prevH: float = 0.0
     bite: float = 0.0
     onRoad: bool = True
+    traveled: float = 0.0
+    need: float = 0.0
+    finished: float | None = None
+    prevS: float = 0.0
     extra: dict = field(default_factory=dict)
 
     @classmethod
     def spawn(cls, world: World, rover: str) -> "Car":
         s = world.spawn[rover]
-        return cls(id=rover, x=s["x"], z=s["z"], yaw=s["yaw"], h=s["h"], prevH=s["h"], pitch=s["pitch"], roll=s["roll"])
+        if rover not in SPAWN_BACK:
+            raise ValueError(f"no SPAWN_BACK for rover {rover!r}")
+        q = world.project(s["x"], s["z"])
+        return cls(
+            id=rover, x=s["x"], z=s["z"], yaw=s["yaw"], h=s["h"], prevH=s["h"],
+            pitch=s["pitch"], roll=s["roll"], prevS=q["s"], need=SPAWN_BACK[rover] + world.length,
+        )
 
 
 def mu_here(world: World, dist: float, h: float, road_h: float, ground: int = 0) -> tuple[float, bool]:
@@ -449,6 +464,26 @@ def _push_circle(car: Car, ox: float, oz: float, rad: float) -> None:
     car.z += (vz / d) * pen
     if car.v > 3:
         car.v *= 0.55 if pen > 0.4 else 0.75
+
+
+def update_progress(car: Car, world: World, time: float) -> None:
+    """plant.ts updateProgress, line for line. The viewer marks the lap finished when traveled >= need."""
+    q = world.project(car.x, car.z)
+    if q["dist"] > 18:
+        car.prevS = q["s"]
+        return
+    length = world.length
+    delta = q["s"] - car.prevS
+    if delta > length / 2:
+        delta -= length
+    if delta < -length / 2:
+        delta += length
+    if q["dist"] > 12 and delta > 0:
+        delta = 0.0
+    car.traveled += delta
+    car.prevS = q["s"]
+    if car.finished is None and car.traveled >= car.need:
+        car.finished = time
 
 
 def resolve_solids(car: Car, world: World) -> None:
