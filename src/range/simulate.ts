@@ -62,7 +62,8 @@ function traceCommand(race: Race, id: DriverId): Command | null {
   if (!trace || trace.world !== race.world.id) return null;
   const rows = trace.cars[id];
   if (!rows || rows.length === 0) return null;
-  const i = Math.min(rows.length - 1, Math.floor(race.time / trace.dt));
+  const i = Math.floor(race.time / trace.dt);
+  if (i < 0 || i >= rows.length) return null;
   const row = rows[i]!;
   return { steer: row[0], throttle: row[1], brake: row[2] };
 }

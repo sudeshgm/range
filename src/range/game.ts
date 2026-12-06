@@ -1,6 +1,6 @@
 import { driverById } from "./drivers";
 import { createRace, parseTrace, standings, tick } from "./simulate";
-import type { CameraMode, Command, DriverId, HudState, WorldId } from "./types";
+import type { CameraMode, Command, DriverId, HudState, TraceFile, WorldId } from "./types";
 import { setVlaInstruction, vlaFrame, vlaInstruction } from "./vla";
 import { CourseView } from "./view";
 
@@ -57,7 +57,7 @@ export function startGame(canvas: HTMLCanvasElement, hooks: Hooks): GameHandle {
   const view = new CourseView(canvas);
   let race = createRace("hellas");
   let camera: CameraMode = "chase";
-  let selected: DriverId = "jepa";
+  let selected: DriverId = "djepa";
   let drive = false;
   let qa: Set<string> | null = null;
   let steerInject: number | null = null;
@@ -248,14 +248,36 @@ export function startGame(canvas: HTMLCanvasElement, hooks: Hooks): GameHandle {
 
   const emit = () => hooks.onHud(buildHud());
 
-  const focusId = (): DriverId => (qa ? "jepa" : selected);
+  const lapNote = "Drive-JEPA replay. 20 commands, 0.5 s each. iPad and SGDrive are not in this lap.";
+  let marsTrace: TraceFile | null = null;
+
+  const useMarsLap = () => {
+    if (race.world.id !== "hellas" || !marsTrace) return;
+    race.trace = marsTrace;
+    race.traceNote = lapNote;
+  };
 
   const applyWorld = (id: WorldId) => {
     race = createRace(id);
-    if (!race.cars.some((c) => c.id === selected)) selected = race.cars[0]?.id ?? "jepa";
+    if (!race.cars.some((c) => c.id === selected)) selected = race.cars[0]?.id ?? "djepa";
+    useMarsLap();
     view.setWorld(race.world);
     emit();
   };
+
+  const focusId = (): DriverId => (qa ? "djepa" : selected);
+
+  void fetch("/traces/hellas.json")
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data: unknown) => {
+      if (disposed || data == null) return;
+      const parsed = parseTrace(data, "hellas");
+      if (!parsed.trace) return;
+      marsTrace = parsed.trace;
+      useMarsLap();
+      emit();
+    })
+    .catch(() => undefined);
 
   const onKeyDown = (e: KeyboardEvent) => {
     held.add(e.code);
