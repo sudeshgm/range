@@ -865,17 +865,23 @@ STUCK_S = 30.0
 OFF_ROAD_S = 30.0
 
 
+NAVSIM_COMMAND_LATERAL_M = 2.0  # NAVSIM: left / right when the centreline point 20 m ahead is more than 2 m to that side
+NAVSIM_COMMAND_AHEAD_SAMPLES = 10  # samples are 2 m apart (worlds.ts resample step) -> 20 m along the centreline
+
+
 def mars_route_command(world, car) -> list[float]:
-    """NAVSIM driving_command one-hot (left, straight, right, unknown) from the course route, not from any model:
-    the track centre 20 m ahead of the rover's nearest sample, as a bearing in the ego frame."""
+    """NAVSIM driving_command one-hot (left, straight, right, unknown) from the course route, not from any model.
+    NAVSIM's own definition (paper supplement, "Navigation Goal"): interpolate the route centreline s = 20 m ahead of
+    the ego, express that point in the ego frame, and call it LEFT / RIGHT when its lateral offset exceeds +-2 m,
+    otherwise STRAIGHT. (Until 2026-12-06 this used a bearing > 0.35 rad, about 7 m of lateral offset at 20 m, which
+    kept saying STRAIGHT long after the rover had left the lane centre.)"""
     i = world.project_index(car.x, car.z)
-    j = (i + 10) % world.n  # samples are 2 m apart (worlds.ts resample step)
-    fx, fz, lx, lz = math.sin(-car.yaw), -math.cos(car.yaw), -math.cos(car.yaw), math.sin(car.yaw)
-    dx, dz = world.sx[j] - car.x, world.sz[j] - car.z
-    bearing = math.atan2(dx * lx + dz * lz, dx * fx + dz * fz)
-    if bearing > 0.35:
+    j = (i + NAVSIM_COMMAND_AHEAD_SAMPLES) % world.n
+    lx, lz = -math.cos(car.yaw), math.sin(car.yaw)  # ego left (plant frame)
+    lateral = (world.sx[j] - car.x) * lx + (world.sz[j] - car.z) * lz  # + = point is to the ego's left
+    if lateral > NAVSIM_COMMAND_LATERAL_M:
         return [1.0, 0.0, 0.0, 0.0]
-    if bearing < -0.35:
+    if lateral < -NAVSIM_COMMAND_LATERAL_M:
         return [0.0, 0.0, 1.0, 0.0]
     return [0.0, 1.0, 0.0, 0.0]
 
