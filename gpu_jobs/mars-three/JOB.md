@@ -78,6 +78,13 @@ MODE=mars STEPS=finish ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # or R
 - Same start: since 57d4cb9 the baked slots are already identical (centreline, 16 m before the finish posts, same
   heading, `need = 16 + world.length`, same call-0 command), so `SAME_START=1` is kept only for old logs and replays and
   changes nothing. The manifest and `mars_<rover>.json` record `same_start`, the spawn pose and s, and the call-0 command.
+- Fixed command: `ROUTE_CMD=straight` (approved 2026-12-07) feeds every rover's model the STRAIGHT one-hot `[0, 1, 0, 0]`
+  at every call of the MODE=mars lap, instead of the ±2 m route rule. Default (unset or `ROUTE_CMD=route`) is the route
+  rule, unchanged. Straight-mode outputs are kept apart from the earlier laps: `out/mars_<rover>_straight.json`,
+  `trace.json` under `cars.<rover>_straight`, `out/frames/<rover>_straight_step*.png`, `manifest.json` under
+  `rovers.<rover>_straight`, and `out/run_meta_<rover>_straight.txt`. `route_cmd_mode` and `commands_fed` (the command
+  handed to the adapter at each call) are logged in the straight-mode mars json and run_meta.
+  `ROUTE_CMD=straight MODE=mars STEPS=finish SAME_START=1 ROVER=<rover> python3 gpu_jobs/mars-three/infer.py`
 - Weights: manifest `weights_matched` is `n/total` tensors (djepa 396/396, ipad 423/423, sgdrive vlm + planner).
   Anything under 100%, or extra checkpoint tensors, fails the run.
 - `scripts/mars-world/replay.ts out/trace.json` replays a trace through the viewer's own simulate.ts.

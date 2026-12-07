@@ -766,12 +766,96 @@ def test_replay_reproducible():
     assert res["_steps"] == log["steps"]
 
 
+def test_route_cmd_straight_flag():
+    """ROUTE_CMD=straight: every model call of every rover gets STRAIGHT [0,1,0,0] through its own adapter preprocess;
+    unset: the route rule, unchanged. Straight-mode outputs use the "<rover>_straight" tag."""
+    straight = [0.0, 1.0, 0.0, 0.0]
+    plan = torch.tensor([[[2.0 * (k + 1), 0.0, 0.0] for k in range(8)]], dtype=torch.float32)
+
+    def command_in_inputs(rover, inputs):
+        if rover == "djepa":
+            return inputs["status"][0, :4].tolist()
+        if rover == "ltf":
+            return inputs["status_feature"][0, :4].tolist()
+        if rover == "ipad":
+            return inputs["ego_status"][0, 0, 7:11].tolist()
+        if rover == "sgdrive":
+            return list(inputs["ego"]["command"])
+        raise AssertionError(rover)
+
+    def lap(rover, route_cmd, out):
+        seen = []
+
+        class Recorder(replay.AdapterReplayPlanner):
+            def __init__(self, cache):
+                super().__init__(rover, [{"raw_plan": plan[0].tolist()}] * 20, cache)
+                real = self.adapter.preprocess
+
+                def preprocess(frames, ego):
+                    inputs = real(frames, ego)
+                    seen.append(command_in_inputs(rover, inputs))
+                    return inputs
+
+                self.adapter.preprocess = preprocess
+
+        with env(SAME_START="1", STEPS="24", PLAN_HOLD="8", ROUTE_CMD=route_cmd):
+            with contextlib.redirect_stdout(io.StringIO()):
+                res = infer.run_mars(rover, cache=out / "cache", out=out, planner=Recorder(out / "cache"),
+                                     renderer=replay.DummyRenderer())
+        return seen, res
+
+    with env(ROUTE_CMD=None):
+        assert route.route_cmd_mode() == "route"
+    with env(ROUTE_CMD="straight"):
+        assert route.route_cmd_mode() == "straight"
+    for bad in ("left", "fixed"):
+        with env(ROUTE_CMD=bad):
+            try:
+                route.route_cmd_mode()
+            except SystemExit:
+                pass
+            else:
+                raise AssertionError(f"ROUTE_CMD={bad} accepted")
+
+    for rover in registry.names():
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            base, _ = lap(rover, None, out)
+            (out / "mars_sentinel.json").write_text("x")
+            fixed, res = lap(rover, "straight", out)
+        assert len(base) == 3 and len(fixed) == 3, (rover, len(base), len(fixed))
+        assert all(c == straight for c in fixed), (rover, fixed)
+        # the default (route rule) at the same-start spawn is RIGHT, so the flag really changes something
+        assert base[0] == [0.0, 0.0, 1.0, 0.0], (rover, base)
+        tag = f"{rover}_straight"
+        assert res["route_cmd_mode"] == "straight" and res["output_tag"] == tag, res.get("route_cmd_mode")
+        assert res["commands_fed"] == [straight] * 3, res["commands_fed"]
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            lap(rover, None, out)
+            default_files = sorted(p.name for p in out.glob("mars_*.json"))
+            default_cars = sorted(json.loads((out / "trace.json").read_text())["cars"])
+            default_log = json.loads((out / f"mars_{rover}.json").read_text())
+            lap(rover, "straight", out)
+            both_files = sorted(p.name for p in out.glob("mars_*.json"))
+            both_cars = sorted(json.loads((out / "trace.json").read_text())["cars"])
+            slog = json.loads((out / f"mars_{tag}.json").read_text())
+        assert default_files == [f"mars_{rover}.json"] and default_cars == [rover]
+        assert both_files == sorted([f"mars_{rover}.json", f"mars_{tag}.json"]) and both_cars == sorted([rover, tag])
+        assert "route_cmd_mode" not in default_log and all("command_fed" not in c for c in default_log["calls"])
+        assert slog["route_cmd_mode"] == "straight"
+        assert [c["command_fed"] for c in slog["calls"]] == [straight] * 3
+        assert all(c["ego"]["command"] == straight for c in slog["calls"])
+        assert slog["call0_command"] == straight
+    print("  route_cmd: straight flag feeds STRAIGHT to all adapters; default unchanged; separate output names")
+
+
 def main() -> None:
     tests = [test_frame_conventions, test_command_mapping, test_plan_resampling, test_provenance,
              test_registry_matches_old, test_ipad_rig_navsim, test_ltf_cams_and_spawn,
              test_ltf_preprocess_equals_official, test_adapter_preprocess_equals_old, test_single_dispatch,
              test_replay_reproducible, test_sanity_helpers_and_verdicts, test_sanity_rig_sensitivity_and_rig_variants,
-             test_sanity_end_to_end_standin]
+             test_route_cmd_straight_flag, test_sanity_end_to_end_standin]
     for t in tests:
         t()
         print(f"OK {t.__name__}")

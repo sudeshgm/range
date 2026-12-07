@@ -237,7 +237,8 @@ def plan_hold_rows(dt: float) -> int:
     return rows
 
 
-def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None) -> dict:
+def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
+             route_cmd_mode: str | None = None) -> dict:
     """Option A (NAVSIM style): the model is called at rows 0, H, 2H ... from the simulated state at that moment; its
     full 4 s plan is held (anchored in the world at that moment) and every row until the next call drives the plant
     to the held plan's pose for that row's end time, re-anchored to where the rover actually is.
@@ -250,6 +251,12 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None)
     sys.path.insert(0, str(JOB))
     import mars_scene as ms
 
+    # ROUTE_CMD=straight (fixed STRAIGHT command at every call): outputs get a separate "_straight" tag so earlier
+    # laps (mars_<rover>.json, cars.<rover>, frames/<rover>_step*.png) are never overwritten.
+    rc_mode = route.route_cmd_mode() if route_cmd_mode is None else route_cmd_mode
+    if rc_mode not in route.ROUTE_CMD_MODES:
+        raise SystemExit(f"unknown route_cmd_mode={rc_mode!r}")
+    tag = rover if rc_mode == "route" else f"{rover}_{rc_mode}"
     trace = read_json(out / "trace.json", {"world": "hellas", "dt": 0.5, "cars": {}})
     if trace.get("world") != "hellas":
         raise SystemExit(f"out/trace.json is for world {trace.get('world')!r}, not hellas")
@@ -269,7 +276,7 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None)
     car = ms.Car.spawn(world, rover)
     same_start = ms.same_start()
     spawn = {"x": car.x, "z": car.z, "yaw": car.yaw, "h": car.h, "s": car.prevS}
-    call0_command = route.command(spec.route, world, car)
+    call0_command = route.command_for_mode(rc_mode, spec.route, world, car)
     start_x, start_z = car.x, car.z
     track = EgoTrack(car, spec.route)
     t0 = time.time()
@@ -295,7 +302,7 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None)
     model_info = getattr(model, "info", {"plan_source": "standin"})
     frames_dir = out / "frames"
     frames_dir.mkdir(parents=True, exist_ok=True)
-    for old in frames_dir.glob(f"{rover}_step*.png"):
+    for old in frames_dir.glob(f"{tag}_step*.png"):
         old.unlink()
     need = spec.history_frames
     poses = spec.plan.poses
@@ -325,11 +332,12 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None)
             saved = []
             if should_save_call(len(calls), every):
                 for name, img in frame_cache[k].items():
-                    dest = frames_dir / f"{rover}_step{k:02d}_{name}.png"
+                    dest = frames_dir / f"{tag}_step{k:02d}_{name}.png"
                     ms.save_png(img, dest, width=384)
                     saved.append(dest.name)
                 saved_steps.add(k)
             ego = track.status(world, car)
+            ego["command"] = route.command_for_mode(rc_mode, spec.route, world, car)
             t2 = time.time()
             trajectory, plan_dt, extra, prov = call_planner(history, ego)
             forward_s += time.time() - t2
@@ -340,6 +348,7 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None)
             calls.append({
                 "call": len(calls), "step": k, "t": round(k * dt, 3),
                 "pose": [round(v, 3) for v in anchor], "v": round(car.v, 3),
+                **({"command_fed": [float(v) for v in ego["command"]]} if rc_mode != "route" else {}),
                 "ego": {"command": ego["command"], "velocity": [round(v, 3) for v in ego["velocity"]],
                             "acceleration": [round(v, 3) for v in ego["acceleration"]]},
                 "raw_plan": [[round(v, 4) for v in pose] for pose in trajectory[0].tolist()],
@@ -416,18 +425,21 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None)
         last_frames = {cam.name: renderer.render(car, cam) for cam in cams}
         render_s += time.time() - t1
         for name, img in last_frames.items():
-            dest = frames_dir / f"{rover}_step{last_k:02d}_{name}.png"
+            dest = frames_dir / f"{tag}_step{last_k:02d}_{name}.png"
             ms.save_png(img, dest, width=384)
         saved_steps.add(last_k)
 
-    (out / f"mars_{rover}.json").write_text(json.dumps({
-        "rover": rover, "same_start": same_start, "spawn": spawn, "call0_command": call0_command,
+    straight_extra = {} if rc_mode == "route" else {
+        "route_cmd_mode": rc_mode, "output_tag": tag,
+        "commands_fed": [c.get("command_fed") for c in calls]}  # ego command handed to the adapter at each call
+    (out / f"mars_{tag}.json").write_text(json.dumps({
+        "rover": rover, **straight_extra, "same_start": same_start, "spawn": spawn, "call0_command": call0_command,
         "dt": dt, "plan_hold_rows": hold, "model_call_steps": [c["step"] for c in calls],
         "finished": car.finished is not None, "stop_reason": stop_reason,
         "route_length_m": world.length, "need_m": car.need, "progress_m": car.traveled,
         "lap_time_s": car.finished, "calls": calls, "steps": log}, indent=1) + "\n")
     trace = read_json(out / "trace.json", {"world": "hellas", "dt": dt, "cars": {}})  # re-read: keep other rovers
-    trace.setdefault("cars", {})[rover] = rows
+    trace.setdefault("cars", {})[tag] = rows
     trace["world"], trace["dt"] = "hellas", dt
     (out / "trace.json").write_text(json.dumps(trace, indent=2) + "\n")
     cam_text = ", ".join(f"{c.name} {c.width}x{c.height}" for c in cams)
@@ -452,7 +464,8 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None)
         "route_length_m": round(world.length, 3), "need_m": round(car.need, 3),
         "progress_m": round(car.traveled, 3),
         "lap_time_s": None if car.finished is None else round(car.finished, 3),
-        "frames": sorted(str(p.relative_to(out)) for p in frames_dir.glob(f"{rover}_step*.png")),
+        "frames": sorted(str(p.relative_to(out)) for p in frames_dir.glob(f"{tag}_step*.png")),
+        **straight_extra,
     }
 
 
@@ -482,30 +495,41 @@ def main() -> None:
         (out / "sanity" / f"run_meta_{rover}.txt").write_text(
             f"paid=0\nrover={rover}\nmode=sanity\nsha={registry.get(rover).repo_sha}\ntorch={result['env']['torch']}\n\n{gpu_text()}\n")
         return
+    # ROUTE_CMD=straight only applies to the MODE=mars lap; its results go under a separate "<rover>_straight" key and
+    # run_meta_<rover>_straight.txt, so the earlier route-rule laps stay as they are.
+    rc_mode = route.route_cmd_mode()
+    if rc_mode != "route" and mode != "mars":
+        raise SystemExit(f"ROUTE_CMD={rc_mode} is only for MODE=mars (got MODE={mode})")
+    tag = rover if rc_mode == "route" else f"{rover}_{rc_mode}"
     # Keep the other rovers' results; only this rover's entry is rewritten.
     manifest = read_json(out / "manifest.json", {})
-    manifest.setdefault("input", "gradient 512x256, two identical frames, straight command, zero speed")
-    manifest.update({"paid": 0, "smoke": False, "rover": rover, "mode": mode})
+    if rc_mode == "route":
+        manifest.setdefault("input", "gradient 512x256, two identical frames, straight command, zero speed")
+        manifest.update({"paid": 0, "smoke": False, "rover": rover, "mode": mode})
     rovers = manifest.setdefault("rovers", {})
-    for name, entry in DEFAULT_ROVERS.items():
-        rovers.setdefault(name, dict(entry))
+    if rc_mode == "route":
+        for name, entry in DEFAULT_ROVERS.items():
+            rovers.setdefault(name, dict(entry))
     sha = registry.get(rover).repo_sha
     runner = lambda c: make_adapter(rover, c).single()  # noqa: E731  MODE=single: the original load check
     if mode == "mars":
         runner = lambda c: run_mars(rover, c, out)  # noqa: E731
     try:
-        rovers[rover] = runner(cache)
+        rovers[tag] = runner(cache)
     except (Exception, SystemExit) as exc:  # noqa: BLE001 - SystemExit from sha checks too
         traceback.print_exc()
-        rovers[rover] = {"state": "blocked", "mode": mode, "why": f"{type(exc).__name__}: {exc}"}
+        rovers[tag] = {"state": "blocked", "mode": mode, "why": f"{type(exc).__name__}: {exc}"}
     if mode == "single" and rovers[rover].get("state") == "loaded":
         trace = read_json(out / "trace.json", {"world": "hellas", "dt": 0.5, "cars": {}})
         trace.setdefault("cars", {})[rover] = [rovers[rover]["command"]]
         (out / "trace.json").write_text(json.dumps(trace, indent=2) + "\n")
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    (out / "run_meta.txt").write_text(f"paid=0\nrover={rover}\nmode={mode}\nsha={sha}\n\n{gpu_text()}\n")
-    print(json.dumps({rover: rovers[rover]}, indent=2))
-    if rovers[rover].get("state") != "loaded":
+    meta_path = out / "run_meta.txt" if rc_mode == "route" else out / f"run_meta_{tag}.txt"
+    meta_extra = "" if rc_mode == "route" else (f"route_cmd_mode={rc_mode}\ncommands_fed="
+                                                 + json.dumps(rovers[tag].get("commands_fed")) + "\n")
+    meta_path.write_text(f"paid=0\nrover={rover}\nmode={mode}\n{meta_extra}sha={sha}\n\n{gpu_text()}\n")
+    print(json.dumps({tag: rovers[tag]}, indent=2))
+    if rovers[tag].get("state") != "loaded":
         raise SystemExit(1)
 
 

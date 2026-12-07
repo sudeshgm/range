@@ -6,6 +6,11 @@ and call it LEFT / RIGHT when its lateral offset exceeds +-2 m, otherwise STRAIG
 bearing > 0.35 rad, about 7 m of lateral offset at 20 m, which kept saying STRAIGHT long after the rover had left the
 lane centre.)
 
+ROUTE_CMD (env): "route" (default, unset) = the rule above, computed at each call. "straight" = the fixed STRAIGHT
+one-hot [0, 1, 0, 0] at every call, so the model gets no turn guidance from the route (approved 2026-12-07: test whether a
+model reaches the finish line on its own). command() is the only place the lap loop gets its command, and every adapter
+(djepa, ipad, sgdrive, ltf) reads ego["command"], so the fixed value passes through each adapter's own command mapping.
+
 nusc3: VAD / nuScenes ego_fut_cmd order (right, left, straight), from VAD's vad_nuscenes_converter.py (final future
 offset >= 2 m right -> Turn Right, <= -2 m -> Turn Left, else Go Straight). Only the order mapping is used today.
 """
@@ -13,6 +18,7 @@ offset >= 2 m right -> Turn Right, <= -2 m -> Turn Left, else Go Straight). Only
 from __future__ import annotations
 
 import math
+import os
 
 NAVSIM_COMMAND_LATERAL_M = 2.0  # left / right when the centreline point 20 m ahead is more than 2 m to that side
 NAVSIM_COMMAND_AHEAD_SAMPLES = 10  # samples are 2 m apart (worlds.ts resample step) -> 20 m along the centreline
@@ -54,7 +60,24 @@ def navsim4_to_nusc3(cmd: list[float]) -> list[float]:
 COMMANDS = {"navsim4": navsim4}
 
 
-def command(kind: str, world, car) -> list[float]:
+ROUTE_CMD_MODES = ("route", "straight")
+
+
+def route_cmd_mode() -> str:
+    """ROUTE_CMD env: unset / "" / "route" -> "route"; "straight" -> "straight"; anything else stops the run."""
+    mode = os.environ.get("ROUTE_CMD", "").strip().lower() or "route"
+    if mode not in ROUTE_CMD_MODES:
+        raise SystemExit(f"unknown ROUTE_CMD={mode!r} ({'|'.join(ROUTE_CMD_MODES)})")
+    return mode
+
+
+def command_for_mode(mode: str, kind: str, world, car) -> list[float]:
     if kind not in COMMANDS:
         raise SystemExit(f"unknown route command kind {kind!r} ({'|'.join(COMMANDS)})")
+    if mode == "straight":
+        return list(STRAIGHT)
     return COMMANDS[kind](world, car)
+
+
+def command(kind: str, world, car) -> list[float]:
+    return command_for_mode(route_cmd_mode(), kind, world, car)
