@@ -105,15 +105,41 @@ def FROZEN_rover_cams(rover):
     nc = ms.navsim_cam
     if rover == "djepa":
         return [nc("cam_f0", 512, 256, crop_top=28, crop_bottom=28, forward=1.05)]
-    if rover == "ipad":
-        return [nc(n, 768, 432, yaw_deg=y) for n, y in (("cam_b0", 180.0), ("cam_f0", 0.0), ("cam_l0", 55.0),
-                                                       ("cam_r0", -55.0))]
+    if rover == "ipad":  # step 3: real NAVSIM rig (OpenScene metadata medians), up above ground = ego z + 0.35
+        return [nc(n, 768, 432, yaw_deg=y, forward=f, left=lt, up=u + 0.35, pitch_deg=p)
+                for n, f, lt, u, y, p in (("cam_b0", -0.487, 0.012, 1.478, 179.79, 0.04),
+                                          ("cam_f0", 1.656, -0.012, 1.523, -0.02, 1.45),
+                                          ("cam_l0", 1.641, 0.146, 1.521, 54.90, 0.84),
+                                          ("cam_r0", 1.626, -0.162, 1.525, -55.46, 0.41))]
     if rover == "sgdrive":
         return [nc("cam_f0", 960, 540, forward=1.05)]
     raise ValueError(rover)
 
 
+# Three real NAVSIM frames (first frame of three mini-split logs, three different vehicles), copied from the official
+# OpenScene v1.1 metadata (HF OpenDriveLab/OpenScene, openscene_metadata_mini.tgz): cams[*].sensor2lidar_rotation
+# (columns = camera right, down, forward in the lidar frame) and sensor2lidar_translation (m, x fwd, y left, z up).
+NAVSIM_SAMPLE_FRAMES = {
+    "veh-35 1a11259978a256cd": {
+        "cam_b0": ([[0.0049, 0.00335, -0.99998], [0.99996, -0.00718, 0.00488], [-0.00716, -0.99997, -0.00339]], [-0.4866, -0.0006, 1.4863]),
+        "cam_f0": ([[0.0031, -0.02527, 0.99968], [-0.99996, -0.00883, 0.00287], [0.00876, -0.99964, -0.0253]], [1.6701, -0.0259, 1.5226]),
+        "cam_l0": ([[0.82089, 0.00592, 0.57105], [-0.57092, -0.01569, 0.82086], [0.01383, -0.99986, -0.0095]], [1.6464, 0.1434, 1.5215]),
+        "cam_r0": ([[-0.82362, 0.01317, 0.56699], [-0.56703, 0.00069, -0.82369], [-0.01124, -0.99991, 0.0069]], [1.6262, -0.1615, 1.5263])},
+    "veh-26 41747ea33d71539e": {
+        "cam_b0": ([[-0.00668, -0.00823, -0.99994], [0.99989, -0.0134, -0.00657], [-0.01335, -0.99988, 0.00832]], [-0.4789, 0.0036, 1.4637]),
+        "cam_f0": ([[-0.0058, -0.02527, 0.99966], [-0.99998, 0.00314, -0.00572], [-0.003, -0.99968, -0.02529]], [1.648, -0.0071, 1.5223]),
+        "cam_l0": ([[0.81827, -0.00233, 0.57483], [-0.57473, -0.02207, 0.81804], [0.01078, -0.99975, -0.0194]], [1.6352, 0.146, 1.5234]),
+        "cam_r0": ([[-0.81024, 0.03803, 0.58486], [-0.58442, 0.02292, -0.81113], [-0.04426, -0.99901, 0.00365]], [1.6193, -0.1631, 1.5236])},
+    "veh-38 d3333f867ed556c4": {
+        "cam_b0": ([[0.00803, 0.01047, -0.99991], [0.99989, -0.0125, 0.00789], [-0.01241, -0.99987, -0.01057]], [-0.4746, 0.0237, 1.4342]),
+        "cam_f0": ([[-0.00786, -0.02272, 0.99971], [-0.99994, 0.00746, -0.00769], [-0.00728, -0.99971, -0.02278]], [1.6551, -0.0117, 1.4911]),
+        "cam_l0": ([[0.81777, -0.00577, 0.57552], [-0.57554, -0.01378, 0.81766], [0.00321, -0.99989, -0.01459]], [1.6307, 0.1196, 1.4812]),
+        "cam_r0": ([[-0.82455, 0.01166, 0.56567], [-0.56528, 0.02532, -0.82451], [-0.02394, -0.99961, -0.01429]], [1.6183, -0.1553, 1.4901])},
+}
+
+
 def FROZEN_ipad_rig(width=1024, height=256, shape=None):
+    """The pre-step-3 iPad rig (yaw only, translation 0); now ipad_rig(rig="legacy")."""
     sx, sy = width / 1920.0, height / 1080.0
     k = torch.tensor([[1545.0 * sx, 0.0, 960.0 * sx, 0.0], [0.0, 1545.0 * sy, 560.0 * sy, 0.0],
                       [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]], dtype=torch.float64)
@@ -386,7 +412,7 @@ def test_registry_matches_old():
     assert (dj.CKPT_NAME, dj.VITL_NAME) == ("drive_jepa_perception_free_agent_vitl.ckpt", "vitl_merge_3dataset_e50.pt")
     assert ip.IPAD_REPO == "https://github.com/Kguo-cs/iPad.git" and ip.IPAD_CKPT_NAME == "navsim.ckpt"
     assert ip.IPAD_CAMS == ("cam_b0", "cam_f0", "cam_l0", "cam_r0")
-    assert ip.IPAD_CAM_YAW_DEG == (180.0, 0.0, 55.0, -55.0)
+    assert ip.IPAD_CAM_YAW_DEG == (179.79, -0.02, 54.90, -55.46) and ip.IPAD_LEGACY_CAM_YAW_DEG == (180.0, 0.0, 55.0, -55.0)
     assert sg.SG_REPO == "https://github.com/LogosIntelligenceLab/SGDrive.git"
     rng = random.Random(4)
     for _ in range(500):
@@ -394,28 +420,53 @@ def test_registry_matches_old():
         assert legacy_single_command(traj) == FROZEN_command(traj)
 
 
-def test_ipad_rig_flags():
-    """The iPad rig is kept exactly as before (Sudesh: do not change it). This test pins it and states the flags."""
+def test_ipad_rig_navsim():
+    """Step 3: the iPad rig (model side) and the rendered iPad cameras are the real NAVSIM rig."""
     import adapters.ipad as ip
 
+    # the legacy rig is the pre-step-3 rig, bit for bit
     for args in ((), (768, 432, (448, 768))):
-        new = ip.ipad_rig(*args[:2], shape=args[2]) if args else ip.ipad_rig()
+        new = ip.ipad_rig(*args[:2], shape=args[2], rig="legacy") if args else ip.ipad_rig(rig="legacy")
         old = FROZEN_ipad_rig(*args[:2], shape=args[2]) if args else FROZEN_ipad_rig()
         assert torch.equal(new[0], old[0]) and torch.equal(new[1], old[1])
     adapter = make_adapter("ipad", Path(tempfile.gettempdir()))
     adapter.prepare_preprocess()
-    assert torch.equal(adapter.rig[0], FROZEN_ipad_rig(768, 432, shape=(448, 768))[0])
-    # FLAG 1: every rig camera sits at the lidar origin (translation 0) ...
-    l2i, _ = adapter.rig
-    for m in l2i[0]:
-        assert abs(float(m[2, 3])) < 1e-6  # depth row has no offset: camera centre = lidar origin
-    # ... while the renderer puts them 1.45 m up and 0 m forward (NAVSIM's cameras are about 1.5-1.9 m up and
-    # offset from the rear-axle lidar origin). FLAG 2: the yaws (b0 180, l0 +55, r0 -55) and f = 1545 px were never
-    # checked against a real NAVSIM log's sensor2lidar. Unchanged on purpose; see the step-1 report.
-    for c in ms.rover_cams("ipad"):
-        assert (c.forward, c.up) == (0.0, 1.45)
-    print("  FLAG ipad rig: cameras at the lidar origin (t = 0) vs rendered at up 1.45 m; extrinsics unverified "
-          "against NAVSIM (kept unchanged)")
+    assert torch.equal(adapter.rig[0], ip.ipad_rig(768, 432, shape=(448, 768))[0])
+    assert not torch.equal(adapter.rig[0], FROZEN_ipad_rig(768, 432, shape=(448, 768))[0])
+    # the rig's sensor2lidar matches real NAVSIM frames: rotation within 3 deg, translation within 6 cm. This is the
+    # vehicle-to-vehicle spread, not a rig error: the worst case is veh-26 cam_r0, 2.9 deg, mostly its 2.5 deg roll
+    # (the rig ignores roll); the other 11 camera-frames are within 1.5 deg.
+    sx, sy = 768 / 1920.0, 432 / 1080.0
+    k = torch.tensor([[1545.0 * sx, 0, 960.0 * sx, 0], [0, 1545.0 * sy, 560.0 * sy, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
+                     dtype=torch.float64)
+    names = [c.name for c in registry.get("ipad").cams]
+    worst_deg, worst_m = 0.0, 0.0
+    for ci, name in enumerate(names):
+        s2l = torch.linalg.inv(torch.linalg.inv(k) @ adapter.rig[0][0, ci].double())
+        for frame in NAVSIM_SAMPLE_FRAMES.values():
+            r_ref, t_ref = (torch.tensor(v, dtype=torch.float64) for v in frame[name])
+            cos = ((r_ref.T @ s2l[:3, :3]).trace() - 1) / 2
+            worst_deg = max(worst_deg, math.degrees(math.acos(max(-1.0, min(1.0, float(cos))))))
+            worst_m = max(worst_m, float((s2l[:3, 3] - t_ref).norm()))
+    assert worst_deg < 3.0 and worst_m < 0.06, (worst_deg, worst_m)
+    # the renderer and the rig agree: a world point seen by a rendered camera projects to the same pixel through
+    # mars_scene.cam_frame + the renderer pinhole and through the rig (ego frame, origin NAVSIM_EGO_ORIGIN_HEIGHT up)
+    car = ms.Car("rig", x=3.0, z=-7.0, yaw=0.7, h=12.0)
+    fx, fz, lx, lz = sanity.basis(car.yaw)
+    for ci, cam in enumerate(ms.rover_cams("ipad")):
+        origin, cf, cl, cu = ms.cam_frame(car, cam)
+        for along, left, up in ((8.0, 1.0, -1.2), (25.0, -4.0, 0.5), (12.0, 3.0, 2.0)):
+            pw = origin + cf * along + cl * left + cu * up
+            u_r, v_r = sanity.renderer_pixel(cam, along, left, up)
+            dx, dz = pw[0] - car.x, pw[2] - car.z
+            ego = (dx * fx + dz * fz, dx * lx + dz * lz, pw[1] - car.h - registry.NAVSIM_EGO_ORIGIN_HEIGHT)
+            m = adapter.rig[0][0, ci].double() @ torch.tensor([*ego, 1.0], dtype=torch.float64)
+            u, v = float(m[0] / m[2]), float(m[1] / m[2])
+            assert math.hypot(u - u_r, v - v_r) < 0.02, (cam.name, u, v, u_r, v_r)  # float32 rig
+    for c in registry.get("ipad").cams:
+        f, lt, u, y, p = registry.NAVSIM_RIG[c.name]
+        assert (c.forward, c.left, c.up, c.yaw_deg, c.pitch_deg) == (f, lt, u + registry.NAVSIM_EGO_ORIGIN_HEIGHT, y, p)
+    print(f"  ipad rig vs 3 real NAVSIM frames: worst rotation {worst_deg:.2f} deg, translation {worst_m * 100:.1f} cm")
 
 
 # ---------------------------------------------------------------- adapter preprocess == old inline code
@@ -434,8 +485,10 @@ def test_adapter_preprocess_equals_old():
     cam, ego_t = FROZEN_ipad_inputs(frames, EGO)
     assert torch.equal(inp["camera_feature"], cam) and torch.equal(inp["ego_status"], ego_t)
     assert cam.shape == (1, 4, 3, 448, 768)
-    old_rig = FROZEN_ipad_rig(768, 432, shape=(448, 768))
-    assert torch.equal(inp["lidar2img"], old_rig[0]) and torch.equal(inp["img_shape"], old_rig[1])
+    import adapters.ipad as ipm
+
+    rig = ipm.ipad_rig(768, 432, shape=(448, 768))  # step 3: NAVSIM rig (test_ipad_rig_navsim); img_shape unchanged
+    assert torch.equal(inp["lidar2img"], rig[0]) and torch.equal(inp["img_shape"], FROZEN_ipad_rig(768, 432, shape=(448, 768))[1])
 
     from PIL import Image
 
@@ -569,11 +622,15 @@ def test_sanity_rig_sensitivity_and_rig_variants():
     import adapters.ipad as ip
 
     default = ip.ipad_rig(768, 432, shape=(448, 768))
-    assert torch.equal(default[0], ip.ipad_rig(768, 432, shape=(448, 768), translation=(0.0, 0.0, 0.0))[0])
-    moved = ip.ipad_rig(768, 432, shape=(448, 768), translation=(1.64, 0.0, 1.52))[0]
-    assert not torch.equal(default[0], moved)
-    # a camera 1.52 m up and 1.64 m ahead of the lidar origin sees the lidar point (1.64, 0, 1.52) on its optical axis
-    f0 = moved[0, 1].double() @ torch.tensor([1.64 + 10.0, 0.0, 1.52, 1.0], dtype=torch.float64)
+    assert torch.equal(default[0], ip.ipad_rig(768, 432, shape=(448, 768), rig="navsim")[0])
+    zero_t = ip.ipad_rig(768, 432, shape=(448, 768), translation=(0.0, 0.0, 0.0))[0]
+    ground = ip.ipad_rig(768, 432, shape=(448, 768), ego_origin_height=0.0)[0]
+    assert not torch.equal(default[0], zero_t) and not torch.equal(default[0], ground)
+    # f0 sees a lidar-frame point straight down its optical axis at the principal point
+    yaw, pitch, t = ip.ipad_cam_poses()[1]
+    y, p = math.radians(yaw), math.radians(pitch)
+    pt = [t[0] + 10 * math.cos(p) * math.cos(y), t[1] + 10 * math.cos(p) * math.sin(y), t[2] - 10 * math.sin(p), 1.0]
+    f0 = default[0][0, 1].double() @ torch.tensor(pt, dtype=torch.float64)
     assert abs(float(f0[0] / f0[2]) - 960 * 768 / 1920) < 1e-3 and abs(float(f0[1] / f0[2]) - 560 * 432 / 1080) < 1e-3
     adapter = make_adapter("ipad", Path(tempfile.gettempdir()))
     adapter.prepare_preprocess()
@@ -583,8 +640,9 @@ def test_sanity_rig_sensitivity_and_rig_variants():
     run = sanity.Runner(adapter)
     base, _ = run.plan(frames, ego0)
     res = sanity.t_rig_sensitivity(run, adapter, frames, ego0, base)
-    assert res["status"] == "info" and set(res) >= {"camera_up_1.45", "camera_forward_1.05_up_1.45", "navsim_sample_forward_1.64_up_1.52"}
-    assert all(res[k]["max_pose_diff_m"] > 0 for k in res if k.startswith(("camera", "navsim")))
+    keys = {"legacy_rig_t0_yaw_only", "navsim_rotations_translation_0", "navsim_rig_ego_origin_on_ground"}
+    assert res["status"] == "info" and set(res) >= keys
+    assert all(res[k]["max_pose_diff_m"] > 0 for k in keys)
     assert torch.equal(adapter.rig[0], default[0])  # the adapter's own rig is untouched by the probe
 
 
@@ -641,7 +699,7 @@ def test_replay_reproducible():
 
 def main() -> None:
     tests = [test_frame_conventions, test_command_mapping, test_plan_resampling, test_provenance,
-             test_registry_matches_old, test_ipad_rig_flags, test_adapter_preprocess_equals_old, test_single_dispatch,
+             test_registry_matches_old, test_ipad_rig_navsim, test_adapter_preprocess_equals_old, test_single_dispatch,
              test_replay_reproducible, test_sanity_helpers_and_verdicts, test_sanity_rig_sensitivity_and_rig_variants,
              test_sanity_end_to_end_standin]
     for t in tests:

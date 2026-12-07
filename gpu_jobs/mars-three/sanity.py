@@ -24,10 +24,10 @@ Tests (per state unless noted). status is one of pass / warn / fail / info / err
   markers       a small sphere put at known camera-frame points, rendered, found by differencing with the marker-free
                 render; its pixel is compared with (a) the renderer's pinhole, (b) NAVSIM's nominal 1920x1080 camera
                 (f = 1545, c = 960, 560) with the rover's crop and resize, and for ipad (c) the model's own lidar2img
-                with the lidar origin at the camera (B) or on the ground under the car origin (A). pass if (a) and
-                (b) agree with the render within 1.5 px
-  rig_sensitivity (ipad) plan change when every camera's sensor2lidar offset is (0, 0, 1.45), (1.05, 0, 1.45) or
-                (1.64, 0, 1.52) (a NAVSIM sample) instead of 0 (info only; the rovers keep the rig unchanged)
+                (the real NAVSIM rig, registry.NAVSIM_RIG, point in the NAVSIM ego frame) plus the pre-step-3 legacy
+                rig for comparison. pass if (a), (b) and, for ipad, (c) agree with the render within 1.5 px
+  rig_sensitivity (ipad) plan change vs the NAVSIM rig with the legacy rig (yaw only, translation 0), NAVSIM rotations
+                with translation 0, or the ego origin put on the ground (info only)
 Thresholds are heuristics written down here and in the output ("criteria"); warn means "look at it", not "broken".
 fail is reserved for broken behaviour (non-finite plan, non-deterministic forward, marker test inconsistent).
 """
@@ -70,7 +70,8 @@ CRITERIA = {
     "mirror": f"warn if end-pose xy error > {MIRROR_WARN_M} m or a bend with |y_end| > {STRONG_BEND_M} m turns the same way",
     "command_flip": f"pass if y_end left > straight > right and left - right > {FLIP_MARGIN_M} m",
     "straight_road": f"pass if |y_end| <= {STRAIGHT_Y_M} m, |h_end| <= {STRAIGHT_H_RAD} rad, x_end >= {STRAIGHT_X_M} m",
-    "markers": f"pass if renderer pinhole and NAVSIM nominal camera both match the rendered marker within {PIXEL_TOL} px",
+    "markers": f"pass if renderer pinhole, NAVSIM nominal camera and (ipad) the model's NAVSIM rig all match the "
+               f"rendered marker within {PIXEL_TOL} px",
 }
 
 
@@ -269,20 +270,20 @@ def t_straight(base: torch.Tensor, st) -> dict:
 
 # ---------------------------------------------------------------- markers: camera + rig
 
-RIG_VARIANTS = ("B_lidar_origin_at_camera", "A_lidar_origin_on_ground_at_car", "C_navsim_sample_translation_ego_frame")
-# One NAVSIM/nuPlan frame's cam_f0 sensor2lidar translation (x fwd, y left, z up), copied from the public NuPlanQA
-# metadata example (casessar/NuPlanQA README: f0 (1.6425, -0.0259, 1.5227), r0 (1.6262, -0.1615, 1.5263), l0 about
-# (1.59, 0.14, 1.52); its sensor2lidar rotations match yaws 0 / -55 / +55). One sample from a secondary source, used
-# only as a reference for this report; to be confirmed against a NAVSIM metadata file before anyone edits the rig.
-NAVSIM_SAMPLE_CAM_TRANSLATION = (1.64, 0.0, 1.52)
+RIG_VARIANTS = ("navsim_rig", "legacy_rig_origin_at_camera", "legacy_rig_origin_on_ground")
+# navsim_rig: the adapter's rig (adapters/ipad.py ipad_rig, = registry.NAVSIM_RIG, the real NAVSIM extrinsics), with the
+#   world point in the NAVSIM ego frame (rear-axle origin registry.NAVSIM_EGO_ORIGIN_HEIGHT above the ground). This one
+#   is gated: it must match the rendered marker within PIXEL_TOL.
+# legacy_*: the pre-step-3 rig (yaw only, translation 0), for comparison with the step-2 results (info only).
 MARKER_POINTS = ((12.0, 0.0, 0.0), (12.0, 2.5, 0.8), (20.0, -3.0, 1.5))  # (along camera axis, camera-left, up) in metres
 
 
 def navsim_pixel(cam, spec_cam, along: float, left: float, up: float) -> tuple[float, float]:
     """NAVSIM nominal cam_f0-style pinhole (f = 1545 px, c = (960, 560) on 1920x1080), cropped and resized."""
+    src_w = 1920.0 - spec_cam.crop_left - spec_cam.crop_right
     src_h = 1080.0 - spec_cam.crop_top - spec_cam.crop_bottom
-    sx, sy = cam.width / 1920.0, cam.height / src_h
-    u = (960.0 + 1545.0 * (-left / along)) * sx
+    sx, sy = cam.width / src_w, cam.height / src_h
+    u = (960.0 + 1545.0 * (-left / along) - spec_cam.crop_left) * sx
     v = (560.0 + 1545.0 * (-up / along) - spec_cam.crop_top) * sy
     return u, v
 
@@ -292,12 +293,11 @@ def renderer_pixel(cam, along: float, left: float, up: float) -> tuple[float, fl
 
 
 def marker_world(car, cam, along: float, left: float, up: float) -> tuple[float, float, float]:
-    fx, fz, lx, lz = basis(car.yaw)
-    a = math.radians(cam.yaw_deg)
-    cfx, cfz = fx * math.cos(a) + lx * math.sin(a), fz * math.cos(a) + lz * math.sin(a)
-    clx, clz = lx * math.cos(a) - fx * math.sin(a), lz * math.cos(a) - fz * math.sin(a)
-    ox, oy, oz = car.x + fx * cam.forward, car.h + cam.up, car.z + fz * cam.forward
-    return ox + cfx * along + clx * left, oy + up, oz + cfz * along + clz * left
+    """World point at (along the optical axis, camera-left, camera-up) metres from the camera (mars_scene.cam_frame:
+    full camera yaw, pitch and forward/left/up offsets, as rendered)."""
+    origin, cf, cl, cu = ms.cam_frame(car, cam)
+    p = origin + cf * along + cl * left + cu * up
+    return float(p[0]), float(p[1]), float(p[2])
 
 
 def find_marker(renderer, car, cam, pos) -> tuple[float, float, int] | None:
@@ -324,7 +324,7 @@ def t_markers(rover: str, renderer, world, adapter: Adapter) -> dict:
     if rig is not None:
         import adapters.ipad as ip
 
-        rig_navsim = ip.ipad_rig(768, 432, shape=(448, 768), translation=NAVSIM_SAMPLE_CAM_TRANSLATION)
+        rig_legacy = ip.ipad_rig(768, 432, shape=(448, 768), rig="legacy")
     out, worst_err, seen = {}, 0.0, 0
     for cam, spec_cam in zip(ms.rover_cams(rover), spec.cams):
         rows = []
@@ -347,34 +347,36 @@ def t_markers(rover: str, renderer, world, adapter: Adapter) -> dict:
                     ci = [c.name for c in spec.cams].index(cam.name)
                     fx, fz, lx, lz = basis(car.yaw)
                     dx, dz = pos[0] - car.x, pos[2] - car.z
-                    ego_pt = (dx * fx + dz * fz, dx * lx + dz * lz, pos[1] - car.h)  # (fwd, left, up above ground)
-                    variants = {"B_lidar_origin_at_camera": (ego_pt[0] - cam.forward, ego_pt[1], ego_pt[2] - cam.up),
-                                "A_lidar_origin_on_ground_at_car": ego_pt,
-                                "C_navsim_sample_translation_ego_frame": ego_pt}
+                    ground_pt = (dx * fx + dz * fz, dx * lx + dz * lz, pos[1] - car.h)  # (fwd, left, up above ground)
+                    h0 = registry.NAVSIM_EGO_ORIGIN_HEIGHT
+                    variants = {"navsim_rig": (ground_pt[0], ground_pt[1], ground_pt[2] - h0),
+                                "legacy_rig_origin_at_camera": (ground_pt[0] - cam.forward, ground_pt[1] - cam.left,
+                                                                ground_pt[2] - cam.up),
+                                "legacy_rig_origin_on_ground": ground_pt}
                     for vname, p in variants.items():
-                        l2i = rig_navsim[0] if vname.startswith("C_") else rig[0]
+                        l2i = rig[0] if vname == "navsim_rig" else rig_legacy[0]
                         m = l2i[0, ci].double() @ torch.tensor([p[0], p[1], p[2], 1.0], dtype=torch.float64)
                         u, v = float(m[0] / m[2]), float(m[1] / m[2])
                         row[f"rig_{vname}_px"] = r5([u, v])
                         row[f"err_rig_{vname}_px"] = round(math.hypot(found[0] - u, found[1] - v), 3)
             rows.append(row)
         out[cam.name] = rows
-    out["status"] = "fail" if (seen == 0 or worst_err > PIXEL_TOL) else "pass"
     out["worst_err_px"] = round(worst_err, 3)
     out["visible_markers"] = seen
+    rig_err = 0.0
     if rig is not None:
         errs = {k: [r[f"err_rig_{k}_px"] for rows in out.values() if isinstance(rows, list) for r in rows if f"err_rig_{k}_px" in r]
                 for k in RIG_VARIANTS}
         out["ipad_rig_worst_err_px"] = {k: (round(max(v), 2) if v else None) for k, v in errs.items()}
         w = out["ipad_rig_worst_err_px"]
+        rig_err = w["navsim_rig"] if w["navsim_rig"] is not None else float("inf")
         out["ipad_rig_reading"] = (
             "Worst pixel error between the rendered marker and where the iPad rig (lidar2img) puts the same world point: "
-            f"B (lidar origin at the camera) {w['B_lidar_origin_at_camera']} px; A (lidar origin on the ground under the "
-            f"car origin, rig translation 0 as shipped) {w['A_lidar_origin_on_ground_at_car']} px; C (ground-origin lidar "
-            f"frame, rig translation {NAVSIM_SAMPLE_CAM_TRANSLATION} = the NAVSIM sample extrinsics) "
-            f"{w['C_navsim_sample_translation_ego_frame']} px. The shipped rig is consistent with the renderer only if the "
-            "lidar origin sits at the camera; NAVSIM's lidar frame is at the ego origin, with the cameras about 1.6 m ahead "
-            "and 1.5 m up (see NAVSIM_SAMPLE_CAM_TRANSLATION).")
+            f"navsim_rig (the adapter's rig, real NAVSIM extrinsics, ego origin {registry.NAVSIM_EGO_ORIGIN_HEIGHT} m above "
+            f"the ground) {w['navsim_rig']} px (gated, <= {PIXEL_TOL} px); legacy rig (pre-step-3, translation 0, yaw "
+            f"only) {w['legacy_rig_origin_at_camera']} px with the lidar origin at the camera and "
+            f"{w['legacy_rig_origin_on_ground']} px with it on the ground (info).")
+    out["status"] = "fail" if (seen == 0 or worst_err > PIXEL_TOL or rig_err > PIXEL_TOL) else "pass"
     return out
 
 
@@ -382,10 +384,11 @@ def t_rig_sensitivity(run: Runner, adapter: Adapter, frames, ego, base: torch.Te
     import adapters.ipad as ip
 
     inputs = adapter.preprocess(frames, ego)
-    out = {"status": "info", "note": "plan change vs the unchanged rig (translation 0); no rover default is changed"}
-    for name, tr in (("camera_up_1.45", (0.0, 0.0, 1.45)), ("camera_forward_1.05_up_1.45", (1.05, 0.0, 1.45)),
-                     ("navsim_sample_forward_1.64_up_1.52", NAVSIM_SAMPLE_CAM_TRANSLATION)):
-        lidar2img, shape = ip.ipad_rig(768, 432, shape=(448, 768), translation=tr)
+    out = {"status": "info", "note": "plan change vs the adapter's rig (real NAVSIM rig); no rover default is changed"}
+    for name, kw in (("legacy_rig_t0_yaw_only", {"rig": "legacy"}),
+                     ("navsim_rotations_translation_0", {"translation": (0.0, 0.0, 0.0)}),
+                     ("navsim_rig_ego_origin_on_ground", {"ego_origin_height": 0.0})):
+        lidar2img, shape = ip.ipad_rig(768, 432, shape=(448, 768), **kw)
         raw, _ = adapter.forward({**inputs, "lidar2img": lidar2img, "img_shape": shape})
         plan = adapter.to_plan(raw).trajectory.detach().float().cpu()
         run.forwards += 1

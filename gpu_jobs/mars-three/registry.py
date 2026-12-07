@@ -21,7 +21,10 @@ from dataclasses import dataclass, field
 @dataclass(frozen=True)
 class CamSpec:
     """A rover camera as mars_scene.navsim_cam builds it: NAVSIM-like 1920x1080 (f=1545 px, principal point 960,560),
-    cropped then resized to width x height; yaw left-positive about body up; forward/up in metres on the body."""
+    cropped then resized to width x height; yaw left-positive about body up; forward/up in metres on the body (up is
+    above the ground under the car pose). pitch_deg is down-positive about the camera's own right axis (applied after
+    yaw); left is a lateral offset in metres. pitch_deg=0 and left=0 render exactly as before they existed.
+    crop_left/crop_right cut 1920-wide columns like crop_top/crop_bottom cut rows (0 = unchanged)."""
     name: str
     width: int
     height: int
@@ -30,6 +33,41 @@ class CamSpec:
     yaw_deg: float = 0.0
     forward: float = 0.0
     up: float = 1.45
+    pitch_deg: float = 0.0
+    left: float = 0.0
+    crop_left: int = 0
+    crop_right: int = 0
+
+
+# ---------------------------------------------------------------- NAVSIM camera rig
+# Source: official OpenScene v1.1 metadata on Hugging Face (OpenDriveLab/OpenScene, which NAVSIM loads):
+#   openscene-v1.1/openscene_metadata_private_test_e2e.tgz (sha256 f208b011...c011, = LFS oid; 8000 frames, 2000 logs)
+#   cross-checked on openscene_metadata_mini.tgz (64 logs, 13 vehicles, 5213 sampled frames): medians agree to
+#   <=4 mm and <=0.7 deg (largest: R0 pitch 0.41 vs -0.21 deg, F0 yaw -0.02 vs -0.15 deg).
+# Per frame, cams[CAM_*].sensor2lidar_{translation,rotation}; lidar2ego is identity/zero in every frame, so these
+# are camera poses in the NAVSIM ego frame. Ego frame = centre of the rear axle, x forward, y left, z up
+# (NAVSIM issue #16, D. Dauner). The table holds per-camera medians over the 8000 frames; spread p5..p95 is
+# about +-4 cm and +-2 deg. Roll (<1 deg) is ignored. They match the NuPlanQA sample (F0 1.6425,-0.026,1.5227).
+# Intrinsics: [fx, cx, fy, cy] = [1545, 960, 1545, 560] on 1920x1080 in 7980/8000 frames (= navsim_cam).
+#   name     forward  left    up(ego) yaw_deg(left+) pitch_deg(down+)
+NAVSIM_RIG = {
+    "cam_f0": (1.656, -0.012, 1.523, -0.02, 1.45),
+    "cam_l0": (1.641, 0.146, 1.521, 54.90, 0.84),
+    "cam_r0": (1.626, -0.162, 1.525, -55.46, 0.41),
+    "cam_b0": (-0.487, 0.012, 1.478, 179.79, 0.04),
+}
+# Height of the ego origin (rear-axle centre) above the ground. Not in the metadata directly: estimated as minus the
+# median bottom z of annotated vehicle boxes within 20 m (gt_boxes z - h/2, mini split, n=29425): -0.348 m
+# (p10..p90 -0.51..-0.24). That fits a rear-axle centre at wheel-radius height on the Pacifica. Medium confidence;
+# the renderer puts cameras at NAVSIM up + this, and the model-side lidar frame is this far above the ground.
+NAVSIM_EGO_ORIGIN_HEIGHT = 0.35
+
+
+def navsim_rig_cam(name: str, width: int, height: int, **kw) -> CamSpec:
+    """CamSpec at the real NAVSIM pose of `name` (NAVSIM_RIG), with up measured from the ground."""
+    fwd, left, up, yaw, pitch = NAVSIM_RIG[name]
+    return CamSpec(name, width, height, yaw_deg=yaw, forward=fwd, up=up + NAVSIM_EGO_ORIGIN_HEIGHT, pitch_deg=pitch,
+                   left=left, **kw)
 
 
 @dataclass(frozen=True)
@@ -95,10 +133,8 @@ ROVERS: dict[str, RoverSpec] = {
                               known_sha256=(("navsim.ckpt",
                                              "aa0c6eb493c9641070829732df51da0ecfc7ace0b0dc974682f241d2594db82d"),)),),
         # pad bev_feature_build: cam_b0, cam_f0, cam_l0, cam_r0 at 1920x1080, RandomScale 0.4 -> 768x432 (pad to 448).
-        # These rig values are kept exactly as they were; they are NOT verified against NAVSIM extrinsics (see
-        # test_generic_pipeline.py::test_ipad_rig_flags).
-        cams=tuple(CamSpec(n, 768, 432, yaw_deg=y) for n, y in (("cam_b0", 180.0), ("cam_f0", 0.0), ("cam_l0", 55.0),
-                                                                ("cam_r0", -55.0))),
+        # Rendered and fed to the model (adapters/ipad.py ipad_rig) at the real NAVSIM rig (NAVSIM_RIG above).
+        cams=tuple(navsim_rig_cam(n, 768, 432) for n in ("cam_b0", "cam_f0", "cam_l0", "cam_r0")),
         history_frames=1,
         spawn_back=16.0,
         single_input="",

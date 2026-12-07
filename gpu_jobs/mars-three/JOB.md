@@ -116,3 +116,16 @@ model's own `lidar2img`; iPad also gets a rig-sensitivity probe that does not ch
 torch / CUDA / GPU / commit and each state's plan with its sha256. Statuses: pass, warn (look at it), fail (broken:
 non-finite plan, non-deterministic forward, marker test inconsistent), info, error (a test crashed; the others still run).
 Hellas turns right only, so there is no left-bend state; left turns are covered by the mirror test.
+
+## NAVSIM camera rig (step 3)
+
+`registry.NAVSIM_RIG` holds the real NAVSIM camera poses: per-camera medians of `sensor2lidar_{translation,rotation}`
+over the official OpenScene v1.1 metadata on Hugging Face (`openscene_metadata_private_test_e2e.tgz`, 8000 frames,
+cross-checked on the mini split). lidar2ego is identity there, so these are poses in the NAVSIM ego frame (rear-axle
+centre, x fwd, y left, z up). `NAVSIM_EGO_ORIGIN_HEIGHT` = 0.35 m (ground below the ego origin, from annotated vehicle
+box bottoms) turns ego z into height above the ground for the renderer. `CamSpec` gained `pitch_deg` (down+), `left`,
+`crop_left` and `crop_right`; all default 0 and the renderer skips them at 0, so djepa and sgdrive render bit for bit
+as before. iPad (renderer and `adapters/ipad.py ipad_rig`) uses the rig; `ipad_rig(rig="legacy")` is the
+old yaw-only, translation-0 rig, kept for `sanity.py`'s comparison. The iPad marker test is now gated: the model's
+`lidar2img` must put each rendered marker within 1.5 px.
+

@@ -1,9 +1,10 @@
 """iPad (Kguo-cs/iPad) PadModel: cam_b0/f0/l0/r0 at 768x432 (0.4 x 1920x1080, padded to 448), CPU FP32.
 
 The functions below are moved unchanged from infer.py (2026-12-07); IpadAdapter wires them to the Adapter contract.
-The camera rig (ipad_rig) is kept exactly as it was. It is NOT verified against NAVSIM extrinsics: every camera sits at
-the lidar origin (translation 0) here, while mars_scene renders them at 1.45 m up, 0 m forward (see
-test_generic_pipeline.py::test_ipad_rig_flags).
+The camera rig (ipad_rig) is the real NAVSIM rig (registry.NAVSIM_RIG, medians of the official OpenScene metadata):
+the same yaw, pitch and translation per camera that mars_scene renders, expressed in the NAVSIM lidar/ego frame (origin
+at the rear-axle centre, registry.NAVSIM_EGO_ORIGIN_HEIGHT above the ground). Before 2026-12-07 (step 3) every camera
+sat at the lidar origin with yaw only (180/0/55/-55); that rig is kept as rig="legacy" for sanity.py comparisons.
 """
 
 from __future__ import annotations
@@ -28,7 +29,8 @@ IPAD_REPO = SPEC.repo
 IPAD_SHA = SPEC.repo_sha
 IPAD_CKPT_NAME = SPEC.weights[0].files[0]  # only file in Drive folder 1b8HwN4v4mpM-3T7bUYPwvA9jaMTHCEAu
 IPAD_CAMS = tuple(c.name for c in SPEC.cams)  # ("cam_b0", "cam_f0", "cam_l0", "cam_r0"), official PadFeatureBuilder order
-IPAD_CAM_YAW_DEG = tuple(c.yaw_deg for c in SPEC.cams)  # (180.0, 0.0, 55.0, -55.0)
+IPAD_CAM_YAW_DEG = tuple(c.yaw_deg for c in SPEC.cams)  # NAVSIM medians (179.79, -0.02, 54.90, -55.46)
+IPAD_LEGACY_CAM_YAW_DEG = (180.0, 0.0, 55.0, -55.0)  # the pre-step-3 rig (translation 0, no pitch)
 IPAD_W, IPAD_H = 1024, 256
 # Official mmcv 1.7.2 source, used without compiled ops (mmcv-lite). iPad pins mmcv_full==1.7.2, mmdet==2.28.2.
 MMCV_URL = "https://files.pythonhosted.org/packages/88/ef/862b968b07ae49c21e4d71984e5e9da887d24ab117e40980405b8e228d1d/mmcv-1.7.2.tar.gz"
@@ -188,27 +190,43 @@ def load_ipad(repo: Path, ckpt_path: Path) -> tuple[torch.nn.Module, dict]:
     return model, info
 
 
+def ipad_cam_poses(rig: str = "navsim", ego_origin_height: float | None = None
+                   ) -> list[tuple[float, float, tuple[float, float, float]]]:
+    """(yaw_deg left+, pitch_deg down+, sensor2lidar translation (x fwd, y left, z up)) per camera, b0 f0 l0 r0.
+    navsim: the registry cams (= what mars_scene renders), translation measured from the lidar/ego origin, i.e. the
+    rendered height minus registry.NAVSIM_EGO_ORIGIN_HEIGHT (or `ego_origin_height`, sanity.py only).
+    legacy: the pre-step-3 rig (yaw only, translation 0)."""
+    if rig == "legacy":
+        return [(y, 0.0, (0.0, 0.0, 0.0)) for y in IPAD_LEGACY_CAM_YAW_DEG]
+    if rig != "navsim":
+        raise ValueError(rig)
+    h0 = registry.NAVSIM_EGO_ORIGIN_HEIGHT if ego_origin_height is None else ego_origin_height
+    return [(c.yaw_deg, c.pitch_deg, (c.forward, c.left, round(c.up - h0, 6))) for c in SPEC.cams]
+
+
 def ipad_rig(width: int = IPAD_W, height: int = IPAD_H, shape: tuple[int, int] | None = None,
-             translation: tuple[float, float, float] = (0.0, 0.0, 0.0)) -> tuple[torch.Tensor, torch.Tensor]:
+             translation: tuple[float, float, float] | None = None,
+             rig: str = "navsim", ego_origin_height: float | None = None) -> tuple[torch.Tensor, torch.Tensor]:
     """Pinhole rig in the NAVSIM lidar frame (x fwd, y left, z up), cams b0 f0 l0 r0, f=1545 px at 1920x1080,
     resized to width x height. lidar2img = K @ inv(sensor2lidar), as in the official LoadMultiViewImageFromFiles
-    (then scaled like RandomScaleImageMultiViewImage). shape = padded (H, W) reported as img_shape. `translation` is the
-    sensor2lidar offset of every camera; the default (0, 0, 0) is the rig the rovers use and must not change. Only
-    sanity.py passes another value, to measure how much the plan depends on it."""
+    (then scaled like RandomScaleImageMultiViewImage). shape = padded (H, W) reported as img_shape.
+    rig: "navsim" (default, the real NAVSIM rig, see ipad_cam_poses) or "legacy". `translation`, if given, overrides
+    every camera's sensor2lidar offset (sanity.py only, to measure how much the plan depends on it)."""
     sx, sy = width / 1920.0, height / 1080.0
     k = torch.tensor([[1545.0 * sx, 0.0, 960.0 * sx, 0.0],
                       [0.0, 1545.0 * sy, 560.0 * sy, 0.0],
                       [0.0, 0.0, 1.0, 0.0],
                       [0.0, 0.0, 0.0, 1.0]], dtype=torch.float64)
     mats = []
-    for yaw_deg in IPAD_CAM_YAW_DEG:
-        yaw = math.radians(yaw_deg)
-        fwd = torch.tensor([math.cos(yaw), math.sin(yaw), 0.0], dtype=torch.float64)
+    for yaw_deg, pitch_deg, tr in ipad_cam_poses(rig, ego_origin_height):
+        yaw, pitch = math.radians(yaw_deg), math.radians(pitch_deg)
+        fwd = torch.tensor([math.cos(pitch) * math.cos(yaw), math.cos(pitch) * math.sin(yaw), -math.sin(pitch)],
+                           dtype=torch.float64)
         right = torch.tensor([math.sin(yaw), -math.cos(yaw), 0.0], dtype=torch.float64)
-        down = torch.tensor([0.0, 0.0, -1.0], dtype=torch.float64)
+        down = torch.linalg.cross(fwd, right)
         s2l = torch.eye(4, dtype=torch.float64)
         s2l[:3, 0], s2l[:3, 1], s2l[:3, 2] = right, down, fwd
-        s2l[:3, 3] = torch.tensor(list(translation), dtype=torch.float64)
+        s2l[:3, 3] = torch.tensor(list(tr if translation is None else translation), dtype=torch.float64)
         mats.append(k @ torch.linalg.inv(s2l))
     lidar2img = torch.stack(mats).float()[None]
     img_h, img_w = shape or (height, width)

@@ -463,7 +463,7 @@ def main() -> None:
     rover = os.environ.get("ROVER", "djepa")
     mode = os.environ.get("MODE", "single")
     if rover not in DEFAULT_ROVERS:
-        raise SystemExit(f"unknown ROVER={rover}; use djepa, ipad or sgdrive")
+        raise SystemExit(f"unknown ROVER={rover}; use {', '.join(DEFAULT_ROVERS)}")
     if mode not in {"single", "mars", "sanity"}:
         raise SystemExit(f"unknown MODE={mode}; use single, mars or sanity")
     if mode == "sanity":

@@ -619,14 +619,19 @@ class Cam:
     yaw_deg: float = 0.0
     forward: float = 0.0
     up: float = 1.45
+    pitch_deg: float = 0.0  # down-positive about the camera right axis, after yaw
+    left: float = 0.0
 
 
 def navsim_cam(name: str, width: int, height: int, *, crop_top: int = 0, crop_bottom: int = 0, yaw_deg: float = 0.0,
-               forward: float = 0.0, up: float = 1.45) -> Cam:
+               forward: float = 0.0, up: float = 1.45, pitch_deg: float = 0.0, left: float = 0.0,
+               crop_left: int = 0, crop_right: int = 0) -> Cam:
     """NAVSIM-like 1920x1080 camera (f=1545 px, principal point 960,560), cropped then resized to width x height."""
-    src_w, src_h = 1920.0, 1080.0 - crop_top - crop_bottom
+    src_w, src_h = 1920.0 - crop_left - crop_right, 1080.0 - crop_top - crop_bottom
     sx, sy = width / src_w, height / src_h
-    return Cam(name, width, height, 1545.0 * sx, 1545.0 * sy, 960.0 * sx, (560.0 - crop_top) * sy, yaw_deg, forward, up)
+    return Cam(name, width, height, 1545.0 * sx, 1545.0 * sy, (960.0 - crop_left) * sx, (560.0 - crop_top) * sy,
+               yaw_deg, forward, up,
+               pitch_deg, left)
 
 
 def rover_cams(rover: str) -> list[Cam]:
@@ -638,7 +643,34 @@ def rover_cams(rover: str) -> list[Cam]:
     if rover not in registry.ROVERS:
         raise ValueError(rover)
     return [navsim_cam(c.name, c.width, c.height, crop_top=c.crop_top, crop_bottom=c.crop_bottom, yaw_deg=c.yaw_deg,
-                       forward=c.forward, up=c.up) for c in registry.get(rover).cams]
+                       forward=c.forward, up=c.up, pitch_deg=c.pitch_deg, left=c.left,
+                       crop_left=c.crop_left, crop_right=c.crop_right)
+            for c in registry.get(rover).cams]
+
+
+def cam_frame(car: Car, cam: Cam):
+    """World-frame (x, y up, z) camera origin, optical axis cf, camera-left cl and camera-up for `cam` on `car`:
+    body pitch/roll from the car, then camera yaw (left+), offsets forward/left/up on the body, then camera pitch
+    (down+). Renderer.rays and sanity.py both use this; pitch_deg=0 and left=0 skip their steps entirely."""
+    fx, fz, lx, lz = basis(car.yaw)
+    f = np.array([fx, 0.0, fz])
+    left = np.array([lx, 0.0, lz])
+    up = np.array([0.0, 1.0, 0.0])
+    p, r = car.pitch, car.roll  # nose-up and left-side-up positive (plant.ts pitchAt)
+    f2 = f * math.cos(p) + up * math.sin(p)
+    up2 = up * math.cos(p) - f * math.sin(p)
+    left2 = left * math.cos(r) + up2 * math.sin(r)
+    up3 = up2 * math.cos(r) - left * math.sin(r)
+    a = math.radians(cam.yaw_deg)
+    cf = f2 * math.cos(a) + left2 * math.sin(a)
+    cl = left2 * math.cos(a) - f2 * math.sin(a)
+    origin = np.array([car.x, car.h, car.z]) + up3 * cam.up + f2 * cam.forward
+    if cam.left:
+        origin = origin + left2 * cam.left
+    if cam.pitch_deg:  # tilt the optical axis down about the camera right axis (-cl)
+        pc = math.radians(cam.pitch_deg)
+        cf, up3 = cf * math.cos(pc) - up3 * math.sin(pc), up3 * math.cos(pc) + cf * math.sin(pc)
+    return origin, cf, cl, up3
 
 
 # ---------------------------------------------------------------- renderer
@@ -858,19 +890,7 @@ class Renderer:
     # ---- camera rays
     def rays(self, car: Car, cam: Cam):
         torch = self.torch
-        fx, fz, lx, lz = basis(car.yaw)
-        f = np.array([fx, 0.0, fz])
-        left = np.array([lx, 0.0, lz])
-        up = np.array([0.0, 1.0, 0.0])
-        p, r = car.pitch, car.roll  # nose-up and left-side-up positive (plant.ts pitchAt)
-        f2 = f * math.cos(p) + up * math.sin(p)
-        up2 = up * math.cos(p) - f * math.sin(p)
-        left2 = left * math.cos(r) + up2 * math.sin(r)
-        up3 = up2 * math.cos(r) - left * math.sin(r)
-        a = math.radians(cam.yaw_deg)
-        cf = f2 * math.cos(a) + left2 * math.sin(a)
-        cl = left2 * math.cos(a) - f2 * math.sin(a)
-        origin = np.array([car.x, car.h, car.z]) + up3 * cam.up + f2 * cam.forward
+        origin, cf, cl, up3 = cam_frame(car, cam)
         u = (torch.arange(cam.width, device=self.device, dtype=torch.float64) + 0.5 - cam.cx) / cam.fx
         v = (torch.arange(cam.height, device=self.device, dtype=torch.float64) + 0.5 - cam.cy) / cam.fy
         V, U = torch.meshgrid(v, u, indexing="ij")
