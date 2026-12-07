@@ -1,7 +1,7 @@
 # GPU bot
 
 Run the djepa rover closed-loop on Mars again (this replaces the 533b5d3 result; the logic changed to NAVSIM style:
-hold the model's 4 s plan and track it). Current main SHA: 69a4ab061646f7c1a9791f3f26ec3d73fba3a854. Do not invent a command. Kaggle only. Do not use Modal. paid=0. Use the T4 GPU.
+hold the model's 4 s plan and track it). Current main SHA: 57d4cb972cf8904c08780d6cb37c7785768cd952. Do not invent a command. Kaggle only. Do not use Modal. paid=0. Use the T4 GPU.
 
 ```bash
 cd /kaggle/working
