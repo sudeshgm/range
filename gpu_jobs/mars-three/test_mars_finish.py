@@ -9,6 +9,7 @@ exercised without loading a rover checkpoint. Does not write to gpu_jobs/mars-th
 
 from __future__ import annotations
 
+import json
 import math
 import os
 import sys
@@ -170,6 +171,71 @@ def test_stuck_stop():
     assert result["progress_m"] < 0.5
 
 
+def test_same_start():
+    """SAME_START=1: identical spawn pose, s, need and call-0 command. Unset: today's per-rover slots."""
+    straight, right = [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]
+    world = ms.World()
+    baked = {r: dict(world.spawn[r]) for r in ("djepa", "ipad", "sgdrive")}
+    default = {
+        "djepa": {"s": 38.0, "cmd": straight, "back": 9.0},
+        "ipad": {"s": 38.0, "cmd": right, "back": 9.0},
+        "sgdrive": {"s": 32.0, "cmd": right, "back": 16.0},
+    }
+    with env(SAME_START=None):
+        assert ms.same_start() is False
+        poses = {}
+        for rover in ("djepa", "ipad", "sgdrive"):
+            car = ms.Car.spawn(world, rover)
+            b = baked[rover]
+            assert (car.x, car.z, car.yaw, car.h) == (b["x"], b["z"], b["yaw"], b["h"]), rover
+            assert car.prevS == default[rover]["s"], (rover, car.prevS)
+            assert car.need == default[rover]["back"] + world.length
+            cmd = infer_mod.mars_route_command(world, car)
+            assert cmd == default[rover]["cmd"], (rover, cmd)
+            poses[rover] = (car.x, car.z, car.yaw, car.prevS)
+        assert poses["djepa"] != poses["ipad"]
+        assert poses["djepa"] != poses["sgdrive"]
+        assert poses["ipad"] != poses["sgdrive"]
+
+    with env(SAME_START="1"):
+        assert ms.same_start() is True
+        cars = {r: ms.Car.spawn(world, r) for r in ("djepa", "ipad", "sgdrive")}
+        cmds = {r: infer_mod.mars_route_command(world, c) for r, c in cars.items()}
+        ref = cars["sgdrive"]
+        key = lambda c: (c.x, c.z, c.yaw, c.h, c.prevS, c.need)  # noqa: E731
+        for rover, car in cars.items():
+            assert key(car) == key(ref), rover
+            assert cmds[rover] == cmds["sgdrive"], rover
+            assert car.need == ms.SAME_START_BACK + world.length
+            assert car.prevS == 32.0
+        # shared pose is today's SGDrive slot (centreline, 16 m back); command is therefore the same
+        b = baked["sgdrive"]
+        assert abs(ref.x - b["x"]) < 1e-12 and abs(ref.z - b["z"]) < 1e-12
+        assert abs(ref.yaw - b["yaw"]) < 1e-12 and abs(ref.h - b["h"]) < 1e-9
+        assert cmds["sgdrive"] == right
+
+        result = run_loop(parked_plan, STEPS="1", FRAME_EVERY="1", SAME_START="1")
+        assert result["same_start"] is True
+        assert result["spawn"]["s"] == 32.0
+        assert result["spawn"]["x"] == ref.x and result["spawn"]["z"] == ref.z
+        assert result["spawn"]["yaw"] == ref.yaw
+        assert result["call0_command"] == right
+        assert result["need_m"] == round(ms.SAME_START_BACK + world.length, 3)
+
+    # the short run above used a temp dir; check the same fields on a file written under SAME_START=1
+    with env(SAME_START="1", STEPS="1", FRAME_EVERY="1"), tempfile.TemporaryDirectory(prefix="mars-same-") as tmp:
+        out = Path(tmp)
+        (out / "frames").mkdir()
+        result = infer_mod.run_mars(
+            "ipad", cache=JOB / "cache", out=out, planner=parked_plan, renderer=DummyRenderer(),
+        )
+        data = json.loads((out / "mars_ipad.json").read_text())
+        assert result["same_start"] is True and data["same_start"] is True
+        assert data["spawn"] == result["spawn"]
+        assert data["spawn"]["s"] == 32.0
+        assert data["call0_command"] == result["call0_command"] == right
+
+
 def main() -> None:
     test_spawn_need_and_progress_wrap()
     print("ok spawn/need/progress")
@@ -181,6 +247,8 @@ def main() -> None:
     print("ok cap and numeric STEPS")
     test_stuck_stop()
     print("ok stuck stop")
+    test_same_start()
+    print("ok SAME_START spawn and call-0 command")
     print("all test_mars_finish checks passed")
 
 

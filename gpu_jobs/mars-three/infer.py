@@ -12,7 +12,10 @@ row drives the viewer's plant (inverted, re-anchored to the rover's actual pose)
 end time. Commands still come only from that inverted plan; nothing invents steer, throttle or brake. Rows go to
 out/trace.json under cars.<rover> (other rovers' rows are kept); calls, raw plans and per-row details to
 out/mars_<rover>.json. Frames are saved for the first model call, every FRAME_EVERY-th call (default 1 for a fixed
-STEPS, 8 for STEPS=finish) and the last pose. The manifest records matched weight tensors; under 100% the run fails.
+STEPS, 8 for STEPS=finish) and the last pose. SAME_START=1 starts every rover on the centreline 16 m before the
+finish posts (SGDrive's slot), same heading and need; unset keeps today's per-rover slots. The manifest and
+mars_<rover>.json record same_start, the spawn pose and s, and the call-0 route command. The manifest also
+records matched weight tensors; under 100% the run fails.
 """
 
 from __future__ import annotations
@@ -1140,6 +1143,10 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None)
         renderer = ms.Renderer(world, cache / "mars")
     cams = ms.rover_cams(rover)
     car = ms.Car.spawn(world, rover)
+    same_start = ms.same_start()
+    spawn = {"x": car.x, "z": car.z, "yaw": car.yaw, "h": car.h, "s": car.prevS}
+    call0_command = mars_route_command(world, car)
+    start_x, start_z = car.x, car.z
     track = EgoTrack(car)
     t0 = time.time()
     if planner is None:
@@ -1282,7 +1289,8 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None)
         saved_steps.add(last_k)
 
     (out / f"mars_{rover}.json").write_text(json.dumps({
-        "rover": rover, "dt": dt, "plan_hold_rows": hold, "model_call_steps": [c["step"] for c in calls],
+        "rover": rover, "same_start": same_start, "spawn": spawn, "call0_command": call0_command,
+        "dt": dt, "plan_hold_rows": hold, "model_call_steps": [c["step"] for c in calls],
         "finished": car.finished is not None, "stop_reason": stop_reason,
         "route_length_m": world.length, "need_m": car.need, "progress_m": car.traveled,
         "lap_time_s": car.finished, "calls": calls, "steps": log}, indent=1) + "\n")
@@ -1291,9 +1299,10 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None)
     trace["world"], trace["dt"] = "hellas", dt
     (out / "trace.json").write_text(json.dumps(trace, indent=2) + "\n")
     cam_text = ", ".join(f"{c.name} {c.width}x{c.height}" for c in cams)
-    moved = math.hypot(car.x - world.spawn[rover]["x"], car.z - world.spawn[rover]["z"])
+    moved = math.hypot(car.x - start_x, car.z - start_z)
     return {
         "state": "loaded", "mode": "mars", **model_info,
+        "same_start": same_start, "spawn": spawn, "call0_command": call0_command,
         "input": f"rendered Hellas frames ({cam_text}), ego status from the simulated plant, route command",
         "control": f"hold the model's 4 s plan, track it per {dt} s row through the inverted plant, "
                    f"call again every {hold} rows",

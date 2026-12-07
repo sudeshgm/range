@@ -13,6 +13,9 @@ Two looks, as in view.ts (MARS_LOOK env, default "nasa"):
   classic - public/assets/ground/slabs_diff.jpg + its Mars "rust" shader tint and the gradient sky dome with sun.
 Rendering is plain torch (CUDA if present, else CPU): no OpenGL, EGL or OSMesa needed on Kaggle.
 
+  SAME_START=1 places every rover on the centreline 16 m before the finish posts (SGDrive's slot),
+  with the same heading; unset (the default) keeps the baked per-rover slots.
+
   python3 gpu_jobs/mars-three/mars_scene.py --check            # port vs. TypeScript reference values
   python3 gpu_jobs/mars-three/mars_scene.py --sample DIR        # render every rover's cameras at spawn
 """
@@ -60,10 +63,62 @@ BODY = 2.05
 SKIN = 0.9
 TICK = 1.0 / 60.0  # game.ts STEP
 # plant.ts spawnCars + updateProgress, view.ts addFinish: the finish posts sit at s = 48 m on the loop.
-# Each rover starts SPAWN_BACK metres before that line (djepa/ipad 9, sgdrive 16). A lap is done when
-# traveled >= need, with need = SPAWN_BACK + world.length — the same test the viewer HUD uses.
+# Each rover starts SPAWN_BACK metres before that line (djepa/ipad 9 m at lat +-2.2, sgdrive 16 m on the
+# centreline). A lap is done when traveled >= need, with need = SPAWN_BACK + world.length — the same test
+# the viewer HUD uses. SAME_START=1 overrides this: every rover uses the centreline, 16 m back (SGDrive's
+# slot) and the same heading, so need = 16 + world.length and the call-0 route command match by construction.
+# Unset keeps the baked per-rover slots exactly.
 FINISH_S = 48.0
 SPAWN_BACK = {"djepa": 9.0, "ipad": 9.0, "sgdrive": 16.0}
+SAME_START_BACK = 16.0  # SGDrive's slot; used for every rover when SAME_START=1
+
+
+def same_start() -> bool:
+    """SAME_START=1 is on; anything else, including unset, is off."""
+    return os.environ.get("SAME_START", "").strip() == "1"
+
+
+def spawn_back(rover: str) -> float:
+    if rover not in SPAWN_BACK:
+        raise ValueError(f"no SPAWN_BACK for rover {rover!r}")
+    return SAME_START_BACK if same_start() else SPAWN_BACK[rover]
+
+
+def _sample_closest_to_s(world: "World", target: float) -> int:
+    """plant.ts spawnCars: sample whose s is closest to target, wrapping around the loop."""
+    best, best_d = 0, math.inf
+    s_arr = world.s["s"]
+    length = world.length
+    for k in range(world.n):
+        ds = abs(float(s_arr[k]) - target)
+        wrap = min(ds, length - ds)
+        if wrap < best_d:
+            best_d, best = wrap, k
+    return best
+
+
+def spawn_fields(world: "World", rover: str) -> dict:
+    """Pose and along-track s used to place this rover. Default: the baked hellas.json slot."""
+    if rover not in SPAWN_BACK:
+        raise ValueError(f"no SPAWN_BACK for rover {rover!r}")
+    if not same_start():
+        baked = world.spawn[rover]
+        q = world.project(baked["x"], baked["z"])
+        return {
+            "x": baked["x"], "z": baked["z"], "yaw": baked["yaw"], "h": baked["h"],
+            "pitch": baked["pitch"], "roll": baked["roll"], "s": q["s"], "back": spawn_back(rover),
+        }
+    # Centreline, SAME_START_BACK metres before the finish posts, heading along the road (plant.ts spawnCars).
+    back, lat = SAME_START_BACK, 0.0
+    target = (FINISH_S - back + world.length) % world.length
+    k = _sample_closest_to_s(world, target)
+    x = float(world.s["x"][k]) + float(world.s["lx"][k]) * lat
+    z = float(world.s["z"][k]) + float(world.s["lz"][k]) * lat
+    yaw = math.atan2(-float(world.s["tx"][k]), -float(world.s["tz"][k]))
+    return {
+        "x": x, "z": z, "yaw": yaw, "h": world.height(x, z),
+        "pitch": 0.0, "roll": 0.0, "s": float(world.s["s"][k]), "back": back,
+    }
 
 # ---------------------------------------------------------------- noise (worlds.ts hash2/noise/fbm, uint32 exact)
 
@@ -352,13 +407,10 @@ class Car:
 
     @classmethod
     def spawn(cls, world: World, rover: str) -> "Car":
-        s = world.spawn[rover]
-        if rover not in SPAWN_BACK:
-            raise ValueError(f"no SPAWN_BACK for rover {rover!r}")
-        q = world.project(s["x"], s["z"])
+        s = spawn_fields(world, rover)
         return cls(
             id=rover, x=s["x"], z=s["z"], yaw=s["yaw"], h=s["h"], prevH=s["h"],
-            pitch=s["pitch"], roll=s["roll"], prevS=q["s"], need=SPAWN_BACK[rover] + world.length,
+            pitch=s["pitch"], roll=s["roll"], prevS=s["s"], need=s["back"] + world.length,
         )
 
 

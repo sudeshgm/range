@@ -73,6 +73,11 @@ MODE=mars STEPS=finish ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # or R
   the rover is off-road that long (`off_road`). The manifest records `finished`, `stop_reason`, `steps`,
   `route_length_m`, `progress_m`, `lap_time_s`. Numeric `STEPS=N` still stops after N rows (or sooner if it
   finishes).
+- Same start: `SAME_START=1` places every rover on the centreline 16 m before the finish posts (SGDrive's
+  slot today), with the same heading and `need = 16 + world.length`, so the call-0 route command also
+  matches. Unset (default) keeps the baked slots (djepa/ipad 9 m back at ±2.2 m, sgdrive 16 m on the
+  centreline). The manifest and `mars_<rover>.json` record `same_start`, the spawn pose and s, and the
+  call-0 command.
 - Weights: manifest `weights_matched` is `n/total` tensors (djepa 396/396, ipad 423/423, sgdrive vlm + planner).
   Anything under 100%, or extra checkpoint tensors, fails the run.
 - `scripts/mars-world/replay.ts out/trace.json` replays a trace through the viewer's own simulate.ts.
