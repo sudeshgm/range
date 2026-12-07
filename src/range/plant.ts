@@ -52,6 +52,26 @@ export function gripAccel(throttle: number, brake: number, mu: number, g: number
   return { ax, aMax };
 }
 
+// Off-road longitudinal penalty. A rover that leaves the lane is slower (it should
+// cost time) but can still crawl back at full throttle on flat ground.
+//
+// The old constant 1.35 m/s² was larger than off-road full-throttle accel, so once
+// a rover left the road it stopped for good, and at v = 0 it could not yaw either.
+// Off-road ax = throttle * aMax * 0.45 with aMax = max(0.45, muOff * g). On Hellas
+// (muOff = 0.3, g = 3.71) that is ≈ 0.501 m/s²; minus rolling 0.05, net at v = 0
+// is ≈ 0.451 − c0. c0 = 0.2 leaves ≈ +0.25 m/s² (target ≥ +0.2). At speed, c0 +
+// c1 |v| plus the existing 0.011 v|v| term caps off-road top speed at ≈ 3.5 m/s
+// at full throttle on flat ground. The penalty ramps linearly across the shoulder
+// (0 at the lane edge, full at halfWidth + shoulder and beyond).
+export const OFF_ROAD_DRAG_C0 = 0.2;
+export const OFF_ROAD_DRAG_C1 = 0.033;
+
+export function offRoadDrag(v: number, dist: number, halfWidth: number, shoulder: number) {
+  if (dist < halfWidth) return 0;
+  const t = Math.min(1, (dist - halfWidth) / Math.max(shoulder, 1e-6));
+  return t * (OFF_ROAD_DRAG_C0 + OFF_ROAD_DRAG_C1 * Math.abs(v));
+}
+
 export function muHere(world: World, dist: number, h: number, roadH: number, ground = 0) {
   const inLane = dist < world.halfWidth;
   let mu = inLane ? world.muRoad : world.muOff;
@@ -117,7 +137,7 @@ export function stepCar(car: Car, world: World, cmd: Command, dt: number, manual
   const slope = slopeAlong(world, car.x, car.z, car.yaw);
   const { ax, aMax } = gripAccel(car.throttle, car.brake, grip.mu, world.g);
   let a = ax + slope - 0.011 * car.v * Math.abs(car.v) - 0.05;
-  if (!grip.onRoad) a -= 1.35;
+  a -= offRoadDrag(car.v, q.dist, world.halfWidth, world.shoulder);
   car.v = Math.max(0, car.v + a * dt);
 
   const yawCmd = (car.v * Math.tan(car.wheel)) / WHEELBASE;
