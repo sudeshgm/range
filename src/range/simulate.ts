@@ -103,7 +103,7 @@ export function tick(race: Race, dt: number, manual: { id: DriverId; cmd: Comman
     ]);
   }
   for (const car of race.cars) resolveSolids(car, race.world, []);
-  separateCars(race.cars);
+  if (!race.trace) separateCars(race.cars);
   race.time += dt;
 }
 

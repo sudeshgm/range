@@ -301,8 +301,8 @@ export function spawnCars(world: World): Car[] {
   const slots =
     order.length === 3
       ? [
-          { back: 9, lat: -2.2 },
-          { back: 9, lat: 2.2 },
+          { back: 16, lat: 0 },
+          { back: 16, lat: 0 },
           { back: 16, lat: 0 },
         ]
       : [
