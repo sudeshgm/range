@@ -1,0 +1,640 @@
+{
+ "rover": "ltf",
+ "mode": "sanity",
+ "plan_source": "model",
+ "env": {
+  "torch": "2.11.0+cu130",
+  "torch_cuda": "13.0",
+  "cuda_available": true,
+  "python": "3.13.16",
+  "numpy": "2.1.3",
+  "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+  "commit": "199dd417abd7ad6c480afb347f295e3ff68da472",
+  "dirty": false,
+  "registry_repo_sha": "0811876c274e8b058ab2be9b3dcd4d37bd23f177",
+  "fp32": true,
+  "TF32_matmul": false,
+  "paid": 0,
+  "gpu": "Tesla T4",
+  "gpu_memory_gb": 14.6
+ },
+ "adapter": "LtfAdapter",
+ "adapter_info": {
+  "weights_matched": "669/669",
+  "checkpoint_tensors": 669,
+  "latent": true,
+  "image_architecture": "resnet34",
+  "num_poses": 8,
+  "ckpt_epoch": 99,
+  "ckpt_global_step": 88700,
+  "pytorch_lightning_version": "2.2.1",
+  "checkpoint": "ltf/ltf_seed_0.ckpt",
+  "repo_sha": "0811876c274e8b058ab2be9b3dcd4d37bd23f177",
+  "device": "cuda fp32"
+ },
+ "world_json": "dd18519d21f65f9a",
+ "renderer": "torch ray-march on cuda",
+ "criteria": {
+  "determinism": "pass bit-identical; warn max diff < 1e-5; else fail",
+  "blank_camera": "fail if non-finite; warn if plan == real-scene plan to < 1e-3 m",
+  "mirror": "warn if end-pose xy error > 1.5 m or a bend with |y_end| > 3.0 m turns the same way",
+  "command_flip": "pass if y_end left > straight > right and left - right > 0.5 m",
+  "straight_road": "pass if |y_end| <= 1.5 m, |h_end| <= 0.2 rad, x_end >= 4.0 m",
+  "markers": "pass if renderer pinhole, NAVSIM nominal camera and (ipad) the model's NAVSIM rig all match the rendered marker within 1.5 px"
+ },
+ "inputs": "rendered Hellas frames, kinematic ego (4 m/s along the centreline, 2 m between frames; spawn at rest)",
+ "states": {
+  "spawn_rest": {
+   "sample": 16,
+   "pose": [
+    178.474,
+    31.355,
+    2.7928
+   ],
+   "v": 0.0,
+   "route_command": "right",
+   "lookahead_lateral_m": -2.155,
+   "plan": [
+    [
+     -0.03201,
+     -0.00693,
+     0.00356
+    ],
+    [
+     -0.0462,
+     -0.00405,
+     0.00808
+    ],
+    [
+     0.04268,
+     0.0059,
+     -0.01069
+    ],
+    [
+     0.39254,
+     -0.00046,
+     -0.00602
+    ],
+    [
+     1.05793,
+     -0.00384,
+     -0.00658
+    ],
+    [
+     2.02888,
+     -0.02499,
+     -0.01531
+    ],
+    [
+     3.26861,
+     -0.05368,
+     -0.03326
+    ],
+    [
+     4.74562,
+     -0.12972,
+     -0.08584
+    ]
+   ],
+   "plan_sha256": "04a34b0c5fd6c438d50369461a2f4845411199e06180105e67777c54ea8c4235",
+   "raw_sha256": "04a34b0c5fd6c438d50369461a2f4845411199e06180105e67777c54ea8c4235"
+  },
+  "straight": {
+   "sample": 341,
+   "pose": [
+    -8.161,
+    -111.972,
+    -1.5804
+   ],
+   "v": 4.0,
+   "route_command": "straight",
+   "lookahead_lateral_m": -0.323,
+   "plan": [
+    [
+     1.91101,
+     -0.01352,
+     -0.01637
+    ],
+    [
+     3.83345,
+     -0.01793,
+     -0.01448
+    ],
+    [
+     5.81636,
+     -0.0303,
+     -0.00365
+    ],
+    [
+     7.85099,
+     -0.03937,
+     -0.01054
+    ],
+    [
+     9.94402,
+     -0.02741,
+     -0.00967
+    ],
+    [
+     12.15442,
+     -0.00869,
+     0.00509
+    ],
+    [
+     14.5099,
+     0.04828,
+     0.03084
+    ],
+    [
+     16.99244,
+     0.16766,
+     0.0618
+    ]
+   ],
+   "plan_sha256": "d38c1c31e580856f1c460de0c07c74f40b8ff7c3aabf033614005a94e948cf34",
+   "raw_sha256": "d38c1c31e580856f1c460de0c07c74f40b8ff7c3aabf033614005a94e948cf34"
+  },
+  "right_bend": {
+   "sample": 276,
+   "pose": [
+    -130.669,
+    -81.084,
+    -0.7385
+   ],
+   "v": 4.0,
+   "route_command": "right",
+   "lookahead_lateral_m": -2.778,
+   "plan": [
+    [
+     1.91402,
+     -0.05849,
+     -0.06538
+    ],
+    [
+     3.82297,
+     -0.22496,
+     -0.13575
+    ],
+    [
+     5.7302,
+     -0.58031,
+     -0.24726
+    ],
+    [
+     7.58823,
+     -1.16099,
+     -0.3312
+    ],
+    [
+     9.40047,
+     -1.98375,
+     -0.4671
+    ],
+    [
+     11.20516,
+     -3.03939,
+     -0.56575
+    ],
+    [
+     12.99199,
+     -4.31516,
+     -0.6489
+    ],
+    [
+     14.76041,
+     -5.76034,
+     -0.74521
+    ]
+   ],
+   "plan_sha256": "b744ab32e8d058671515ee5aec93ca426354dbe7a08d8d170ba6f3d5b8bcef18",
+   "raw_sha256": "b744ab32e8d058671515ee5aec93ca426354dbe7a08d8d170ba6f3d5b8bcef18"
+  }
+ },
+ "tests": {
+  "determinism": {
+   "spawn_rest": {
+    "status": "pass",
+    "bit_identical": true,
+    "max_diff": 0.0,
+    "raw_sha256_equal": true
+   },
+   "straight": {
+    "status": "pass",
+    "bit_identical": true,
+    "max_diff": 0.0,
+    "raw_sha256_equal": true
+   },
+   "status": "pass"
+  },
+  "mirror": {
+   "spawn_rest": {
+    "status": "pass",
+    "end_xy_error_m": 0.3524,
+    "max_component_error": 0.3517,
+    "end_pose": [
+     4.7456,
+     -0.1297,
+     -0.0858
+    ],
+    "mirrored_end_pose": [
+     5.0973,
+     0.1073,
+     0.0657
+    ],
+    "turns_same_way": false,
+    "plan_sha256": "ef54acee87f030e8a98fe09b8ef79dee882f748cad1216a4fd5ae954bdc030d6"
+   },
+   "straight": {
+    "status": "pass",
+    "end_xy_error_m": 0.7456,
+    "max_component_error": 0.7388,
+    "end_pose": [
+     16.9924,
+     0.1677,
+     0.0618
+    ],
+    "mirrored_end_pose": [
+     17.0923,
+     0.5712,
+     0.1717
+    ],
+    "turns_same_way": false,
+    "plan_sha256": "4bd7170a72198a5316083aba1d92cc6c04981013500f952f28e35adfa8739166"
+   },
+   "right_bend": {
+    "status": "warn",
+    "end_xy_error_m": 2.5506,
+    "max_component_error": 2.2269,
+    "end_pose": [
+     14.7604,
+     -5.7603,
+     -0.7452
+    ],
+    "mirrored_end_pose": [
+     16.004,
+     3.5334,
+     0.6571
+    ],
+    "turns_same_way": false,
+    "plan_sha256": "f71dfc3990472c8db28814b7f007501f72080394c05eb65a5de5ec794c95d893"
+   },
+   "status": "warn"
+  },
+  "command_flip": {
+   "spawn_rest": {
+    "status": "warn",
+    "true_command": "right",
+    "ordered_left_gt_straight_gt_right": true,
+    "y_end_m": {
+     "left": 0.0931,
+     "straight": -0.0038,
+     "right": -0.1297
+    },
+    "left_minus_right_m": 0.2228,
+    "end_pose": {
+     "left": [
+      4.7227,
+      0.0931,
+      0.0521
+     ],
+     "straight": [
+      5.4065,
+      -0.0038,
+      0.0016
+     ],
+     "right": [
+      4.7456,
+      -0.1297,
+      -0.0858
+     ]
+    }
+   },
+   "straight": {
+    "status": "pass",
+    "true_command": "straight",
+    "ordered_left_gt_straight_gt_right": true,
+    "y_end_m": {
+     "left": 4.0841,
+     "straight": 0.1677,
+     "right": -4.595
+    },
+    "left_minus_right_m": 8.6791,
+    "end_pose": {
+     "left": [
+      15.5651,
+      4.0841,
+      0.6831
+     ],
+     "straight": [
+      16.9924,
+      0.1677,
+      0.0618
+     ],
+     "right": [
+      15.1555,
+      -4.595,
+      -0.6526
+     ]
+    }
+   },
+   "right_bend": {
+    "status": "pass",
+    "true_command": "right",
+    "ordered_left_gt_straight_gt_right": true,
+    "y_end_m": {
+     "left": 3.8319,
+     "straight": -2.8394,
+     "right": -5.7603
+    },
+    "left_minus_right_m": 9.5923,
+    "end_pose": {
+     "left": [
+      14.8338,
+      3.8319,
+      0.6866
+     ],
+     "straight": [
+      15.8305,
+      -2.8394,
+      -0.3328
+     ],
+     "right": [
+      14.7604,
+      -5.7603,
+      -0.7452
+     ]
+    }
+   },
+   "status": "warn"
+  },
+  "blank_camera": {
+   "black": {
+    "status": "pass",
+    "finite": true,
+    "end_pose": [
+     13.955,
+     5.5017,
+     0.7363
+    ],
+    "max_diff_vs_scene_m": 5.334045886993408,
+    "plan_sha256": "ff34c7c03e33c0b0a975be0a2a3a2a3e4fef7ef843c09372f40d706a0d356220"
+   },
+   "gray": {
+    "status": "pass",
+    "finite": true,
+    "end_pose": [
+     14.3058,
+     5.0238,
+     0.7028
+    ],
+    "max_diff_vs_scene_m": 4.856125354766846,
+    "plan_sha256": "10d717063d64677ffd47ae4810ae449694111e183714785e5895fd823a2c2c4d"
+   },
+   "status": "pass",
+   "scene_end_pose": [
+    16.9924,
+    0.1677,
+    0.0618
+   ]
+  },
+  "straight_road": {
+   "status": "pass",
+   "end_pose": [
+    16.9924,
+    0.1677,
+    0.0618
+   ],
+   "route_command": "straight",
+   "lookahead_lateral_m": -0.323
+  },
+  "markers": {
+   "cam_l0": [
+    {
+     "point_cam_frame_m": [
+      12.0,
+      0.0,
+      0.0
+     ],
+     "renderer_pinhole_px": [
+      136.0,
+      133.0
+     ],
+     "navsim_nominal_px": [
+      136.0,
+      133.0
+     ],
+     "rendered_px": [
+      136.0,
+      133.0
+     ],
+     "marker_pixels": 392,
+     "err_renderer_pinhole_px": 0.0,
+     "err_navsim_nominal_px": 0.0
+    },
+    {
+     "point_cam_frame_m": [
+      12.0,
+      2.5,
+      0.8
+     ],
+     "renderer_pinhole_px": [
+      55.53125,
+      107.25
+     ],
+     "navsim_nominal_px": [
+      55.53125,
+      107.25
+     ],
+     "rendered_px": [
+      55.46088,
+      107.13325
+     ],
+     "marker_pixels": 409,
+     "err_renderer_pinhole_px": 0.136,
+     "err_navsim_nominal_px": 0.136
+    },
+    {
+     "point_cam_frame_m": [
+      20.0,
+      -3.0,
+      1.5
+     ],
+     "renderer_pinhole_px": [
+      193.9375,
+      104.03125
+     ],
+     "navsim_nominal_px": [
+      193.9375,
+      104.03125
+     ],
+     "rendered_px": [
+      194.0,
+      104.0
+     ],
+     "marker_pixels": 148,
+     "err_renderer_pinhole_px": 0.07,
+     "err_navsim_nominal_px": 0.07
+    }
+   ],
+   "cam_f0": [
+    {
+     "point_cam_frame_m": [
+      12.0,
+      0.0,
+      0.0
+     ],
+     "renderer_pinhole_px": [
+      240.0,
+      133.0
+     ],
+     "navsim_nominal_px": [
+      240.0,
+      133.0
+     ],
+     "rendered_px": [
+      240.0,
+      133.0
+     ],
+     "marker_pixels": 392,
+     "err_renderer_pinhole_px": 0.0,
+     "err_navsim_nominal_px": 0.0
+    },
+    {
+     "point_cam_frame_m": [
+      12.0,
+      2.5,
+      0.8
+     ],
+     "renderer_pinhole_px": [
+      159.53125,
+      107.25
+     ],
+     "navsim_nominal_px": [
+      159.53125,
+      107.25
+     ],
+     "rendered_px": [
+      159.46088,
+      107.13325
+     ],
+     "marker_pixels": 409,
+     "err_renderer_pinhole_px": 0.136,
+     "err_navsim_nominal_px": 0.136
+    },
+    {
+     "point_cam_frame_m": [
+      20.0,
+      -3.0,
+      1.5
+     ],
+     "renderer_pinhole_px": [
+      297.9375,
+      104.03125
+     ],
+     "navsim_nominal_px": [
+      297.9375,
+      104.03125
+     ],
+     "rendered_px": [
+      298.0,
+      104.0
+     ],
+     "marker_pixels": 148,
+     "err_renderer_pinhole_px": 0.07,
+     "err_navsim_nominal_px": 0.07
+    }
+   ],
+   "cam_r0": [
+    {
+     "point_cam_frame_m": [
+      12.0,
+      0.0,
+      0.0
+     ],
+     "renderer_pinhole_px": [
+      136.0,
+      133.0
+     ],
+     "navsim_nominal_px": [
+      136.0,
+      133.0
+     ],
+     "rendered_px": [
+      136.0,
+      133.0
+     ],
+     "marker_pixels": 392,
+     "err_renderer_pinhole_px": 0.0,
+     "err_navsim_nominal_px": 0.0
+    },
+    {
+     "point_cam_frame_m": [
+      12.0,
+      2.5,
+      0.8
+     ],
+     "renderer_pinhole_px": [
+      55.53125,
+      107.25
+     ],
+     "navsim_nominal_px": [
+      55.53125,
+      107.25
+     ],
+     "rendered_px": [
+      55.46088,
+      107.13325
+     ],
+     "marker_pixels": 409,
+     "err_renderer_pinhole_px": 0.136,
+     "err_navsim_nominal_px": 0.136
+    },
+    {
+     "point_cam_frame_m": [
+      20.0,
+      -3.0,
+      1.5
+     ],
+     "renderer_pinhole_px": [
+      193.9375,
+      104.03125
+     ],
+     "navsim_nominal_px": [
+      193.9375,
+      104.03125
+     ],
+     "rendered_px": [
+      194.0,
+      104.0
+     ],
+     "marker_pixels": 148,
+     "err_renderer_pinhole_px": 0.07,
+     "err_navsim_nominal_px": 0.07
+    }
+   ],
+   "worst_err_px": 0.136,
+   "visible_markers": 9,
+   "status": "pass"
+  }
+ },
+ "max_left_lookahead_lateral_m": -0.323,
+ "summary": {
+  "tests": {
+   "determinism": "pass",
+   "mirror": "warn",
+   "command_flip": "warn",
+   "blank_camera": "pass",
+   "straight_road": "pass",
+   "markers": "pass"
+  },
+  "counts": {
+   "pass": 4,
+   "warn": 2
+  },
+  "overall": "warn",
+  "forwards": 16,
+  "forward_s": 5.6,
+  "load_s": 12.1,
+  "total_s": 80.5
+ }
+}
