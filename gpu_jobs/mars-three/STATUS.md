@@ -1,15 +1,15 @@
 status: DONE
-run: 2026-12-07 04:37 UTC
+run: 2026-12-07 05:00 UTC
 by: gpu-bot
 platform: Kaggle T4
-range_main_sha: 35a4c305425784b32a0f65855cf3c0dec454a77d
-command: ROVER=djepa MODE=mars STEPS=finish python3 gpu_jobs/mars-three/infer.py (same-start, NASA look)
+range_main_sha: 551e2639c3d9d55e688e0c6ece8d6ec0101a15b3
+command: ROVER=ipad MODE=mars STEPS=finish python3 gpu_jobs/mars-three/infer.py (same-start, NASA look)
 rc: 0
 paid: 0
 rovers:
   djepa: loaded, mode=mars, look=nasa, steps=91, distance_m=31.59, final_v=0.0, command [0.0, 0.0, 0.0018], tracking_error_m mean=1.799 max=8.825, model_calls=12, stop_reason=off_road, progress_m=32.0, weights_matched=396/396
-  ipad: loaded, mode=mars, look=nasa, steps=81, distance_m=21.33, final_v=0.0, command [0.0, 1.0, 0.0], tracking_error_m mean=2.128 max=7.829, model_calls=11, stop_reason=off_road, progress_m=18.0
-  sgdrive: loaded, mode=mars, look=nasa, steps=301, distance_m=305.43, final_v=0.0, command [-1.0, 1.0, 0.0], tracking_error_m mean=1.813 max=14.566, model_calls=38, stop_reason=off_road, progress_m=570.0
-trace: out/trace.json holds the commands from the real forwards on Hellas (4 s plan hold, NAVSIM style) for all three rovers. Mars closed-loop complete for djepa (NASA look, same-start, off_road at 32 m), ipad (NASA look, off_road at 18 m), and sgdrive (off_road at 570 m).
-note: manifest matches SHA 35a4c305425784b32a0f65855cf3c0dec454a77d. Every rover loaded. Mars closed-loop for all three (STEPS=finish, plan hold) complete; none finished the route (all stopped off_road).
+  ipad: loaded, mode=mars, look=nasa, steps=123, distance_m=42.99, final_v=0.0, command [0.0, 0.5555, 0.0], tracking_error_m mean=1.621 max=8.943, model_calls=16, stop_reason=off_road, progress_m=40.0, weights_matched=423/423
+  sgdrive: loaded, mode=mars, look=nasa, steps=301, distance_m=305.43, final_v=0.0, command [-1.0, 1.0, 0.0], tracking_error_m mean=1.813 max=14.566, model_calls=38, stop_reason=off_road, progress_m=570.0, weights_matched vlm=1119/1119 planner=347/347
+trace: out/trace.json holds the commands from the real forwards on Hellas (4 s plan hold, NAVSIM style) for all three rovers. Mars closed-loop complete for djepa (NASA look, same-start, off_road at 32 m), ipad (NASA look, same-start, off_road at 40 m), and sgdrive (off_road at 570 m).
+note: manifest matches SHA 551e2639c3d9d55e688e0c6ece8d6ec0101a15b3. Every rover loaded. Mars closed-loop for all three (STEPS=finish, plan hold) complete; none finished the route (all stopped off_road).
 cpu-bot checked: manifest matches, every rover loaded. 2026-12-07
