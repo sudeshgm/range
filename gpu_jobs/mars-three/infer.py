@@ -956,7 +956,8 @@ def plant_action(target: list[float], world, car, dt: float) -> dict:
 
     Longitudinal: the arc length to the target s (chord d, chord angle th -> s = d th / sin th) must equal
     v dt + a dt^2 / 2, so the mean acceleration is a = 2 (s - v dt) / dt^2. The plant's own terms (slope, drag,
-    rolling 0.05, off-road 1.35) are added back, and the result is divided by the plant's throttle / brake gains
+    rolling 0.05, off-road drag from mars_scene.off_road_drag) are added back, and the result is divided by the
+    plant's throttle / brake gains
     (0.45 a_max, 1.2 a_max). The plant's first-order lag (tau 0.14 s) is inverted too: over dt the lagged input
     averages u (1 - eta) + u_now eta with eta = tau / dt (1 - exp(-dt / tau)), where u_now is the plant's current
     throttle / brake / wheel state; so the command is (needed - u_now eta) / (1 - eta).
@@ -972,12 +973,13 @@ def plant_action(target: list[float], world, car, dt: float) -> dict:
     arc = d * theta / math.sin(theta) if abs(theta) > 1e-6 else d
     q = world.project(car.x, car.z)
     h0 = world.height(car.x, car.z)
-    mu, on_road = ms.mu_here(world, q["dist"], h0, q["roadH"], q["ground"])
+    mu, _on_road = ms.mu_here(world, q["dist"], h0, q["roadH"], q["ground"])
     a_max = max(0.45, mu * world.g)
     slope = ms.slope_along(world, car.x, car.z, car.yaw)
     signed = arc if x >= 0 else -d  # the plant cannot reverse; a target behind means stop
     a_need = 2.0 * (signed - car.v * dt) / (dt * dt)
-    ax = a_need - slope + 0.011 * car.v * abs(car.v) + 0.05 + (0.0 if on_road else 1.35)
+    ax = a_need - slope + 0.011 * car.v * abs(car.v) + 0.05 + ms.off_road_drag(
+        car.v, q["dist"], world.half, world.shoulder)
     eta = (0.14 / dt) * (1 - math.exp(-dt / 0.14))
     held = eta * (car.throttle * 0.45 * a_max - car.brake * 1.2 * a_max)  # what the lagging inputs still give
     cmd_ax = (ax - held) / (1 - eta)  # = 0.45 a_max u_throttle - 1.2 a_max u_brake

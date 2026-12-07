@@ -402,6 +402,29 @@ def grip_accel(throttle: float, brake: float, mu: float, g: float) -> tuple[floa
     return clamp(throttle * a_max * 0.45 - brake * a_max * 1.2, -a_max, a_max * 0.55), a_max
 
 
+# Off-road longitudinal penalty. Keep identical to plant.ts OFF_ROAD_DRAG_C0 / C1
+# and offRoadDrag. A rover that leaves the lane is slower (it should cost time)
+# but can still crawl back at full throttle on flat ground.
+#
+# The old constant 1.35 m/s² was larger than off-road full-throttle accel, so once
+# a rover left the road it stopped for good, and at v = 0 it could not yaw either.
+# Off-road ax = throttle * aMax * 0.45 with aMax = max(0.45, muOff * g). On Hellas
+# (muOff = 0.3, g = 3.71) that is ≈ 0.501 m/s²; minus rolling 0.05, net at v = 0
+# is ≈ 0.451 − c0. c0 = 0.2 leaves ≈ +0.25 m/s² (target ≥ +0.2). At speed, c0 +
+# c1 |v| plus the existing 0.011 v|v| term caps off-road top speed at ≈ 3.5 m/s
+# at full throttle on flat ground. The penalty ramps linearly across the shoulder
+# (0 at the lane edge, full at halfWidth + shoulder and beyond).
+OFF_ROAD_DRAG_C0 = 0.2
+OFF_ROAD_DRAG_C1 = 0.033
+
+
+def off_road_drag(v: float, dist: float, half_width: float, shoulder: float) -> float:
+    if dist < half_width:
+        return 0.0
+    t = min(1.0, (dist - half_width) / max(shoulder, 1e-6))
+    return t * (OFF_ROAD_DRAG_C0 + OFF_ROAD_DRAG_C1 * abs(v))
+
+
 def lerp_exp(cur: float, target: float, dt: float, tau: float) -> float:
     return cur + (target - cur) * (1 - math.exp(-dt / tau))
 
@@ -416,12 +439,11 @@ def step_car(car: Car, world: World, steer: float, throttle: float, brake: float
 
     q = world.project(car.x, car.z)
     h0 = world.height(car.x, car.z)
-    mu, on_road = mu_here(world, q["dist"], h0, q["roadH"], q["ground"])
+    mu, _on_road = mu_here(world, q["dist"], h0, q["roadH"], q["ground"])
     slope = slope_along(world, car.x, car.z, car.yaw)
     ax, a_max = grip_accel(car.throttle, car.brake, mu, world.g)
     a = ax + slope - 0.011 * car.v * abs(car.v) - 0.05
-    if not on_road:
-        a -= 1.35
+    a -= off_road_drag(car.v, q["dist"], world.half, world.shoulder)
     car.v = max(0.0, car.v + a * dt)
 
     yaw_cmd = (car.v * math.tan(car.wheel)) / WHEELBASE
