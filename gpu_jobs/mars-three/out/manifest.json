@@ -412,6 +412,167 @@
         "frames/ltf_step64_cam_l0.png",
         "frames/ltf_step64_cam_r0.png"
       ]
+    },
+    "djepa_straight": {
+      "state": "loaded",
+      "mode": "mars",
+      "weights_matched": "396/396",
+      "checkpoint_tensors": 396,
+      "checkpoint": "drive_jepa_perception_free_agent_vitl.ckpt",
+      "encoder": "vitl_merge_3dataset_e50.pt",
+      "repo_sha": "548bb8215e3aae18e162a0f12f1ba83b4d3eb57e",
+      "same_start": true,
+      "spawn": {
+        "x": 178.474026533677,
+        "z": 31.3546775166942,
+        "yaw": 2.79277915718687,
+        "h": 0.205683066444481,
+        "s": 32.0
+      },
+      "call0_command": [
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      "input": "rendered Hellas frames (cam_f0 512x256), ego status from the simulated plant, route command",
+      "control": "hold the model's 4 s plan, track it per 0.5 s row through the inverted plant, call again every 8 rows",
+      "steps": 90,
+      "dt": 0.5,
+      "plan_hold_rows": 8,
+      "model_calls": 12,
+      "model_call_steps": [
+        0,
+        8,
+        16,
+        24,
+        32,
+        40,
+        48,
+        56,
+        64,
+        72,
+        80,
+        88
+      ],
+      "world_json": "dd18519d21f65f9a",
+      "port_check": {
+        "height_max_err": 1.9539925233402755e-13,
+        "index_mismatch": 0,
+        "plant_max_err": 2.842170943040401e-14
+      },
+      "renderer": "torch ray-march on cuda",
+      "look": "nasa",
+      "seconds": {
+        "load": 12.7,
+        "render": 58.1,
+        "forward": 2.5
+      },
+      "distance_m": 35.87,
+      "final_v": 0.0,
+      "on_road": false,
+      "tracking_error_m": {
+        "mean": 1.922,
+        "max": 9.115
+      },
+      "plan_end_first_call": [
+        6.9273,
+        0.245,
+        0.0741
+      ],
+      "command": [
+        0.0,
+        0.0018,
+        0.0
+      ],
+      "commands": 90,
+      "finished": false,
+      "stop_reason": "off_road",
+      "route_length_m": 930.364,
+      "need_m": 946.364,
+      "progress_m": 34.0,
+      "lap_time_s": null,
+      "frames": [
+        "frames/djepa_straight_step00_cam_f0.png",
+        "frames/djepa_straight_step64_cam_f0.png",
+        "frames/djepa_straight_step89_cam_f0.png"
+      ],
+      "route_cmd_mode": "straight",
+      "output_tag": "djepa_straight",
+      "commands_fed": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ]
+      ]
     }
   },
   "rover": "ltf",
