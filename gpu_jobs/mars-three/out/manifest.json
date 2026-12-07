@@ -209,7 +209,7 @@
       },
       "device": "cuda float32, sdpa (flash off)",
       "deps": {
-        "torch": "2.11.0+cu130",
+        "torch": "2.5.1+cu124",
         "transformers": "4.37.2",
         "peft": "0.10.0",
         "timm": "0.9.12",
@@ -224,12 +224,26 @@
         "compile": "torch.compile (cc), eager on compile error",
         "weights_matched": "347/347"
       },
+      "same_start": true,
+      "spawn": {
+        "x": 178.474026533677,
+        "z": 31.3546775166942,
+        "yaw": 2.79277915718687,
+        "h": 0.205683066444481,
+        "s": 32.0
+      },
+      "call0_command": [
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
       "input": "rendered Hellas frames (cam_f0 960x540), ego status from the simulated plant, route command",
       "control": "hold the model's 4 s plan, track it per 0.5 s row through the inverted plant, call again every 8 rows",
-      "steps": 301,
+      "steps": 204,
       "dt": 0.5,
       "plan_hold_rows": 8,
-      "model_calls": 38,
+      "model_calls": 26,
       "model_call_steps": [
         0,
         8,
@@ -256,19 +270,7 @@
         176,
         184,
         192,
-        200,
-        208,
-        216,
-        224,
-        232,
-        240,
-        248,
-        256,
-        264,
-        272,
-        280,
-        288,
-        296
+        200
       ],
       "world_json": "1cbe18f2767298ba",
       "port_check": {
@@ -279,19 +281,19 @@
       "renderer": "torch ray-march on cuda",
       "look": "nasa",
       "seconds": {
-        "load": 43.4,
-        "render": 361.3,
-        "forward": 501.0
+        "load": 23.9,
+        "render": 232.3,
+        "forward": 280.9
       },
-      "distance_m": 305.43,
+      "distance_m": 325.15,
       "final_v": 0.0,
       "on_road": false,
       "tracking_error_m": {
-        "mean": 1.813,
-        "max": 14.566
+        "mean": 2.132,
+        "max": 9.348
       },
       "plan_end_first_call": [
-        7.8569,
+        7.857,
         -0.2225,
         -0.097
       ],
@@ -300,23 +302,22 @@
         1.0,
         0.0
       ],
-      "commands": 301,
+      "commands": 204,
       "finished": false,
       "stop_reason": "off_road",
       "route_length_m": 930.364,
       "need_m": 946.364,
-      "progress_m": 570.0,
+      "progress_m": 356.0,
       "lap_time_s": null,
       "frames": [
         "frames/sgdrive_step00_cam_f0.png",
         "frames/sgdrive_step128_cam_f0.png",
         "frames/sgdrive_step192_cam_f0.png",
-        "frames/sgdrive_step256_cam_f0.png",
-        "frames/sgdrive_step300_cam_f0.png",
+        "frames/sgdrive_step203_cam_f0.png",
         "frames/sgdrive_step64_cam_f0.png"
       ]
     }
   },
-  "rover": "ipad",
+  "rover": "sgdrive",
   "mode": "mars"
 }
