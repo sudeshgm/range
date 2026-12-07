@@ -3,13 +3,13 @@
  "mode": "sanity",
  "plan_source": "model",
  "env": {
-  "torch": "2.5.1+cu124",
-  "torch_cuda": "12.4",
+  "torch": "2.11.0+cu130",
+  "torch_cuda": "13.0",
   "cuda_available": true,
-  "python": "3.11.10",
-  "numpy": "1.26.4",
-  "platform": "Linux-4.19.0-gvisor-x86_64-with-glibc2.35",
-  "commit": "2067e623f04628a8e592258f494a59c7577f0b00",
+  "python": "3.13.16",
+  "numpy": "2.1.3",
+  "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+  "commit": "3ab1791ec8ebdc8a0dc54d96dffc48ee28da9c86",
   "dirty": false,
   "registry_repo_sha": "78f990a20cf07d4eebe301399c1161ce7fdb4b59",
   "fp32": true,
@@ -25,7 +25,7 @@
   "weights_matched": "423/423",
   "device": "cpu fp32",
   "deps": {
-   "torch": "2.5.1+cu124",
+   "torch": "2.11.0+cu130",
    "mmcv": "1.7.2",
    "mmdet": "2.28.2"
   },
@@ -45,7 +45,7 @@
   "mirror": "warn if end-pose xy error > 1.5 m or a bend with |y_end| > 3.0 m turns the same way",
   "command_flip": "pass if y_end left > straight > right and left - right > 0.5 m",
   "straight_road": "pass if |y_end| <= 1.5 m, |h_end| <= 0.2 rad, x_end >= 4.0 m",
-  "markers": "pass if renderer pinhole and NAVSIM nominal camera both match the rendered marker within 1.5 px"
+  "markers": "pass if renderer pinhole, NAVSIM nominal camera and (ipad) the model's NAVSIM rig all match the rendered marker within 1.5 px"
  },
  "inputs": "rendered Hellas frames, kinematic ego (4 m/s along the centreline, 2 m between frames; spawn at rest)",
  "states": {
@@ -61,48 +61,48 @@
    "lookahead_lateral_m": -2.155,
    "plan": [
     [
-     0.05446,
-     0.00177,
-     -0.03513
+     0.02862,
+     0.01539,
+     -0.00269
     ],
     [
-     0.30681,
-     -0.02537,
-     -0.08423
+     0.21424,
+     0.00796,
+     -0.00669
     ],
     [
-     0.55685,
-     -0.0506,
-     -0.12741
+     0.8705,
+     -0.00584,
+     -0.02529
     ],
     [
-     0.79442,
-     -0.08301,
-     -0.11294
+     2.01823,
+     -0.0642,
+     -0.07712
     ],
     [
-     1.20981,
-     -0.1413,
-     -0.14781
+     3.58244,
+     -0.22067,
+     -0.15009
     ],
     [
-     1.53491,
-     -0.23384,
-     -0.17977
+     5.54044,
+     -0.46187,
+     -0.21689
     ],
     [
-     1.66317,
-     -0.3642,
-     -0.26963
+     7.5345,
+     -1.11061,
+     -0.38443
     ],
     [
-     2.59499,
-     -0.8141,
-     -0.41703
+     9.68941,
+     -1.88032,
+     -0.50683
     ]
    ],
-   "plan_sha256": "b15b941553296c95df72c4d807354ce95d6bf86b78e7d2a34ca92a1d4c2bc346",
-   "raw_sha256": "b15b941553296c95df72c4d807354ce95d6bf86b78e7d2a34ca92a1d4c2bc346"
+   "plan_sha256": "55b13c04ba4fe5f669e2cf7f64d8b297b675f94645e881f69f6805007a03062d",
+   "raw_sha256": "55b13c04ba4fe5f669e2cf7f64d8b297b675f94645e881f69f6805007a03062d"
   },
   "straight": {
    "sample": 341,
@@ -116,48 +116,48 @@
    "lookahead_lateral_m": -0.323,
    "plan": [
     [
-     1.95435,
-     0.00697,
-     0.00127
+     2.05663,
+     0.01445,
+     0.00683
     ],
     [
-     3.62305,
-     0.01174,
-     0.00536
+     4.21326,
+     0.03215,
+     0.01621
     ],
     [
-     5.03746,
-     0.00748,
-     0.00639
+     6.57328,
+     0.09845,
+     0.0324
     ],
     [
-     6.13778,
-     0.02927,
-     0.01507
+     9.18968,
+     0.17503,
+     0.04424
     ],
     [
-     7.06149,
-     0.02612,
-     0.01508
+     12.29449,
+     0.30505,
+     0.06223
     ],
     [
-     7.89913,
-     0.03426,
-     0.01788
+     16.12999,
+     0.77786,
+     0.09652
     ],
     [
-     8.32693,
-     0.03068,
-     0.01553
+     20.17804,
+     0.87339,
+     0.0869
     ],
     [
-     8.57493,
-     0.02768,
-     0.01588
+     23.67878,
+     1.26061,
+     0.11326
     ]
    ],
-   "plan_sha256": "4d977885922280b90969ddf888d5934aed346f4ce15582ff44991655d4f37ea4",
-   "raw_sha256": "4d977885922280b90969ddf888d5934aed346f4ce15582ff44991655d4f37ea4"
+   "plan_sha256": "384a4a16c18d9827209a9113918360d9d334ff21df4d7f97e4677f884d134f67",
+   "raw_sha256": "384a4a16c18d9827209a9113918360d9d334ff21df4d7f97e4677f884d134f67"
   },
   "right_bend": {
    "sample": 276,
@@ -171,48 +171,48 @@
    "lookahead_lateral_m": -2.778,
    "plan": [
     [
-     1.93389,
-     -0.05369,
-     -0.05943
+     1.90623,
+     -0.0067,
+     -0.02364
     ],
     [
-     3.53404,
-     -0.14563,
-     -0.09241
+     3.70318,
+     -0.07151,
+     -0.04991
     ],
     [
-     4.99901,
-     -0.40397,
-     -0.18079
+     5.37875,
+     -0.20019,
+     -0.10296
     ],
     [
-     6.1835,
-     -0.65528,
-     -0.25587
+     6.95928,
+     -0.30341,
+     -0.12411
     ],
     [
-     7.10376,
-     -0.87719,
-     -0.31738
+     8.44242,
+     -0.68512,
+     -0.22796
     ],
     [
-     7.90325,
-     -1.20533,
-     -0.38875
+     9.59203,
+     -0.86485,
+     -0.26353
     ],
     [
-     8.05138,
-     -1.28191,
-     -0.39548
+     10.49615,
+     -1.00031,
+     -0.29334
     ],
     [
-     8.26696,
-     -1.80969,
-     -0.5389
+     11.37709,
+     -1.42699,
+     -0.3601
     ]
    ],
-   "plan_sha256": "be0a998ff1af122df1b2a991de5210eebd68b0203f5eca1b00c5f03ea7112c75",
-   "raw_sha256": "be0a998ff1af122df1b2a991de5210eebd68b0203f5eca1b00c5f03ea7112c75"
+   "plan_sha256": "05c42aed3fe5c5fe4538db7c76b3c1134b1515fee7dc81062d68aad560613dc1",
+   "raw_sha256": "05c42aed3fe5c5fe4538db7c76b3c1134b1515fee7dc81062d68aad560613dc1"
   }
  },
  "tests": {
@@ -233,57 +233,57 @@
   },
   "mirror": {
    "spawn_rest": {
-    "status": "pass",
-    "end_xy_error_m": 1.2631,
-    "max_component_error": 1.2283,
+    "status": "warn",
+    "end_xy_error_m": 2.6271,
+    "max_component_error": 1.9147,
     "end_pose": [
-     2.595,
-     -0.8141,
-     -0.417
+     9.6894,
+     -1.8803,
+     -0.5068
     ],
     "mirrored_end_pose": [
-     3.8233,
-     1.1083,
-     0.3534
+     11.6041,
+     3.6791,
+     0.6608
     ],
     "turns_same_way": false,
-    "plan_sha256": "109ebe86d50a7582a2c04d01e02a5f87bd770bc01e211428a414cf4f053696bf"
+    "plan_sha256": "bdfc7bfe62db8547b8a1579ef147e5d1d9a7989ca085cd2829e83da67c68d5f0"
    },
    "straight": {
-    "status": "pass",
-    "end_xy_error_m": 0.4267,
-    "max_component_error": 0.3755,
+    "status": "warn",
+    "end_xy_error_m": 3.7474,
+    "max_component_error": 3.7384,
     "end_pose": [
-     8.5749,
-     0.0277,
-     0.0159
+     23.6788,
+     1.2606,
+     0.1133
     ],
     "mirrored_end_pose": [
-     8.1994,
-     -0.2304,
-     -0.0423
+     23.9387,
+     2.4778,
+     0.2136
     ],
     "turns_same_way": false,
-    "plan_sha256": "cde94fe6c5c5289c1a3639e165a0c41c519e3684acd336b414d29e4cab51f085"
+    "plan_sha256": "138f90f54e42a6c205bd6b3ac5b25cf7c7ffd2c4d424c00df5925d12fa6d7ee6"
    },
    "right_bend": {
-    "status": "pass",
-    "end_xy_error_m": 1.0857,
-    "max_component_error": 0.8095,
+    "status": "warn",
+    "end_xy_error_m": 4.3746,
+    "max_component_error": 3.2917,
     "end_pose": [
-     8.267,
-     -1.8097,
-     -0.5389
+     11.3771,
+     -1.427,
+     -0.3601
     ],
     "mirrored_end_pose": [
-     7.5435,
-     1.0001,
-     0.294
+     14.6687,
+     4.3084,
+     0.6906
     ],
     "turns_same_way": false,
-    "plan_sha256": "5d18ada0b002b99eb25976874f6dd9266e9404b93d7741979a8e66c53a855d0e"
+    "plan_sha256": "064fe714d8581dead57904d20157f48b727da3380cdf54ad24afa3593f14cd92"
    },
-   "status": "pass"
+   "status": "warn"
   },
   "command_flip": {
    "spawn_rest": {
@@ -291,26 +291,26 @@
     "true_command": "right",
     "ordered_left_gt_straight_gt_right": true,
     "y_end_m": {
-     "left": 0.5021,
-     "straight": 0.1985,
-     "right": -0.8141
+     "left": 3.0071,
+     "straight": 1.4298,
+     "right": -1.8803
     },
-    "left_minus_right_m": 1.3162,
+    "left_minus_right_m": 4.8874,
     "end_pose": {
      "left": [
-      3.5864,
-      0.5021,
-      0.2003
+      11.4565,
+      3.0071,
+      0.6244
      ],
      "straight": [
-      5.2366,
-      0.1985,
-      0.0597
+      11.7336,
+      1.4298,
+      0.328
      ],
      "right": [
-      2.595,
-      -0.8141,
-      -0.417
+      9.6894,
+      -1.8803,
+      -0.5068
      ]
     }
    },
@@ -319,26 +319,26 @@
     "true_command": "straight",
     "ordered_left_gt_straight_gt_right": true,
     "y_end_m": {
-     "left": 0.2072,
-     "straight": 0.0277,
-     "right": -0.492
+     "left": 1.9407,
+     "straight": 1.2606,
+     "right": 0.228
     },
-    "left_minus_right_m": 0.6992,
+    "left_minus_right_m": 1.7127,
     "end_pose": {
      "left": [
-      8.3758,
-      0.2072,
-      0.0692
+      21.1602,
+      1.9407,
+      0.2179
      ],
      "straight": [
-      8.5749,
-      0.0277,
-      0.0159
+      23.6788,
+      1.2606,
+      0.1133
      ],
      "right": [
-      12.4279,
-      -0.492,
-      -0.0961
+      21.5549,
+      0.228,
+      -0.0076
      ]
     }
    },
@@ -347,26 +347,26 @@
     "true_command": "right",
     "ordered_left_gt_straight_gt_right": true,
     "y_end_m": {
-     "left": 0.9306,
-     "straight": 0.0193,
-     "right": -1.8097
+     "left": 0.9266,
+     "straight": -0.4525,
+     "right": -1.427
     },
-    "left_minus_right_m": 2.7403,
+    "left_minus_right_m": 2.3536,
     "end_pose": {
      "left": [
-      7.4207,
-      0.9306,
-      0.2786
+      7.9837,
+      0.9266,
+      0.2478
      ],
      "straight": [
-      7.2869,
-      0.0193,
-      0.0215
+      11.6504,
+      -0.4525,
+      -0.1096
      ],
      "right": [
-      8.267,
-      -1.8097,
-      -0.5389
+      11.3771,
+      -1.427,
+      -0.3601
      ]
     }
    },
@@ -377,69 +377,69 @@
     "status": "pass",
     "finite": true,
     "end_pose": [
-     7.9738,
-     -0.1175,
-     -0.023
+     7.4449,
+     0.015,
+     0.0012
     ],
-    "max_diff_vs_scene_m": 0.6011142730712891,
-    "plan_sha256": "eff5559ec78d0475df6314e46a13a998d496ba7eca216705e54e9b88422043cd"
+    "max_diff_vs_scene_m": 16.233890533447266,
+    "plan_sha256": "9b69cec2727fbf9661755dc68a79a7421205e240808e47268b4d9c41de82d6e3"
    },
    "gray": {
     "status": "pass",
     "finite": true,
     "end_pose": [
-     7.7498,
-     -0.0853,
-     -0.0128
+     7.3382,
+     -0.0058,
+     -0.0022
     ],
-    "max_diff_vs_scene_m": 0.8250856399536133,
-    "plan_sha256": "a444330f3dde2963a513a59083650ae481b48b13083d840e8f6bbf81179e11a7"
+    "max_diff_vs_scene_m": 16.340576171875,
+    "plan_sha256": "70ab089af8b5e9a61a0042759cf8caff892a7807f0382adf4dd3a75cb0da8cef"
    },
    "status": "pass",
    "scene_end_pose": [
-    8.5749,
-    0.0277,
-    0.0159
+    23.6788,
+    1.2606,
+    0.1133
    ]
   },
   "straight_road": {
    "status": "pass",
    "end_pose": [
-    8.5749,
-    0.0277,
-    0.0159
+    23.6788,
+    1.2606,
+    0.1133
    ],
    "route_command": "straight",
    "lookahead_lateral_m": -0.323
   },
   "rig_sensitivity": {
    "status": "info",
-   "note": "plan change vs the unchanged rig (translation 0); no rover default is changed",
-   "camera_up_1.45": {
-    "max_pose_diff_m": 5.0861,
-    "end_xy_diff_m": 5.2914,
+   "note": "plan change vs the adapter's rig (real NAVSIM rig); no rover default is changed",
+   "legacy_rig_t0_yaw_only": {
+    "max_pose_diff_m": 13.5269,
+    "end_xy_diff_m": 13.6022,
     "end_pose": [
-     13.661,
-     1.4872,
-     0.272
+     10.1519,
+     -0.1695,
+     -0.0305
     ]
    },
-   "camera_forward_1.05_up_1.45": {
-    "max_pose_diff_m": 6.2033,
-    "end_xy_diff_m": 6.4653,
+   "navsim_rotations_translation_0": {
+    "max_pose_diff_m": 13.6274,
+    "end_xy_diff_m": 13.7106,
     "end_pose": [
-     14.7782,
-     1.8497,
-     0.2902
+     10.0513,
+     -0.247,
+     -0.0389
     ]
    },
-   "navsim_sample_forward_1.64_up_1.52": {
-    "max_pose_diff_m": 6.1787,
-    "end_xy_diff_m": 6.4289,
+   "navsim_rig_ego_origin_on_ground": {
+    "max_pose_diff_m": 0.3217,
+    "end_xy_diff_m": 0.333,
     "end_pose": [
-     14.7536,
-     1.8039,
-     0.2875
+     23.5927,
+     1.5823,
+     0.1522
     ]
    }
   },
@@ -466,21 +466,21 @@
      "marker_pixels": 1020,
      "err_renderer_pinhole_px": 0.0,
      "err_navsim_nominal_px": 0.0,
-     "rig_B_lidar_origin_at_camera_px": [
+     "rig_navsim_rig_px": [
       384.0,
       224.0
      ],
-     "err_rig_B_lidar_origin_at_camera_px": 0.0,
-     "rig_A_lidar_origin_on_ground_at_car_px": [
-      384.0,
-      149.325
+     "err_rig_navsim_rig_px": 0.0,
+     "rig_legacy_rig_origin_at_camera_px": [
+      386.2651,
+      224.43145
      ],
-     "err_rig_A_lidar_origin_on_ground_at_car_px": 74.675,
-     "rig_C_navsim_sample_translation_ego_frame_px": [
-      384.0,
-      227.17155
+     "err_rig_legacy_rig_origin_at_camera_px": 2.306,
+     "rig_legacy_rig_origin_on_ground_px": [
+      386.77066,
+      133.94361
      ],
-     "err_rig_C_navsim_sample_translation_ego_frame_px": 3.172
+     "err_rig_legacy_rig_origin_on_ground_px": 90.099
     },
     {
      "point_cam_frame_m": [
@@ -497,27 +497,27 @@
       182.8
      ],
      "rendered_px": [
-      255.06622,
-      182.81094
+      255.0791,
+      182.79914
      ],
-     "marker_pixels": 1042,
-     "err_renderer_pinhole_px": 0.184,
-     "err_navsim_nominal_px": 0.184,
-     "rig_B_lidar_origin_at_camera_px": [
+     "marker_pixels": 1043,
+     "err_renderer_pinhole_px": 0.171,
+     "err_navsim_nominal_px": 0.171,
+     "rig_navsim_rig_px": [
       255.25,
       182.8
      ],
-     "err_rig_B_lidar_origin_at_camera_px": 0.184,
-     "rig_A_lidar_origin_on_ground_at_car_px": [
-      255.25,
-      108.125
+     "err_rig_navsim_rig_px": 0.171,
+     "rig_legacy_rig_origin_at_camera_px": [
+      257.61756,
+      183.26417
      ],
-     "err_rig_A_lidar_origin_on_ground_at_car_px": 74.686,
-     "rig_C_navsim_sample_translation_ego_frame_px": [
-      270.73021,
-      190.92522
+     "err_rig_legacy_rig_origin_at_camera_px": 2.581,
+     "rig_legacy_rig_origin_on_ground_px": [
+      263.13618,
+      94.45103
      ],
-     "err_rig_C_navsim_sample_translation_ego_frame_px": 17.641
+     "err_rig_legacy_rig_origin_on_ground_px": 88.715
     },
     {
      "point_cam_frame_m": [
@@ -540,21 +540,21 @@
      "marker_pixels": 370,
      "err_renderer_pinhole_px": 0.032,
      "err_navsim_nominal_px": 0.032,
-     "rig_B_lidar_origin_at_camera_px": [
+     "rig_navsim_rig_px": [
       476.7,
       177.65
      ],
-     "err_rig_B_lidar_origin_at_camera_px": 0.032,
-     "rig_A_lidar_origin_on_ground_at_car_px": [
-      476.7,
-      132.845
+     "err_rig_navsim_rig_px": 0.032,
+     "rig_legacy_rig_origin_at_camera_px": [
+      479.0125,
+      178.05828
      ],
-     "err_rig_A_lidar_origin_on_ground_at_car_px": 44.774,
-     "rig_C_navsim_sample_translation_ego_frame_px": [
-      469.67468,
-      183.16174
+     "err_rig_legacy_rig_origin_at_camera_px": 2.346,
+     "rig_legacy_rig_origin_on_ground_px": [
+      477.11499,
+      123.98127
      ],
-     "err_rig_C_navsim_sample_translation_ego_frame_px": 8.955
+     "err_rig_legacy_rig_origin_on_ground_px": 53.639
     }
    ],
    "cam_f0": [
@@ -579,21 +579,21 @@
      "marker_pixels": 1020,
      "err_renderer_pinhole_px": 0.0,
      "err_navsim_nominal_px": 0.0,
-     "rig_B_lidar_origin_at_camera_px": [
-      384.0,
+     "rig_navsim_rig_px": [
+      383.99998,
       224.0
      ],
-     "err_rig_B_lidar_origin_at_camera_px": 0.0,
-     "rig_A_lidar_origin_on_ground_at_car_px": [
-      384.0,
-      149.325
+     "err_rig_navsim_rig_px": 0.0,
+     "rig_legacy_rig_origin_at_camera_px": [
+      384.21572,
+      239.64324
      ],
-     "err_rig_A_lidar_origin_on_ground_at_car_px": 74.675,
-     "rig_C_navsim_sample_translation_ego_frame_px": [
-      384.0,
-      228.17568
+     "err_rig_legacy_rig_origin_at_camera_px": 15.645,
+     "rig_legacy_rig_origin_on_ground_px": [
+      384.73277,
+      152.95956
      ],
-     "err_rig_C_navsim_sample_translation_ego_frame_px": 4.176
+     "err_rig_legacy_rig_origin_on_ground_px": 71.044
     },
     {
      "point_cam_frame_m": [
@@ -616,21 +616,21 @@
      "marker_pixels": 1042,
      "err_renderer_pinhole_px": 0.184,
      "err_navsim_nominal_px": 0.184,
-     "rig_B_lidar_origin_at_camera_px": [
-      255.25,
+     "rig_navsim_rig_px": [
+      255.24998,
       182.8
      ],
-     "err_rig_B_lidar_origin_at_camera_px": 0.184,
-     "rig_A_lidar_origin_on_ground_at_car_px": [
-      255.25,
-      108.125
+     "err_rig_navsim_rig_px": 0.184,
+     "rig_legacy_rig_origin_at_camera_px": [
+      255.65077,
+      198.48814
      ],
-     "err_rig_A_lidar_origin_on_ground_at_car_px": 74.686,
-     "rig_C_navsim_sample_translation_ego_frame_px": [
-      234.86872,
-      180.45367
+     "err_rig_legacy_rig_origin_at_camera_px": 15.688,
+     "rig_legacy_rig_origin_on_ground_px": [
+      271.7378,
+      116.92271
      ],
-     "err_rig_C_navsim_sample_translation_ego_frame_px": 20.335
+     "err_rig_legacy_rig_origin_on_ground_px": 67.965
     },
     {
      "point_cam_frame_m": [
@@ -653,21 +653,21 @@
      "marker_pixels": 370,
      "err_renderer_pinhole_px": 0.032,
      "err_navsim_nominal_px": 0.032,
-     "rig_B_lidar_origin_at_camera_px": [
-      476.7,
+     "rig_navsim_rig_px": [
+      476.69998,
       177.65
      ],
-     "err_rig_B_lidar_origin_at_camera_px": 0.032,
-     "rig_A_lidar_origin_on_ground_at_car_px": [
-      476.7,
-      132.845
+     "err_rig_navsim_rig_px": 0.032,
+     "rig_legacy_rig_origin_at_camera_px": [
+      476.77456,
+      193.34982
      ],
-     "err_rig_A_lidar_origin_on_ground_at_car_px": 44.774,
-     "rig_C_navsim_sample_translation_ego_frame_px": [
-      484.98039,
-      175.86601
+     "err_rig_legacy_rig_origin_at_camera_px": 15.731,
+     "rig_legacy_rig_origin_on_ground_px": [
+      470.03218,
+      142.31544
      ],
-     "err_rig_C_navsim_sample_translation_ego_frame_px": 8.456
+     "err_rig_legacy_rig_origin_on_ground_px": 35.929
     }
    ],
    "cam_l0": [
@@ -692,21 +692,21 @@
      "marker_pixels": 1020,
      "err_renderer_pinhole_px": 0.0,
      "err_navsim_nominal_px": 0.0,
-     "rig_B_lidar_origin_at_camera_px": [
-      384.0,
-      223.99999
+     "rig_navsim_rig_px": [
+      384.00002,
+      224.00001
      ],
-     "err_rig_B_lidar_origin_at_camera_px": 0.0,
-     "rig_A_lidar_origin_on_ground_at_car_px": [
-      384.0,
-      149.32499
+     "err_rig_navsim_rig_px": 0.0,
+     "rig_legacy_rig_origin_at_camera_px": [
+      385.07861,
+      233.06101
      ],
-     "err_rig_A_lidar_origin_on_ground_at_car_px": 74.675,
-     "rig_C_navsim_sample_translation_ego_frame_px": [
-      308.92975,
-      227.91162
+     "err_rig_legacy_rig_origin_at_camera_px": 9.125,
+     "rig_legacy_rig_origin_on_ground_px": [
+      444.63944,
+      143.78594
      ],
-     "err_rig_C_navsim_sample_translation_ego_frame_px": 75.172
+     "err_rig_legacy_rig_origin_on_ground_px": 100.556
     },
     {
      "point_cam_frame_m": [
@@ -729,21 +729,21 @@
      "marker_pixels": 1042,
      "err_renderer_pinhole_px": 0.184,
      "err_navsim_nominal_px": 0.184,
-     "rig_B_lidar_origin_at_camera_px": [
-      255.25,
-      182.79999
+     "rig_navsim_rig_px": [
+      255.25002,
+      182.80001
      ],
-     "err_rig_B_lidar_origin_at_camera_px": 0.184,
-     "rig_A_lidar_origin_on_ground_at_car_px": [
-      255.25,
-      108.12499
+     "err_rig_navsim_rig_px": 0.184,
+     "rig_legacy_rig_origin_at_camera_px": [
+      256.48684,
+      191.90399
      ],
-     "err_rig_A_lidar_origin_on_ground_at_car_px": 74.686,
-     "rig_C_navsim_sample_translation_ego_frame_px": [
-      169.22876,
-      183.2073
+     "err_rig_legacy_rig_origin_at_camera_px": 9.203,
+     "rig_legacy_rig_origin_on_ground_px": [
+      326.40712,
+      106.07789
      ],
-     "err_rig_C_navsim_sample_translation_ego_frame_px": 85.838
+     "err_rig_legacy_rig_origin_on_ground_px": 104.773
     },
     {
      "point_cam_frame_m": [
@@ -766,21 +766,21 @@
      "marker_pixels": 370,
      "err_renderer_pinhole_px": 0.032,
      "err_navsim_nominal_px": 0.032,
-     "rig_B_lidar_origin_at_camera_px": [
-      476.69999,
-      177.64999
+     "rig_navsim_rig_px": [
+      476.70002,
+      177.65001
      ],
-     "err_rig_B_lidar_origin_at_camera_px": 0.032,
-     "rig_A_lidar_origin_on_ground_at_car_px": [
-      476.69999,
-      132.84499
+     "err_rig_navsim_rig_px": 0.032,
+     "rig_legacy_rig_origin_at_camera_px": [
+      477.71125,
+      186.74215
      ],
-     "err_rig_A_lidar_origin_on_ground_at_car_px": 44.774,
-     "rig_C_navsim_sample_translation_ego_frame_px": [
-      437.71504,
-      177.63216
+     "err_rig_legacy_rig_origin_at_camera_px": 9.178,
+     "rig_legacy_rig_origin_on_ground_px": [
+      509.95586,
+      133.75369
      ],
-     "err_rig_C_navsim_sample_translation_ego_frame_px": 38.993
+     "err_rig_legacy_rig_origin_on_ground_px": 55.042
     }
    ],
    "cam_r0": [
@@ -805,21 +805,21 @@
      "marker_pixels": 1020,
      "err_renderer_pinhole_px": 0.0,
      "err_navsim_nominal_px": 0.0,
-     "rig_B_lidar_origin_at_camera_px": [
-      383.99998,
+     "rig_navsim_rig_px": [
+      383.99999,
       223.99999
      ],
-     "err_rig_B_lidar_origin_at_camera_px": 0.0,
-     "rig_A_lidar_origin_on_ground_at_car_px": [
-      383.99998,
-      149.32499
+     "err_rig_navsim_rig_px": 0.0,
+     "rig_legacy_rig_origin_at_camera_px": [
+      388.9617,
+      228.42253
      ],
-     "err_rig_A_lidar_origin_on_ground_at_car_px": 74.675,
-     "rig_C_navsim_sample_translation_ego_frame_px": [
-      459.07022,
-      227.91162
+     "err_rig_legacy_rig_origin_at_camera_px": 6.647,
+     "rig_legacy_rig_origin_on_ground_px": [
+      329.94736,
+      139.36832
      ],
-     "err_rig_C_navsim_sample_translation_ego_frame_px": 75.172
+     "err_rig_legacy_rig_origin_on_ground_px": 100.42
     },
     {
      "point_cam_frame_m": [
@@ -842,21 +842,21 @@
      "marker_pixels": 1042,
      "err_renderer_pinhole_px": 0.184,
      "err_navsim_nominal_px": 0.184,
-     "rig_B_lidar_origin_at_camera_px": [
-      255.24998,
+     "rig_navsim_rig_px": [
+      255.24999,
       182.79999
      ],
-     "err_rig_B_lidar_origin_at_camera_px": 0.184,
-     "rig_A_lidar_origin_on_ground_at_car_px": [
-      255.24998,
-      108.125
+     "err_rig_navsim_rig_px": 0.184,
+     "rig_legacy_rig_origin_at_camera_px": [
+      260.47633,
+      187.3001
      ],
-     "err_rig_A_lidar_origin_on_ground_at_car_px": 74.686,
-     "rig_C_navsim_sample_translation_ego_frame_px": [
-      319.36924,
-      183.2073
+     "err_rig_legacy_rig_origin_at_camera_px": 7.03,
+     "rig_legacy_rig_origin_on_ground_px": [
+      212.03479,
+      101.76804
      ],
-     "err_rig_C_navsim_sample_translation_ego_frame_px": 64.304
+     "err_rig_legacy_rig_origin_on_ground_px": 91.759
     },
     {
      "point_cam_frame_m": [
@@ -879,39 +879,39 @@
      "marker_pixels": 370,
      "err_renderer_pinhole_px": 0.032,
      "err_navsim_nominal_px": 0.032,
-     "rig_B_lidar_origin_at_camera_px": [
-      476.69997,
-      177.64999
+     "rig_navsim_rig_px": [
+      476.69999,
+      177.65
      ],
-     "err_rig_B_lidar_origin_at_camera_px": 0.032,
-     "rig_A_lidar_origin_on_ground_at_car_px": [
-      476.69997,
-      132.84499
+     "err_rig_navsim_rig_px": 0.032,
+     "rig_legacy_rig_origin_at_camera_px": [
+      481.73199,
+      182.04302
      ],
-     "err_rig_A_lidar_origin_on_ground_at_car_px": 44.774,
-     "rig_C_navsim_sample_translation_ego_frame_px": [
-      524.83526,
-      177.63216
+     "err_rig_legacy_rig_origin_at_camera_px": 6.694,
+     "rig_legacy_rig_origin_on_ground_px": [
+      440.41138,
+      129.12104
      ],
-     "err_rig_C_navsim_sample_translation_ego_frame_px": 48.127
+     "err_rig_legacy_rig_origin_on_ground_px": 60.576
     }
    ],
-   "status": "pass",
    "worst_err_px": 0.184,
    "visible_markers": 12,
    "ipad_rig_worst_err_px": {
-    "B_lidar_origin_at_camera": 0.18,
-    "A_lidar_origin_on_ground_at_car": 74.69,
-    "C_navsim_sample_translation_ego_frame": 85.84
+    "navsim_rig": 0.18,
+    "legacy_rig_origin_at_camera": 15.73,
+    "legacy_rig_origin_on_ground": 104.77
    },
-   "ipad_rig_reading": "Worst pixel error between the rendered marker and where the iPad rig (lidar2img) puts the same world point: B (lidar origin at the camera) 0.18 px; A (lidar origin on the ground under the car origin, rig translation 0 as shipped) 74.69 px; C (ground-origin lidar frame, rig translation (1.64, 0.0, 1.52) = the NAVSIM sample extrinsics) 85.84 px. The shipped rig is consistent with the renderer only if the lidar origin sits at the camera; NAVSIM's lidar frame is at the ego origin, with the cameras about 1.6 m ahead and 1.5 m up (see NAVSIM_SAMPLE_CAM_TRANSLATION)."
+   "ipad_rig_reading": "Worst pixel error between the rendered marker and where the iPad rig (lidar2img) puts the same world point: navsim_rig (the adapter's rig, real NAVSIM extrinsics, ego origin 0.35 m above the ground) 0.18 px (gated, <= 1.5 px); legacy rig (pre-step-3, translation 0, yaw only) 15.73 px with the lidar origin at the camera and 104.77 px with it on the ground (info).",
+   "status": "pass"
   }
  },
  "max_left_lookahead_lateral_m": -0.323,
  "summary": {
   "tests": {
    "determinism": "pass",
-   "mirror": "pass",
+   "mirror": "warn",
    "command_flip": "pass",
    "blank_camera": "pass",
    "straight_road": "pass",
@@ -919,13 +919,14 @@
    "markers": "pass"
   },
   "counts": {
-   "pass": 6,
+   "pass": 5,
+   "warn": 1,
    "info": 1
   },
-  "overall": "pass",
+  "overall": "warn",
   "forwards": 19,
-  "forward_s": 9.0,
-  "load_s": 20.9,
-  "total_s": 107.4
+  "forward_s": 28.2,
+  "load_s": 34.6,
+  "total_s": 154.7
  }
 }
