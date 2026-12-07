@@ -11,12 +11,26 @@
       "checkpoint": "drive_jepa_perception_free_agent_vitl.ckpt",
       "encoder": "vitl_merge_3dataset_e50.pt",
       "repo_sha": "548bb8215e3aae18e162a0f12f1ba83b4d3eb57e",
+      "same_start": true,
+      "spawn": {
+        "x": 178.474026533677,
+        "z": 31.3546775166942,
+        "yaw": 2.79277915718687,
+        "h": 0.205683066444481,
+        "s": 32.0
+      },
+      "call0_command": [
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
       "input": "rendered Hellas frames (cam_f0 512x256), ego status from the simulated plant, route command",
       "control": "hold the model's 4 s plan, track it per 0.5 s row through the inverted plant, call again every 8 rows",
-      "steps": 85,
+      "steps": 91,
       "dt": 0.5,
       "plan_hold_rows": 8,
-      "model_calls": 11,
+      "model_calls": 12,
       "model_call_steps": [
         0,
         8,
@@ -28,7 +42,8 @@
         56,
         64,
         72,
-        80
+        80,
+        88
       ],
       "world_json": "1cbe18f2767298ba",
       "port_check": {
@@ -39,38 +54,38 @@
       "renderer": "torch ray-march on cuda",
       "look": "nasa",
       "seconds": {
-        "load": 11.7,
-        "render": 39.7,
-        "forward": 2.4
+        "load": 12.2,
+        "render": 54.9,
+        "forward": 2.5
       },
-      "distance_m": 29.21,
+      "distance_m": 31.59,
       "final_v": 0.0,
       "on_road": false,
       "tracking_error_m": {
-        "mean": 1.81,
-        "max": 9.611
+        "mean": 1.799,
+        "max": 8.825
       },
       "plan_end_first_call": [
-        6.7068,
-        0.1864,
-        0.0644
+        6.7683,
+        0.2079,
+        0.06
       ],
       "command": [
         0.0,
         0.0,
-        0.0004
+        0.0018
       ],
-      "commands": 85,
+      "commands": 91,
       "finished": false,
       "stop_reason": "off_road",
       "route_length_m": 930.364,
-      "need_m": 939.364,
-      "progress_m": 22.0,
+      "need_m": 946.364,
+      "progress_m": 32.0,
       "lap_time_s": null,
       "frames": [
         "frames/djepa_step00_cam_f0.png",
         "frames/djepa_step64_cam_f0.png",
-        "frames/djepa_step84_cam_f0.png"
+        "frames/djepa_step90_cam_f0.png"
       ]
     },
     "ipad": {
@@ -283,6 +298,6 @@
       ]
     }
   },
-  "rover": "sgdrive",
+  "rover": "djepa",
   "mode": "mars"
 }
