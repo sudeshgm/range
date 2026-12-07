@@ -69,7 +69,11 @@ TICK = 1.0 / 60.0  # game.ts STEP
 # slot) and the same heading, so need = 16 + world.length and the call-0 route command match by construction.
 # Unset keeps the baked per-rover slots exactly.
 FINISH_S = 48.0
-SPAWN_BACK = {"djepa": 9.0, "ipad": 9.0, "sgdrive": 16.0}
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import registry  # noqa: E402  (rover specs: spawn slot, cameras)
+
+SPAWN_BACK = {name: registry.get(name).spawn_back for name in registry.names()}  # djepa 9, ipad 9, sgdrive 16
 SAME_START_BACK = 16.0  # SGDrive's slot; used for every rover when SAME_START=1
 
 
@@ -626,18 +630,15 @@ def navsim_cam(name: str, width: int, height: int, *, crop_top: int = 0, crop_bo
 
 
 def rover_cams(rover: str) -> list[Cam]:
-    if rover == "djepa":
-        # drive_jepa_features: cam_f0.image[28:-28] -> cv2.resize (512, 256); current and previous frame
-        return [navsim_cam("cam_f0", 512, 256, crop_top=28, crop_bottom=28, forward=1.05)]
-    if rover == "ipad":
-        # pad bev_feature_build: cam_b0, cam_f0, cam_l0, cam_r0 at 1920x1080, RandomScale 0.4 -> 768x432 (pad to 448)
-        return [navsim_cam(n, 768, 432, yaw_deg=y) for n, y in (("cam_b0", 180.0), ("cam_f0", 0.0), ("cam_l0", 55.0),
-                                                                ("cam_r0", -55.0))]
-    if rover == "sgdrive":
-        # sgdrive_features: cam_f0 1920x1080 file per history frame -> internvl load_image. Rendered at half size and
-        # upsampled to 1920x1080 (InternVL tiles at 448 px, so detail above 960x540 never reaches the model).
-        return [navsim_cam("cam_f0", 960, 540, forward=1.05)]
-    raise ValueError(rover)
+    """The rover's cameras from registry.py (RoverSpec.cams), built with navsim_cam:
+    djepa   drive_jepa_features: cam_f0.image[28:-28] -> cv2.resize (512, 256); current and previous frame
+    ipad    pad bev_feature_build: cam_b0, cam_f0, cam_l0, cam_r0 at 1920x1080, RandomScale 0.4 -> 768x432 (pad 448)
+    sgdrive sgdrive_features: cam_f0 1920x1080 file per history frame -> internvl load_image. Rendered at half size
+            and upsampled to 1920x1080 (InternVL tiles at 448 px, so detail above 960x540 never reaches the model)."""
+    if rover not in registry.ROVERS:
+        raise ValueError(rover)
+    return [navsim_cam(c.name, c.width, c.height, crop_top=c.crop_top, crop_bottom=c.crop_bottom, yaw_deg=c.yaw_deg,
+                       forward=c.forward, up=c.up) for c in registry.get(rover).cams]
 
 
 # ---------------------------------------------------------------- renderer
@@ -1150,7 +1151,7 @@ def main() -> None:
         print(json.dumps(check_port(world)))
     if args.sample:
         r = Renderer(world, args.cache)
-        for rover in ("djepa", "ipad", "sgdrive"):
+        for rover in registry.names():
             car = Car.spawn(world, rover)
             for cam in rover_cams(rover):
                 t0 = time.time()

@@ -81,3 +81,22 @@ MODE=mars STEPS=finish ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # or R
 - Weights: manifest `weights_matched` is `n/total` tensors (djepa 396/396, ipad 423/423, sgdrive vlm + planner).
   Anything under 100%, or extra checkpoint tensors, fails the run.
 - `scripts/mars-world/replay.ts out/trace.json` replays a trace through the viewer's own simulate.ts.
+
+## Generic rover pipeline (branch generic-adapters, step 1: CPU refactor, behaviour unchanged)
+
+- `registry.py` holds one `RoverSpec` per rover: adapter class, repo + pinned SHA, weight sources and known digests,
+  cameras (`mars_scene.rover_cams`), history frames, spawn slot (`mars_scene.SPAWN_BACK`), route-command kind and plan
+  format. `download_weights.sh` reads its rover list, files and digests from it (`python3 registry.py names|expect|known|fetch`).
+- `adapters/<rover>.py` holds the model code moved unchanged out of `infer.py` behind one contract
+  (`adapters/base.py`): `setup` (repo, deps, weights), `load` (all tensors matched), `preprocess` (frames + ego ->
+  official inputs), `forward` (the only model call), `to_plan` (raw -> `plan.Plan`, NAVSIM ego frame), `single`
+  (MODE=single, the original load check). `infer.run_mars` never branches on the rover.
+- `plan.py` (frames, pose_at, resampling, converters) and `route.py` (NAVSIM 4-way command, nuScenes 3-way order)
+  are the shared conventions. Each model call in `out/mars_<rover>.json` now also has a `provenance` record:
+  adapter, repo SHA, torch version, device, input digests, the raw output at full float32 precision and its sha256,
+  and the plan sha256 (`provenance.py`).
+- CPU checks: `python3 test_generic_pipeline.py` (frames, commands, resampling, provenance, registry == old values,
+  iPad rig flag, preprocess == old code, MODE=single dispatch, replay reproducibility) and
+  `python3 replay.py --rover R --log out/mars_R.json --trace out/trace.json [--via adapter|planner]`, which feeds a
+  logged lap's plans back through the adapter path with no model forward (prefers `provenance.raw.values` when present,
+  so laps logged from now on replay exactly; older laps only have plans rounded to 4 decimals).

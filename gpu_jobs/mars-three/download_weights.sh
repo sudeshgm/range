@@ -1,65 +1,55 @@
 #!/bin/bash
 # Direct weight download. No inference. No metric caches. Do not commit the files.
-# ROVER=djepa|ipad|sgdrive|all (default all). Exits nonzero if any expected file is missing.
+# ROVER=<name>|all (default all; names come from registry.py). Exits nonzero if any expected file is missing.
+# What to fetch, where, and the known digests all come from registry.py; this script only runs hf / gdown.
+# DRY_RUN=1 prints the download commands and exits (no pip, no network).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 W="$ROOT/cache/weights"
 ROVER="${ROVER:-all}"
-case "$ROVER" in djepa|ipad|sgdrive|all) ;; *) echo "unknown ROVER=$ROVER (djepa|ipad|sgdrive|all)" >&2; exit 2 ;; esac
-want() { [ "$ROVER" = all ] || [ "$ROVER" = "$1" ]; }
+NAMES="$(python3 "$ROOT/registry.py" names)"
+if [ "$ROVER" != all ] && ! [[ " $NAMES " == *" $ROVER "* ]]; then
+  echo "unknown ROVER=$ROVER (${NAMES// /|}|all)" >&2; exit 2
+fi
+DRY="${DRY_RUN:-0}"
+run() { if [ "$DRY" = 1 ]; then printf 'DRY:'; printf ' %q' "$@"; printf '\n'; else "$@"; fi; }
 
-# hf download (huggingface_hub >= 1.0) needs brotli >= 1.2 for compressed Hub responses; older brotli fails on Kaggle.
-python3 -m pip install --quiet "huggingface_hub>=1.0" "brotli>=1.2" gdown
-python3 -c "import brotli, sys; v = tuple(int(x) for x in brotli.__version__.split('.')[:2]); sys.exit(v < (1, 2))" \
-  || { echo "brotli>=1.2 is required for hf download" >&2; exit 1; }
-command -v hf >/dev/null || { echo "hf CLI not on PATH after installing huggingface_hub" >&2; exit 1; }
+if [ "$DRY" != 1 ]; then
+  # hf download (huggingface_hub >= 1.0) needs brotli >= 1.2 for compressed Hub responses; older brotli fails on Kaggle.
+  python3 -m pip install --quiet "huggingface_hub>=1.0" "brotli>=1.2" gdown
+  python3 -c "import brotli, sys; v = tuple(int(x) for x in brotli.__version__.split('.')[:2]); sys.exit(v < (1, 2))" \
+    || { echo "brotli>=1.2 is required for hf download" >&2; exit 1; }
+  command -v hf >/dev/null || { echo "hf CLI not on PATH after installing huggingface_hub" >&2; exit 1; }
+fi
 fail=0
-EXPECT=()
+mapfile -t EXPECT < <(python3 "$ROOT/registry.py" expect "$ROVER")
 
-if want djepa; then
-  mkdir -p "$W/djepa"
-  EXPECT+=(djepa/drive_jepa_perception_free_agent_vitl.ckpt djepa/vitl_merge_3dataset_e50.pt)
-  hf download LinhanWang/Drive-JEPA \
-    drive_jepa_perception_free_agent_vitl.ckpt \
-    vitl_merge_3dataset_e50.pt \
-    --repo-type dataset \
-    --local-dir "$W/djepa" ${HF_TOKEN:+--token "$HF_TOKEN"} || { echo "FAILED: djepa download" >&2; fail=1; }
-fi
-
-if want sgdrive; then
-  # SII-Whaleice/SGDrive is public (not gated, checked 2026-12-05). HF_TOKEN is used if set.
-  # Inference needs the stage-1 VLM dir and the final RL planner; stage2_h20_171.ckpt is not used.
-  mkdir -p "$W/sgdrive"
-  SG_FILES=(stage1/model.safetensors stage1/config.json stage1/tokenizer_config.json stage1/vocab.json
-            stage1/merges.txt stage1/added_tokens.json stage1/special_tokens_map.json
-            stage1/generation_config.json stage3_rl.ckpt)
-  for f in "${SG_FILES[@]}"; do EXPECT+=("sgdrive/$f"); done
-  hf download SII-Whaleice/SGDrive "${SG_FILES[@]}" \
-    --local-dir "$W/sgdrive" ${HF_TOKEN:+--token "$HF_TOKEN"} || { echo "FAILED: sgdrive download" >&2; fail=1; }
-fi
-
-if want ipad; then
-  mkdir -p "$W/ipad"
-  EXPECT+=(ipad/navsim.ckpt)
-  if [ ! -s "$W/ipad/navsim.ckpt" ]; then
-    gdown --folder --remaining-ok \
-      "https://drive.google.com/drive/folders/1b8HwN4v4mpM-3T7bUYPwvA9jaMTHCEAu" \
-      -O "$W/ipad" || { echo "FAILED: ipad download" >&2; fail=1; }
-  fi
-fi
+while IFS=$'\t' read -r kind name subdir a b rest; do
+  [ -n "$kind" ] || continue
+  run mkdir -p "$W/$subdir"
+  case "$kind" in
+    hf)  # a=repo b=repo_type rest=files
+      read -r -a files <<< "${rest//$'\t'/ }"
+      type_args=(); [ "$b" = model ] || type_args=(--repo-type "$b")
+      run hf download "$a" "${files[@]}" "${type_args[@]}" --local-dir "$W/$subdir" ${HF_TOKEN:+--token "$HF_TOKEN"} \
+        || { echo "FAILED: $name download" >&2; fail=1; } ;;
+    gdrive_folder)  # a=folder url b=sentinel file
+      if [ ! -s "$W/$subdir/$b" ]; then
+        run gdown --folder --remaining-ok "$a" -O "$W/$subdir" || { echo "FAILED: $name download" >&2; fail=1; }
+      fi ;;
+    *) echo "unknown weight source $kind for $name" >&2; fail=1 ;;
+  esac
+done < <(python3 "$ROOT/registry.py" fetch "$ROVER")
+[ "$DRY" = 1 ] && { printf 'DRY: expect %s\n' "${EXPECT[@]}"; exit 0; }
 
 check=0
 ROVER="$ROVER" python3 - "$W" "$ROOT" "${EXPECT[@]}" << 'PY' || check=$?
 import hashlib, json, os, sys
 from pathlib import Path
 root, job, expect = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
-# Known digests (from Kaggle weights.json, 74b6c90). A gdown quota page would not match.
-known = {
-    "ipad/navsim.ckpt": "aa0c6eb493c9641070829732df51da0ecfc7ace0b0dc974682f241d2594db82d",
-    # LFS sha256 from the Hugging Face API for SII-Whaleice/SGDrive (main)
-    "sgdrive/stage1/model.safetensors": "0a483311eff40bd6f058c0d6c8d84f467d0faec31f1d2581e03f08f891c5a00f",
-    "sgdrive/stage3_rl.ckpt": "028f1e0ba974a890214e3a820790fbb4ac2ebe304f989f14553aacbc6f6cfe98",
-}
+sys.path.insert(0, str(job))
+import registry
+known = registry.known_digests()  # a gdown quota page would not match
 rows = []
 for path in sorted(root.rglob("*")):
     if not path.is_file() or ".cache" in path.parts:
