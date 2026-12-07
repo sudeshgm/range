@@ -2,7 +2,9 @@
 
 You get driving inference from three models. You do not run a model. You do not spend money. You do not email Sudesh.
 
-GPU Bot is `acae4475`. Message it the shell command. A file in the repo is not a message. Kaggle only. Do not use Modal. `paid=0`. Never auto top-up.
+GPU Bot is `acae4475`. Message it the shell command. A file in the repo is not a message.
+
+Compute: Kaggle first. GPU Bot may fall back to a Modal T4 only after the Kaggle job has been queued about 15 minutes, and only inside the free $30/month Starter credit. Never paid usage, never auto top-up. `paid=0` in every `run_meta.txt`. Stop and ask Sudesh before any one model has used $1 of Modal credit.
 
 Repo: https://github.com/sudeshgm/range branch `main`.
 
@@ -23,11 +25,17 @@ Drive-JEPA already loaded once, on a gray image, command `[-0.009, 0.0, 1.0]`, c
 One GPU job at a time. Wait for its reply before the next. Stop after four failed rounds on the same rover.
 
 1. If `out/weights.json` is missing, message GPU Bot with the download command below. Do not start inference in that job.
-2. When the weights are listed, wire the next missing rover on `main` using its official class. Push. Then message GPU Bot with the run command for that one rover.
+2. When the weights are listed, add the next missing rover (see Generic pipeline) using its official class. Push. Then message GPU Bot with the run command for that one rover.
 3. On a traceback, fix `main`, push, and send the new SHA. A missing file stays blocked. Do not swap in another model.
 4. Stop when djepa, ipad, and sgdrive are loaded, or a rover is blocked for a reason you cannot fix in code. Say which.
 
-Do not commit `gpu_jobs/mars-three/cache/`. Do not edit `public/assets/cars/curiosity.glb`. Python 3.13 is allowed. The heading-index shim is already in `infer.py`. FP32 is allowed. No BF16. No FlashAttention. Do not pip-install torch.
+GPU Bot commits only `gpu_jobs/mars-three/out/`, message starting `gpu-bot:`. Do not commit `gpu_jobs/mars-three/cache/`. Do not edit `public/assets/cars/curiosity.glb`. Python 3.13 is allowed. The heading-index shim is already in `infer.py`. FP32 is allowed. No BF16. No FlashAttention. Do not pip-install torch.
+
+## Generic pipeline
+
+Every rover is one entry in `gpu_jobs/mars-three/registry.py` (official repo + pinned SHA, weights + digests, cameras, history frames, spawn slot, route command, plan format) plus one `adapters/<rover>.py` (`setup`, `load`, `preprocess`, `forward`, `to_plan`, `single`). `infer.py` never branches on the rover. To add a rover: add the registry entry and the adapter, add its checks to `test_generic_pipeline.py`, run `python3 gpu_jobs/mars-three/test_generic_pipeline.py` on CPU, then one GPU job. Nothing in an adapter may produce steer, throttle or brake.
+
+CPU checks before any GPU job: `mars_scene.py --check`, `test_route_command.py`, `test_mars_finish.py`, `test_generic_pipeline.py`. If `plant.ts`, `worlds.ts` or `view.ts` change, re-bake `mars/hellas.json` (command in `JOB.md`) or `infer.py` refuses to run. GPU sanity job: `MODE=sanity ROVER=<rover> python3 gpu_jobs/mars-three/infer.py` writes `out/sanity/<rover>.json`.
 
 ## Download command
 

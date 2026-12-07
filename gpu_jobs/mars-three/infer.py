@@ -2,6 +2,7 @@
 """Real forwards for the three Mars rovers (ROVER=djepa, ipad or sgdrive). Does not invent commands.
 
 MODE=single (default): one forward on a synthetic gradient image (the original load check).
+MODE=sanity: step-2 sanity checks (sanity.py), results in out/sanity/<rover>.json.
 MODE=mars STEPS=20: closed loop in the repo's Hellas scene, NAVSIM style (Option A), for a fixed number of 0.5 s rows.
 MODE=mars STEPS=finish: the same loop, but it runs until the rover crosses the viewer's finish line (plant.ts
 updateProgress: traveled >= need, the posts at s = 48 m), or until a safety cap (MAX_STEPS, default = 2x the route
@@ -463,8 +464,24 @@ def main() -> None:
     mode = os.environ.get("MODE", "single")
     if rover not in DEFAULT_ROVERS:
         raise SystemExit(f"unknown ROVER={rover}; use djepa, ipad or sgdrive")
-    if mode not in {"single", "mars"}:
-        raise SystemExit(f"unknown MODE={mode}; use single or mars")
+    if mode not in {"single", "mars", "sanity"}:
+        raise SystemExit(f"unknown MODE={mode}; use single, mars or sanity")
+    if mode == "sanity":
+        # Step-2 GPU sanity checks (sanity.py): writes out/sanity/<rover>.json, leaves manifest.json and trace.json alone.
+        import sanity
+
+        try:
+            result = sanity.run_sanity(rover, cache, out)
+        except (Exception, SystemExit) as exc:  # noqa: BLE001 - leave a result file for the failed rover
+            traceback.print_exc()
+            (out / "sanity").mkdir(parents=True, exist_ok=True)
+            (out / "sanity" / f"{rover}.json").write_text(json.dumps(
+                {"rover": rover, "mode": "sanity", "state": "blocked", "why": f"{type(exc).__name__}: {exc}"}, indent=1) + "\n")
+            raise SystemExit(1)
+        (out / "sanity").mkdir(parents=True, exist_ok=True)
+        (out / "sanity" / f"run_meta_{rover}.txt").write_text(
+            f"paid=0\nrover={rover}\nmode=sanity\nsha={registry.get(rover).repo_sha}\ntorch={result['env']['torch']}\n\n{gpu_text()}\n")
+        return
     # Keep the other rovers' results; only this rover's entry is rewritten.
     manifest = read_json(out / "manifest.json", {})
     manifest.setdefault("input", "gradient 512x256, two identical frames, straight command, zero speed")

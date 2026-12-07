@@ -98,3 +98,21 @@ MODE=mars STEPS=finish ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # or R
   `python3 replay.py --rover R --log out/mars_R.json --trace out/trace.json [--via adapter|planner]`, which feeds a
   logged lap's plans back through the adapter path with no model forward (prefers `provenance.raw.values` when present,
   so laps logged from now on replay exactly; older laps only have plans rounded to 4 decimals).
+
+## GPU sanity job (MODE=sanity, step 2)
+
+```bash
+bash gpu_jobs/mars-three/download_weights.sh          # ROVER=<rover>, as for a lap
+MODE=sanity ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # then ipad, then sgdrive; one rover per job
+SANITY_STANDIN=1 MODE=sanity ROVER=ipad python3 gpu_jobs/mars-three/infer.py   # CPU dry run, no weights, not a model result
+```
+
+Writes `out/sanity/<rover>.json` (and `run_meta_<rover>.txt`); `manifest.json` and `trace.json` are not touched.
+Tests (full definitions and thresholds in `sanity.py` and in the file's `criteria`): determinism (two identical
+forwards), blank camera (black, gray), mirrored scene (flipped frames + mirrored ego, plan mirrored back), command
+flip (left / straight / right on the same frames), straight road, and camera markers (a sphere at known points,
+rendered, found, and compared with the renderer's pinhole, NAVSIM's nominal 1920x1080 camera and, for iPad, the
+model's own `lidar2img`; iPad also gets a rig-sensitivity probe that does not change the shipped rig). The log has
+torch / CUDA / GPU / commit and each state's plan with its sha256. Statuses: pass, warn (look at it), fail (broken:
+non-finite plan, non-deterministic forward, marker test inconsistent), info, error (a test crashed; the others still run).
+Hellas turns right only, so there is no left-bend state; left turns are covered by the mirror test.

@@ -33,6 +33,7 @@ import provenance  # noqa: E402
 import registry  # noqa: E402
 import replay  # noqa: E402
 import route  # noqa: E402
+import sanity  # noqa: E402
 from adapters.base import Adapter, adapter_class, legacy_single_command, make_adapter  # noqa: E402
 
 LEFT, STRAIGHT, RIGHT, UNKNOWN = [1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]
@@ -485,6 +486,129 @@ def test_single_dispatch():
     assert all(c[2] == "cache" for c in calls)
 
 
+# ---------------------------------------------------------------- sanity job (CPU parts)
+
+class FnAdapter(Adapter):
+    """A made-up 'model' for the sanity metrics: plan = fn(frames, ego). Never a real model result."""
+
+    def __init__(self, fn):
+        super().__init__(registry.get("djepa"), Path(tempfile.gettempdir()))
+        self.fn = fn
+
+    def setup(self):
+        pass
+
+    def load(self):
+        pass
+
+    def preprocess(self, frames, ego):
+        return {"frames": frames, "ego": ego}
+
+    def forward(self, inputs):
+        return self.fn(inputs["frames"], inputs["ego"]), {}
+
+
+def y_plan(y_end: float, x_end: float = 16.0) -> torch.Tensor:
+    t = torch.arange(1, 9, dtype=torch.float32) / 8.0
+    return torch.stack([x_end * t, y_end * t * t, 0.1 * y_end * t], dim=1)[None]
+
+
+def lr_signal(frames) -> float:
+    img = frames[-1]["cam_f0"].astype(np.float64)
+    return float(img[:, img.shape[1] // 2:].mean() - img[:, : img.shape[1] // 2].mean()) / 255.0
+
+
+def test_sanity_helpers_and_verdicts():
+    # mirror helpers are involutions; ipad swaps l0 / r0
+    fr = rand_frames("ipad", 1, seed=11)
+    twice = sanity.mirror_frames(sanity.mirror_frames(fr))
+    assert all(np.array_equal(twice[0][k], fr[0][k]) for k in fr[0])
+    once = sanity.mirror_frames(fr)
+    assert np.array_equal(once[0]["cam_l0"], fr[0]["cam_r0"][:, ::-1]) and np.array_equal(once[0]["cam_f0"], fr[0]["cam_f0"][:, ::-1])
+    ego = {"command": LEFT, "velocity": [4.0, 0.3], "acceleration": [0.1, -0.2], "history": [[-6.0, 0.2, 0.1], [-4.0, 0.1, 0.05], [-2.0, 0.0, 0.0], [0.0, 0.0, 0.0]]}
+    assert sanity.mirror_ego(sanity.mirror_ego(ego)) == ego
+    m = sanity.mirror_ego(ego)
+    assert m["command"] == RIGHT and m["velocity"] == [4.0, -0.3] and m["history"][0] == [-6.0, -0.2, -0.1]
+    traj = rand_traj(random.Random(12))
+    assert torch.equal(sanity.mirror_traj(sanity.mirror_traj(traj)), traj)
+    # independent pinhole formulas agree for every rover camera and marker point (renderer vs NAVSIM nominal)
+    for rover in registry.names():
+        for cam, sc in zip(ms.rover_cams(rover), registry.get(rover).cams):
+            for pt in sanity.MARKER_POINTS:
+                a, b = sanity.renderer_pixel(cam, *pt), sanity.navsim_pixel(cam, sc, *pt)
+                assert abs(a[0] - b[0]) < 1e-9 and abs(a[1] - b[1]) < 1e-9, (rover, cam.name, pt)
+    # verdicts: an equivariant, command-following, camera-aware model passes everything
+    def good(frames, e):
+        return y_plan(2.0 * lr_signal(frames) + 3.0 * (e["command"][0] - e["command"][2]))
+
+    frames = rand_frames("djepa", 2, seed=13)
+    st = {"route_command": STRAIGHT, "lookahead_lateral_m": 0.0, "name": "straight"}
+    ego0 = {"command": STRAIGHT, "velocity": [4.0, 0.0], "acceleration": [0.0, 0.0], "history": [[0.0, 0.0, 0.0]] * 4}
+    run = sanity.Runner(FnAdapter(good))
+    base, prov = run.plan(frames, ego0)
+    assert sanity.t_determinism(run, frames, ego0, base, prov)["status"] == "pass"
+    assert sanity.t_blank(run, frames, ego0, base)["status"] == "pass"
+    assert sanity.t_mirror(run, frames, ego0, base)["status"] == "pass"
+    assert sanity.t_straight(base, st)["status"] in ("pass", "warn")
+    # a model that ignores cameras and mirror: warns on blank, mirror; ignores the command: warns on flip
+    blind = sanity.Runner(FnAdapter(lambda f, e: y_plan(5.0)))
+    base2, _ = blind.plan(frames, ego0)
+    assert sanity.t_blank(blind, frames, ego0, base2)["status"] == "warn"
+    mr = sanity.t_mirror(blind, frames, ego0, base2)
+    assert mr["status"] == "warn" and mr["turns_same_way"] is True, mr
+    # non-deterministic forward fails; a non-finite plan fails blank
+    noisy = sanity.Runner(FnAdapter(lambda f, e: y_plan(1.0) + 1e-3 * torch.randn(1, 8, 3)))
+    nb, npv = noisy.plan(frames, ego0)
+    assert sanity.t_determinism(noisy, frames, ego0, nb, npv)["status"] == "fail"
+    nan = sanity.Runner(FnAdapter(lambda f, e: torch.full((1, 8, 3), float("nan"))))
+    assert sanity.t_blank(nan, frames, ego0, base)["status"] == "fail"
+    assert sanity.worst_status(["pass", "warn", "info"]) == "warn" and sanity.worst_status(["pass", "fail"]) == "fail"
+
+
+def test_sanity_rig_sensitivity_and_rig_variants():
+    import adapters.ipad as ip
+
+    default = ip.ipad_rig(768, 432, shape=(448, 768))
+    assert torch.equal(default[0], ip.ipad_rig(768, 432, shape=(448, 768), translation=(0.0, 0.0, 0.0))[0])
+    moved = ip.ipad_rig(768, 432, shape=(448, 768), translation=(1.64, 0.0, 1.52))[0]
+    assert not torch.equal(default[0], moved)
+    # a camera 1.52 m up and 1.64 m ahead of the lidar origin sees the lidar point (1.64, 0, 1.52) on its optical axis
+    f0 = moved[0, 1].double() @ torch.tensor([1.64 + 10.0, 0.0, 1.52, 1.0], dtype=torch.float64)
+    assert abs(float(f0[0] / f0[2]) - 960 * 768 / 1920) < 1e-3 and abs(float(f0[1] / f0[2]) - 560 * 432 / 1080) < 1e-3
+    adapter = make_adapter("ipad", Path(tempfile.gettempdir()))
+    adapter.prepare_preprocess()
+    adapter.forward = lambda inp: (y_plan(float(inp["lidar2img"].abs().sum()) % 7.0), {})
+    frames = rand_frames("ipad", 1, seed=14)
+    ego0 = {"command": STRAIGHT, "velocity": [4.0, 0.0], "acceleration": [0.0, 0.0], "history": [[0.0, 0.0, 0.0]] * 4}
+    run = sanity.Runner(adapter)
+    base, _ = run.plan(frames, ego0)
+    res = sanity.t_rig_sensitivity(run, adapter, frames, ego0, base)
+    assert res["status"] == "info" and set(res) >= {"camera_up_1.45", "camera_forward_1.05_up_1.45", "navsim_sample_forward_1.64_up_1.52"}
+    assert all(res[k]["max_pose_diff_m"] > 0 for k in res if k.startswith(("camera", "navsim")))
+    assert torch.equal(adapter.rig[0], default[0])  # the adapter's own rig is untouched by the probe
+
+
+def test_sanity_end_to_end_standin():
+    """MODE=sanity SANITY_STANDIN=1 through infer.main() with the real CPU renderer and the Hellas world."""
+    old_job = infer.JOB
+    with tempfile.TemporaryDirectory() as tmp, env(SANITY_STANDIN="1", MODE="sanity", ROVER="djepa"):
+        infer.JOB = Path(tmp)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                infer.main()
+        finally:
+            infer.JOB = old_job
+        res = json.loads((Path(tmp) / "out" / "sanity" / "djepa.json").read_text())
+        assert not (Path(tmp) / "out" / "manifest.json").exists() and not (Path(tmp) / "out" / "trace.json").exists()
+    assert res["plan_source"] == "standin" and res["summary"]["overall"] == "pass", res["summary"]
+    assert list(res["states"]) == ["spawn_rest", "straight", "right_bend"]  # Hellas has no left bend
+    assert res["max_left_lookahead_lateral_m"] < route.NAVSIM_COMMAND_LATERAL_M
+    mk = res["tests"]["markers"]
+    assert mk["visible_markers"] == 3 and mk["worst_err_px"] < 0.5, mk["worst_err_px"]
+    assert res["env"]["torch"] == torch.__version__ and res["env"]["paid"] == 0
+    assert res["states"]["right_bend"]["route_command"] == "right" and res["states"]["straight"]["route_command"] == "straight"
+
+
 # ---------------------------------------------------------------- replay reproducibility
 
 def test_replay_reproducible():
@@ -518,7 +642,8 @@ def test_replay_reproducible():
 def main() -> None:
     tests = [test_frame_conventions, test_command_mapping, test_plan_resampling, test_provenance,
              test_registry_matches_old, test_ipad_rig_flags, test_adapter_preprocess_equals_old, test_single_dispatch,
-             test_replay_reproducible]
+             test_replay_reproducible, test_sanity_helpers_and_verdicts, test_sanity_rig_sensitivity_and_rig_variants,
+             test_sanity_end_to_end_standin]
     for t in tests:
         t()
         print(f"OK {t.__name__}")

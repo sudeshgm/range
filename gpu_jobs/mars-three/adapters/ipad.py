@@ -188,10 +188,13 @@ def load_ipad(repo: Path, ckpt_path: Path) -> tuple[torch.nn.Module, dict]:
     return model, info
 
 
-def ipad_rig(width: int = IPAD_W, height: int = IPAD_H, shape: tuple[int, int] | None = None) -> tuple[torch.Tensor, torch.Tensor]:
+def ipad_rig(width: int = IPAD_W, height: int = IPAD_H, shape: tuple[int, int] | None = None,
+             translation: tuple[float, float, float] = (0.0, 0.0, 0.0)) -> tuple[torch.Tensor, torch.Tensor]:
     """Pinhole rig in the NAVSIM lidar frame (x fwd, y left, z up), cams b0 f0 l0 r0, f=1545 px at 1920x1080,
     resized to width x height. lidar2img = K @ inv(sensor2lidar), as in the official LoadMultiViewImageFromFiles
-    (then scaled like RandomScaleImageMultiViewImage). shape = padded (H, W) reported as img_shape."""
+    (then scaled like RandomScaleImageMultiViewImage). shape = padded (H, W) reported as img_shape. `translation` is the
+    sensor2lidar offset of every camera; the default (0, 0, 0) is the rig the rovers use and must not change. Only
+    sanity.py passes another value, to measure how much the plan depends on it."""
     sx, sy = width / 1920.0, height / 1080.0
     k = torch.tensor([[1545.0 * sx, 0.0, 960.0 * sx, 0.0],
                       [0.0, 1545.0 * sy, 560.0 * sy, 0.0],
@@ -205,7 +208,7 @@ def ipad_rig(width: int = IPAD_W, height: int = IPAD_H, shape: tuple[int, int] |
         down = torch.tensor([0.0, 0.0, -1.0], dtype=torch.float64)
         s2l = torch.eye(4, dtype=torch.float64)
         s2l[:3, 0], s2l[:3, 1], s2l[:3, 2] = right, down, fwd
-        s2l[:3, 3] = torch.tensor([0.0, 0.0, 0.0], dtype=torch.float64)
+        s2l[:3, 3] = torch.tensor(list(translation), dtype=torch.float64)
         mats.append(k @ torch.linalg.inv(s2l))
     lidar2img = torch.stack(mats).float()[None]
     img_h, img_w = shape or (height, width)
