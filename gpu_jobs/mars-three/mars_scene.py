@@ -63,17 +63,17 @@ BODY = 2.05
 SKIN = 0.9
 TICK = 1.0 / 60.0  # game.ts STEP
 # plant.ts spawnCars + updateProgress, view.ts addFinish: the finish posts sit at s = 48 m on the loop.
-# Each rover starts SPAWN_BACK metres before that line (djepa/ipad 9 m at lat +-2.2, sgdrive 16 m on the
-# centreline). A lap is done when traveled >= need, with need = SPAWN_BACK + world.length — the same test
-# the viewer HUD uses. SAME_START=1 overrides this: every rover uses the centreline, 16 m back (SGDrive's
-# slot) and the same heading, so need = 16 + world.length and the call-0 route command match by construction.
-# Unset keeps the baked per-rover slots exactly.
+# Each rover starts SPAWN_BACK metres before that line. Since 57d4cb9 (plant.ts spawnCars, three cars) all three
+# start on the centreline 16 m back with the same heading (before: djepa/ipad 9 m at lat +-2.2). A lap is done when
+# traveled >= need, with need = SPAWN_BACK + world.length — the same test the viewer HUD uses. SAME_START=1 is kept
+# (older replays and logs set it): it uses the centreline, 16 m back, which is now also the baked slot, so it
+# changes nothing. test_generic_pipeline.py checks these numbers against the slots in plant.ts.
 FINISH_S = 48.0
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import registry  # noqa: E402  (rover specs: spawn slot, cameras)
 
-SPAWN_BACK = {name: registry.get(name).spawn_back for name in registry.names()}  # djepa 9, ipad 9, sgdrive 16
+SPAWN_BACK = {name: registry.get(name).spawn_back for name in registry.names()}  # all 16 (plant.ts spawnCars)
 SAME_START_BACK = 16.0  # SGDrive's slot; used for every rover when SAME_START=1
 
 

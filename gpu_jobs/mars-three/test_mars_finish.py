@@ -172,13 +172,14 @@ def test_stuck_stop():
 
 
 def test_same_start():
-    """SAME_START=1: identical spawn pose, s, need and call-0 command. Unset: today's per-rover slots."""
-    straight, right = [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]
+    """Since 57d4cb9 the baked slots are the same for all three rovers (centreline, 16 m back), so unset and
+    SAME_START=1 agree: identical spawn pose, s, need and call-0 command."""
+    right = [0.0, 0.0, 1.0, 0.0]
     world = ms.World()
     baked = {r: dict(world.spawn[r]) for r in ("djepa", "ipad", "sgdrive")}
     default = {
-        "djepa": {"s": 38.0, "cmd": straight, "back": 9.0},
-        "ipad": {"s": 38.0, "cmd": right, "back": 9.0},
+        "djepa": {"s": 32.0, "cmd": right, "back": 16.0},
+        "ipad": {"s": 32.0, "cmd": right, "back": 16.0},
         "sgdrive": {"s": 32.0, "cmd": right, "back": 16.0},
     }
     with env(SAME_START=None):
@@ -193,9 +194,7 @@ def test_same_start():
             cmd = infer_mod.mars_route_command(world, car)
             assert cmd == default[rover]["cmd"], (rover, cmd)
             poses[rover] = (car.x, car.z, car.yaw, car.prevS)
-        assert poses["djepa"] != poses["ipad"]
-        assert poses["djepa"] != poses["sgdrive"]
-        assert poses["ipad"] != poses["sgdrive"]
+        assert poses["djepa"] == poses["ipad"] == poses["sgdrive"]
 
     with env(SAME_START="1"):
         assert ms.same_start() is True

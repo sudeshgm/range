@@ -89,7 +89,7 @@ def FROZEN_command(trajectory):
     return [round(steer, 3), round(throttle, 3), 0.0]
 
 
-FROZEN_SPAWN_BACK = {"djepa": 9.0, "ipad": 9.0, "sgdrive": 16.0}
+FROZEN_SPAWN_BACK = {"djepa": 16.0, "ipad": 16.0, "sgdrive": 16.0}  # plant.ts spawnCars since 57d4cb9
 FROZEN_HISTORY_FRAMES = {"djepa": 2, "ipad": 1, "sgdrive": 4}
 FROZEN_SHAS = {"djepa": "548bb8215e3aae18e162a0f12f1ba83b4d3eb57e", "ipad": "78f990a20cf07d4eebe301399c1161ce7fdb4b59",
                "sgdrive": "d25cdce3f12e2dc8828d5db6a6add2f5dcad87f8"}
@@ -342,10 +342,33 @@ def test_provenance():
 
 # ---------------------------------------------------------------- registry == old literals
 
+def check_spawn_slots_vs_plant_ts():
+    """registry spawn_back must equal the three-car slots written in src/range/plant.ts, and hellas.json's baked
+    spawn must sit that far before the finish posts on the centreline."""
+    import re
+
+    text = (JOB.parents[1] / "src" / "range" / "plant.ts").read_text()
+    block = re.search(r"order\.length === 3\s*\?\s*\[(.*?)\]\s*:", text, re.S).group(1)
+    slots = [(float(b), float(l)) for b, l in re.findall(r"back:\s*([-\d.]+),\s*lat:\s*([-\d.]+)", block)]
+    assert len(slots) == 3, slots
+    order = list(ms.World().spawn)
+    assert order == ["djepa", "ipad", "sgdrive"], order  # slot k is car k in baked order
+    for rover, (back, lat) in zip(order, slots):
+        assert registry.get(rover).spawn_back == back and lat == 0.0, (rover, back, lat)
+    world = ms.World()
+    for rover in order:
+        with env(SAME_START=None):
+            car_ = ms.Car.spawn(world, rover)
+        assert abs(car_.prevS - (ms.FINISH_S - registry.get(rover).spawn_back)) < 2.0, (rover, car_.prevS)
+        q = world.project(car_.x, car_.z)
+        assert q["dist"] < 1.0, (rover, q["dist"])  # on the centreline
+
+
 def test_registry_matches_old():
     assert registry.names() == ["djepa", "ipad", "sgdrive"]
     assert list(infer.DEFAULT_ROVERS) == ["djepa", "ipad", "sgdrive"]
     assert ms.SPAWN_BACK == FROZEN_SPAWN_BACK
+    check_spawn_slots_vs_plant_ts()
     assert infer.HISTORY_FRAMES == FROZEN_HISTORY_FRAMES
     for r in registry.names():
         assert ms.rover_cams(r) == FROZEN_rover_cams(r), r

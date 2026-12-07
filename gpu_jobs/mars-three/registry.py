@@ -64,7 +64,7 @@ class RoverSpec:
     weights: tuple[WeightSource, ...]
     cams: tuple[CamSpec, ...]
     history_frames: int              # NAVSIM frames the model reads (0.5 s apart, current last)
-    spawn_back: float                # metres before the finish posts in the baked (non-SAME_START) slot
+    spawn_back: float                # metres before the finish posts in the baked slot (plant.ts spawnCars, 3 rovers: all 16 m, lat 0)
     route: str = "navsim4"           # route.py command kind
     plan: PlanSpec = field(default_factory=PlanSpec)
     single_input: str = ""           # MODE=single input description (kept for the manifest)
@@ -81,7 +81,7 @@ ROVERS: dict[str, RoverSpec] = {
         # drive_jepa_features: cam_f0.image[28:-28] -> cv2.resize (512, 256); current and previous frame
         cams=(CamSpec("cam_f0", 512, 256, crop_top=28, crop_bottom=28, forward=1.05),),
         history_frames=2,
-        spawn_back=9.0,
+        spawn_back=16.0,
     ),
     "ipad": RoverSpec(
         name="ipad",
@@ -100,7 +100,7 @@ ROVERS: dict[str, RoverSpec] = {
         cams=tuple(CamSpec(n, 768, 432, yaw_deg=y) for n, y in (("cam_b0", 180.0), ("cam_f0", 0.0), ("cam_l0", 55.0),
                                                                 ("cam_r0", -55.0))),
         history_frames=1,
-        spawn_back=9.0,
+        spawn_back=16.0,
         single_input="",
     ),
     "sgdrive": RoverSpec(

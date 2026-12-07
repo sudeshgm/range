@@ -67,17 +67,15 @@ MODE=mars STEPS=finish ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # or R
   and the last pose are in `out/frames/`.
 - Finish: `STEPS=finish` keeps the same hold-plan loop until the rover crosses the viewer's finish line. That line
   is the posts at s = 48 m (`view.ts` addFinish). The viewer (`plant.ts` updateProgress, used by the HUD) marks a
-  lap done when `traveled >= need`, with `need = spawn_back + world.length` (djepa/ipad start 9 m before the posts,
-  sgdrive 16 m; Hellas length 930.364 m). A safety cap `MAX_STEPS` defaults to 2× the route length at 1.5 m/s
+  lap done when `traveled >= need`, with `need = spawn_back + world.length` (all three rovers start 16 m before the posts since 57d4cb9;
+  Hellas length 930.364 m). A safety cap `MAX_STEPS` defaults to 2× the route length at 1.5 m/s
   (2481 rows, 20.7 min of sim). The run also stops if along-track progress is under 0.5 m over 30 s (`stuck`) or
   the rover is off-road that long (`off_road`). The manifest records `finished`, `stop_reason`, `steps`,
   `route_length_m`, `progress_m`, `lap_time_s`. Numeric `STEPS=N` still stops after N rows (or sooner if it
   finishes).
-- Same start: `SAME_START=1` places every rover on the centreline 16 m before the finish posts (SGDrive's
-  slot today), with the same heading and `need = 16 + world.length`, so the call-0 route command also
-  matches. Unset (default) keeps the baked slots (djepa/ipad 9 m back at ±2.2 m, sgdrive 16 m on the
-  centreline). The manifest and `mars_<rover>.json` record `same_start`, the spawn pose and s, and the
-  call-0 command.
+- Same start: since 57d4cb9 the baked slots are already identical (centreline, 16 m before the finish posts, same
+  heading, `need = 16 + world.length`, same call-0 command), so `SAME_START=1` is kept only for old logs and replays and
+  changes nothing. The manifest and `mars_<rover>.json` record `same_start`, the spawn pose and s, and the call-0 command.
 - Weights: manifest `weights_matched` is `n/total` tensors (djepa 396/396, ipad 423/423, sgdrive vlm + planner).
   Anything under 100%, or extra checkpoint tensors, fails the run.
 - `scripts/mars-world/replay.ts out/trace.json` replays a trace through the viewer's own simulate.ts.
