@@ -248,7 +248,7 @@ export function startGame(canvas: HTMLCanvasElement, hooks: Hooks): GameHandle {
 
   const emit = () => hooks.onHud(buildHud());
 
-  const lapNote = "Recorded lap is 10 s. Drive-JEPA and iPad. SGDrive is not in this file yet.";
+  const lapNote = "Drive-JEPA 42.5 s, iPad 40.5 s, SGDrive 150.5 s.";
   let marsTrace: TraceFile | null = null;
 
   const useMarsLap = () => {
