@@ -162,6 +162,31 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=4,
         spawn_back=16.0,
     ),
+    # Latent TransFuser (LTF): TransFuser with a learned latent in place of the LiDAR BEV, camera only. Official
+    # NAVSIM baseline checkpoint (autonomousvision/navsim_baselines, released with NAVSIM v1.1 on 2024-09-03; the
+    # checkpoint's ModelCheckpoint path says training_ltf_agent/2024.08.26, epoch 99, step 88700, PL 2.2.1). Code: the
+    # devkit-v1.1 tag (0811876c), TransfuserConfig defaults + latent=True (docs/agents.md: agent.config.latent=True).
+    "ltf": RoverSpec(
+        name="ltf",
+        adapter="adapters.ltf:LtfAdapter",
+        repo="https://github.com/autonomousvision/navsim.git",
+        repo_sha="0811876c274e8b058ab2be9b3dcd4d37bd23f177",
+        weights=(WeightSource(kind="hf", subdir="ltf", repo="autonomousvision/navsim_baselines",
+                              files=("ltf/ltf_seed_0.ckpt",),
+                              # LFS sha256 from the Hugging Face API (main a0680685), verified on a full download
+                              known_sha256=(("ltf/ltf_seed_0.ckpt",
+                                             "d08e97ba6beb937412697d619171553041622859e026a06935a2e0e118e6309d"),)),),
+        # TransfuserFeatureBuilder._get_camera_feature: l0[28:-28, 416:-416], f0[28:-28], r0[28:-28, 416:-416],
+        # concatenated (4096x1024) -> cv2.resize (1024, 256). Each camera is rendered directly at its share of the
+        # 1024x256 stitch (l0 272, f0 480, r0 272 wide; all 4x down), at the real NAVSIM rig (NAVSIM_RIG).
+        cams=(navsim_rig_cam("cam_l0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 480, 256, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        # Not in plant.ts's three-car grid (no baked hellas.json slot): mars_scene.spawn_fields puts it on the
+        # centreline 16 m before the finish posts, the same pose as SAME_START=1 (and as the three baked slots).
+        spawn_back=16.0,
+    ),
 }
 
 

@@ -9,6 +9,7 @@ CPU Bot does not run this. GPU Bot does. Free only: Kaggle first, then Modal, th
 | `djepa` | Latent future, then a path | Drive-JEPA, perception-free, ViT-L, one front camera, 307M | T4 B, shared |
 | `ipad` | Propose paths, score, pick one | iPad, ResNet-34, camera only | T4 B, shared, not at the same time as Drive-JEPA |
 | `sgdrive` | Vision-language model | SGDrive-2B (InternVL3-2B) plus its small decoder | T4 A, alone |
+| `ltf` | Camera-only TransFuser | Latent TransFuser (official NAVSIM v1.1 baseline), ResNet-34, l0+f0+r0 stitch | any T4, alone |
 
 A T4 is 16 GB, FP16 and INT8, and it has no BF16. Cast any BF16 checkpoint to FP16. Do not use FlashAttention. Do not put all three forwards on one card.
 
@@ -54,7 +55,8 @@ MODE=mars STEPS=finish ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # or R
   of heightAt and stepCar matches the TypeScript reference values.
 - Cameras (official feature builders): djepa cam_f0 512x256 (crop 28 px top/bottom, current + previous frame);
   ipad cam_b0/f0/l0/r0 768x432 each (0.4 x 1920x1080, padded to 448, BGR order as the official normalize does);
-  sgdrive cam_f0 1920x1080 files, 4 history frames.
+  sgdrive cam_f0 1920x1080 files, 4 history frames; ltf l0[28:-28, 416:-416] | f0[28:-28] | r0[28:-28, 416:-416]
+  stitched to 1024x256 (each rendered at its 4x-down share, 272 + 480 + 272).
 - Control (NAVSIM style, "Option A"): the model is called at t = 0, 4, 8 s (rows 0, 8, 16; `PLAN_HOLD` poses, default
   8 = the full 4 s plan) from the simulated state at that moment. The 8-pose plan is held, anchored in the world.
   Each 0.5 s row inverts the viewer's plant (slope, drag, rolling, off-road terms, throttle/brake gains, the 0.14 s
@@ -125,7 +127,20 @@ cross-checked on the mini split). lidar2ego is identity there, so these are pose
 centre, x fwd, y left, z up). `NAVSIM_EGO_ORIGIN_HEIGHT` = 0.35 m (ground below the ego origin, from annotated vehicle
 box bottoms) turns ego z into height above the ground for the renderer. `CamSpec` gained `pitch_deg` (down+), `left`,
 `crop_left` and `crop_right`; all default 0 and the renderer skips them at 0, so djepa and sgdrive render bit for bit
-as before. iPad (renderer and `adapters/ipad.py ipad_rig`) uses the rig; `ipad_rig(rig="legacy")` is the
+as before. iPad (renderer and `adapters/ipad.py ipad_rig`) and LTF use the rig; `ipad_rig(rig="legacy")` is the
 old yaw-only, translation-0 rig, kept for `sanity.py`'s comparison. The iPad marker test is now gated: the model's
 `lidar2img` must put each rendered marker within 1.5 px.
 
+## LTF (Latent TransFuser)
+
+```bash
+ROVER=ltf bash gpu_jobs/mars-three/download_weights.sh   # autonomousvision/navsim_baselines ltf/ltf_seed_0.ckpt, sha256 checked
+MODE=sanity ROVER=ltf python3 gpu_jobs/mars-three/infer.py
+MODE=mars STEPS=finish SAME_START=1 ROVER=ltf python3 gpu_jobs/mars-three/infer.py
+```
+
+Code: navsim tag v1.1 (0811876c), `TransfuserModel(TransfuserConfig(latent=True))`, 669/669 tensors. FP32. The timm
+ImageNet download is skipped (every tensor comes from the checkpoint). No LiDAR: `lidar_feature` is zeros and the
+backbone replaces it with its learned latent. LTF has no baked hellas.json slot (the viewer's grid has three cars);
+it starts on the centreline 16 m before the finish posts, the same pose as `SAME_START=1`. The web viewer does not
+draw an `ltf` car yet.

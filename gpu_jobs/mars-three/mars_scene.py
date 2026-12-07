@@ -105,15 +105,16 @@ def spawn_fields(world: "World", rover: str) -> dict:
     """Pose and along-track s used to place this rover. Default: the baked hellas.json slot."""
     if rover not in SPAWN_BACK:
         raise ValueError(f"no SPAWN_BACK for rover {rover!r}")
-    if not same_start():
+    if not same_start() and rover in world.spawn:
         baked = world.spawn[rover]
         q = world.project(baked["x"], baked["z"])
         return {
             "x": baked["x"], "z": baked["z"], "yaw": baked["yaw"], "h": baked["h"],
             "pitch": baked["pitch"], "roll": baked["roll"], "s": q["s"], "back": spawn_back(rover),
         }
-    # Centreline, SAME_START_BACK metres before the finish posts, heading along the road (plant.ts spawnCars).
-    back, lat = SAME_START_BACK, 0.0
+    # Centreline, SAME_START_BACK metres before the finish posts, heading along the road (plant.ts spawnCars). Also
+    # the start of a rover with no baked slot (ltf: plant.ts's grid has three cars), = its 16 m / lat 0 slot pose.
+    back, lat = spawn_back(rover), 0.0  # SAME_START_BACK when SAME_START=1
     target = (FINISH_S - back + world.length) % world.length
     k = _sample_closest_to_s(world, target)
     x = float(world.s["x"][k]) + float(world.s["lx"][k]) * lat

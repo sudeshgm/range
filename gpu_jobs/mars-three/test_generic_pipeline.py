@@ -17,6 +17,7 @@ import os
 import random
 import sys
 import tempfile
+import types
 from pathlib import Path
 
 import numpy as np
@@ -90,14 +91,15 @@ def FROZEN_command(trajectory):
     return [round(steer, 3), round(throttle, 3), 0.0]
 
 
-FROZEN_SPAWN_BACK = {"djepa": 16.0, "ipad": 16.0, "sgdrive": 16.0}  # plant.ts spawnCars since 57d4cb9
-FROZEN_HISTORY_FRAMES = {"djepa": 2, "ipad": 1, "sgdrive": 4}
+FROZEN_SPAWN_BACK = {"djepa": 16.0, "ipad": 16.0, "sgdrive": 16.0, "ltf": 16.0}  # plant.ts spawnCars since 57d4cb9
+FROZEN_HISTORY_FRAMES = {"djepa": 2, "ipad": 1, "sgdrive": 4, "ltf": 1}
 FROZEN_SHAS = {"djepa": "548bb8215e3aae18e162a0f12f1ba83b4d3eb57e", "ipad": "78f990a20cf07d4eebe301399c1161ce7fdb4b59",
-               "sgdrive": "d25cdce3f12e2dc8828d5db6a6add2f5dcad87f8"}
+               "sgdrive": "d25cdce3f12e2dc8828d5db6a6add2f5dcad87f8", "ltf": "0811876c274e8b058ab2be9b3dcd4d37bd23f177"}
 FROZEN_DIGESTS = {
     "ipad/navsim.ckpt": "aa0c6eb493c9641070829732df51da0ecfc7ace0b0dc974682f241d2594db82d",
     "sgdrive/stage1/model.safetensors": "0a483311eff40bd6f058c0d6c8d84f467d0faec31f1d2581e03f08f891c5a00f",
     "sgdrive/stage3_rl.ckpt": "028f1e0ba974a890214e3a820790fbb4ac2ebe304f989f14553aacbc6f6cfe98",
+    "ltf/ltf/ltf_seed_0.ckpt": "d08e97ba6beb937412697d619171553041622859e026a06935a2e0e118e6309d",
 }
 
 
@@ -113,6 +115,13 @@ def FROZEN_rover_cams(rover):
                                           ("cam_r0", 1.626, -0.162, 1.525, -55.46, 0.41))]
     if rover == "sgdrive":
         return [nc("cam_f0", 960, 540, forward=1.05)]
+    if rover == "ltf":  # NAVSIM rig; l0/r0 [28:-28, 416:-416], f0 [28:-28], each 4x down
+        return [nc("cam_l0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416, yaw_deg=54.90,
+                   forward=1.641, left=0.146, up=1.521 + 0.35, pitch_deg=0.84),
+                nc("cam_f0", 480, 256, crop_top=28, crop_bottom=28, yaw_deg=-0.02, forward=1.656, left=-0.012,
+                   up=1.523 + 0.35, pitch_deg=1.45),
+                nc("cam_r0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416, yaw_deg=-55.46,
+                   forward=1.626, left=-0.162, up=1.525 + 0.35, pitch_deg=0.41)]
     raise ValueError(rover)
 
 
@@ -392,8 +401,8 @@ def check_spawn_slots_vs_plant_ts():
 
 
 def test_registry_matches_old():
-    assert registry.names() == ["djepa", "ipad", "sgdrive"]
-    assert list(infer.DEFAULT_ROVERS) == ["djepa", "ipad", "sgdrive"]
+    assert registry.names() == ["djepa", "ipad", "sgdrive", "ltf"]
+    assert list(infer.DEFAULT_ROVERS) == ["djepa", "ipad", "sgdrive", "ltf"]
     assert ms.SPAWN_BACK == FROZEN_SPAWN_BACK
     check_spawn_slots_vs_plant_ts()
     assert infer.HISTORY_FRAMES == FROZEN_HISTORY_FRAMES
@@ -469,6 +478,65 @@ def test_ipad_rig_navsim():
     print(f"  ipad rig vs 3 real NAVSIM frames: worst rotation {worst_deg:.2f} deg, translation {worst_m * 100:.1f} cm")
 
 
+def test_ltf_cams_and_spawn():
+    cams = ms.rover_cams("ltf")
+    assert [(c.name, c.width, c.height) for c in cams] == [("cam_l0", 272, 256), ("cam_f0", 480, 256), ("cam_r0", 272, 256)]
+    l0, f0, _ = cams
+    assert (l0.fx, l0.fy, l0.cx, l0.cy) == (1545 / 4, 1545 / 4, (960 - 416) / 4, (560 - 28) / 4)
+    assert (f0.fx, f0.fy, f0.cx, f0.cy) == (1545 / 4, 1545 / 4, 960 / 4, (560 - 28) / 4)
+    # no baked hellas.json slot: the centreline pose 16 m before the finish, the same as SAME_START=1
+    world = ms.World()
+    assert "ltf" not in world.spawn
+    with env(SAME_START=None):
+        a = ms.Car.spawn(world, "ltf")
+    with env(SAME_START="1"):
+        b = ms.Car.spawn(world, "ltf")
+    assert (a.x, a.z, a.yaw, a.h, a.prevS) == (b.x, b.z, b.yaw, b.h, b.prevS)
+    assert abs(a.prevS - (ms.FINISH_S - 16.0)) < 2.0 and world.project(a.x, a.z)["dist"] < 1.0
+
+
+def test_ltf_preprocess_equals_official():
+    """adapters/ltf.py camera_feature on the rendered 272/480/272 x 256 frames == the official v1.1
+    TransfuserFeatureBuilder._get_camera_feature on the equivalent 1920x1080 frames (each rendered pixel a 4x4
+    block, crop margins zero). Needs the pinned navsim clone (cache/navsim-ltf) and cv2; skipped without them."""
+    import ast
+
+    import adapters.ltf as lt
+
+    repo = Path(__file__).resolve().parent / "cache" / "navsim-ltf"
+    try:
+        import cv2  # noqa: F401
+        from torchvision import transforms  # noqa: F401
+    except ImportError as exc:
+        print(f"  SKIP ltf official preprocess check: {exc}")
+        return
+    if not (repo / lt.FEATURES_FILE).exists():
+        print(f"  SKIP ltf official preprocess check: no {repo / lt.FEATURES_FILE}")
+        return
+    tree = ast.parse((repo / lt.FEATURES_FILE).read_text())
+    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "TransfuserFeatureBuilder")
+    fn = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "_get_camera_feature")
+    fn.returns = None
+    for a in fn.args.args:
+        a.annotation = None
+    ns = {"np": np, "cv2": cv2, "transforms": transforms}
+    exec(compile(ast.fix_missing_locations(ast.Module(body=[fn], type_ignores=[])), "official", "exec"), ns)  # noqa: S102
+    frames = rand_frames("ltf", 1, seed=21)
+    ego = dict(EGO)
+    mine = make_adapter("ltf", Path(tempfile.gettempdir())).preprocess(frames, ego)
+    full = {}
+    for c, sc in zip(ms.rover_cams("ltf"), registry.get("ltf").cams):
+        img = np.zeros((1080, 1920, 3), dtype=np.uint8)
+        up4 = frames[0][c.name].repeat(4, 0).repeat(4, 1)
+        img[sc.crop_top:1080 - sc.crop_bottom, sc.crop_left:1920 - sc.crop_right] = up4
+        full[c.name] = types.SimpleNamespace(image=img)
+    agent_input = types.SimpleNamespace(cameras=[types.SimpleNamespace(**full)])
+    official = ns["_get_camera_feature"](None, agent_input)
+    assert official.shape == (3, 256, 1024)
+    assert torch.equal(mine["camera_feature"][0], official), float((mine["camera_feature"][0] - official).abs().max())
+    assert torch.equal(mine["status_feature"], torch.tensor([ego["command"] + ego["velocity"] + ego["acceleration"]]))
+
+
 # ---------------------------------------------------------------- adapter preprocess == old inline code
 
 def test_adapter_preprocess_equals_old():
@@ -535,7 +603,8 @@ def test_single_dispatch():
         infer.JOB = old_job
         for r, fn in saved.items():
             adapter_class(r).single = fn
-    assert [c[:2] for c in calls] == [("djepa", "DjepaAdapter"), ("ipad", "IpadAdapter"), ("sgdrive", "SgdriveAdapter")]
+    assert [c[:2] for c in calls] == [("djepa", "DjepaAdapter"), ("ipad", "IpadAdapter"), ("sgdrive", "SgdriveAdapter"),
+                                      ("ltf", "LtfAdapter")]
     assert all(c[2] == "cache" for c in calls)
 
 
@@ -699,7 +768,8 @@ def test_replay_reproducible():
 
 def main() -> None:
     tests = [test_frame_conventions, test_command_mapping, test_plan_resampling, test_provenance,
-             test_registry_matches_old, test_ipad_rig_navsim, test_adapter_preprocess_equals_old, test_single_dispatch,
+             test_registry_matches_old, test_ipad_rig_navsim, test_ltf_cams_and_spawn,
+             test_ltf_preprocess_equals_official, test_adapter_preprocess_equals_old, test_single_dispatch,
              test_replay_reproducible, test_sanity_helpers_and_verdicts, test_sanity_rig_sensitivity_and_rig_variants,
              test_sanity_end_to_end_standin]
     for t in tests:
