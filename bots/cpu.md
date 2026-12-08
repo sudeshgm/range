@@ -37,6 +37,18 @@ Every rover is one entry in `gpu_jobs/mars-three/registry.py` (official repo + p
 
 CPU checks before any GPU job: `mars_scene.py --check`, `test_route_command.py`, `test_mars_finish.py`, `test_generic_pipeline.py`. If `plant.ts`, `worlds.ts` or `view.ts` change, re-bake `mars/hellas.json` (command in `JOB.md`) or `infer.py` refuses to run. GPU sanity job: `MODE=sanity ROVER=<rover> python3 gpu_jobs/mars-three/infer.py` writes `out/sanity/<rover>.json`.
 
+## Route command modes (MODE=mars)
+
+`ROUTE_CMD` picks the driving command fed to the model at every call (one-hot order [left, straight, right, unknown]):
+
+| ROUTE_CMD | Command | Output suffix |
+|---|---|---|
+| unset / `route` | default ±2 m rule: centreline point 20 m ahead, LEFT/RIGHT if its lateral offset is over 2 m | none |
+| `straight` | fixed STRAIGHT [0, 1, 0, 0] | `_straight` |
+| `turn` | turn-level: centreline heading change over the next 30 m (`TURN_LOOKAHEAD_M`) from the ego's projected position; LEFT if > +8 deg, RIGHT if < -8 deg (`TURN_ANGLE_DEG`), else STRAIGHT | `_turn` |
+
+`turn` uses only the route geometry ahead. It never uses the ego's lateral offset or heading error, so it gives no lane-keeping coaching. 30 m is about the 4 s plan horizon at 7.5 m/s; 8 deg over 30 m is a centreline radius of 215 m. The Hellas loop turns right everywhere, so its turn profile from s=32 is RIGHT 0-96 m, STRAIGHT 98-262 m, RIGHT 264-572 m, STRAIGHT 574-736 m, RIGHT 738-930 m, with no flip-flops and no hysteresis. Non-default modes write `out/mars_<rover>_<mode>.json`, `cars.<rover>_<mode>`, `rovers.<rover>_<mode>`, `frames/<rover>_<mode>_*` and `run_meta_<rover>_<mode>.txt`, and log `route_cmd_mode` and `commands_fed`.
+
 ## Download command
 
 ```bash

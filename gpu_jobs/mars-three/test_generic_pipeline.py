@@ -850,12 +850,90 @@ def test_route_cmd_straight_flag():
     print("  route_cmd: straight flag feeds STRAIGHT to all adapters; default unchanged; separate output names")
 
 
+def test_route_cmd_turn_profile():
+    """ROUTE_CMD=turn: turn-level command from the centreline heading change over 30 m (threshold 8 deg), independent of
+    the ego's lateral offset and heading; Hellas profile = 5 long RIGHT/STRAIGHT segments; separate "_turn" outputs."""
+    left, straight, right = [1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]
+    with env(ROUTE_CMD="turn"):
+        assert route.route_cmd_mode() == "turn"
+    world = ms.World()
+    start = ms.Car.spawn(world, "ltf")
+    i0 = world.project_index(start.x, start.z)
+    n = world.n
+
+    def at(i, lat=0.0, yaw=0.0):
+        lx, lz = float(world.s["lx"][i]), float(world.s["lz"][i])
+        return types.SimpleNamespace(x=float(world.s["x"][i]) + lat * lx, z=float(world.s["z"][i]) + lat * lz, yaw=yaw)
+
+    cmds, changes = [], []
+    for k in range(n):
+        i = (i0 + k) % n
+        c = route.turn_command(world, at(i))
+        cmds.append(route.navsim4_name(c))
+        changes.append(route.turn_heading_change_deg(world, at(i)))
+        for lat in (-6.0, -3.0, 3.0, 6.0):
+            for yaw in (0.0, 0.6, -0.6, 2.5):
+                assert route.turn_command(world, at(i, lat, yaw)) == c, (k, lat, yaw)
+    # the Hellas loop turns right everywhere: total heading change -360 deg, so no LEFT anywhere
+    assert sum(changes) < 0 and left not in [route.turn_command(world, at((i0 + k) % n)) for k in range(n)]
+    segs = []
+    for k, c in enumerate(cmds):
+        if not segs or segs[-1][0] != c:
+            segs.append([c, 2.0 * k])
+        segs[-1].append(2.0 * k)
+    assert [g[0] for g in segs] == ["right", "straight", "right", "straight", "right"], segs
+    bounds = [g[1] for g in segs[1:]]
+    assert bounds == [98.0, 264.0, 574.0, 738.0], bounds
+    lengths = [b - a for a, b in zip([0.0] + bounds, bounds + [world.length])]
+    assert min(lengths) > 90.0, lengths  # no short flip-flops, so no hysteresis needed
+
+    # through the lap loop: the adapter receives the turn command, outputs use the _turn tag, logged per call
+    plan = torch.tensor([[[2.0 * (k + 1), 0.0, 0.0] for k in range(8)]], dtype=torch.float32)
+    for rover in registry.names():
+        seen = []
+
+        class Recorder(replay.AdapterReplayPlanner):
+            def __init__(self, cache):
+                super().__init__(rover, [{"raw_plan": plan[0].tolist()}] * 20, cache)
+                real = self.adapter.preprocess
+
+                def preprocess(frames, ego):
+                    inputs = real(frames, ego)
+                    if rover == "djepa":
+                        seen.append(inputs["status"][0, :4].tolist())
+                    elif rover == "ltf":
+                        seen.append(inputs["status_feature"][0, :4].tolist())
+                    elif rover == "ipad":
+                        seen.append(inputs["ego_status"][0, 0, 7:11].tolist())
+                    else:
+                        seen.append(list(inputs["ego"]["command"]))
+                    return inputs
+
+                self.adapter.preprocess = preprocess
+
+        with tempfile.TemporaryDirectory() as tmp, env(SAME_START="1", STEPS="24", PLAN_HOLD="8", ROUTE_CMD="turn"):
+            out = Path(tmp)
+            with contextlib.redirect_stdout(io.StringIO()):
+                res = infer.run_mars(rover, cache=out / "cache", out=out, planner=Recorder(out / "cache"),
+                                     renderer=replay.DummyRenderer())
+            tag = f"{rover}_turn"
+            assert sorted(p.name for p in out.glob("mars_*.json")) == [f"mars_{tag}.json"]
+            assert sorted(json.loads((out / "trace.json").read_text())["cars"]) == [tag]
+            log = json.loads((out / f"mars_{tag}.json").read_text())
+        assert len(seen) == 3 and all(c == right for c in seen), (rover, seen)  # spawn: right bend ahead
+        assert res["route_cmd_mode"] == "turn" and res["output_tag"] == tag
+        assert res["commands_fed"] == [right] * 3 and log["route_cmd_mode"] == "turn"
+        assert [c["command_fed"] for c in log["calls"]] == [right] * 3
+    print("  route_cmd turn: 30 m / 8 deg, 5 segments, lateral/heading independent, _turn outputs")
+
+
 def main() -> None:
     tests = [test_frame_conventions, test_command_mapping, test_plan_resampling, test_provenance,
              test_registry_matches_old, test_ipad_rig_navsim, test_ltf_cams_and_spawn,
              test_ltf_preprocess_equals_official, test_adapter_preprocess_equals_old, test_single_dispatch,
              test_replay_reproducible, test_sanity_helpers_and_verdicts, test_sanity_rig_sensitivity_and_rig_variants,
-             test_route_cmd_straight_flag, test_sanity_end_to_end_standin]
+             test_route_cmd_straight_flag, test_route_cmd_turn_profile,
+             test_sanity_end_to_end_standin]
     for t in tests:
         t()
         print(f"OK {t.__name__}")

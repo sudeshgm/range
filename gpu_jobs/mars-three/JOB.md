@@ -85,6 +85,12 @@ MODE=mars STEPS=finish ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # or R
   `rovers.<rover>_straight`, and `out/run_meta_<rover>_straight.txt`. `route_cmd_mode` and `commands_fed` (the command
   handed to the adapter at each call) are logged in the straight-mode mars json and run_meta.
   `ROUTE_CMD=straight MODE=mars STEPS=finish SAME_START=1 ROVER=<rover> python3 gpu_jobs/mars-three/infer.py`
+- Turn-level command: `ROUTE_CMD=turn` (2026-12-08) gives LEFT / STRAIGHT / RIGHT from the route centreline's heading
+  change over the next `TURN_LOOKAHEAD_M` = 30 m ahead of the ego's projected position (threshold `TURN_ANGLE_DEG` = 8 deg,
+  radius 215 m; left-positive yaw). It never uses the ego's lateral offset or heading error. Details in `route.py`.
+  Outputs use the `_turn` suffix, like `_straight`. On Hellas the profile from the s=32 start is RIGHT 0-96 m,
+  STRAIGHT 98-262 m, RIGHT 264-572 m, STRAIGHT 574-736 m, RIGHT 738-930 m (the loop turns right everywhere).
+  `ROUTE_CMD=turn MODE=mars STEPS=finish SAME_START=1 ROVER=<rover> python3 gpu_jobs/mars-three/infer.py`
 - Weights: manifest `weights_matched` is `n/total` tensors (djepa 396/396, ipad 423/423, sgdrive vlm + planner).
   Anything under 100%, or extra checkpoint tensors, fails the run.
 - `scripts/mars-world/replay.ts out/trace.json` replays a trace through the viewer's own simulate.ts.

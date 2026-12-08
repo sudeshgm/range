@@ -60,11 +60,59 @@ def navsim4_to_nusc3(cmd: list[float]) -> list[float]:
 COMMANDS = {"navsim4": navsim4}
 
 
-ROUTE_CMD_MODES = ("route", "straight")
+# ---------------------------------------------------------------- ROUTE_CMD=turn (turn-level, NAVSIM-style)
+# The command describes the route ahead, like NAVSIM's navigation command at a junction, but computed from the
+# centreline shape only. It never uses the ego's lateral offset or heading error, so it gives no lane-keeping coaching
+# (Sudesh, 2026-12-08: see whether the models reach the finish line on their own).
+#   1. Project the ego onto the route centreline (nearest centreline sample; index only, not the lateral value).
+#   2. Centreline heading in the plant yaw convention (yaw = atan2(-fx, -fz), +yaw = left) on the segment starting at
+#      each sample, in the direction of travel (increasing sample index on Hellas).
+#   3. Heading change = centreline heading TURN_LOOKAHEAD_M ahead minus the heading at the projected sample, wrapped to
+#      +-180 deg.
+#   4. LEFT if change > +TURN_ANGLE_DEG, RIGHT if change < -TURN_ANGLE_DEG, else STRAIGHT.
+# Parameters:
+#   TURN_LOOKAHEAD_M = 30 m: the top of the suggested 20-30 m band, about the 4 s plan horizon at 7.5 m/s. A longer
+#     window sees a bend earlier, as a turn-level command should.
+#   TURN_ANGLE_DEG = 8 deg: over 30 m that is a centreline radius of 30 / radians(8) = 215 m. Tighter bends are turns,
+#     gentler ones are straight. On Hellas the 30 m heading change runs from -2.8 deg (radius ~610 m) to -23.5 deg
+#     (radius ~73 m), and the loop turns right everywhere (total -360 deg), so the profile is RIGHT / STRAIGHT only.
+#   No hysteresis or minimum segment length: the raw profile on Hellas has 5 long segments (shortest 96 m) and never
+#     flip-flops (test_route_cmd_turn_profile).
+TURN_LOOKAHEAD_M = 30.0
+TURN_ANGLE_DEG = 8.0
+def _centreline_headings(world):
+    x = [float(v) for v in world.s["x"]]
+    z = [float(v) for v in world.s["z"]]
+    sv = [float(v) for v in world.s["s"]]
+    n = len(x)
+    h = [math.atan2(-(x[(i + 1) % n] - x[i]), -(z[(i + 1) % n] - z[i])) for i in range(n)]
+    return sv, h
+
+
+def turn_heading_change_deg(world, car) -> float:
+    """Centreline heading change (deg, left +) from the ego's projected sample to TURN_LOOKAHEAD_M further along."""
+    sv, h = _centreline_headings(world)
+    n = len(sv)
+    i = world.project_index(car.x, car.z)
+    target = (sv[i] + TURN_LOOKAHEAD_M) % world.length
+    j = min(range(n), key=lambda k: min(abs(sv[k] - target), world.length - abs(sv[k] - target)))
+    return math.degrees(math.remainder(h[j] - h[i], 2 * math.pi))
+
+
+def turn_command(world, car) -> list[float]:
+    change = turn_heading_change_deg(world, car)
+    if change > TURN_ANGLE_DEG:
+        return list(LEFT)
+    if change < -TURN_ANGLE_DEG:
+        return list(RIGHT)
+    return list(STRAIGHT)
+
+
+ROUTE_CMD_MODES = ("route", "straight", "turn")
 
 
 def route_cmd_mode() -> str:
-    """ROUTE_CMD env: unset / "" / "route" -> "route"; "straight" -> "straight"; anything else stops the run."""
+    """ROUTE_CMD env: unset / "" / "route" -> "route"; "straight" -> "straight"; "turn" -> "turn"; else stop."""
     mode = os.environ.get("ROUTE_CMD", "").strip().lower() or "route"
     if mode not in ROUTE_CMD_MODES:
         raise SystemExit(f"unknown ROUTE_CMD={mode!r} ({'|'.join(ROUTE_CMD_MODES)})")
@@ -76,6 +124,8 @@ def command_for_mode(mode: str, kind: str, world, car) -> list[float]:
         raise SystemExit(f"unknown route command kind {kind!r} ({'|'.join(COMMANDS)})")
     if mode == "straight":
         return list(STRAIGHT)
+    if mode == "turn":
+        return turn_command(world, car)
     return COMMANDS[kind](world, car)
 
 

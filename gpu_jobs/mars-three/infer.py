@@ -251,7 +251,7 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     sys.path.insert(0, str(JOB))
     import mars_scene as ms
 
-    # ROUTE_CMD=straight (fixed STRAIGHT command at every call): outputs get a separate "_straight" tag so earlier
+    # ROUTE_CMD=straight|turn (fixed STRAIGHT, or turn-level command): outputs get a separate "_<mode>" tag so earlier
     # laps (mars_<rover>.json, cars.<rover>, frames/<rover>_step*.png) are never overwritten.
     rc_mode = route.route_cmd_mode() if route_cmd_mode is None else route_cmd_mode
     if rc_mode not in route.ROUTE_CMD_MODES:
