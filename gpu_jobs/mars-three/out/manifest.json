@@ -1484,6 +1484,207 @@
           0.0
         ]
       ]
+    },
+    "sgdrive_turn": {
+      "state": "loaded",
+      "mode": "mars",
+      "vlm": "stage1/model.safetensors (InternVLChatModel_WM)",
+      "checkpoint": "stage3_rl.ckpt",
+      "repo_sha": "d25cdce3f12e2dc8828d5db6a6add2f5dcad87f8",
+      "weights_matched": {
+        "vlm": "1119/1119",
+        "planner": "347/347"
+      },
+      "device": "cuda float32, sdpa (flash off)",
+      "deps": {
+        "torch": "2.5.1+cu124",
+        "transformers": "4.37.2",
+        "peft": "0.10.0",
+        "timm": "0.9.12",
+        "diffusers": "0.30.3"
+      },
+      "planner": {
+        "dit": "small",
+        "sampling": "ddim 5 steps",
+        "seed": 0,
+        "tensors": 347,
+        "skipped_old_policy": 347,
+        "compile": "torch.compile (cc), eager on compile error",
+        "weights_matched": "347/347"
+      },
+      "same_start": true,
+      "spawn": {
+        "x": 178.474026533677,
+        "z": 31.3546775166942,
+        "yaw": 2.79277915718687,
+        "h": 0.205683066444481,
+        "s": 32.0
+      },
+      "call0_command": [
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "input": "rendered Hellas frames (cam_f0 960x540), ego status from the simulated plant, route command",
+      "control": "hold the model's 4 s plan, track it per 0.5 s row through the inverted plant, call again every 8 rows",
+      "steps": 117,
+      "dt": 0.5,
+      "plan_hold_rows": 8,
+      "model_calls": 15,
+      "model_call_steps": [
+        0,
+        8,
+        16,
+        24,
+        32,
+        40,
+        48,
+        56,
+        64,
+        72,
+        80,
+        88,
+        96,
+        104,
+        112
+      ],
+      "world_json": "dd18519d21f65f9a",
+      "port_check": {
+        "height_max_err": 1.9539925233402755e-13,
+        "index_mismatch": 0,
+        "plant_max_err": 2.842170943040401e-14
+      },
+      "renderer": "torch ray-march on cuda",
+      "look": "nasa",
+      "seconds": {
+        "load": 22.9,
+        "render": 141.3,
+        "forward": 157.4
+      },
+      "distance_m": 78.57,
+      "final_v": 0.0,
+      "on_road": false,
+      "tracking_error_m": {
+        "mean": 2.181,
+        "max": 11.145
+      },
+      "plan_end_first_call": [
+        7.857,
+        -0.2225,
+        -0.097
+      ],
+      "command": [
+        -1.0,
+        1.0,
+        0.0
+      ],
+      "commands": 117,
+      "finished": false,
+      "stop_reason": "off_road",
+      "route_length_m": 930.364,
+      "need_m": 946.364,
+      "progress_m": 84.0,
+      "lap_time_s": null,
+      "frames": [
+        "frames/sgdrive_turn_step00_cam_f0.png",
+        "frames/sgdrive_turn_step116_cam_f0.png",
+        "frames/sgdrive_turn_step64_cam_f0.png"
+      ],
+      "route_cmd_mode": "turn",
+      "output_tag": "sgdrive_turn",
+      "commands_fed": [
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ]
+      ]
     }
   },
   "rover": "ltf",
