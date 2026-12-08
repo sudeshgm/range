@@ -13,6 +13,7 @@ CPU Bot does not run this. GPU Bot does. Free only: Kaggle first, then Modal, th
 | `recogdrive` | Vision-language model + diffusion planner | ReCogDrive-2B-RL (InternVL3-2B VLM + DiT planner, DiffGRPO), cam_f0 | T4, alone (~11 GB FP32) |
 | `hydra_mdp` | Score a fixed path vocabulary, pick one | Hydra-MDP (img only, NVlabs GTRS), V2-99, 16384 paths, l0+f0+r0 stitch 2048x512 | T4, alone (~2-3 GB FP32, ~10 GB worst case) |
 | `diffusiondrive` | Truncated diffusion over 20 anchor paths | DiffusionDrive (hustvl, NAVSIM 88.1 PDMS), ResNet-34 TransFuser, l0+f0+r0 stitch 1024x256 + ray-cast LiDAR BEV | any T4, alone (~0.3 GB weights, ~1-2 GB FP32) |
+| `tcp` | Waypoints + direct control (CARLA) | TCP (Bench2Drive release, Thinklab), ResNet-34, 3 CARLA cams stitched to 900x256, speed + target point + 6-way command; waypoint branch only | any T4, alone (~0.1 GB weights, ~1 GB) |
 
 A T4 is 16 GB, FP16 and INT8, and it has no BF16. Cast any BF16 checkpoint to FP16. Do not use FlashAttention. Do not put all three forwards on one card.
 
@@ -63,6 +64,8 @@ MODE=mars STEPS=finish ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # or R
   (current frame only, NAVSIM rig, rendered natively: InternVL tiles it 4x2 at 448 px + a thumbnail); hydra_mdp the
   same l0 | f0 | r0 stitch as ltf at 2048x512 (each rendered at its 2x-down share, 544 + 960 + 544), current frame;
   diffusiondrive the ltf stitch at 1024x256 plus a synthesized NAVSIM LiDAR cloud (lidar.py, see DiffusionDrive).
+  tcp three CARLA cameras (1600x900, fov 70, the Bench2Drive TCP agent's mounts) rendered natively, then the
+  agent's JPEG q20 round trip, crops and bilinear resize to one 900x256 image (see TCP).
 - Control (NAVSIM style, "Option A"): the model is called at t = 0, 4, 8 s (rows 0, 8, 16; `PLAN_HOLD` poses, default
   8 = the full 4 s plan) from the simulated state at that moment. The 8-pose plan is held, anchored in the world.
   Each 0.5 s row inverts the viewer's plant (slope, drag, rolling, off-road terms, throttle/brake gains, the 0.14 s
@@ -258,3 +261,37 @@ cells are set. That is reported, not tuned away.
 Memory (FP32): weights 0.24 GB, inputs tiny; about 1-2 GB with the renderer. CPU forward 0.15 s. The LiDAR scan is
 one extra ray-march of ~110k rays per call (~2.7 s on CPU, cheap on GPU). Like ltf, diffusiondrive has no baked
 hellas.json slot and starts on the centreline 16 m before the finish posts (= `SAME_START=1`).
+
+## TCP (Bench2Drive, CARLA)
+
+```bash
+ROVER=tcp bash gpu_jobs/mars-three/download_weights.sh   # rethinklab/Bench2DriveZoo tcp_b2d.ckpt (319 MB), sha256 checked
+MODE=sanity ROVER=tcp python3 gpu_jobs/mars-three/infer.py
+ROUTE_CMD=turn MODE=mars STEPS=finish SAME_START=1 ROVER=tcp python3 gpu_jobs/mars-three/infer.py
+```
+
+Code: Thinklab-SJTU/Bench2DriveZoo branch `tcp/admlp` at 8a08b078 (`TCP/model.py`, `team_code/tcp_b2d_agent.py`;
+TCP is OpenDriveLab/TCP, NeurIPS 2022, re-trained on Bench2Drive by the authors' lab). The original OpenDriveLab/TCP
+never released weights (issue #11). Checkpoint `tcp_b2d.ckpt` from HF `rethinklab/Bench2DriveZoo` (revision 140aea58,
+sha256 e6573ff1...; HF card apache-2.0, the GitHub repo LICENSE is CC BY-NC-ND 4.0), epoch 59, step 52560, 26.6M
+parameters, 288/288 tensors loaded strictly (the ImageNet init download is skipped). `opencv-python-headless` is
+pip-installed `--no-deps` into `cache/tcpdeps` only if `cv2` is missing (Kaggle has it).
+Inputs = the agent's `tick` + `run_step`: image = CAM_FRONT_LEFT[:, :1400] | CAM_FRONT[:, 200:1400] |
+CAM_FRONT_RIGHT[:, 200:] after a cv2 JPEG q20 round trip, bilinear to 900x256, ImageNet-normalised (bit-exact against
+the agent's own code in `test_tcp.py`); state = speed / 12, target point (2), CARLA command one-hot (6).
+- speed: forward body speed (m/s).
+- target point: `route.carla_target_point`, Bench2Drive's `downsample_route(50)` (a point every 52 m with 1 m hops)
+  + `RoutePlanner(4 m, 50 m)` on the Hellas centreline, anchored at the finish line, at the GNSS mount 1.4 m behind
+  the origin, CARLA axes (x forward, y right). It is a route point in the ego frame, so its lateral value moves with
+  the rover's offset from the centreline, as in CARLA. Same in every ROUTE_CMD mode.
+- command: NAVSIM left -> LEFT, right -> RIGHT, straight / unknown -> LANEFOLLOW (Hellas has no junctions; CARLA's
+  STRAIGHT means "straight through a junction").
+Output: `pred_wp`, 4 waypoints 0.5 s apart (2 s), x forward / y right -> NAVSIM (x, -y), heading from the path tangent
+(`derived_tangent`). The control head (39 discrete actions) and TCP's PID blend are not used; each call logs the
+control head's argmax as `model_control_unused` for the record only.
+Replan interval = min(4 s, plan horizon): TCP's plan ends at 2 s, so it is called every 2 s (4 rows) and the whole
+2 s plan is held; `PLAN_HOLD` above 4 is refused for tcp (it would park the rover on its last waypoint). NAVSIM rovers
+are unchanged (8 rows, 4 s).
+Memory (FP32): weights 0.1 GB, CPU sanity peak RSS 0.97 GB including the renderer. Rendering is three 1600x900 cameras
+per call (~7 s per camera on CPU, cheap on GPU). Like ltf, tcp has no baked hellas.json slot and starts on the
+centreline 16 m before the finish posts (= `SAME_START=1`).

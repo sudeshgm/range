@@ -107,8 +107,11 @@ class EgoTrack:
             dx, dz = x - car.x, z - car.z
             hist.append([dx * fx + dz * fz, dx * lx + dz * lz, math.remainder(yaw - car.yaw, 2 * math.pi)])
         acc = getattr(self, "acc", (0.0, 0.0))
+        # target_point: the CARLA route target (route.carla_target_point; ego frame, x forward, y left, origin at the
+        # CARLA GNSS mount). Only CARLA-trained rovers (tcp) read it; the NAVSIM adapters ignore the key.
         return {"command": route.command(self.route_kind, world, car), "velocity": [self.vel[0], self.vel[1]],
-                "acceleration": [acc[0], acc[1]], "history": hist}
+                "acceleration": [acc[0], acc[1]], "history": hist,
+                "target_point": route.carla_target_point(world, car)}
 
 
 
@@ -185,7 +188,7 @@ class MarsRover:
 
 
 # NAVSIM frames each model reads (0.5 s apart, current last): djepa 2, ipad 1, sgdrive 4, ltf 1, recogdrive 1,
-# hydra_mdp 1, diffusiondrive 1 (cameras + LiDAR)
+# hydra_mdp 1, diffusiondrive 1 (cameras + LiDAR), tcp 1
 HISTORY_FRAMES = {name: registry.get(name).history_frames for name in registry.names()}
 
 
@@ -227,11 +230,16 @@ def should_save_call(call_index: int, every: int) -> bool:
     return call_index == 0 or call_index % every == 0
 
 
-def plan_hold_rows(dt: float) -> int:
-    """Rows executed from one model call: PLAN_HOLD plan poses (default 8 = the full 4 s plan, NAVSIM style)."""
-    poses = int(os.environ.get("PLAN_HOLD", "8"))
-    if not 1 <= poses <= 8:
-        raise SystemExit(f"PLAN_HOLD={poses}: must be 1..8 (poses of the 8 x 0.5 s plan)")
+def plan_hold_rows(dt: float, horizon_s: float = 8 * NAVSIM_DT) -> int:
+    """Rows executed from one model call: PLAN_HOLD plan poses of 0.5 s (default 8 = the full 4 s plan, NAVSIM style).
+    The replan interval is min(4 s, the model's plan horizon) (generic-pipeline-plan.md 3.8): a model whose plan ends
+    sooner (tcp: 4 waypoints at 0.5 s = 2 s) is called again when its plan runs out, instead of being held on its last
+    pose. PLAN_HOLD past the model's horizon is refused (the plan would be clamped to its last pose)."""
+    max_poses = min(8, int(math.floor(horizon_s / NAVSIM_DT + 1e-9)))
+    poses = int(os.environ.get("PLAN_HOLD", str(max_poses)))
+    if not 1 <= poses <= max_poses:
+        raise SystemExit(f"PLAN_HOLD={poses}: must be 1..{max_poses} (0.5 s poses within min(4 s, the model's "
+                         f"{horizon_s:g} s plan))")
     rows = int(round(poses * NAVSIM_DT / dt))
     if rows < 1 or abs(rows * dt - poses * NAVSIM_DT) > 1e-6:
         raise SystemExit(f"PLAN_HOLD={poses} poses ({poses * NAVSIM_DT} s) is not a whole number of dt={dt} rows")
@@ -262,7 +270,8 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     if trace.get("world") != "hellas":
         raise SystemExit(f"out/trace.json is for world {trace.get('world')!r}, not hellas")
     dt = float(trace.get("dt", 0.5))
-    hold = plan_hold_rows(dt)
+    spec = registry.get(rover)
+    hold = plan_hold_rows(dt, spec.plan.poses * spec.plan.dt)
     world = ms.World()
     limit, until_finish = mars_step_limit(world.length, dt)
     every = frame_every(until_finish)
@@ -273,7 +282,6 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     if renderer is None:
         renderer = ms.Renderer(world, cache / "mars")
     cams = ms.rover_cams(rover)
-    spec = registry.get(rover)
     car = ms.Car.spawn(world, rover)
     same_start = ms.same_start()
     spawn = {"x": car.x, "z": car.z, "yaw": car.yaw, "h": car.h, "s": car.prevS}
@@ -348,7 +356,9 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
                 "pose": [round(v, 3) for v in anchor], "v": round(car.v, 3),
                 **({"command_fed": [float(v) for v in ego["command"]]} if rc_mode != "route" else {}),
                 "ego": {"command": ego["command"], "velocity": [round(v, 3) for v in ego["velocity"]],
-                            "acceleration": [round(v, 3) for v in ego["acceleration"]]},
+                            "acceleration": [round(v, 3) for v in ego["acceleration"]],
+                            **({"target_point": [round(v, 3) for v in ego["target_point"]]}
+                               if spec.route_target else {})},
                 "raw_plan": [[round(v, 4) for v in pose] for pose in trajectory[0].tolist()],
                 "world_plan": [[round(v, 3) for v in ego_to_world(anchor, pose)] for pose in trajectory[0].tolist()],
                 "rows": [], "frames": saved, **extra,
@@ -444,7 +454,7 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
         "state": "loaded", "mode": "mars", **model_info,
         "same_start": same_start, "spawn": spawn, "call0_command": call0_command,
         "input": f"rendered Hellas frames ({cam_text}), ego status from the simulated plant, route command",
-        "control": f"hold the model's 4 s plan, track it per {dt} s row through the inverted plant, "
+        "control": f"hold the model's {hold * dt:g} s plan, track it per {dt} s row through the inverted plant, "
                    f"call again every {hold} rows",
         "steps": len(rows), "dt": dt, "plan_hold_rows": hold, "model_calls": len(calls),
         "model_call_steps": [c["step"] for c in calls], "world_json": world.digest, "port_check": port,

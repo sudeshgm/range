@@ -20,6 +20,8 @@ from __future__ import annotations
 import math
 import os
 
+import numpy as np
+
 NAVSIM_COMMAND_LATERAL_M = 2.0  # left / right when the centreline point 20 m ahead is more than 2 m to that side
 NAVSIM_COMMAND_AHEAD_SAMPLES = 10  # samples are 2 m apart (worlds.ts resample step) -> 20 m along the centreline
 
@@ -131,3 +133,76 @@ def command_for_mode(mode: str, kind: str, world, car) -> list[float]:
 
 def command(kind: str, world, car) -> list[float]:
     return command_for_mode(route_cmd_mode(), kind, world, car)
+
+
+# ---------------------------------------------------------------- CARLA target point (TCP / Bench2Drive)
+# CARLA agents get a sparse route and steer for the next route point ("target point"), besides the RoadOption command.
+# What the Bench2Drive TCP agent does (Thinklab-SJTU/Bench2Drive leaderboard @55831bf, Bench2DriveZoo tcp/admlp
+# team_code/tcp_b2d_agent.py and planner.py):
+#   1. The dense route (GlobalRoutePlanner, hop_resolution 1 m) is cut by downsample_route(route, 50): the first point,
+#      every point where the RoadOption changes, the point after more than 50 m (with 1 m hops: every 52nd point), and
+#      the last point.
+#   2. RoutePlanner(min_distance 4, max_distance 50).run_step(gps): pops every point that came within 4 m of the GPS
+#      position (searching up to 50 m of route ahead) and returns route[1], the next point not yet reached.
+#   3. target_point = R(compass) (route[1] - gps): the point in the vehicle frame, (forward, right) in CARLA's
+#      left-handed axes, origin at the GNSS sensor, which the agent mounts at x = -1.4 m (behind the vehicle origin).
+# Here, on Hellas (no junctions, so every dense point is LANEFOLLOW and step 1 only cuts by distance):
+#   - the route is the closed centreline, anchored at the finish line (the lap's end, mars_scene.FINISH_S) and cut
+#     every CARLA_TARGET_SPACING_M = 52 m around the loop (the last gap before the finish line is shorter);
+#   - stateless instead of popping: the target is the first cut point ahead of the GNSS point's projection along the
+#     centreline that is more than CARLA_TARGET_MIN_M = 4 m away (a point within 4 m would have been popped). CARLA's
+#     planner would keep a point the car passed more than 4 m away from as the target; this one moves on (the only
+#     difference, and only off the centreline);
+#   - returned in the ego frame (x forward, y left, metres) at the GNSS point; adapters/tcp.py flips y to CARLA's right.
+# Route geometry and the ego pose only; like the real agent's GPS target, its lateral value moves with the ego's offset
+# from the centreline (that is what a CARLA target point is). It is computed for every rover but only TCP reads it.
+CARLA_TARGET_SPACING_M = 52.0
+CARLA_TARGET_MIN_M = 4.0
+CARLA_GNSS_BACK_M = 1.4
+
+
+def centreline_point(world, s: float) -> tuple[float, float]:
+    """(x, z) on the centreline at arc length s (linear between the 2 m samples, wrapping around the loop)."""
+    sv, xs, zs = world.s["s"], world.s["x"], world.s["z"]
+    n = world.n
+    s = s % world.length
+    i = int(np.searchsorted(sv, s, side="right")) - 1
+    i = max(0, min(i, n - 1))
+    j = (i + 1) % n
+    s0 = float(sv[i])
+    s1 = float(sv[j]) if j > i else float(world.length)
+    u = 0.0 if s1 <= s0 else (s - s0) / (s1 - s0)
+    return float(xs[i] + (xs[j] - xs[i]) * u), float(zs[i] + (zs[j] - zs[i]) * u)
+
+
+def carla_route_points(world, finish_s: float | None = None) -> list[float]:
+    """Arc lengths of the downsampled route points: the finish line, then every 52 m around the loop."""
+    if finish_s is None:
+        import mars_scene as ms
+        finish_s = ms.FINISH_S
+    k, out = 0, []
+    while k * CARLA_TARGET_SPACING_M < world.length - 1e-9:
+        out.append((finish_s + k * CARLA_TARGET_SPACING_M) % world.length)
+        k += 1
+    return out
+
+
+def carla_target_point(world, car, finish_s: float | None = None) -> list[float]:
+    """The CARLA target point (see above) in the ego frame (x forward, y left), origin at the GNSS mount."""
+    fx, fz = -math.sin(car.yaw), -math.cos(car.yaw)
+    lx, lz = -math.cos(car.yaw), math.sin(car.yaw)
+    gx, gz = car.x - CARLA_GNSS_BACK_M * fx, car.z - CARLA_GNSS_BACK_M * fz
+    s_ego = float(world.project(gx, gz)["s"])
+    best = None
+    for s_k in carla_route_points(world, finish_s):
+        ahead = (s_k - s_ego) % world.length
+        if ahead <= 0.0:
+            continue
+        px, pz = centreline_point(world, s_k)
+        if math.hypot(px - gx, pz - gz) <= CARLA_TARGET_MIN_M:
+            continue
+        if best is None or ahead < best[0]:
+            best = (ahead, px, pz)
+    _, px, pz = best
+    dx, dz = px - gx, pz - gz
+    return [dx * fx + dz * fz, dx * lx + dz * lz]

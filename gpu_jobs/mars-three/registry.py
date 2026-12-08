@@ -6,7 +6,7 @@ Every per-rover fact the job used to hard-code in several files lives here:
   route-command kind and plan layout, and the MODE=single input text.
 infer.py, mars_scene.py, adapters/ and download_weights.sh read it. A new model is a new entry plus an adapter.
 
-  python3 gpu_jobs/mars-three/registry.py names              # djepa ipad sgdrive ltf recogdrive hydra_mdp diffusiondrive
+  python3 gpu_jobs/mars-three/registry.py names              # djepa ipad sgdrive ltf recogdrive hydra_mdp diffusiondrive tcp
   python3 gpu_jobs/mars-three/registry.py expect ROVER|all    # weight paths that must exist (relative to cache/weights)
   python3 gpu_jobs/mars-three/registry.py known               # path<TAB>sha256 of every pinned digest
   python3 gpu_jobs/mars-three/registry.py fetch ROVER|all     # one download line per weight source (see download_weights.sh)
@@ -24,7 +24,10 @@ class CamSpec:
     cropped then resized to width x height; yaw left-positive about body up; forward/up in metres on the body (up is
     above the ground under the car pose). pitch_deg is down-positive about the camera's own right axis (applied after
     yaw); left is a lateral offset in metres. pitch_deg=0 and left=0 render exactly as before they existed.
-    crop_left/crop_right cut 1920-wide columns like crop_top/crop_bottom cut rows (0 = unchanged)."""
+    crop_left/crop_right cut 1920-wide columns like crop_top/crop_bottom cut rows (0 = unchanged).
+    fov_deg > 0 replaces the NAVSIM intrinsics with a CARLA camera: width x height rendered natively, horizontal FOV
+    fov_deg, square pixels, principal point at the image centre (CARLA's K: f = width / (2 tan(fov / 2)),
+    c = (width / 2, height / 2)); the crops must then be 0 (the adapter crops, as the model's own code does)."""
     name: str
     width: int
     height: int
@@ -37,6 +40,7 @@ class CamSpec:
     left: float = 0.0
     crop_left: int = 0
     crop_right: int = 0
+    fov_deg: float = 0.0
 
 
 # ---------------------------------------------------------------- NAVSIM camera rig
@@ -86,7 +90,9 @@ class WeightSource:
 
 @dataclass(frozen=True)
 class PlanSpec:
-    """What the model's planner returns: `poses` poses `dt` seconds apart (first one at dt), in `frame`, with `fields`."""
+    """What the model's planner returns: `poses` poses `dt` seconds apart (first one at dt), in `frame`, with `fields`.
+    fields "xyh" = x, y and heading from the model; "xy" = positions only (the adapter adds a path-tangent heading,
+    plan.derive_heading, marked heading_source='derived_tangent')."""
     frame: str = "navsim_ego"  # x forward, y left, heading left-positive (radians), metres
     poses: int = 8
     dt: float = 0.5
@@ -107,6 +113,7 @@ class RoverSpec:
     plan: PlanSpec = field(default_factory=PlanSpec)
     single_input: str = ""           # MODE=single input description (kept for the manifest)
     lidar: str = ""                  # "" = cameras only; "navsim_merged" = lidar.py's ray-cast NAVSIM merged LiDAR
+    route_target: str = ""           # "" = none; "carla" = the model reads ego["target_point"] (route.carla_target_point)
 
 
 ROVERS: dict[str, RoverSpec] = {
@@ -285,6 +292,34 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,  # cameras[-1] and lidars[-1] only
         spawn_back=16.0,  # no baked hellas.json slot, like ltf
         lidar="navsim_merged",
+    ),
+    # TCP (Trajectory-guided Control Prediction, Wu, Jia et al., NeurIPS 2022), the Bench2Drive release by the TCP
+    # authors' lab (Thinklab-SJTU/Bench2DriveZoo branch tcp/admlp; Xiaosong Jia is a TCP co-first author). The original
+    # OpenDriveLab/TCP never published weights (issue #11). tcp_b2d.ckpt (HF rethinklab/Bench2DriveZoo @140aea58,
+    # card apache-2.0; the GitHub repo LICENSE is CC BY-NC-ND 4.0): ResNet-34 + measurement MLP, GRU waypoint decoder
+    # conditioned on the target point, and a 39-way discrete control head. 288/288 tensors, 26.6M params, epoch 59.
+    "tcp": RoverSpec(
+        name="tcp",
+        adapter="adapters.tcp:TcpAdapter",
+        repo="https://github.com/Thinklab-SJTU/Bench2DriveZoo.git",
+        repo_sha="8a08b07883f10b7d83f6bf5dd475bda91a91c50a",  # branch tcp/admlp (2024-11-02)
+        weights=(WeightSource(kind="hf", subdir="tcp", repo="rethinklab/Bench2DriveZoo", files=("tcp_b2d.ckpt",),
+                              # HF LFS sha256 at revision 140aea58, verified on a full download (319,450,037 bytes)
+                              known_sha256=(("tcp_b2d.ckpt",
+                                             "e6573ff1f8ea910b9a53eddfb68f69cac469bf5bfa253a516578f6126110b4fe"),)),),
+        # tcp_b2d_agent.sensors(): CAM_FRONT x 0.80, CAM_FRONT_LEFT / RIGHT x 0.27 y -/+0.55 yaw -/+55 deg (CARLA: y
+        # right, yaw clockwise), all z 1.60, 1600x900, fov 70, pitch 0. CARLA's vehicle origin is the centre of the car on
+        # the ground, so forward/left/up are taken from the rover pose and the ground under it. Rendered natively;
+        # adapters/tcp.py applies the agent's JPEG q20 round trip, crops (l [:, :1400], f [:, 200:1400], r [:, 200:]),
+        # stitch (4000x900) and bilinear resize to 900x256.
+        cams=(CamSpec("cam_l0", 1600, 900, yaw_deg=55.0, forward=0.27, left=0.55, up=1.60, fov_deg=70.0),
+              CamSpec("cam_f0", 1600, 900, yaw_deg=0.0, forward=0.80, left=0.0, up=1.60, fov_deg=70.0),
+              CamSpec("cam_r0", 1600, 900, yaw_deg=-55.0, forward=0.27, left=-0.55, up=1.60, fov_deg=70.0)),
+        history_frames=1,  # config.seq_len = 1
+        spawn_back=16.0,  # no baked hellas.json slot, like ltf
+        # pred_wp: 4 waypoints 0.5 s apart (Bench2Drive 10 Hz, every 5th frame; gen_tcp_data.py), no heading
+        plan=PlanSpec(poses=4, dt=0.5, fields="xy"),
+        route_target="carla",
     ),
 }
 

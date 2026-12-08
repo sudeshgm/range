@@ -4,7 +4,8 @@
 # What to fetch, where, and the known digests all come from registry.py; this script only runs hf / gdown.
 # (e.g. ROVER=recogdrive: owl10/ReCogDrive-VLM-2B -> weights/recogdrive/vlm, owl10/ReCogDrive-2B-RL -> weights/recogdrive;
 #  ROVER=hydra_mdp: Zzxxxxxxxx/gtrs hydra_mdp_vov.ckpt -> weights/hydra_mdp;
-#  ROVER=diffusiondrive: hustvl/DiffusionDrive diffusiondrive_navsim_88p1_PDMS -> weights/diffusiondrive)
+#  ROVER=diffusiondrive: hustvl/DiffusionDrive diffusiondrive_navsim_88p1_PDMS -> weights/diffusiondrive;
+#  ROVER=tcp: rethinklab/Bench2DriveZoo tcp_b2d.ckpt -> weights/tcp)
 # DRY_RUN=1 prints the download commands and exits (no pip, no network).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"

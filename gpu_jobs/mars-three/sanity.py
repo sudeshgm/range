@@ -16,7 +16,8 @@ Tests (per state unless noted). status is one of pass / warn / fail / info / err
                 plan to < 1e-3 m (the model would be ignoring its cameras)
   lidar_zero    (straight state, rovers with a LiDAR) info only: the plan with an empty cloud vs the ray-cast one;
                 blank_camera keeps the cloud, the mirror test mirrors it (y -> -y)
-  mirror        horizontally flipped frames (ipad: l0 and r0 swapped), mirrored ego (command, v_y, a_y, history),
+  mirror        horizontally flipped frames (ipad: l0 and r0 swapped), mirrored ego (command, v_y, a_y, history,
+                tcp's target point y),
                 plan mirrored back (y -> -y, heading -> -heading) vs the original plan; warn if the end pose differs
                 by more than 1.5 m, or if a strong bend (|y_end| > 3 m) is turned the same way
   command_flip  same frames, command left / straight / right; pass if y_end is ordered left > straight > right and
@@ -25,7 +26,8 @@ Tests (per state unless noted). status is one of pass / warn / fail / info / err
                 x_end >= 4 m
   markers       a small sphere put at known camera-frame points, rendered, found by differencing with the marker-free
                 render; its pixel is compared with (a) the renderer's pinhole, (b) NAVSIM's nominal 1920x1080 camera
-                (f = 1545, c = 960, 560) with the rover's crop and resize, and for ipad (c) the model's own lidar2img
+                (f = 1545, c = 960, 560) with the rover's crop and resize (tcp: CARLA's 1600x900 fov-70 K), and for
+                ipad (c) the model's own lidar2img
                 (the real NAVSIM rig, registry.NAVSIM_RIG, point in the NAVSIM ego frame) plus the pre-step-3 legacy
                 rig for comparison. pass if (a), (b) and, for ipad, (c) agree with the render within 1.5 px
   rig_sensitivity (ipad) plan change vs the NAVSIM rig with the legacy rig (yaw only, translation 0), NAVSIM rotations
@@ -152,7 +154,8 @@ def mirror_ego(ego: dict) -> dict:
     return {"command": route.mirror_navsim4(ego["command"]),
             "velocity": [ego["velocity"][0], -ego["velocity"][1]],
             "acceleration": [ego["acceleration"][0], -ego["acceleration"][1]],
-            "history": [[x, -y, -h] for x, y, h in ego["history"]]}
+            "history": [[x, -y, -h] for x, y, h in ego["history"]],
+            **({"target_point": [ego["target_point"][0], -ego["target_point"][1]]} if "target_point" in ego else {})}
 
 
 def mirror_traj(traj: torch.Tensor) -> torch.Tensor:
@@ -299,7 +302,12 @@ MARKER_POINTS = ((12.0, 0.0, 0.0), (12.0, 2.5, 0.8), (20.0, -3.0, 1.5))  # (alon
 
 
 def navsim_pixel(cam, spec_cam, along: float, left: float, up: float) -> tuple[float, float]:
-    """NAVSIM nominal cam_f0-style pinhole (f = 1545 px, c = (960, 560) on 1920x1080), cropped and resized."""
+    """NAVSIM nominal cam_f0-style pinhole (f = 1545 px, c = (960, 560) on 1920x1080), cropped and resized. For a CARLA
+    camera (registry fov_deg > 0, tcp) the model's own nominal camera instead: CARLA's K for width x height and the
+    horizontal FOV, written out here independently of mars_scene.carla_cam."""
+    if getattr(spec_cam, "fov_deg", 0.0) > 0:
+        f = spec_cam.width / 2.0 / math.tan(spec_cam.fov_deg * math.pi / 360.0)
+        return spec_cam.width / 2.0 + f * (-left / along), spec_cam.height / 2.0 + f * (-up / along)
     src_w = 1920.0 - spec_cam.crop_left - spec_cam.crop_right
     src_h = 1080.0 - spec_cam.crop_top - spec_cam.crop_bottom
     sx, sy = cam.width / src_w, cam.height / src_h
