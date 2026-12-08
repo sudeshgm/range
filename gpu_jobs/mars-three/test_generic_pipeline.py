@@ -92,12 +92,15 @@ def FROZEN_command(trajectory):
 
 
 FROZEN_SPAWN_BACK = {"djepa": 16.0, "ipad": 16.0, "sgdrive": 16.0, "ltf": 16.0, "recogdrive": 16.0,
-                     "hydra_mdp": 16.0}  # plant.ts spawnCars since 57d4cb9
-FROZEN_HISTORY_FRAMES = {"djepa": 2, "ipad": 1, "sgdrive": 4, "ltf": 1, "recogdrive": 1, "hydra_mdp": 1}
+                     "hydra_mdp": 16.0, "diffusiondrive": 16.0}  # plant.ts spawnCars since 57d4cb9
+FROZEN_HISTORY_FRAMES = {"djepa": 2, "ipad": 1, "sgdrive": 4, "ltf": 1, "recogdrive": 1, "hydra_mdp": 1,
+                         "diffusiondrive": 1}
 FROZEN_SHAS = {"djepa": "548bb8215e3aae18e162a0f12f1ba83b4d3eb57e", "ipad": "78f990a20cf07d4eebe301399c1161ce7fdb4b59",
                "sgdrive": "d25cdce3f12e2dc8828d5db6a6add2f5dcad87f8", "ltf": "0811876c274e8b058ab2be9b3dcd4d37bd23f177",
                "recogdrive": "cdf669afb02f0e04dd9c089f4ef5cf4c8d572842",
-               "hydra_mdp": "92a740def80610e4096962d25cc837b21e72ef78"}
+               "hydra_mdp": "92a740def80610e4096962d25cc837b21e72ef78",
+               "diffusiondrive": "9b52ed0ec06b073d82d6f392ab084c7b301c8681"}
+FROZEN_LIDAR = {"diffusiondrive": "navsim_merged"}  # every other rover: cameras only
 FROZEN_PLANS = {"hydra_mdp": (40, 0.1)}  # (poses, dt); every other rover (8, 0.5)
 FROZEN_DIGESTS = {
     "ipad/navsim.ckpt": "aa0c6eb493c9641070829732df51da0ecfc7ace0b0dc974682f241d2594db82d",
@@ -119,7 +122,7 @@ def FROZEN_rover_cams(rover):
                                           ("cam_r0", 1.626, -0.162, 1.525, -55.46, 0.41))]
     if rover == "sgdrive":
         return [nc("cam_f0", 960, 540, forward=1.05)]
-    if rover == "ltf":  # NAVSIM rig; l0/r0 [28:-28, 416:-416], f0 [28:-28], each 4x down
+    if rover in ("ltf", "diffusiondrive"):  # NAVSIM rig; l0/r0 [28:-28, 416:-416], f0 [28:-28], each 4x down
         return [nc("cam_l0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416, yaw_deg=54.90,
                    forward=1.641, left=0.146, up=1.521 + 0.35, pitch_deg=0.84),
                 nc("cam_f0", 480, 256, crop_top=28, crop_bottom=28, yaw_deg=-0.02, forward=1.656, left=-0.012,
@@ -414,8 +417,8 @@ def check_spawn_slots_vs_plant_ts():
 
 
 def test_registry_matches_old():
-    assert registry.names() == ["djepa", "ipad", "sgdrive", "ltf", "recogdrive", "hydra_mdp"]
-    assert list(infer.DEFAULT_ROVERS) == ["djepa", "ipad", "sgdrive", "ltf", "recogdrive", "hydra_mdp"]
+    assert registry.names() == ["djepa", "ipad", "sgdrive", "ltf", "recogdrive", "hydra_mdp", "diffusiondrive"]
+    assert list(infer.DEFAULT_ROVERS) == ["djepa", "ipad", "sgdrive", "ltf", "recogdrive", "hydra_mdp", "diffusiondrive"]
     assert ms.SPAWN_BACK == FROZEN_SPAWN_BACK
     check_spawn_slots_vs_plant_ts()
     assert infer.HISTORY_FRAMES == FROZEN_HISTORY_FRAMES
@@ -425,13 +428,18 @@ def test_registry_matches_old():
         assert spec.repo_sha == FROZEN_SHAS[r], r
         assert (spec.plan.poses, spec.plan.dt) == FROZEN_PLANS.get(r, (8, 0.5)) and spec.route == "navsim4"
         assert spec.plan.frame == "navsim_ego" and spec.plan.fields == "xyh"
+        assert spec.lidar == FROZEN_LIDAR.get(r, ""), r
         assert issubclass(adapter_class(r), Adapter)
         assert adapter_class(r).single is not Adapter.single, r  # MODE=single kept for every rover
     known = registry.known_digests()  # recogdrive's 14 digests are checked in test_recogdrive.py
-    assert {k: v for k, v in known.items() if not k.startswith(("recogdrive/", "hydra_mdp/"))} == FROZEN_DIGESTS
+    assert {k: v for k, v in known.items()
+            if not k.startswith(("recogdrive/", "hydra_mdp/", "diffusiondrive/"))} == FROZEN_DIGESTS
     assert sum(k.startswith("recogdrive/") for k in known) == 14
     assert {k: v for k, v in known.items() if k.startswith("hydra_mdp/")} == {
         "hydra_mdp/hydra_mdp_vov.ckpt": "118a158bd5831b482e72591664021b3961362d240c4081583240888833473e1e"}
+    assert {k: v for k, v in known.items() if k.startswith("diffusiondrive/")} == {
+        "diffusiondrive/diffusiondrive_navsim_88p1_PDMS":
+            "008ffc39cc6c57ff9007025217e601f408818afa036c0bae4e543907993a005b"}
     import adapters.djepa as dj
     import adapters.ipad as ip
     import adapters.sgdrive as sg
@@ -623,7 +631,7 @@ def test_single_dispatch():
             adapter_class(r).single = fn
     assert [c[:2] for c in calls] == [("djepa", "DjepaAdapter"), ("ipad", "IpadAdapter"), ("sgdrive", "SgdriveAdapter"),
                                       ("ltf", "LtfAdapter"), ("recogdrive", "RecogdriveAdapter"),
-                                      ("hydra_mdp", "HydraMdpAdapter")]
+                                      ("hydra_mdp", "HydraMdpAdapter"), ("diffusiondrive", "DiffusiondriveAdapter")]
     assert all(c[2] == "cache" for c in calls)
 
 
@@ -798,7 +806,7 @@ def test_route_cmd_straight_flag():
     def command_in_inputs(rover, inputs):
         if rover == "djepa":
             return inputs["status"][0, :4].tolist()
-        if rover in ("ltf", "recogdrive", "hydra_mdp"):
+        if rover in ("ltf", "recogdrive", "hydra_mdp", "diffusiondrive"):
             return inputs["status_feature"][0, :4].tolist()
         if rover == "ipad":
             return inputs["ego_status"][0, 0, 7:11].tolist()
@@ -923,7 +931,7 @@ def test_route_cmd_turn_profile():
                     inputs = real(frames, ego)
                     if rover == "djepa":
                         seen.append(inputs["status"][0, :4].tolist())
-                    elif rover in ("ltf", "recogdrive", "hydra_mdp"):
+                    elif rover in ("ltf", "recogdrive", "hydra_mdp", "diffusiondrive"):
                         seen.append(inputs["status_feature"][0, :4].tolist())
                     elif rover == "ipad":
                         seen.append(inputs["ego_status"][0, 0, 7:11].tolist())

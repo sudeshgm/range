@@ -43,6 +43,9 @@ class DummyRenderer:
     def render(self, car, cam):  # noqa: ARG002
         return np.zeros((cam.height, cam.width, 3), np.uint8)
 
+    def scan_lidar(self, car):  # noqa: ARG002
+        return np.zeros((0, 3), np.float32)
+
 
 class ReplayExhausted(RuntimeError):
     pass

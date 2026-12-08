@@ -20,6 +20,7 @@ A rover is done only when `gpu_jobs/mars-three/out/manifest.json` says `state: l
 | ltf | `autonomousvision/navsim` v1.1 `TransfuserModel(latent=True)`, l0+f0+r0 stitch `1024x256` | `autonomousvision/navsim_baselines`: `ltf/ltf_seed_0.ckpt` |
 | recogdrive | `xiaomi-research/recogdrive` @cdf669af, official `ReCogDriveAgent.forward` (InternVL3-2B VLM + DiT planner), cam_f0 `1920x1080`, command in the prompt and status | `owl10/ReCogDrive-VLM-2B` (13 files incl. `model.safetensors`), `owl10/ReCogDrive-2B-RL`: `ReCogDrive_Diffusion_Planner_2B_RL.ckpt` |
 | hydra_mdp | `NVlabs/GTRS` @92a740de, official `HydraModel` (agent `hydra_mdp_vov`: V2-99, 16384-path vocabulary), l0+f0+r0 stitch `2048x512`, command in status, 40 poses at 0.1 s | `Zzxxxxxxxx/gtrs`: `hydra_mdp_vov.ckpt` |
+| diffusiondrive | `hustvl/DiffusionDrive` @9b52ed0e, official `V2TransfuserModel` (latent False), l0+f0+r0 stitch `1024x256` + ray-cast NAVSIM LiDAR BEV (`lidar.py`), command in status, 8 poses at 0.5 s | `hustvl/DiffusionDrive`: `diffusiondrive_navsim_88p1_PDMS` |
 
 Drive-JEPA already loaded once, on a gray image, command `[-0.009, 0.0, 1.0]`, commit `7d543ae`. That rover is loaded. Do not rerun it unless the code changes. iPad and SGDrive are not loaded.
 
@@ -38,7 +39,7 @@ GPU Bot commits only `gpu_jobs/mars-three/out/`, message starting `gpu-bot:`. Do
 
 Every rover is one entry in `gpu_jobs/mars-three/registry.py` (official repo + pinned SHA, weights + digests, cameras, history frames, spawn slot, route command, plan format) plus one `adapters/<rover>.py` (`setup`, `load`, `preprocess`, `forward`, `to_plan`, `single`). `infer.py` never branches on the rover. To add a rover: add the registry entry and the adapter, add its checks to `test_generic_pipeline.py`, run `python3 gpu_jobs/mars-three/test_generic_pipeline.py` on CPU, then one GPU job. Nothing in an adapter may produce steer, throttle or brake.
 
-CPU checks before any GPU job: `mars_scene.py --check`, `test_route_command.py`, `test_mars_finish.py`, `test_generic_pipeline.py`, `test_recogdrive.py` (ReCogDrive adapter with the VLM and planner mocked), `test_hydra_mdp.py` (Hydra-MDP preprocess vs the official builder; real-checkpoint CPU forward with `HYDRA_CPU_FORWARD=1`, ~9 GB RAM). If `plant.ts`, `worlds.ts` or `view.ts` change, re-bake `mars/hellas.json` (command in `JOB.md`) or `infer.py` refuses to run. GPU sanity job: `MODE=sanity ROVER=<rover> python3 gpu_jobs/mars-three/infer.py` writes `out/sanity/<rover>.json`.
+CPU checks before any GPU job: `mars_scene.py --check`, `test_route_command.py`, `test_mars_finish.py`, `test_generic_pipeline.py`, `test_recogdrive.py` (ReCogDrive adapter with the VLM and planner mocked), `test_hydra_mdp.py` (Hydra-MDP preprocess vs the official builder; real-checkpoint CPU forward with `HYDRA_CPU_FORWARD=1`, ~9 GB RAM), `test_diffusiondrive.py` (preprocess bit-exact vs the official builder, LiDAR ray model vs a real NAVSIM frame, real-checkpoint CPU forward when the weights are in cache, `DD_CPU_FORWARD=0` skips). If `plant.ts`, `worlds.ts` or `view.ts` change, re-bake `mars/hellas.json` (command in `JOB.md`) or `infer.py` refuses to run. GPU sanity job: `MODE=sanity ROVER=<rover> python3 gpu_jobs/mars-three/infer.py` writes `out/sanity/<rover>.json`.
 
 ## Route command modes (MODE=mars)
 

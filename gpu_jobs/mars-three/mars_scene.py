@@ -643,7 +643,8 @@ def rover_cams(rover: str) -> list[Cam]:
             and upsampled to 1920x1080 (InternVL tiles at 448 px, so detail above 960x540 never reaches the model).
     ltf     l0 | f0 | r0 stitched to 1024x256, each rendered at its 4x-down share (NAVSIM rig)
     recogdrive  cam_f0 1920x1080 file, current frame only, rendered natively (InternVL 4x2 tiles of 448 px)
-    hydra_mdp   l0 | f0 | r0 stitched to 2048x512, each rendered at its 2x-down share (NAVSIM rig)."""
+    hydra_mdp   l0 | f0 | r0 stitched to 2048x512, each rendered at its 2x-down share (NAVSIM rig)
+    diffusiondrive  same cameras as ltf; the LiDAR (RoverSpec.lidar) is lidar.py's ray-cast, see render_frame."""
     if rover not in registry.ROVERS:
         raise ValueError(rover)
     return [navsim_cam(c.name, c.width, c.height, crop_top=c.crop_top, crop_bottom=c.crop_bottom, yaw_deg=c.yaw_deg,
@@ -1112,6 +1113,12 @@ class Renderer:
             t = t + step
         return t_out
 
+    def scan_lidar(self, car: Car) -> np.ndarray:
+        """Ray-cast NAVSIM merged LiDAR (lidar.py) into this world: (N, 3) float32, NAVSIM ego frame."""
+        import lidar
+
+        return lidar.scan(self, car)
+
     def _leaving(self, p, d):
         x1 = self.x0 + (self.nx - 1) * self.res
         z1 = self.z0 + (self.nz - 1) * self.res
@@ -1150,6 +1157,56 @@ class Renderer:
             nrm[win] = g / g.norm(dim=1, keepdim=True)
             col[win] = torch.tensor(p["color"], device=self.device, dtype=torch.float32)
         return best, nrm, col
+
+
+LIDAR_KEY = "lidar_pc"  # frame dict entry: (N, 3) float32 ray-cast NAVSIM merged LiDAR, NAVSIM ego frame (lidar.py)
+
+
+def render_frame(renderer, car: Car, cams: list[Cam], lidar_kind: str = "") -> dict:
+    """One NAVSIM frame: every camera image, plus the synthesized LiDAR cloud when the rover's registry entry asks
+    for one (RoverSpec.lidar)."""
+    frame = {cam.name: renderer.render(car, cam) for cam in cams}
+    if lidar_kind:
+        if lidar_kind != "navsim_merged":
+            raise ValueError(f"unknown lidar kind {lidar_kind!r}")
+        frame[LIDAR_KEY] = renderer.scan_lidar(car)
+    return frame
+
+
+def lidar_bev_image(points: np.ndarray, split: float = 0.2, half: float = 32.0, ppm: int = 4) -> np.ndarray:
+    """Top-down view of a NAVSIM-ego cloud for the saved frames (forward up, left on the left, +-32 m): points above
+    `split` (what the TransFuser BEV histogram reads) white, scaled by count (5 = full); the rest dim grey."""
+    n = int(2 * half * ppm)
+    img = np.zeros((n, n, 3), np.uint8)
+    if len(points):
+        x, y, z = points[:, 0], points[:, 1], points[:, 2]
+        r = np.floor((half - x) * ppm).astype(int)
+        c = np.floor((half - y) * ppm).astype(int)
+        ok = (r >= 0) & (r < n) & (c >= 0) & (c < n)
+        low = ok & (z <= split)
+        img[r[low], c[low]] = 60
+        hi = ok & (z > split)
+        cnt = np.zeros((n, n))
+        np.add.at(cnt, (r[hi], c[hi]), 1)
+        m = cnt > 0
+        img[m] = (80 + 175 * np.minimum(cnt[m], 5) / 5).astype(np.uint8)[:, None]
+    mid = n // 2
+    img[mid - 2:mid + 2, mid - 1:mid + 1] = (255, 60, 40)  # the ego
+    return img
+
+
+def save_frame_images(frame: dict, frames_dir: Path, stem: str, width: int = 384) -> list[str]:
+    """Save a frame's camera PNGs (and the LiDAR as <stem>_lidar_bev.png); returns the file names."""
+    names = []
+    for name, data in frame.items():
+        if name == LIDAR_KEY:
+            dest = frames_dir / f"{stem}_lidar_bev.png"
+            save_png(lidar_bev_image(data), dest)
+        else:
+            dest = frames_dir / f"{stem}_{name}.png"
+            save_png(data, dest, width=width)
+        names.append(dest.name)
+    return names
 
 
 def save_png(img: np.ndarray, path: Path, width: int | None = None) -> None:

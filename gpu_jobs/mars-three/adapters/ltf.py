@@ -70,9 +70,9 @@ def ensure_weights(folder: Path) -> Path:
     return path
 
 
-def _official_source(repo: Path, names: tuple[str, ...]) -> ast.Module:
+def _official_source(repo: Path, names: tuple[str, ...], features_file: Path = FEATURES_FILE) -> ast.Module:
     """Only the named top-level classes / functions of the official transfuser_features.py (no nuplan imports)."""
-    path = repo / FEATURES_FILE
+    path = repo / features_file
     tree = ast.parse(path.read_text(), filename=str(path))
     keep = [n for n in tree.body if isinstance(n, (ast.ClassDef, ast.FunctionDef)) and n.name in names]
     if [n.name for n in keep] != list(names):
@@ -80,18 +80,19 @@ def _official_source(repo: Path, names: tuple[str, ...]) -> ast.Module:
     return ast.Module(body=keep, type_ignores=[])
 
 
-def install_features_module(repo: Path) -> types.ModuleType:
+def install_features_module(repo: Path, features_file: Path = FEATURES_FILE) -> types.ModuleType:
     """transfuser_model imports BoundingBox2DIndex from transfuser_features, which also imports nuplan maps, shapely
     and the dataclasses (training targets only). Load just the official BoundingBox2DIndex class body, and set the
-    index values its @classmethod @property methods return (they do not bind on Python 3.13)."""
-    name = "navsim.agents.transfuser.transfuser_features"
+    index values its @classmethod @property methods return (they do not bind on Python 3.13). features_file: the
+    navsim-relative path of that transfuser_features.py (DiffusionDrive ships its own copy)."""
+    name = ".".join(features_file.with_suffix("").parts)
     mod = types.ModuleType(name)
-    mod.__file__ = str(repo / FEATURES_FILE)
+    mod.__file__ = str(repo / features_file)
     from enum import IntEnum
 
     mod.__dict__["IntEnum"] = IntEnum
-    code = navsim_path._strip_class_properties(ast.unparse(_official_source(repo, ("BoundingBox2DIndex",))),
-                                               mod.__file__)
+    code = navsim_path._strip_class_properties(
+        ast.unparse(_official_source(repo, ("BoundingBox2DIndex",), features_file)), mod.__file__)
     exec(code, mod.__dict__)  # noqa: S102 - the official class body
     idx = mod.BoundingBox2DIndex
     for attr in ("X", "Y", "HEADING", "LENGTH", "WIDTH"):

@@ -12,6 +12,7 @@ CPU Bot does not run this. GPU Bot does. Free only: Kaggle first, then Modal, th
 | `ltf` | Camera-only TransFuser | Latent TransFuser (official NAVSIM v1.1 baseline), ResNet-34, l0+f0+r0 stitch | any T4, alone |
 | `recogdrive` | Vision-language model + diffusion planner | ReCogDrive-2B-RL (InternVL3-2B VLM + DiT planner, DiffGRPO), cam_f0 | T4, alone (~11 GB FP32) |
 | `hydra_mdp` | Score a fixed path vocabulary, pick one | Hydra-MDP (img only, NVlabs GTRS), V2-99, 16384 paths, l0+f0+r0 stitch 2048x512 | T4, alone (~2-3 GB FP32, ~10 GB worst case) |
+| `diffusiondrive` | Truncated diffusion over 20 anchor paths | DiffusionDrive (hustvl, NAVSIM 88.1 PDMS), ResNet-34 TransFuser, l0+f0+r0 stitch 1024x256 + ray-cast LiDAR BEV | any T4, alone (~0.3 GB weights, ~1-2 GB FP32) |
 
 A T4 is 16 GB, FP16 and INT8, and it has no BF16. Cast any BF16 checkpoint to FP16. Do not use FlashAttention. Do not put all three forwards on one card.
 
@@ -60,7 +61,8 @@ MODE=mars STEPS=finish ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # or R
   sgdrive cam_f0 1920x1080 files, 4 history frames; ltf l0[28:-28, 416:-416] | f0[28:-28] | r0[28:-28, 416:-416]
   stitched to 1024x256 (each rendered at its 4x-down share, 272 + 480 + 272); recogdrive one cam_f0 1920x1080 file
   (current frame only, NAVSIM rig, rendered natively: InternVL tiles it 4x2 at 448 px + a thumbnail); hydra_mdp the
-  same l0 | f0 | r0 stitch as ltf at 2048x512 (each rendered at its 2x-down share, 544 + 960 + 544), current frame.
+  same l0 | f0 | r0 stitch as ltf at 2048x512 (each rendered at its 2x-down share, 544 + 960 + 544), current frame;
+  diffusiondrive the ltf stitch at 1024x256 plus a synthesized NAVSIM LiDAR cloud (lidar.py, see DiffusionDrive).
 - Control (NAVSIM style, "Option A"): the model is called at t = 0, 4, 8 s (rows 0, 8, 16; `PLAN_HOLD` poses, default
   8 = the full 4 s plan) from the simulated state at that moment. The 8-pose plan is held, anchored in the world.
   Each 0.5 s row inverts the viewer's plant (slope, drag, rolling, off-road terms, throttle/brake gains, the 0.14 s
@@ -216,3 +218,43 @@ path uses fused SDPA (memory-efficient kernel in FP32, O(N)), so about 2-3 GB wi
 the math kernel the 8 x 16384^2 FP32 scores are 8 GiB, about 10 GB total (CPU peak RSS 9.0 GB): still inside a T4.
 Flash SDPA is disabled (FP16/BF16 only, unused in FP32). Each call logs `cuda_max_mem_gib`. Like ltf, hydra_mdp has
 no baked hellas.json slot and starts on the centreline 16 m before the finish posts (= `SAME_START=1`).
+
+## DiffusionDrive (hustvl, NAVSIM)
+
+```bash
+ROVER=diffusiondrive bash gpu_jobs/mars-three/download_weights.sh   # hustvl/DiffusionDrive diffusiondrive_navsim_88p1_PDMS (730 MB), sha256 checked
+MODE=sanity ROVER=diffusiondrive python3 gpu_jobs/mars-three/infer.py
+ROUTE_CMD=turn MODE=mars STEPS=finish SAME_START=1 ROVER=diffusiondrive python3 gpu_jobs/mars-three/infer.py
+```
+
+Code: hustvl/DiffusionDrive at 9b52ed0e (MIT), agent `navsim/agents/diffusiondrive` (config `diffusiondrive_agent`,
+`latent: False`). Checkpoint `diffusiondrive_navsim_88p1_PDMS` from HF `hustvl/DiffusionDrive` (revision 8e3cc29c,
+sha256 008ffc39...; the HF card says "Non-commercial license"), README navtest PDMS 88.1, 60.7M parameters, epoch 99,
+step 16700. `adapters/diffusiondrive.py` builds the official `V2TransfuserModel` (ResNet-34 image + LiDAR encoders,
+truncated-diffusion `TrajectoryHead`) and loads 763/763 tensors strictly, plan anchors (20 x 8 x 2) included; the
+ImageNet init download is skipped. `diffusers==0.30.3` (+ `huggingface_hub==0.24.7`) is pip-installed `--no-deps` into
+`cache/dddeps` on first use (the repo does not pin it); torch is not touched. Inference = the official
+`compute_trajectory` path: `forward_test` (truncated noise at t=8 around the anchors, 2 DDIM steps, best-scored
+mode). The noise is unseeded upstream; here `torch.manual_seed(0)` before every call, so forwards are reproducible.
+Inputs: `camera_feature` = the ltf stitch (1024x256), `lidar_feature` = the official `_get_lidar_feature` on the
+current cloud (z < 100 m, points above 0.2 m, 2D histogram 256 x 256 over +-32 m, cap 5, / 5, 1 channel),
+`status_feature` = command(4), velocity(2), acceleration(2). Output: 8 poses (x, y, heading) 0.5 s apart, NAVSIM ego
+frame (identity to_plan). Each call logs `lidar_points`, `lidar_bev_cells`, `lidar_bev_sum` and `agents_above_0.5`.
+
+LiDAR (the deviation to read first). There is no camera-only or latent NAVSIM DiffusionDrive: the checkpoint's
+LiDAR encoder takes a real 1-channel BEV and the agent requests the LiDAR sensor. A zero BEV is not an honest input
+(it says "nothing above the ground anywhere"). So `lidar.py` ray-casts the NAVSIM MergedPointCloud geometry into the
+same Mars scene the cameras see (terrain + solids, `Renderer._march`): five sensors (3 x 40 rings, 2 x 20 rings,
+~110k rays, 0.4 deg azimuth, 250 m range) with mount poses, ring elevations and per-ring azimuth coverage fitted to a
+real stationary NAVSIM frame (OpenScene mini log 2021.06.28.16.29.11_veh-38_01415_01821, token 1de570a38c5050fb;
+every real return lies within 0.25 deg of a synthesized ray of its ring; flat-ground ring ranges within 4%). Points are
+in the ego frame like the real cloud (lidar2ego is identity). Not modelled: intensity, motion distortion, dropouts,
+noise. Every call keeps the cloud's digest in provenance and saves `<tag>_stepNN_lidar_bev.png` next to the camera
+PNGs. Sanity adds `lidar_zero` (info): the same frames with an empty cloud, to show how much the plan leans on the
+LiDAR. Known risk: on Mars, terrain that rises more than 0.2 m above the ego's ground plane (the road climbing ahead,
+banks at the sides) lands in the "above" histogram exactly as obstacles would; at the spawn about 5.6k of 65k BEV
+cells are set. That is reported, not tuned away.
+
+Memory (FP32): weights 0.24 GB, inputs tiny; about 1-2 GB with the renderer. CPU forward 0.15 s. The LiDAR scan is
+one extra ray-march of ~110k rays per call (~2.7 s on CPU, cheap on GPU). Like ltf, diffusiondrive has no baked
+hellas.json slot and starts on the centreline 16 m before the finish posts (= `SAME_START=1`).

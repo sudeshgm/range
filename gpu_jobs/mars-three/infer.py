@@ -185,7 +185,7 @@ class MarsRover:
 
 
 # NAVSIM frames each model reads (0.5 s apart, current last): djepa 2, ipad 1, sgdrive 4, ltf 1, recogdrive 1,
-# hydra_mdp 1
+# hydra_mdp 1, diffusiondrive 1 (cameras + LiDAR)
 HISTORY_FRAMES = {name: registry.get(name).history_frames for name in registry.names()}
 
 
@@ -327,15 +327,12 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
             for j in range(k - need + 1, k + 1):
                 j = max(j, 0)       # before t = 0 the rover was parked at its spawn
                 if j not in frame_cache:
-                    frame_cache[j] = {cam.name: renderer.render(snaps[j], cam) for cam in cams}
+                    frame_cache[j] = ms.render_frame(renderer, snaps[j], cams, spec.lidar)
                 history.append(frame_cache[j])
             render_s += time.time() - t1
             saved = []
             if should_save_call(len(calls), every):
-                for name, img in frame_cache[k].items():
-                    dest = frames_dir / f"{tag}_step{k:02d}_{name}.png"
-                    ms.save_png(img, dest, width=384)
-                    saved.append(dest.name)
+                saved = ms.save_frame_images(frame_cache[k], frames_dir, f"{tag}_step{k:02d}")
                 saved_steps.add(k)
             ego = track.status(world, car)
             ego["command"] = route.command_for_mode(rc_mode, spec.route, world, car)
@@ -423,11 +420,9 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     last_k = len(rows) - 1
     if last_k >= 0 and last_k not in saved_steps:
         t1 = time.time()
-        last_frames = {cam.name: renderer.render(car, cam) for cam in cams}
+        last_frames = ms.render_frame(renderer, car, cams, spec.lidar)
         render_s += time.time() - t1
-        for name, img in last_frames.items():
-            dest = frames_dir / f"{tag}_step{last_k:02d}_{name}.png"
-            ms.save_png(img, dest, width=384)
+        ms.save_frame_images(last_frames, frames_dir, f"{tag}_step{last_k:02d}")
         saved_steps.add(last_k)
 
     straight_extra = {} if rc_mode == "route" else {

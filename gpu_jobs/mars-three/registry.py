@@ -6,7 +6,7 @@ Every per-rover fact the job used to hard-code in several files lives here:
   route-command kind and plan layout, and the MODE=single input text.
 infer.py, mars_scene.py, adapters/ and download_weights.sh read it. A new model is a new entry plus an adapter.
 
-  python3 gpu_jobs/mars-three/registry.py names              # djepa ipad sgdrive ltf recogdrive hydra_mdp
+  python3 gpu_jobs/mars-three/registry.py names              # djepa ipad sgdrive ltf recogdrive hydra_mdp diffusiondrive
   python3 gpu_jobs/mars-three/registry.py expect ROVER|all    # weight paths that must exist (relative to cache/weights)
   python3 gpu_jobs/mars-three/registry.py known               # path<TAB>sha256 of every pinned digest
   python3 gpu_jobs/mars-three/registry.py fetch ROVER|all     # one download line per weight source (see download_weights.sh)
@@ -106,6 +106,7 @@ class RoverSpec:
     route: str = "navsim4"           # route.py command kind
     plan: PlanSpec = field(default_factory=PlanSpec)
     single_input: str = ""           # MODE=single input description (kept for the manifest)
+    lidar: str = ""                  # "" = cameras only; "navsim_merged" = lidar.py's ray-cast NAVSIM merged LiDAR
 
 
 ROVERS: dict[str, RoverSpec] = {
@@ -262,6 +263,28 @@ ROVERS: dict[str, RoverSpec] = {
         spawn_back=16.0,  # no baked hellas.json slot, like ltf
         # vocab trajectories: 40 poses, 0.1 s apart (TrajectorySampling(time_horizon=4, interval_length=0.1))
         plan=PlanSpec(poses=40, dt=0.1),
+    ),
+    # DiffusionDrive (hustvl/DiffusionDrive, CVPR 2025; MIT code): TransFuser camera + LiDAR backbone (latent=False)
+    # + truncated-diffusion head (20 anchors, 2 DDIM steps), NAVSIM navtest PDMS 88.1 (README). HF hustvl/DiffusionDrive
+    # revision 8e3cc29c, not gated; the HF card says "Non-commercial license". 60.7M params, 763 tensors, epoch 99,
+    # step 16700. The LiDAR is required (no lidar_latent): lidar.py ray-casts the five NAVSIM LiDARs into the scene.
+    "diffusiondrive": RoverSpec(
+        name="diffusiondrive",
+        adapter="adapters.diffusiondrive:DiffusiondriveAdapter",
+        repo="https://github.com/hustvl/DiffusionDrive.git",
+        repo_sha="9b52ed0ec06b073d82d6f392ab084c7b301c8681",
+        weights=(WeightSource(kind="hf", subdir="diffusiondrive", repo="hustvl/DiffusionDrive",
+                              files=("diffusiondrive_navsim_88p1_PDMS",),
+                              # HF x-linked-etag (sha256) at revision 8e3cc29c, verified on a full download
+                              known_sha256=(("diffusiondrive_navsim_88p1_PDMS",
+                                             "008ffc39cc6c57ff9007025217e601f408818afa036c0bae4e543907993a005b"),)),),
+        # TransfuserFeatureBuilder._get_camera_feature: the LTF stitch (1024x256, each camera 4x down), NAVSIM rig.
+        cams=(navsim_rig_cam("cam_l0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 480, 256, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,  # cameras[-1] and lidars[-1] only
+        spawn_back=16.0,  # no baked hellas.json slot, like ltf
+        lidar="navsim_merged",
     ),
 }
 

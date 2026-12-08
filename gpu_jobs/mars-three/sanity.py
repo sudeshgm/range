@@ -14,6 +14,8 @@ Tests (per state unless noted). status is one of pass / warn / fail / info / err
   determinism   two identical forwards; pass = bit-identical, warn = max diff < 1e-5 m, fail otherwise
   blank_camera  (straight state) black and mid-gray frames: output finite; warn if the plan equals the real-scene
                 plan to < 1e-3 m (the model would be ignoring its cameras)
+  lidar_zero    (straight state, rovers with a LiDAR) info only: the plan with an empty cloud vs the ray-cast one;
+                blank_camera keeps the cloud, the mirror test mirrors it (y -> -y)
   mirror        horizontally flipped frames (ipad: l0 and r0 swapped), mirrored ego (command, v_y, a_y, history),
                 plan mirrored back (y -> -y, heading -> -heading) vs the original plan; warn if the end pose differs
                 by more than 1.5 m, or if a strong bend (|y_end| > 3 m) is turned the same way
@@ -51,6 +53,7 @@ JOB = Path(__file__).resolve().parent
 if str(JOB) not in sys.path:
     sys.path.insert(0, str(JOB))
 
+import lidar  # noqa: E402
 import mars_scene as ms  # noqa: E402
 import registry  # noqa: E402
 import route  # noqa: E402
@@ -70,6 +73,7 @@ CRITERIA = {
     "mirror": f"warn if end-pose xy error > {MIRROR_WARN_M} m or a bend with |y_end| > {STRONG_BEND_M} m turns the same way",
     "command_flip": f"pass if y_end left > straight > right and left - right > {FLIP_MARGIN_M} m",
     "straight_road": f"pass if |y_end| <= {STRAIGHT_Y_M} m, |h_end| <= {STRAIGHT_H_RAD} rad, x_end >= {STRAIGHT_X_M} m",
+    "lidar_zero": "info only (rovers with a LiDAR): plan with the ray-cast cloud vs an empty cloud",
     "markers": f"pass if renderer pinhole, NAVSIM nominal camera and (ipad) the model's NAVSIM rig all match the "
                f"rendered marker within {PIXEL_TOL} px",
 }
@@ -122,13 +126,13 @@ def ego_for(infer_mod, world, st: dict, command: list[float] | None = None) -> d
     return ego
 
 
-def render_frames(renderer, cams, st: dict, need: int) -> list[dict]:
+def render_frames(renderer, cams, st: dict, need: int, lidar_kind: str = "") -> list[dict]:
     cache: dict[int, dict] = {}
     out = []
     for c in st["cars"][-need:]:
         key = id(c)
         if key not in cache:
-            cache[key] = {cam.name: renderer.render(c, cam) for cam in cams}
+            cache[key] = ms.render_frame(renderer, c, cams, lidar_kind)
         out.append(cache[key])
     return out
 
@@ -136,7 +140,8 @@ def render_frames(renderer, cams, st: dict, need: int) -> list[dict]:
 def mirror_frames(frames: list[dict]) -> list[dict]:
     out = []
     for fr in frames:
-        m = {name: np.ascontiguousarray(img[:, ::-1]) for name, img in fr.items()}
+        m = {name: (lidar.mirror(img) if name == ms.LIDAR_KEY else np.ascontiguousarray(img[:, ::-1]))
+             for name, img in fr.items()}
         if "cam_l0" in m and "cam_r0" in m:  # a mirrored left-looking camera is a right-looking one
             m["cam_l0"], m["cam_r0"] = m["cam_r0"], m["cam_l0"]
         out.append(m)
@@ -155,7 +160,22 @@ def mirror_traj(traj: torch.Tensor) -> torch.Tensor:
 
 
 def solid_frames(frames: list[dict], value: int) -> list[dict]:
-    return [{name: np.full_like(img, value) for name, img in fr.items()} for fr in frames]
+    """Blank cameras only; a LiDAR cloud is kept (t_lidar_zero tests the LiDAR separately)."""
+    return [{name: (img if name == ms.LIDAR_KEY else np.full_like(img, value)) for name, img in fr.items()}
+            for fr in frames]
+
+
+def t_lidar_zero(run: "Runner", frames, ego, base: torch.Tensor) -> dict:
+    """Info only (rovers with a LiDAR): the plan with the ray-cast cloud vs with an empty cloud (an all-zero BEV
+    histogram, never used for a result). Shows how much the synthesized LiDAR moves the plan."""
+    cloud = frames[-1][ms.LIDAR_KEY]
+    empty = [{**fr, ms.LIDAR_KEY: np.zeros((0, 3), np.float32)} for fr in frames]
+    plan, prov = run.plan(empty, ego)
+    above = int((cloud[:, 2] > 0.2).sum()) if len(cloud) else 0
+    near = int(((np.abs(cloud[:, 0]) < 32) & (np.abs(cloud[:, 1]) < 32) & (cloud[:, 2] > 0.2)).sum()) if len(cloud) else 0
+    return {"status": "info", "points": int(len(cloud)), "points_above_0.2m": above, "points_above_0.2m_in_bev": near,
+            "max_pose_diff_m": round(max_pose_diff(base, plan), 4), "end_xy_diff_m": round(end_xy_diff(base, plan), 4),
+            "scene_end_pose": end_pose(base), "empty_lidar_end_pose": end_pose(plan), "plan_sha256": prov["plan_sha256"]}
 
 
 # ---------------------------------------------------------------- helpers
@@ -479,7 +499,7 @@ def run_sanity(rover: str, cache: Path, out: Path, *, adapter: Adapter | None = 
     result["max_left_lookahead_lateral_m"] = states[0]["max_left_lookahead_lateral_m"]
     by_name = {}
     for st in states:
-        frames = render_frames(renderer, cams, st, spec.history_frames)
+        frames = render_frames(renderer, cams, st, spec.history_frames, spec.lidar)
         ego = ego_for(infer_mod, world, st)
         base, prov = run.plan(frames, ego)
         if not bool(torch.isfinite(base).all()):
@@ -502,6 +522,8 @@ def run_sanity(rover: str, cache: Path, out: Path, *, adapter: Adapter | None = 
         st, frames, ego, base, prov = by_name["straight"]
         guarded(tests, "blank_camera", lambda: t_blank(run, frames, ego, base))
         guarded(tests, "straight_road", lambda: t_straight(base, st))
+        if spec.lidar:
+            guarded(tests, "lidar_zero", lambda: t_lidar_zero(run, frames, ego, base))
         if rover == "ipad" and not standin:
             guarded(tests, "rig_sensitivity", lambda: t_rig_sensitivity(run, adapter, frames, ego, base))
     guarded(tests, "markers", lambda: t_markers(rover, renderer, world, adapter))
