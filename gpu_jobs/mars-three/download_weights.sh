@@ -2,7 +2,8 @@
 # Direct weight download. No inference. No metric caches. Do not commit the files.
 # ROVER=<name>|all (default all; names come from registry.py). Exits nonzero if any expected file is missing.
 # What to fetch, where, and the known digests all come from registry.py; this script only runs hf / gdown.
-# (e.g. ROVER=recogdrive: owl10/ReCogDrive-VLM-2B -> weights/recogdrive/vlm, owl10/ReCogDrive-2B-RL -> weights/recogdrive)
+# (e.g. ROVER=recogdrive: owl10/ReCogDrive-VLM-2B -> weights/recogdrive/vlm, owl10/ReCogDrive-2B-RL -> weights/recogdrive;
+#  ROVER=hydra_mdp: Zzxxxxxxxx/gtrs hydra_mdp_vov.ckpt -> weights/hydra_mdp)
 # DRY_RUN=1 prints the download commands and exits (no pip, no network).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"

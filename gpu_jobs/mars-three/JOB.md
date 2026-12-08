@@ -11,6 +11,7 @@ CPU Bot does not run this. GPU Bot does. Free only: Kaggle first, then Modal, th
 | `sgdrive` | Vision-language model | SGDrive-2B (InternVL3-2B) plus its small decoder | T4 A, alone |
 | `ltf` | Camera-only TransFuser | Latent TransFuser (official NAVSIM v1.1 baseline), ResNet-34, l0+f0+r0 stitch | any T4, alone |
 | `recogdrive` | Vision-language model + diffusion planner | ReCogDrive-2B-RL (InternVL3-2B VLM + DiT planner, DiffGRPO), cam_f0 | T4, alone (~11 GB FP32) |
+| `hydra_mdp` | Score a fixed path vocabulary, pick one | Hydra-MDP (img only, NVlabs GTRS), V2-99, 16384 paths, l0+f0+r0 stitch 2048x512 | T4, alone (~2-3 GB FP32, ~10 GB worst case) |
 
 A T4 is 16 GB, FP16 and INT8, and it has no BF16. Cast any BF16 checkpoint to FP16. Do not use FlashAttention. Do not put all three forwards on one card.
 
@@ -58,7 +59,8 @@ MODE=mars STEPS=finish ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # or R
   ipad cam_b0/f0/l0/r0 768x432 each (0.4 x 1920x1080, padded to 448, BGR order as the official normalize does);
   sgdrive cam_f0 1920x1080 files, 4 history frames; ltf l0[28:-28, 416:-416] | f0[28:-28] | r0[28:-28, 416:-416]
   stitched to 1024x256 (each rendered at its 4x-down share, 272 + 480 + 272); recogdrive one cam_f0 1920x1080 file
-  (current frame only, NAVSIM rig, rendered natively: InternVL tiles it 4x2 at 448 px + a thumbnail).
+  (current frame only, NAVSIM rig, rendered natively: InternVL tiles it 4x2 at 448 px + a thumbnail); hydra_mdp the
+  same l0 | f0 | r0 stitch as ltf at 2048x512 (each rendered at its 2x-down share, 544 + 960 + 544), current frame.
 - Control (NAVSIM style, "Option A"): the model is called at t = 0, 4, 8 s (rows 0, 8, 16; `PLAN_HOLD` poses, default
   8 = the full 4 s plan) from the simulated state at that moment. The 8-pose plan is held, anchored in the world.
   Each 0.5 s row inverts the viewer's plant (slope, drag, rolling, off-road terms, throttle/brake gains, the 0.14 s
@@ -186,3 +188,31 @@ each call, as for SGDrive. `RECOGDRIVE_DTYPE=fp16` exists but is not the default
 7.4 GB (8.4 GB with lm_head), activations about 2 GB (9 tiles x 1025 ViT tokens, 2800 LLM tokens, eager attention),
 renderer and CUDA context about 1 GB: about 11 GB of the T4's 15 GB. Like ltf, recogdrive has no baked hellas.json
 slot and starts on the centreline 16 m before the finish posts (= `SAME_START=1`).
+
+## Hydra-MDP (img only, NVlabs GTRS)
+
+```bash
+ROVER=hydra_mdp bash gpu_jobs/mars-three/download_weights.sh   # Zzxxxxxxxx/gtrs hydra_mdp_vov.ckpt (953 MB), sha256 checked
+MODE=sanity ROVER=hydra_mdp python3 gpu_jobs/mars-three/infer.py
+ROUTE_CMD=turn MODE=mars STEPS=finish SAME_START=1 ROVER=hydra_mdp python3 gpu_jobs/mars-three/infer.py
+```
+
+Code: NVlabs/GTRS at 92a740de (Apache-2.0), the official Hydra-MDP release (NVlabs/Hydra-MDP has only a README).
+Checkpoint `hydra_mdp_vov.ckpt` from HF `Zzxxxxxxxx/gtrs` (linked from the GTRS README, revision ee629749; the HF card
+states no licence), config `agent=hydra_mdp_vov`, official inference `docs/gtrs_inference.md` (precision 32).
+`adapters/hydra_mdp.py` builds the official `HydraModel` (VoVNet V-99-eSE, 16384-trajectory vocabulary
+`traj_final/16384.npy`, sha256 checked and equal to the checkpoint's copy) and loads 797/797 tensors strictly. The
+V2-99 DD3D init download is skipped (every tensor comes from the checkpoint). Camera only: the agent asks for no
+LiDAR, so none is faked. Inputs: `camera_feature` = l0[28:-28, 416:-416] | f0[28:-28] | r0[28:-28, 416:-416] stitched
+to 2048x512 (ToTensor, RGB in [0, 1]; the cameras are rendered at their 2x-down share so the official resize is the
+identity), current frame only (the model reads `camera_feature[-1]`); `status_feature` = command(4), velocity(2),
+acceleration(2). Output: the argmax vocabulary trajectory, 40 poses (x, y, heading) 0.1 s apart, NAVSIM ego frame
+(identity to_plan; the loop interpolates it at the plan's own dt). Each call logs `selected_index` and the chosen
+path's sub-score probabilities. Trained for NAVSIM v2 (README EPDMS 37.5 on navhard), not the 2024 challenge model.
+
+Memory (FP32): weights 0.33 GB; backbone activations at 512x2048 are small (CPU peak 1.5 GB through the backbone). The
+three decoder layers self-attend over the 16384 vocabulary tokens: on CUDA `nn.MultiheadAttention`'s inference fast
+path uses fused SDPA (memory-efficient kernel in FP32, O(N)), so about 2-3 GB with the renderer; if it fell back to
+the math kernel the 8 x 16384^2 FP32 scores are 8 GiB, about 10 GB total (CPU peak RSS 9.0 GB): still inside a T4.
+Flash SDPA is disabled (FP16/BF16 only, unused in FP32). Each call logs `cuda_max_mem_gib`. Like ltf, hydra_mdp has
+no baked hellas.json slot and starts on the centreline 16 m before the finish posts (= `SAME_START=1`).

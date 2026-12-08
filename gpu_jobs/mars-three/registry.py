@@ -6,7 +6,7 @@ Every per-rover fact the job used to hard-code in several files lives here:
   route-command kind and plan layout, and the MODE=single input text.
 infer.py, mars_scene.py, adapters/ and download_weights.sh read it. A new model is a new entry plus an adapter.
 
-  python3 gpu_jobs/mars-three/registry.py names              # djepa ipad sgdrive ltf recogdrive
+  python3 gpu_jobs/mars-three/registry.py names              # djepa ipad sgdrive ltf recogdrive hydra_mdp
   python3 gpu_jobs/mars-three/registry.py expect ROVER|all    # weight paths that must exist (relative to cache/weights)
   python3 gpu_jobs/mars-three/registry.py known               # path<TAB>sha256 of every pinned digest
   python3 gpu_jobs/mars-three/registry.py fetch ROVER|all     # one download line per weight source (see download_weights.sh)
@@ -236,6 +236,32 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,  # only cameras[-1] is read; the 4 history poses come from ego status
         # No baked hellas.json slot: starts on the centreline 16 m before the finish posts (= SAME_START=1), like ltf.
         spawn_back=16.0,
+    ),
+    # Hydra-MDP (img only), the official NVlabs release inside NVlabs/GTRS (Apache-2.0; NVlabs/Hydra-MDP has only a
+    # README). Checkpoint hydra_mdp_vov.ckpt from HF Zzxxxxxxxx/gtrs (linked from the GTRS README; revision ee629749,
+    # 953 MB, no licence on the HF card): V2-99 backbone, 16384-trajectory vocabulary, NAVSIM v2 sub-score heads,
+    # README EPDMS 37.5 (navhard). epoch 19, step 3920, 83.0M FP32 params, 797 tensors. Camera only (lidar_pc=[]).
+    # Not stepankonev/Hydra-MDP: a third-party re-implementation whose HF repo is missing/private (plan file).
+    "hydra_mdp": RoverSpec(
+        name="hydra_mdp",
+        adapter="adapters.hydra_mdp:HydraMdpAdapter",
+        repo="https://github.com/NVlabs/GTRS.git",
+        repo_sha="92a740def80610e4096962d25cc837b21e72ef78",
+        weights=(WeightSource(kind="hf", subdir="hydra_mdp", repo="Zzxxxxxxxx/gtrs",
+                              files=("hydra_mdp_vov.ckpt",),
+                              # LFS sha256 from the HF API (revision ee629749), verified on a full download
+                              known_sha256=(("hydra_mdp_vov.ckpt",
+                                             "118a158bd5831b482e72591664021b3961362d240c4081583240888833473e1e"),)),),
+        # HydraFeatureBuilder._get_camera_feature: l0[28:-28, 416:-416], f0[28:-28], r0[28:-28, 416:-416],
+        # concatenated (4096x1024) -> cv2.resize (2048, 512). Each camera is rendered directly at its share of the
+        # 2048x512 stitch (l0 544, f0 960, r0 544 wide; all 2x down), at the real NAVSIM rig (NAVSIM_RIG).
+        cams=(navsim_rig_cam("cam_l0", 544, 512, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 960, 512, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 544, 512, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,  # the builder stacks 2 frames, HydraModel.forward reads camera_feature[-1] only
+        spawn_back=16.0,  # no baked hellas.json slot, like ltf
+        # vocab trajectories: 40 poses, 0.1 s apart (TrajectorySampling(time_horizon=4, interval_length=0.1))
+        plan=PlanSpec(poses=40, dt=0.1),
     ),
 }
 
