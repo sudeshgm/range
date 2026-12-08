@@ -184,7 +184,7 @@ class MarsRover:
         return plan.trajectory, extra
 
 
-# NAVSIM frames each model reads (0.5 s apart, current last): djepa 2, ipad 1, sgdrive 4
+# NAVSIM frames each model reads (0.5 s apart, current last): djepa 2, ipad 1, sgdrive 4, ltf 1, recogdrive 1
 HISTORY_FRAMES = {name: registry.get(name).history_frames for name in registry.names()}
 
 

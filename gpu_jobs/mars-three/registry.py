@@ -6,7 +6,7 @@ Every per-rover fact the job used to hard-code in several files lives here:
   route-command kind and plan layout, and the MODE=single input text.
 infer.py, mars_scene.py, adapters/ and download_weights.sh read it. A new model is a new entry plus an adapter.
 
-  python3 gpu_jobs/mars-three/registry.py names              # djepa ipad sgdrive
+  python3 gpu_jobs/mars-three/registry.py names              # djepa ipad sgdrive ltf recogdrive
   python3 gpu_jobs/mars-three/registry.py expect ROVER|all    # weight paths that must exist (relative to cache/weights)
   python3 gpu_jobs/mars-three/registry.py known               # path<TAB>sha256 of every pinned digest
   python3 gpu_jobs/mars-three/registry.py fetch ROVER|all     # one download line per weight source (see download_weights.sh)
@@ -185,6 +185,56 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         # Not in plant.ts's three-car grid (no baked hellas.json slot): mars_scene.spawn_fields puts it on the
         # centreline 16 m before the finish posts, the same pose as SAME_START=1 (and as the three baked slots).
+        spawn_back=16.0,
+    ),
+    # ReCogDrive-2B-RL (xiaomi-research/recogdrive, ICLR 2026; arXiv 2506.08052): ReCogDrive-VLM-2B (InternVL3-2B,
+    # driving-pretrained) + the DiffGRPO diffusion planner, NAVSIM v1 PDMS 90.8. Both HF repos are public, Apache-2.0,
+    # not gated (checked 2026-12-08). VLM revision 16873acc (2,088,982,016 BF16 params, 4.18 GB), planner revision
+    # 7346ede7 (550 MB: 34.3M planner + the GRPO reference policy). Every file's sha256 is pinned, so a changed
+    # remote-code .py fails the download check.
+    "recogdrive": RoverSpec(
+        name="recogdrive",
+        adapter="adapters.recogdrive:RecogdriveAdapter",
+        repo="https://github.com/xiaomi-research/recogdrive.git",
+        repo_sha="cdf669afb02f0e04dd9c089f4ef5cf4c8d572842",
+        weights=(WeightSource(kind="hf", subdir="recogdrive/vlm", repo="owl10/ReCogDrive-VLM-2B",
+                              files=("model.safetensors", "config.json", "configuration_intern_vit.py",
+                                     "configuration_internvl_chat.py", "conversation.py", "modeling_intern_vit.py",
+                                     "modeling_internvl_chat.py", "tokenizer_config.json", "vocab.json", "merges.txt",
+                                     "added_tokens.json", "special_tokens_map.json", "generation_config.json"),
+                              # model.safetensors: LFS sha256 from the HF API; the rest: files at revision 16873acc
+                              known_sha256=(
+                                  ("model.safetensors", "79fb39297e322cd2d3dc68d4f23b86ff85806b336a4d5d0ed5db9b66e4034a3c"),
+                                  ("config.json", "6c7249180e5312db63e2279d06232a920f077157d56491bb59de319ed37c8656"),
+                                  ("configuration_intern_vit.py",
+                                   "22dd687a5f142985407675fc6b1dc688c2ded93e54192543ecf28ef495a6efa8"),
+                                  ("configuration_internvl_chat.py",
+                                   "6524e6deae6c318543d1022a599f011120f5a970eaa25f1118e7f5d0e346710c"),
+                                  ("conversation.py", "b1b9f280e9cb9211e519e2b8071002b57cc742aadb2f49b05fa674ee3c7d83ee"),
+                                  ("modeling_intern_vit.py",
+                                   "1978e330ea5533dda4d1379096aded271fc741347fc48cb4924846b56a2a6a4b"),
+                                  ("modeling_internvl_chat.py",
+                                   "5d8f26ccfeb8434c0bcc295050725add4b2f2b0ffb4d1ab550c877a648386597"),
+                                  ("tokenizer_config.json",
+                                   "23c362651f75758f131d4798dd8fe3afe2c376063f5c514c5df46c20919db82c"),
+                                  ("vocab.json", "87a257b04b17642a0688c98cd1df89c398bda4fee532d6f88b38a659ecb4ac8d"),
+                                  ("merges.txt", "455e0caaa06abffc663e9282dfe71dde07fd1991eaf24146bf08793c4dba4497"),
+                                  ("added_tokens.json", "f2008ed2a42163fdfe6e1942bf8d1e901bb877384c5ad740a8ab7f31f857e91e"),
+                                  ("special_tokens_map.json",
+                                   "1f6bc2d8338493b8e0ad8da35655b592c0bc6d41e1deae60f3c57f21599045f2"),
+                                  ("generation_config.json",
+                                   "69d76e6b0a3b31f0de871f8f5b968957e0532fd9b17214aabf151da4bdbe1804"))),
+                 WeightSource(kind="hf", subdir="recogdrive", repo="owl10/ReCogDrive-2B-RL",
+                              files=("ReCogDrive_Diffusion_Planner_2B_RL.ckpt",),
+                              # LFS sha256 from the HF API, verified on a full download (2026-12-08)
+                              known_sha256=(("ReCogDrive_Diffusion_Planner_2B_RL.ckpt",
+                                             "23fb949b10387efeff87e093703d5faf41b61b9e5ead16d4076661e3c7c08a20"),))),
+        # recogdrive_features (cam_type=single): cameras[-1].cam_f0 1920x1080 file -> internvl load_image (448 tiles,
+        # max 12: 16:9 gives 4x2 tiles of a 1792x896 resize + a thumbnail). Rendered natively at 1920x1080 (the tiles
+        # keep detail up to 1792 px, so a half-size render would lose it) at the real NAVSIM cam_f0 pose.
+        cams=(navsim_rig_cam("cam_f0", 1920, 1080),),
+        history_frames=1,  # only cameras[-1] is read; the 4 history poses come from ego status
+        # No baked hellas.json slot: starts on the centreline 16 m before the finish posts (= SAME_START=1), like ltf.
         spawn_back=16.0,
     ),
 }

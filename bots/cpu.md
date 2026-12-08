@@ -17,6 +17,8 @@ A rover is done only when `gpu_jobs/mars-three/out/manifest.json` says `state: l
 | djepa | `linhanwang/Drive-JEPA` perception-free, ViT-L, `num_keyval=129`, front camera `512x256`, two frames | dataset `LinhanWang/Drive-JEPA`: `drive_jepa_perception_free_agent_vitl.ckpt`, `vitl_merge_3dataset_e50.pt` |
 | ipad | `Kguo-cs/iPad` `PadModel`. Image `1024x256`. Inputs `camera_feature` and `ego_status` | Google Drive folder `1b8HwN4v4mpM-3T7bUYPwvA9jaMTHCEAu` |
 | sgdrive | `LogosIntelligenceLab/SGDrive` class `InternVLChatModel_WM` | `SII-Whaleice/SGDrive`: `stage1/model.safetensors`, `stage2_h20_171.ckpt`, `stage3_rl.ckpt` |
+| ltf | `autonomousvision/navsim` v1.1 `TransfuserModel(latent=True)`, l0+f0+r0 stitch `1024x256` | `autonomousvision/navsim_baselines`: `ltf/ltf_seed_0.ckpt` |
+| recogdrive | `xiaomi-research/recogdrive` @cdf669af, official `ReCogDriveAgent.forward` (InternVL3-2B VLM + DiT planner), cam_f0 `1920x1080`, command in the prompt and status | `owl10/ReCogDrive-VLM-2B` (13 files incl. `model.safetensors`), `owl10/ReCogDrive-2B-RL`: `ReCogDrive_Diffusion_Planner_2B_RL.ckpt` |
 
 Drive-JEPA already loaded once, on a gray image, command `[-0.009, 0.0, 1.0]`, commit `7d543ae`. That rover is loaded. Do not rerun it unless the code changes. iPad and SGDrive are not loaded.
 
@@ -35,7 +37,7 @@ GPU Bot commits only `gpu_jobs/mars-three/out/`, message starting `gpu-bot:`. Do
 
 Every rover is one entry in `gpu_jobs/mars-three/registry.py` (official repo + pinned SHA, weights + digests, cameras, history frames, spawn slot, route command, plan format) plus one `adapters/<rover>.py` (`setup`, `load`, `preprocess`, `forward`, `to_plan`, `single`). `infer.py` never branches on the rover. To add a rover: add the registry entry and the adapter, add its checks to `test_generic_pipeline.py`, run `python3 gpu_jobs/mars-three/test_generic_pipeline.py` on CPU, then one GPU job. Nothing in an adapter may produce steer, throttle or brake.
 
-CPU checks before any GPU job: `mars_scene.py --check`, `test_route_command.py`, `test_mars_finish.py`, `test_generic_pipeline.py`. If `plant.ts`, `worlds.ts` or `view.ts` change, re-bake `mars/hellas.json` (command in `JOB.md`) or `infer.py` refuses to run. GPU sanity job: `MODE=sanity ROVER=<rover> python3 gpu_jobs/mars-three/infer.py` writes `out/sanity/<rover>.json`.
+CPU checks before any GPU job: `mars_scene.py --check`, `test_route_command.py`, `test_mars_finish.py`, `test_generic_pipeline.py`, `test_recogdrive.py` (ReCogDrive adapter with the VLM and planner mocked). If `plant.ts`, `worlds.ts` or `view.ts` change, re-bake `mars/hellas.json` (command in `JOB.md`) or `infer.py` refuses to run. GPU sanity job: `MODE=sanity ROVER=<rover> python3 gpu_jobs/mars-three/infer.py` writes `out/sanity/<rover>.json`.
 
 ## Route command modes (MODE=mars)
 

@@ -640,7 +640,9 @@ def rover_cams(rover: str) -> list[Cam]:
     djepa   drive_jepa_features: cam_f0.image[28:-28] -> cv2.resize (512, 256); current and previous frame
     ipad    pad bev_feature_build: cam_b0, cam_f0, cam_l0, cam_r0 at 1920x1080, RandomScale 0.4 -> 768x432 (pad 448)
     sgdrive sgdrive_features: cam_f0 1920x1080 file per history frame -> internvl load_image. Rendered at half size
-            and upsampled to 1920x1080 (InternVL tiles at 448 px, so detail above 960x540 never reaches the model)."""
+            and upsampled to 1920x1080 (InternVL tiles at 448 px, so detail above 960x540 never reaches the model).
+    ltf     l0 | f0 | r0 stitched to 1024x256, each rendered at its 4x-down share (NAVSIM rig)
+    recogdrive  cam_f0 1920x1080 file, current frame only, rendered natively (InternVL 4x2 tiles of 448 px)."""
     if rover not in registry.ROVERS:
         raise ValueError(rover)
     return [navsim_cam(c.name, c.width, c.height, crop_top=c.crop_top, crop_bottom=c.crop_bottom, yaw_deg=c.yaw_deg,

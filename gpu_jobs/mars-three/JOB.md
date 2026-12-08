@@ -10,6 +10,7 @@ CPU Bot does not run this. GPU Bot does. Free only: Kaggle first, then Modal, th
 | `ipad` | Propose paths, score, pick one | iPad, ResNet-34, camera only | T4 B, shared, not at the same time as Drive-JEPA |
 | `sgdrive` | Vision-language model | SGDrive-2B (InternVL3-2B) plus its small decoder | T4 A, alone |
 | `ltf` | Camera-only TransFuser | Latent TransFuser (official NAVSIM v1.1 baseline), ResNet-34, l0+f0+r0 stitch | any T4, alone |
+| `recogdrive` | Vision-language model + diffusion planner | ReCogDrive-2B-RL (InternVL3-2B VLM + DiT planner, DiffGRPO), cam_f0 | T4, alone (~11 GB FP32) |
 
 A T4 is 16 GB, FP16 and INT8, and it has no BF16. Cast any BF16 checkpoint to FP16. Do not use FlashAttention. Do not put all three forwards on one card.
 
@@ -56,7 +57,8 @@ MODE=mars STEPS=finish ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # or R
 - Cameras (official feature builders): djepa cam_f0 512x256 (crop 28 px top/bottom, current + previous frame);
   ipad cam_b0/f0/l0/r0 768x432 each (0.4 x 1920x1080, padded to 448, BGR order as the official normalize does);
   sgdrive cam_f0 1920x1080 files, 4 history frames; ltf l0[28:-28, 416:-416] | f0[28:-28] | r0[28:-28, 416:-416]
-  stitched to 1024x256 (each rendered at its 4x-down share, 272 + 480 + 272).
+  stitched to 1024x256 (each rendered at its 4x-down share, 272 + 480 + 272); recogdrive one cam_f0 1920x1080 file
+  (current frame only, NAVSIM rig, rendered natively: InternVL tiles it 4x2 at 448 px + a thumbnail).
 - Control (NAVSIM style, "Option A"): the model is called at t = 0, 4, 8 s (rows 0, 8, 16; `PLAN_HOLD` poses, default
   8 = the full 4 s plan) from the simulated state at that moment. The 8-pose plan is held, anchored in the world.
   Each 0.5 s row inverts the viewer's plant (slope, drag, rolling, off-road terms, throttle/brake gains, the 0.14 s
@@ -157,3 +159,30 @@ ImageNet download is skipped (every tensor comes from the checkpoint). No LiDAR:
 backbone replaces it with its learned latent. LTF has no baked hellas.json slot (the viewer's grid has three cars);
 it starts on the centreline 16 m before the finish posts, the same pose as `SAME_START=1`. The web viewer does not
 draw an `ltf` car yet.
+
+## ReCogDrive (ReCogDrive-2B-RL)
+
+```bash
+ROVER=recogdrive bash gpu_jobs/mars-three/download_weights.sh   # owl10/ReCogDrive-VLM-2B (4.18 GB) + owl10/ReCogDrive-2B-RL (550 MB), 14 sha256 checked
+MODE=sanity ROVER=recogdrive python3 gpu_jobs/mars-three/infer.py
+ROUTE_CMD=turn MODE=mars STEPS=finish SAME_START=1 ROVER=recogdrive python3 gpu_jobs/mars-three/infer.py
+```
+
+Code: xiaomi-research/recogdrive at cdf669af (Apache-2.0), the official eval configuration
+(`run_recogdrive_agent_pdm_score_evaluation_2b.sh`: cam_type=single, cache_hidden_state=False, dit_type=small,
+vlm_size=small, ddim, grpo=False). `adapters/recogdrive.py` runs the official `ReCogDriveAgent.forward`,
+`load_image` and `format_number` from the pinned clone's source, the official `RecogDriveBackbone.forward` and
+`ReCogDriveDiffusionPlanner`. Inputs: the current cam_f0 file (1920x1080), 4 history ego poses and the driving command
+in the prompt ("Active navigation command: [TURN LEFT | GO STRAIGHT | TURN RIGHT]"), and
+status_feature = command(4), velocity(2), acceleration(2) into the planner. Output: 8 poses (x, y, heading), 0.5 s
+apart, NAVSIM ego frame (identity to_plan). VLM 685/685 tensors, planner 347/347 (the checkpoint's 347 GRPO
+reference-policy tensors are not built). Dependencies are installed with `--no-deps` into `cache/rcdeps`
+(transformers 4.37.2, timm 0.9.12, diffusers 0.30.3, accelerate 0.34.2; torch untouched).
+
+Deviations, all for the T4: the VLM runs in FP32 (official BF16) with flash attention off (official on), so
+InternVL's own non-flash path is used (eager LLM attention). The unused 2800 x 151682 logits are skipped (the agent
+reads `hidden_states[-1]` only; `RECOGDRIVE_KEEP_LM_HEAD=1` keeps them). The DDIM start noise is seeded (0) before
+each call, as for SGDrive. `RECOGDRIVE_DTYPE=fp16` exists but is not the default. Memory estimate in FP32: weights
+7.4 GB (8.4 GB with lm_head), activations about 2 GB (9 tiles x 1025 ViT tokens, 2800 LLM tokens, eager attention),
+renderer and CUDA context about 1 GB: about 11 GB of the T4's 15 GB. Like ltf, recogdrive has no baked hellas.json
+slot and starts on the centreline 16 m before the finish posts (= `SAME_START=1`).
