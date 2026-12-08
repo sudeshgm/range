@@ -1851,6 +1851,196 @@
           0.0
         ]
       ]
+    },
+    "recogdrive_turn": {
+      "state": "loaded",
+      "mode": "mars",
+      "vlm": "owl10/ReCogDrive-VLM-2B model.safetensors (InternVLChatModel)",
+      "checkpoint": "owl10/ReCogDrive-2B-RL ReCogDrive_Diffusion_Planner_2B_RL.ckpt",
+      "repo_sha": "cdf669afb02f0e04dd9c089f4ef5cf4c8d572842",
+      "weights_matched": {
+        "vlm": "685/685",
+        "planner": "347/347"
+      },
+      "device": "cuda float32, llm eager, flash off",
+      "lm_head": "dropped (agent reads hidden_states[-1] only)",
+      "deps": {
+        "torch": "2.11.0+cu130",
+        "transformers": "4.37.2",
+        "timm": "0.9.12",
+        "diffusers": "0.30.3"
+      },
+      "planner": {
+        "dit": "small",
+        "sampling": "ddim 5 steps",
+        "seed": 0,
+        "weights_matched": "347/347",
+        "skipped": 347,
+        "skipped_old_policy": 347,
+        "compile": "torch.compile (cc), eager on compile error",
+        "ckpt_epoch": 24,
+        "ckpt_global_step": 8325,
+        "pytorch_lightning_version": "2.2.1"
+      },
+      "same_start": true,
+      "spawn": {
+        "x": 178.474026533677,
+        "z": 31.3546775166942,
+        "yaw": 2.79277915718687,
+        "h": 0.205683066444481,
+        "s": 32.0
+      },
+      "call0_command": [
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "input": "rendered Hellas frames (cam_f0 1920x1080), ego status from the simulated plant, route command",
+      "control": "hold the model's 4 s plan, track it per 0.5 s row through the inverted plant, call again every 8 rows",
+      "steps": 97,
+      "dt": 0.5,
+      "plan_hold_rows": 8,
+      "model_calls": 13,
+      "model_call_steps": [
+        0,
+        8,
+        16,
+        24,
+        32,
+        40,
+        48,
+        56,
+        64,
+        72,
+        80,
+        88,
+        96
+      ],
+      "world_json": "dd18519d21f65f9a",
+      "port_check": {
+        "height_max_err": 1.9539925233402755e-13,
+        "index_mismatch": 0,
+        "plant_max_err": 2.842170943040401e-14
+      },
+      "renderer": "torch ray-march on cuda",
+      "look": "nasa",
+      "seconds": {
+        "load": 41.2,
+        "render": 41.0,
+        "forward": 87.4
+      },
+      "distance_m": 30.01,
+      "final_v": 0.0,
+      "on_road": false,
+      "tracking_error_m": {
+        "mean": 2.186,
+        "max": 9.787
+      },
+      "plan_end_first_call": [
+        6.209,
+        -0.4711,
+        -0.2145
+      ],
+      "command": [
+        -1.0,
+        1.0,
+        0.0
+      ],
+      "commands": 97,
+      "finished": false,
+      "stop_reason": "off_road",
+      "route_length_m": 930.364,
+      "need_m": 946.364,
+      "progress_m": 30.0,
+      "lap_time_s": null,
+      "frames": [
+        "frames/recogdrive_turn_step00_cam_f0.png",
+        "frames/recogdrive_turn_step64_cam_f0.png",
+        "frames/recogdrive_turn_step96_cam_f0.png"
+      ],
+      "route_cmd_mode": "turn",
+      "output_tag": "recogdrive_turn",
+      "commands_fed": [
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ]
+      ]
     }
   },
   "rover": "ltf",
