@@ -14,6 +14,7 @@ CPU Bot does not run this. GPU Bot does. Free only: Kaggle first, then Modal, th
 | `hydra_mdp` | Score a fixed path vocabulary, pick one | Hydra-MDP (img only, NVlabs GTRS), V2-99, 16384 paths, l0+f0+r0 stitch 2048x512 | T4, alone (~2-3 GB FP32, ~10 GB worst case) |
 | `diffusiondrive` | Truncated diffusion over 20 anchor paths | DiffusionDrive (hustvl, NAVSIM 88.1 PDMS), ResNet-34 TransFuser, l0+f0+r0 stitch 1024x256 + ray-cast LiDAR BEV | any T4, alone (~0.3 GB weights, ~1-2 GB FP32) |
 | `tcp` | Waypoints + direct control (CARLA) | TCP (Bench2Drive release, Thinklab), ResNet-34, 3 CARLA cams stitched to 900x256, speed + target point + 6-way command; waypoint branch only | any T4, alone (~0.1 GB weights, ~1 GB) |
+| `vad` | Vectorized scene (agents + map) then a plan per command | VAD-Base (hustvl, ICCV 2023, nuScenes), ResNet-50 BEVFormer-style BEV, 6 nuScenes cams 1280x720, 4-keyframe temporal BEV, CAN bus + 3-way command | any T4, alone (0.7 GB weights, ~3.4 GB CPU RSS) |
 
 A T4 is 16 GB, FP16 and INT8, and it has no BF16. Cast any BF16 checkpoint to FP16. Do not use FlashAttention. Do not put all three forwards on one card.
 
@@ -66,6 +67,8 @@ MODE=mars STEPS=finish ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # or R
   diffusiondrive the ltf stitch at 1024x256 plus a synthesized NAVSIM LiDAR cloud (lidar.py, see DiffusionDrive).
   tcp three CARLA cameras (1600x900, fov 70, the Bench2Drive TCP agent's mounts) rendered natively, then the
   agent's JPEG q20 round trip, crops and bilinear resize to one 900x256 image (see TCP).
+  vad six cameras at the real nuScenes rig (CAM_FRONT, FRONT_RIGHT, FRONT_LEFT, BACK, BACK_LEFT, BACK_RIGHT) rendered
+  at 1280x720 with K x 0.8 (the test pipeline's RandomScale 0.8), padded to 736, 4 keyframes 0.5 s apart (see VAD).
 - Control (NAVSIM style, "Option A"): the model is called at t = 0, 4, 8 s (rows 0, 8, 16; `PLAN_HOLD` poses, default
   8 = the full 4 s plan) from the simulated state at that moment. The 8-pose plan is held, anchored in the world.
   Each 0.5 s row inverts the viewer's plant (slope, drag, rolling, off-road terms, throttle/brake gains, the 0.14 s
@@ -300,3 +303,50 @@ are unchanged (8 rows, 4 s).
 Memory (FP32): weights 0.1 GB, CPU sanity peak RSS 0.97 GB including the renderer. Rendering is three 1600x900 cameras
 per call (~7 s per camera on CPU, cheap on GPU). Like ltf, tcp has no baked hellas.json slot and starts on the
 centreline 16 m before the finish posts (= `SAME_START=1`).
+
+## GoalFlow (YvanYin/GoalFlow, CVPR 2025)
+
+**Skipped (2026-12-09): needs LiDAR.** Both released checkpoints (`goalflow_navi_epoch_99-step_132500.ckpt` 1.98 GB,
+`goalflow_traj_epoch_54-step_18260.ckpt` 2.28 GB; code @411fdbda) are V2-99 image + ResNet-34 LiDAR TransFuser
+fusion models: the LiDAR BEV is a required input of both the goal-point (navi) and the trajectory model, and there is
+no camera-only checkpoint. Simulating LiDAR for it was ruled out, so no adapter was written. (The navi checkpoint's
+keys also do not match the released code's module names, `_transfuser_model`, GitHub issue #37.) The downloaded files
+stay in `range-plans/goalflow/` until Sudesh decides; nothing for GoalFlow is in this repo.
+
+## VAD (hustvl/VAD, nuScenes VAD-Base)
+
+```bash
+ROVER=vad bash gpu_jobs/mars-three/download_weights.sh   # Google Drive VAD_base.pth (707 MB, gdown), sha256 checked
+MODE=sanity ROVER=vad python3 gpu_jobs/mars-three/infer.py
+ROUTE_CMD=turn MODE=mars STEPS=finish SAME_START=1 ROVER=vad python3 gpu_jobs/mars-three/infer.py
+```
+
+Code: hustvl/VAD @1688c4b1 (Apache-2.0), config `projects/configs/VAD/VAD_base_stage_2.py`; checkpoint `VAD_base.pth`
+from the README's Google Drive link (id 1FLX-4LVm4z-RskghFbxGuYlcYOQmV5bS, 707,221,363 bytes, sha256 4086547b...; no
+licence stated beyond the repo's), epoch 12, 1062/1062 tensors loaded strictly, 58.4M parameters. Why this checkpoint
+and not Bench2DriveZoo's CARLA VAD: in this config no ego status reaches the planner (`ego_his_encoder=None`,
+`ego_lcf_feat_idx=None`), the CAN bus only aligns the temporal BEV, and the 3-way command only picks one of three
+planned trajectories; no target point, goal or route point exists anywhere in its inputs.
+Runtime: the merged pure-Python `mmcv` of Thinklab-SJTU/Bench2DriveZoo (branch `uniad/vad` @498c1f79, CC BY-NC-ND 4.0;
+its VAD head / transformer / spatial cross-attention files are line-identical to hustvl's), sparse-checked-out to
+`cache/bench2drivezoo-vad` (~11 MB, only `mmcv/`). Nothing is pip-installed and nothing is compiled: compiled
+extension modules and dataset/eval-only imports are empty stubs (listed in the adapter info), the deformable attention
+is mmcv's own PyTorch version on CPU and GPU, run in 2048-query chunks (bit-identical; one piece needs ~6 GB).
+Inputs, as the official test pipeline + `VAD.forward_test` build them (details in `adapters/vad.py`):
+- images: 6 cameras, RGB normalised (mean 123.675/116.28/103.53, std 58.395/57.12/57.375), padded 720 -> 736;
+  lidar2img = K x 0.8 @ inv(cam2ego) @ lidar2ego of the real n015 sample (`registry.NUSCENES_RIG`,
+  `NUSCENES_LIDAR2EGO`), checked against the renderer's own projection in `test_vad.py`.
+- temporal BEV: each call is a fresh 4-keyframe scene (3 previous frames + the current one, 0.5 s apart), run through
+  `forward_test` in order, so prev_bev and the ego-motion deltas are built exactly like inside an official scene; the
+  state is reset between calls (deterministic, no dependence on earlier calls).
+- can_bus (18): the rover's own simulated pose and motion only (`infer.EgoTrack.can_frame`): world position (x, -z,
+  height), body quaternion (yaw, pitch, roll), body acceleration + Mars gravity as an accelerometer would read it,
+  yaw rate, body velocity, patch angle. Only vad gets it (`RoverSpec.ego_can_bus`); NAVSIM rovers' ego is unchanged.
+- command: NAVSIM right -> Right, left -> Left, straight / unknown -> Straight (VAD's own labels: |x| >= 2 m at 3 s).
+Output: `ego_fut_preds[command]`, 6 offsets 0.5 s apart (3 s) of the LiDAR mount in the LiDAR frame, cumulated ->
+lidar2ego -> moved back 0.944 m to the rear axle along the path tangent (segments under 0.25 m keep the previous
+heading) -> NAVSIM ego (x, y, `derived_tangent` heading). All three branch end points, agent / map counts and CUDA
+peak memory are logged per call. Replan interval = min(4 s, 3 s) = 6 rows.
+Memory (FP32): weights 0.23 GB in RAM, CPU peak RSS ~3.4 GB (one 4-frame call ~100 s on 8 CPU threads). On a T4 the
+same path should be well under 16 GB (see the sanity json's `cuda_max_mem_gib`). Not modelled: the nuScenes car's own
+body in the cameras. Like ltf, vad has no baked hellas.json slot and starts 16 m before the finish posts.

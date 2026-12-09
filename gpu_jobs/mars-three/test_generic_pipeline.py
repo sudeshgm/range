@@ -92,18 +92,19 @@ def FROZEN_command(trajectory):
 
 
 FROZEN_SPAWN_BACK = {"djepa": 16.0, "ipad": 16.0, "sgdrive": 16.0, "ltf": 16.0, "recogdrive": 16.0,
-                     "hydra_mdp": 16.0, "diffusiondrive": 16.0, "tcp": 16.0}  # plant.ts spawnCars since 57d4cb9
+                     "hydra_mdp": 16.0, "diffusiondrive": 16.0, "tcp": 16.0, "vad": 16.0}  # plant.ts spawnCars since 57d4cb9
 FROZEN_HISTORY_FRAMES = {"djepa": 2, "ipad": 1, "sgdrive": 4, "ltf": 1, "recogdrive": 1, "hydra_mdp": 1,
-                         "diffusiondrive": 1, "tcp": 1}
+                         "diffusiondrive": 1, "tcp": 1, "vad": 4}
 FROZEN_SHAS = {"djepa": "548bb8215e3aae18e162a0f12f1ba83b4d3eb57e", "ipad": "78f990a20cf07d4eebe301399c1161ce7fdb4b59",
                "sgdrive": "d25cdce3f12e2dc8828d5db6a6add2f5dcad87f8", "ltf": "0811876c274e8b058ab2be9b3dcd4d37bd23f177",
                "recogdrive": "cdf669afb02f0e04dd9c089f4ef5cf4c8d572842",
                "hydra_mdp": "92a740def80610e4096962d25cc837b21e72ef78",
                "diffusiondrive": "9b52ed0ec06b073d82d6f392ab084c7b301c8681",
-               "tcp": "8a08b07883f10b7d83f6bf5dd475bda91a91c50a"}
+               "tcp": "8a08b07883f10b7d83f6bf5dd475bda91a91c50a",
+               "vad": "1688c4b1c3a9e2e7873ca9700ff8058170c0e3c8"}
 FROZEN_LIDAR = {"diffusiondrive": "navsim_merged"}  # every other rover: cameras only
-FROZEN_PLANS = {"hydra_mdp": (40, 0.1), "tcp": (4, 0.5)}  # (poses, dt); every other rover (8, 0.5)
-FROZEN_FIELDS = {"tcp": "xy"}  # every other rover "xyh"
+FROZEN_PLANS = {"hydra_mdp": (40, 0.1), "tcp": (4, 0.5), "vad": (6, 0.5)}  # (poses, dt); every other rover (8, 0.5)
+FROZEN_FIELDS = {"tcp": "xy", "vad": "xy"}  # every other rover "xyh"
 FROZEN_ROUTE_TARGET = {"tcp": "carla"}  # every other rover ""
 FROZEN_DIGESTS = {
     "ipad/navsim.ckpt": "aa0c6eb493c9641070829732df51da0ecfc7ace0b0dc974682f241d2594db82d",
@@ -137,6 +138,15 @@ def FROZEN_rover_cams(rover):
         return [ms.Cam("cam_l0", 1600, 900, f, f, 800.0, 450.0, 55.0, 0.27, 1.60, 0.0, 0.55),
                 ms.Cam("cam_f0", 1600, 900, f, f, 800.0, 450.0, 0.0, 0.80, 1.60, 0.0, 0.0),
                 ms.Cam("cam_r0", 1600, 900, f, f, 800.0, 450.0, -55.0, 0.27, 1.60, 0.0, -0.55)]
+    if rover == "vad":  # real nuScenes rig (n015 sample fd842039...), 1600x900 x 0.8 = 1280x720, K x 0.8, VAD's order
+        return [ms.Cam(n, 1280, 720, fx * 0.8, fx * 0.8, cx * 0.8, cy * 0.8, y, f, u, p, lt)
+                for n, f, lt, u, y, p, fx, cx, cy in (
+                    ("cam_f0", 1.7008, 0.0159, 1.5110, 0.325, 0.323, 1266.417, 816.267, 491.507),
+                    ("cam_r0", 1.5508, -0.4934, 1.4957, -56.397, 0.782, 1260.847, 807.968, 495.334),
+                    ("cam_l0", 1.5239, 0.4946, 1.5093, 55.161, -0.140, 1272.598, 826.615, 479.752),
+                    ("cam_b0", 0.0283, 0.0035, 1.5791, 179.857, -0.959, 809.221, 829.220, 481.778),
+                    ("cam_l2", 1.0357, 0.4848, 1.5910, 108.597, 0.917, 1256.741, 792.113, 492.776),
+                    ("cam_r2", 1.0149, -0.4806, 1.5624, -110.789, 0.932, 1259.514, 807.253, 501.196))]
     if rover == "recogdrive":  # NAVSIM rig cam_f0, native 1920x1080 (the InternVL tiles keep up to 1792 px)
         return [nc("cam_f0", 1920, 1080, yaw_deg=-0.02, forward=1.656, left=-0.012, up=1.523 + 0.35, pitch_deg=1.45)]
     if rover == "hydra_mdp":  # NAVSIM rig; the ltf stitch at 2048x512, each camera 2x down
@@ -425,9 +435,10 @@ def check_spawn_slots_vs_plant_ts():
 
 
 def test_registry_matches_old():
-    assert registry.names() == ["djepa", "ipad", "sgdrive", "ltf", "recogdrive", "hydra_mdp", "diffusiondrive", "tcp"]
+    assert registry.names() == ["djepa", "ipad", "sgdrive", "ltf", "recogdrive", "hydra_mdp", "diffusiondrive", "tcp",
+                                "vad"]
     assert list(infer.DEFAULT_ROVERS) == ["djepa", "ipad", "sgdrive", "ltf", "recogdrive", "hydra_mdp", "diffusiondrive",
-                                          "tcp"]
+                                          "tcp", "vad"]
     assert ms.SPAWN_BACK == FROZEN_SPAWN_BACK
     check_spawn_slots_vs_plant_ts()
     assert infer.HISTORY_FRAMES == FROZEN_HISTORY_FRAMES
@@ -443,12 +454,14 @@ def test_registry_matches_old():
         assert adapter_class(r).single is not Adapter.single, r  # MODE=single kept for every rover
     known = registry.known_digests()  # recogdrive's 14 digests are checked in test_recogdrive.py
     assert {k: v for k, v in known.items()
-            if not k.startswith(("recogdrive/", "hydra_mdp/", "diffusiondrive/", "tcp/"))} == FROZEN_DIGESTS
+            if not k.startswith(("recogdrive/", "hydra_mdp/", "diffusiondrive/", "tcp/", "vad/"))} == FROZEN_DIGESTS
     assert sum(k.startswith("recogdrive/") for k in known) == 14
     assert {k: v for k, v in known.items() if k.startswith("hydra_mdp/")} == {
         "hydra_mdp/hydra_mdp_vov.ckpt": "118a158bd5831b482e72591664021b3961362d240c4081583240888833473e1e"}
     assert {k: v for k, v in known.items() if k.startswith("tcp/")} == {
         "tcp/tcp_b2d.ckpt": "e6573ff1f8ea910b9a53eddfb68f69cac469bf5bfa253a516578f6126110b4fe"}
+    assert {k: v for k, v in known.items() if k.startswith("vad/")} == {
+        "vad/VAD_base.pth": "4086547b921fee23139b09f0b79fd53a8b66dd02dd791ea80454d8237cefe4c4"}
     assert {k: v for k, v in known.items() if k.startswith("diffusiondrive/")} == {
         "diffusiondrive/diffusiondrive_navsim_88p1_PDMS":
             "008ffc39cc6c57ff9007025217e601f408818afa036c0bae4e543907993a005b"}
@@ -644,7 +657,7 @@ def test_single_dispatch():
     assert [c[:2] for c in calls] == [("djepa", "DjepaAdapter"), ("ipad", "IpadAdapter"), ("sgdrive", "SgdriveAdapter"),
                                       ("ltf", "LtfAdapter"), ("recogdrive", "RecogdriveAdapter"),
                                       ("hydra_mdp", "HydraMdpAdapter"), ("diffusiondrive", "DiffusiondriveAdapter"),
-                                      ("tcp", "TcpAdapter")]
+                                      ("tcp", "TcpAdapter"), ("vad", "VadAdapter")]
     assert all(c[2] == "cache" for c in calls)
 
 
@@ -807,8 +820,11 @@ def test_replay_reproducible():
 
 
 def straight_plan(rover: str) -> torch.Tensor:
-    """4 m/s straight ahead in the rover's own raw layout (8 x 0.5 s, hydra_mdp's 40 x 0.1 s, tcp's 4 x 0.5 s x, y)."""
+    """4 m/s straight ahead in the rover's own raw layout (8 x 0.5 s, hydra_mdp's 40 x 0.1 s, tcp's 4 x 0.5 s x, y;
+    vad's 6 x 0.5 s in the LiDAR frame: x right, y forward)."""
     p = registry.get(rover).plan
+    if rover == "vad":
+        return torch.tensor([[[0.0, 4.0 * p.dt * (k + 1)] for k in range(p.poses)]], dtype=torch.float32)
     return torch.tensor([[[4.0 * p.dt * (k + 1), 0.0, 0.0][:len(p.fields)] for k in range(p.poses)]],
                         dtype=torch.float32)
 
@@ -819,6 +835,11 @@ def tcp_command_as_navsim(inputs) -> list[float]:
     six = inputs["state"][0, 3:9].tolist()
     assert sum(six) == 1.0 and six[2] == six[4] == six[5] == 0.0, six
     return [six[0], six[3], six[1], 0.0]
+
+
+def vad_command_as_navsim(inputs) -> list[float]:
+    """vad's (Right, Left, Straight) index read back as NAVSIM: Right -> right, Left -> left, Straight -> straight."""
+    return {0: [0.0, 0.0, 1.0, 0.0], 1: [1.0, 0.0, 0.0, 0.0], 2: [0.0, 1.0, 0.0, 0.0]}[int(inputs["vad_command"][0])]
 
 
 def hold_env(rover: str) -> str:
@@ -842,6 +863,8 @@ def test_route_cmd_straight_flag():
             return list(inputs["ego"]["command"])
         if rover == "tcp":
             return tcp_command_as_navsim(inputs)
+        if rover == "vad":
+            return vad_command_as_navsim(inputs)
         raise AssertionError(rover)
 
     def lap(rover, route_cmd, out):
@@ -909,6 +932,7 @@ def test_route_cmd_straight_flag():
         assert [c["command_fed"] for c in slog["calls"]] == [straight] * n_calls
         assert all(c["ego"]["command"] == straight for c in slog["calls"])
         assert all(("target_point" in c["ego"]) == (rover == "tcp") for c in slog["calls"]), rover
+        assert all(("can_bus_frames" in c["ego"]) == (rover == "vad") for c in slog["calls"]), rover
         assert slog["call0_command"] == straight
     print("  route_cmd: straight flag feeds STRAIGHT to all adapters; default unchanged; separate output names")
 
@@ -969,6 +993,8 @@ def test_route_cmd_turn_profile():
                         seen.append(inputs["ego_status"][0, 0, 7:11].tolist())
                     elif rover == "tcp":
                         seen.append(tcp_command_as_navsim(inputs))
+                    elif rover == "vad":
+                        seen.append(vad_command_as_navsim(inputs))
                     else:
                         seen.append(list(inputs["ego"]["command"]))
                     return inputs

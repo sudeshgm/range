@@ -16,8 +16,8 @@ Tests (per state unless noted). status is one of pass / warn / fail / info / err
                 plan to < 1e-3 m (the model would be ignoring its cameras)
   lidar_zero    (straight state, rovers with a LiDAR) info only: the plan with an empty cloud vs the ray-cast one;
                 blank_camera keeps the cloud, the mirror test mirrors it (y -> -y)
-  mirror        horizontally flipped frames (ipad: l0 and r0 swapped), mirrored ego (command, v_y, a_y, history,
-                tcp's target point y),
+  mirror        horizontally flipped frames (l0/r0, l1/r1, l2/r2 swapped when present), mirrored ego (command, v_y,
+                a_y, history, tcp's target point y, vad's CAN-bus frames),
                 plan mirrored back (y -> -y, heading -> -heading) vs the original plan; warn if the end pose differs
                 by more than 1.5 m, or if a strong bend (|y_end| > 3 m) is turned the same way
   command_flip  same frames, command left / straight / right; pass if y_end is ordered left > straight > right and
@@ -26,7 +26,8 @@ Tests (per state unless noted). status is one of pass / warn / fail / info / err
                 x_end >= 4 m
   markers       a small sphere put at known camera-frame points, rendered, found by differencing with the marker-free
                 render; its pixel is compared with (a) the renderer's pinhole, (b) NAVSIM's nominal 1920x1080 camera
-                (f = 1545, c = 960, 560) with the rover's crop and resize (tcp: CARLA's 1600x900 fov-70 K), and for
+                (f = 1545, c = 960, 560) with the rover's crop and resize (tcp: CARLA's 1600x900 fov-70 K; vad: the
+                nuScenes K x 0.8), and for
                 ipad (c) the model's own lidar2img
                 (the real NAVSIM rig, registry.NAVSIM_RIG, point in the NAVSIM ego frame) plus the pre-step-3 legacy
                 rig for comparison. pass if (a), (b) and, for ipad, (c) agree with the render within 1.5 px
@@ -116,12 +117,15 @@ def build_states(world, rover: str) -> list[dict]:
     return states
 
 
-def ego_for(infer_mod, world, st: dict, command: list[float] | None = None, route_target: str = "") -> dict:
+def ego_for(infer_mod, world, st: dict, command: list[float] | None = None, route_target: str = "",
+            can_bus: bool = False) -> dict:
     car = st["cars"][-1]
-    track = infer_mod.EgoTrack(car, "navsim4", route_target)
+    track = infer_mod.EgoTrack(car, "navsim4", route_target, can_bus)
     track.poses = [(c.x, c.z, c.yaw) for c in st["cars"]]
     track.vel = (st["v"], 0.0)
     track.acc = (0.0, 0.0)
+    if can_bus:  # the kinematic states: constant speed along the centreline, no acceleration, no yaw rate
+        track.can = [track.can_frame(c, (st["v"], 0.0), (0.0, 0.0), 0.0) for c in st["cars"]]
     ego = track.status(world, car)
     if command is not None:
         ego["command"] = list(command)
@@ -144,8 +148,9 @@ def mirror_frames(frames: list[dict]) -> list[dict]:
     for fr in frames:
         m = {name: (lidar.mirror(img) if name == ms.LIDAR_KEY else np.ascontiguousarray(img[:, ::-1]))
              for name, img in fr.items()}
-        if "cam_l0" in m and "cam_r0" in m:  # a mirrored left-looking camera is a right-looking one
-            m["cam_l0"], m["cam_r0"] = m["cam_r0"], m["cam_l0"]
+        for l_, r_ in (("cam_l0", "cam_r0"), ("cam_l1", "cam_r1"), ("cam_l2", "cam_r2")):
+            if l_ in m and r_ in m:  # a mirrored left-looking camera is a right-looking one
+                m[l_], m[r_] = m[r_], m[l_]
         out.append(m)
     return out
 
@@ -155,7 +160,16 @@ def mirror_ego(ego: dict) -> dict:
             "velocity": [ego["velocity"][0], -ego["velocity"][1]],
             "acceleration": [ego["acceleration"][0], -ego["acceleration"][1]],
             "history": [[x, -y, -h] for x, y, h in ego["history"]],
-            **({"target_point": [ego["target_point"][0], -ego["target_point"][1]]} if "target_point" in ego else {})}
+            **({"target_point": [ego["target_point"][0], -ego["target_point"][1]]} if "target_point" in ego else {}),
+            **({"can_bus_frames": [mirror_can_frame(f) for f in ego["can_bus_frames"]], "gravity": ego["gravity"]}
+               if "can_bus_frames" in ego else {})}
+
+
+def mirror_can_frame(f: dict) -> dict:
+    """vad's CAN-bus snapshot in the world mirrored about the global X axis: Y -> -Y, yaw -> -yaw, roll -> -roll,
+    lateral velocity / acceleration and yaw rate negated."""
+    return {"pos": [f["pos"][0], -f["pos"][1], f["pos"][2]], "yaw": -f["yaw"], "pitch": f["pitch"], "roll": -f["roll"],
+            "vel": [f["vel"][0], -f["vel"][1]], "acc": [f["acc"][0], -f["acc"][1]], "yaw_rate": -f["yaw_rate"]}
 
 
 def mirror_traj(traj: torch.Tensor) -> torch.Tensor:
@@ -276,7 +290,8 @@ def t_command_flip(run: Runner, frames, infer_mod, world, st, ego, base: torch.T
             plans[name] = base
         else:
             plans[name], _ = run.plan(frames, ego_for(infer_mod, world, st, cmd,
-                                                      "carla" if "target_point" in ego else ""))
+                                                      "carla" if "target_point" in ego else "",
+                                                      "can_bus_frames" in ego))
     y = {k: float(p[0, -1, 1]) for k, p in plans.items()}
     ordered = y["left"] > y["straight"] > y["right"]
     ok = ordered and (y["left"] - y["right"]) > FLIP_MARGIN_M
@@ -306,6 +321,9 @@ def navsim_pixel(cam, spec_cam, along: float, left: float, up: float) -> tuple[f
     """NAVSIM nominal cam_f0-style pinhole (f = 1545 px, c = (960, 560) on 1920x1080), cropped and resized. For a CARLA
     camera (registry fov_deg > 0, tcp) the model's own nominal camera instead: CARLA's K for width x height and the
     horizontal FOV, written out here independently of mars_scene.carla_cam."""
+    if getattr(spec_cam, "intrinsics", ()):  # vad: the nuScenes camera's own K (registry.NUSCENES_RIG, scaled)
+        fx, fy, cx, cy = spec_cam.intrinsics
+        return cx + fx * (-left / along), cy + fy * (-up / along)
     if getattr(spec_cam, "fov_deg", 0.0) > 0:
         f = spec_cam.width / 2.0 / math.tan(spec_cam.fov_deg * math.pi / 360.0)
         return spec_cam.width / 2.0 + f * (-left / along), spec_cam.height / 2.0 + f * (-up / along)
@@ -509,7 +527,7 @@ def run_sanity(rover: str, cache: Path, out: Path, *, adapter: Adapter | None = 
     by_name = {}
     for st in states:
         frames = render_frames(renderer, cams, st, spec.history_frames, spec.lidar)
-        ego = ego_for(infer_mod, world, st, route_target=spec.route_target)
+        ego = ego_for(infer_mod, world, st, route_target=spec.route_target, can_bus=spec.ego_can_bus)
         base, prov = run.plan(frames, ego)
         if not bool(torch.isfinite(base).all()):
             result["states"][st["name"]] = {"status": "fail", "error": "non-finite plan"}

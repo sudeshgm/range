@@ -6,7 +6,7 @@ Every per-rover fact the job used to hard-code in several files lives here:
   route-command kind and plan layout, and the MODE=single input text.
 infer.py, mars_scene.py, adapters/ and download_weights.sh read it. A new model is a new entry plus an adapter.
 
-  python3 gpu_jobs/mars-three/registry.py names              # djepa ipad sgdrive ltf recogdrive hydra_mdp diffusiondrive tcp
+  python3 gpu_jobs/mars-three/registry.py names              # djepa ipad sgdrive ltf recogdrive hydra_mdp diffusiondrive tcp vad
   python3 gpu_jobs/mars-three/registry.py expect ROVER|all    # weight paths that must exist (relative to cache/weights)
   python3 gpu_jobs/mars-three/registry.py known               # path<TAB>sha256 of every pinned digest
   python3 gpu_jobs/mars-three/registry.py fetch ROVER|all     # one download line per weight source (see download_weights.sh)
@@ -27,7 +27,9 @@ class CamSpec:
     crop_left/crop_right cut 1920-wide columns like crop_top/crop_bottom cut rows (0 = unchanged).
     fov_deg > 0 replaces the NAVSIM intrinsics with a CARLA camera: width x height rendered natively, horizontal FOV
     fov_deg, square pixels, principal point at the image centre (CARLA's K: f = width / (2 tan(fov / 2)),
-    c = (width / 2, height / 2)); the crops must then be 0 (the adapter crops, as the model's own code does)."""
+    c = (width / 2, height / 2)); the crops must then be 0 (the adapter crops, as the model's own code does).
+    intrinsics = (fx, fy, cx, cy) replaces both with an explicit pinhole at width x height (nuScenes cameras, vad);
+    the crops must be 0 and fov_deg 0."""
     name: str
     width: int
     height: int
@@ -41,6 +43,7 @@ class CamSpec:
     crop_left: int = 0
     crop_right: int = 0
     fov_deg: float = 0.0
+    intrinsics: tuple[float, ...] = ()  # (fx, fy, cx, cy) in output pixels at width x height; rendered natively, no crops
 
 
 # ---------------------------------------------------------------- NAVSIM camera rig
@@ -74,10 +77,43 @@ def navsim_rig_cam(name: str, width: int, height: int, **kw) -> CamSpec:
                    left=left, **kw)
 
 
+# ---------------------------------------------------------------- nuScenes camera rig (vad)
+# Source: a real nuScenes keyframe, the calibration in open-mmlab/mmdetection3d tests/data/nuscenes/nus_info.pkl
+# (sample fd8420396768425eabec9bdddf7e64b6, log n015-2018-08-02-17-16-37+0800; the n015 car's calibrated_sensor
+# records, CAM_FRONT translation 1.70079, 0.01595, 1.51096 as in the nuScenes devkit issue #691 printout). nuScenes ego
+# frame = centre of the rear axle projected to the ground, x forward, y left, z up, so "up" is the height above the
+# ground directly. Rotations from cam2ego: yaw (left+) and pitch (down+) of the optical axis; roll is ignored (all six
+# |roll| < 0.7 deg). Intrinsics [fx, fy, cx, cy] on the native 1600x900 image.
+#   name (VAD/nuScenes order)    ours     forward  left    up      yaw_deg  pitch_deg  fx        fy        cx       cy
+NUSCENES_RIG = {
+    "CAM_FRONT":       ("cam_f0", 1.7008, 0.0159, 1.5110, 0.325, 0.323, 1266.417, 1266.417, 816.267, 491.507),
+    "CAM_FRONT_RIGHT": ("cam_r0", 1.5508, -0.4934, 1.4957, -56.397, 0.782, 1260.847, 1260.847, 807.968, 495.334),
+    "CAM_FRONT_LEFT":  ("cam_l0", 1.5239, 0.4946, 1.5093, 55.161, -0.140, 1272.598, 1272.598, 826.615, 479.752),
+    "CAM_BACK":        ("cam_b0", 0.0283, 0.0035, 1.5791, 179.857, -0.959, 809.221, 809.221, 829.220, 481.778),
+    "CAM_BACK_LEFT":   ("cam_l2", 1.0357, 0.4848, 1.5910, 108.597, 0.917, 1256.741, 1256.741, 792.113, 492.776),
+    "CAM_BACK_RIGHT":  ("cam_r2", 1.0149, -0.4806, 1.5624, -110.789, 0.932, 1259.514, 1259.514, 807.253, 501.196),
+}
+# LIDAR_TOP -> ego of the same sample (VAD's BEV, boxes and plan are in this LiDAR frame: x right, y forward, z up)
+NUSCENES_LIDAR2EGO = ((0.002033, 0.999704, 0.024242, 0.943713),
+                      (-0.999981, 0.002176, -0.005849, 0.0),
+                      (-0.0059, -0.024229, 0.999689, 1.84023),
+                      (0.0, 0.0, 0.0, 1.0))
+
+
+def nuscenes_rig_cam(channel: str, scale: float) -> CamSpec:
+    """CamSpec at the real nuScenes pose of `channel`, rendered at scale x 1600x900 with the intrinsics scaled the same
+    way (= mmcv RandomScaleImageMultiViewImage on the lidar2img and the image)."""
+    name, fwd, left, up, yaw, pitch, fx, fy, cx, cy = NUSCENES_RIG[channel]
+    w, h = int(1600 * scale), int(900 * scale)
+    return CamSpec(name, w, h, yaw_deg=yaw, forward=fwd, up=up, pitch_deg=pitch, left=left,
+                   intrinsics=(fx * scale, fy * scale, cx * scale, cy * scale))
+
+
 @dataclass(frozen=True)
 class WeightSource:
     """kind 'hf': `hf download repo files --repo-type repo_type --local-dir cache/weights/<subdir>`.
-    kind 'gdrive_folder': `gdown --folder <url> -O cache/weights/<subdir>` unless `sentinel` is already non-empty."""
+    kind 'gdrive_folder': `gdown --folder <url> -O cache/weights/<subdir>` unless `sentinel` is already non-empty.
+    kind 'gdrive_file': `gdown <url> -O cache/weights/<subdir>/<files[0]>` unless that file is already non-empty."""
     kind: str
     subdir: str
     files: tuple[str, ...]
@@ -114,6 +150,7 @@ class RoverSpec:
     single_input: str = ""           # MODE=single input description (kept for the manifest)
     lidar: str = ""                  # "" = cameras only; "navsim_merged" = lidar.py's ray-cast NAVSIM merged LiDAR
     route_target: str = ""           # "" = none; "carla" = the model reads ego["target_point"] (route.carla_target_point)
+    ego_can_bus: bool = False        # True = ego["can_bus_frames"]: pose + motion per history frame (vad's nuScenes CAN bus)
 
 
 ROVERS: dict[str, RoverSpec] = {
@@ -321,6 +358,34 @@ ROVERS: dict[str, RoverSpec] = {
         plan=PlanSpec(poses=4, dt=0.5, fields="xy"),
         route_target="carla",
     ),
+    # VAD (Vectorized scene representation for Autonomous Driving, Jiang, Chen et al., ICCV 2023), the official
+    # nuScenes VAD-Base (hustvl/VAD README: R50, L2 0.72 m, collision 0.22 %). Config projects/configs/VAD/
+    # VAD_base_stage_2.py from hustvl/VAD (Apache-2.0) at the pinned SHA; checkpoint VAD_base.pth from the README's Google
+    # Drive link (707,221,363 bytes). The model code runs from Bench2DriveZoo's merged mmcv/mmdet/mmdet3d library (branch
+    # uniad/vad, CC BY-NC-ND 4.0), whose VAD head / transformer / BEVFormer modules are line-identical to hustvl/VAD's
+    # (adapters/vad.py). Cameras + CAN bus + the 3-way driving command only: ego_his_encoder None, ego_lcf_feat_idx None
+    # in the config, and the command only picks one of the three planned trajectories.
+    "vad": RoverSpec(
+        name="vad",
+        adapter="adapters.vad:VadAdapter",
+        repo="https://github.com/hustvl/VAD.git",
+        repo_sha="1688c4b1c3a9e2e7873ca9700ff8058170c0e3c8",
+        weights=(WeightSource(kind="gdrive_file", subdir="vad", files=("VAD_base.pth",),
+                              url="https://drive.google.com/uc?id=1FLX-4LVm4z-RskghFbxGuYlcYOQmV5bS",
+                              # verified on a full download (707,221,363 bytes)
+                              known_sha256=(("VAD_base.pth",
+                                             "4086547b921fee23139b09f0b79fd53a8b66dd02dd791ea80454d8237cefe4c4"),)),),
+        # The six nuScenes cameras in VAD's order (CAM_FRONT, FRONT_RIGHT, FRONT_LEFT, BACK, BACK_LEFT, BACK_RIGHT) at
+        # the real nuScenes poses (NUSCENES_RIG), rendered at the test pipeline's RandomScale 0.8: 1280x720, K x 0.8.
+        cams=tuple(nuscenes_rig_cam(ch, 0.8) for ch in NUSCENES_RIG),
+        # queue_length 4 (3 previous keyframes + the current one, 0.5 s apart): see adapters/vad.py
+        history_frames=4,
+        spawn_back=16.0,  # no baked hellas.json slot, like ltf
+        route="navsim4",  # adapters/vad.py maps the NAVSIM one-hot onto VAD's (Right, Left, Straight)
+        # ego_fut_preds: 6 offsets 0.5 s apart (3 s), x right / y forward in the LiDAR frame, no heading
+        plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
+        ego_can_bus=True,
+    ),
 }
 
 
@@ -354,6 +419,8 @@ def fetch_lines(rover: str = "all") -> list[str]:
                 lines.append("\t".join(["hf", spec.name, w.subdir, w.repo, w.repo_type, *w.files]))
             elif w.kind == "gdrive_folder":
                 lines.append("\t".join(["gdrive_folder", spec.name, w.subdir, w.url, w.sentinel]))
+            elif w.kind == "gdrive_file":
+                lines.append("\t".join(["gdrive_file", spec.name, w.subdir, w.url, w.files[0]]))
             else:
                 raise SystemExit(f"{spec.name}: unknown weight source kind {w.kind!r}")
     return lines

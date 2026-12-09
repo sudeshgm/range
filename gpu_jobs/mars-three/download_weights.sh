@@ -5,7 +5,8 @@
 # (e.g. ROVER=recogdrive: owl10/ReCogDrive-VLM-2B -> weights/recogdrive/vlm, owl10/ReCogDrive-2B-RL -> weights/recogdrive;
 #  ROVER=hydra_mdp: Zzxxxxxxxx/gtrs hydra_mdp_vov.ckpt -> weights/hydra_mdp;
 #  ROVER=diffusiondrive: hustvl/DiffusionDrive diffusiondrive_navsim_88p1_PDMS -> weights/diffusiondrive;
-#  ROVER=tcp: rethinklab/Bench2DriveZoo tcp_b2d.ckpt -> weights/tcp)
+#  ROVER=tcp: rethinklab/Bench2DriveZoo tcp_b2d.ckpt -> weights/tcp;
+#  ROVER=vad: hustvl/VAD README Google Drive VAD_base.pth -> weights/vad)
 # DRY_RUN=1 prints the download commands and exits (no pip, no network).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
@@ -40,6 +41,10 @@ while IFS=$'\t' read -r kind name subdir a b rest; do
     gdrive_folder)  # a=folder url b=sentinel file
       if [ ! -s "$W/$subdir/$b" ]; then
         run gdown --folder --remaining-ok "$a" -O "$W/$subdir" || { echo "FAILED: $name download" >&2; fail=1; }
+      fi ;;
+    gdrive_file)  # a=file url b=file name
+      if [ ! -s "$W/$subdir/$b" ]; then
+        run gdown "$a" -O "$W/$subdir/$b" || { echo "FAILED: $name download" >&2; fail=1; }
       fi ;;
     *) echo "unknown weight source $kind for $name" >&2; fail=1 ;;
   esac

@@ -82,15 +82,30 @@ class EgoTrack:
     """Ego status from the simulated plant: body-frame velocity (last tick), acceleration over the last step, and
     poses at the previous NAVSIM frames (0.5 s apart) in the current ego frame (x forward, y left, heading left+)."""
 
-    def __init__(self, car, route_kind: str = "navsim4", route_target: str = "") -> None:
+    def __init__(self, car, route_kind: str = "navsim4", route_target: str = "", can_bus: bool = False) -> None:
         self.route_kind = route_kind  # registry RoverSpec.route: which command encoding status() reports
         # registry RoverSpec.route_target: "" (every NAVSIM rover) = no target point at all, the status dict is the
         # NAVSIM one (command, velocity, acceleration, history); "carla" (tcp only) adds ego["target_point"]
         self.route_target = route_target
+        # registry RoverSpec.ego_can_bus (vad only): also keep one CAN-bus snapshot per history frame (can_frame);
+        # off for every other rover, whose status dict stays exactly the NAVSIM one
+        self.can_bus = can_bus
         self.poses = [(car.x, car.z, car.yaw)] * 4  # parked at spawn before t=0
         self.vel = (0.0, 0.0)
         self.vel_prev_step = (0.0, 0.0)
         self.yaw_rate = 0.0
+        if can_bus:
+            self.can = [self.can_frame(car, (0.0, 0.0), (0.0, 0.0), 0.0)] * 4
+
+    @staticmethod
+    def can_frame(car, vel, acc, yaw_rate: float) -> dict:
+        """The rover's own pose and motion at one frame, what a nuScenes CAN-bus pose message + ego_pose carry (no
+        route or road information): position in a fixed world frame (X = world x, Y = -world z, Z = height; right
+        handed, Z up), yaw of the body x axis in that frame (left-positive, = car.yaw + pi/2), body pitch (nose up+)
+        and roll (left side up+), body-frame velocity and acceleration (x forward, y left) and yaw rate (left+)."""
+        return {"pos": [car.x, -car.z, car.h], "yaw": math.remainder(car.yaw + math.pi / 2, 2 * math.pi),
+                "pitch": car.pitch, "roll": car.roll, "vel": [vel[0], vel[1]], "acc": [acc[0], acc[1]],
+                "yaw_rate": yaw_rate}
 
     def tick(self, before: tuple[float, float, float], car, dt: float) -> None:
         fx, fz, lx, lz = -math.sin(car.yaw), -math.cos(car.yaw), -math.cos(car.yaw), math.sin(car.yaw)
@@ -102,6 +117,8 @@ class EgoTrack:
         self.acc = ((self.vel[0] - self.vel_prev_step[0]) / step_dt, self.vel[0] * self.yaw_rate)
         self.vel_prev_step = self.vel
         self.poses = self.poses[1:] + [(car.x, car.z, car.yaw)]
+        if self.can_bus:
+            self.can = self.can[1:] + [self.can_frame(car, self.vel, self.acc, self.yaw_rate)]
 
     def status(self, world, car) -> dict:
         fx, fz, lx, lz = -math.sin(car.yaw), -math.cos(car.yaw), -math.cos(car.yaw), math.sin(car.yaw)
@@ -119,6 +136,11 @@ class EgoTrack:
             ego["target_point"] = route.carla_target_point(world, car)
         elif self.route_target:
             raise SystemExit(f"route_target={self.route_target!r}: unknown")
+        if self.can_bus:
+            # vad only: one snapshot per history frame (oldest first, current last) + the world's gravity (what an
+            # accelerometer adds to the vertical axis). Ego pose and motion only, nothing about the road.
+            ego["can_bus_frames"] = [dict(f) for f in self.can]
+            ego["gravity"] = float(world.g)
         return ego
 
 
@@ -196,7 +218,7 @@ class MarsRover:
 
 
 # NAVSIM frames each model reads (0.5 s apart, current last): djepa 2, ipad 1, sgdrive 4, ltf 1, recogdrive 1,
-# hydra_mdp 1, diffusiondrive 1 (cameras + LiDAR), tcp 1
+# hydra_mdp 1, diffusiondrive 1 (cameras + LiDAR), tcp 1, vad 4 (queue_length)
 HISTORY_FRAMES = {name: registry.get(name).history_frames for name in registry.names()}
 
 
@@ -295,7 +317,7 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     spawn = {"x": car.x, "z": car.z, "yaw": car.yaw, "h": car.h, "s": car.prevS}
     call0_command = route.command_for_mode(rc_mode, spec.route, world, car)
     start_x, start_z = car.x, car.z
-    track = EgoTrack(car, spec.route, spec.route_target)
+    track = EgoTrack(car, spec.route, spec.route_target, spec.ego_can_bus)
     t0 = time.time()
     if planner is None:
         model = MarsRover(rover, cache)
@@ -366,7 +388,11 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
                 "ego": {"command": ego["command"], "velocity": [round(v, 3) for v in ego["velocity"]],
                             "acceleration": [round(v, 3) for v in ego["acceleration"]],
                             **({"target_point": [round(v, 3) for v in ego["target_point"]]}
-                               if spec.route_target else {})},
+                               if spec.route_target else {}),
+                            **({"can_bus_frames": [{k_: (round(v_, 4) if isinstance(v_, float) else
+                                                         [round(x_, 4) for x_ in v_]) for k_, v_ in f_.items()}
+                                                   for f_ in ego["can_bus_frames"]], "gravity": ego["gravity"]}
+                               if spec.ego_can_bus else {})},
                 "raw_plan": [[round(v, 4) for v in pose] for pose in trajectory[0].tolist()],
                 "world_plan": [[round(v, 3) for v in ego_to_world(anchor, pose)] for pose in trajectory[0].tolist()],
                 "rows": [], "frames": saved, **extra,

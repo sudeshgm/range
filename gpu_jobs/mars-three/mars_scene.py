@@ -645,6 +645,14 @@ def carla_cam(c) -> Cam:
                c.pitch_deg, c.left)
 
 
+def intrinsics_cam(c) -> Cam:
+    """registry.CamSpec with explicit intrinsics (fx, fy, cx, cy) at width x height (nuScenes cameras): rendered whole."""
+    if c.crop_top or c.crop_bottom or c.crop_left or c.crop_right or c.fov_deg:
+        raise ValueError(f"{c.name}: a camera with explicit intrinsics takes no crops and no fov_deg")
+    fx, fy, cx, cy = c.intrinsics
+    return Cam(c.name, c.width, c.height, fx, fy, cx, cy, c.yaw_deg, c.forward, c.up, c.pitch_deg, c.left)
+
+
 def rover_cams(rover: str) -> list[Cam]:
     """The rover's cameras from registry.py (RoverSpec.cams), built with navsim_cam:
     djepa   drive_jepa_features: cam_f0.image[28:-28] -> cv2.resize (512, 256); current and previous frame
@@ -655,10 +663,11 @@ def rover_cams(rover: str) -> list[Cam]:
     recogdrive  cam_f0 1920x1080 file, current frame only, rendered natively (InternVL 4x2 tiles of 448 px)
     hydra_mdp   l0 | f0 | r0 stitched to 2048x512, each rendered at its 2x-down share (NAVSIM rig)
     diffusiondrive  same cameras as ltf; the LiDAR (RoverSpec.lidar) is lidar.py's ray-cast, see render_frame.
-    tcp     three CARLA cameras (1600x900, fov 70; Bench2Drive TCP agent rig), built with carla_cam."""
+    tcp     three CARLA cameras (1600x900, fov 70; Bench2Drive TCP agent rig), built with carla_cam.
+    vad     the six nuScenes cameras at the real nuScenes rig, 1280x720 (RandomScale 0.8), built with intrinsics_cam."""
     if rover not in registry.ROVERS:
         raise ValueError(rover)
-    return [carla_cam(c) if c.fov_deg > 0 else navsim_cam(c.name, c.width, c.height, crop_top=c.crop_top, crop_bottom=c.crop_bottom, yaw_deg=c.yaw_deg,
+    return [intrinsics_cam(c) if c.intrinsics else carla_cam(c) if c.fov_deg > 0 else navsim_cam(c.name, c.width, c.height, crop_top=c.crop_top, crop_bottom=c.crop_bottom, yaw_deg=c.yaw_deg,
                        forward=c.forward, up=c.up, pitch_deg=c.pitch_deg, left=c.left,
                        crop_left=c.crop_left, crop_right=c.crop_right)
             for c in registry.get(rover).cams]
