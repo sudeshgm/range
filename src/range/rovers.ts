@@ -12,6 +12,7 @@ export const ROVER_NAMES: Record<string, string> = {
   hydra_mdp: "Hydra-MDP",
   diffusiondrive: "DiffusionDrive",
   tcp: "TCP",
+  vad: "VAD",
 };
 
 /** Suffix on the trace key -> what the UI prints. An unsuffixed key is the route-rule lap. */
