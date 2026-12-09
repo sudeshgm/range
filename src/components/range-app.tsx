@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { GameHandle } from "@/range/game";
-import type { CameraMode, DriverId, HudState, WorldId } from "@/range/types";
+import type { CameraMode, DriverId, HudDriver, HudState, WorldId } from "@/range/types";
 import { VLA_LINES } from "@/range/vla";
 
 const WORLDS: { id: WorldId; label: string }[] = [
@@ -13,6 +13,7 @@ const CAMERAS: { id: CameraMode; label: string }[] = [
   { id: "chase", label: "Chase" },
   { id: "onboard", label: "Onboard" },
   { id: "high", label: "High" },
+  { id: "field", label: "Field" },
 ];
 
 export function RangeApp() {
@@ -23,6 +24,7 @@ export function RangeApp() {
   const [hud, setHud] = useState<HudState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
+  const [filter, setFilter] = useState("all");
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -50,7 +52,13 @@ export function RangeApp() {
     };
   }, []);
 
+  const worldId = hud?.worldId;
+  useEffect(() => setFilter("all"), [worldId]);
   const selected = hud?.cars.find((car) => car.id === hud.selected) ?? hud?.cars[0];
+  const MODE_ORDER = ["route-rule", "straight", "turn"];
+  const modes = [...new Set((hud?.cars ?? []).filter((c) => c.isTrace && c.mode).map((c) => c.mode))].sort(
+    (a, b) => (MODE_ORDER.indexOf(a) + 1 || 99) - (MODE_ORDER.indexOf(b) + 1 || 99),
+  );
 
   return (
     <main className="grid h-dvh grid-rows-[auto_minmax(0,1fr)_auto] bg-bg text-fg md:grid-cols-[minmax(0,1fr)_22rem] md:grid-rows-[auto_minmax(0,1fr)]">
@@ -171,26 +179,76 @@ export function RangeApp() {
           </div>
         </dl>
 
-        <ol className="flex flex-col">
+        {hud?.cars.some((car) => car.isTrace) ? (
+          <div className="flex flex-wrap items-center gap-2" aria-label="Which laps to show">
+            {[
+              { id: "all", label: "All laps", match: () => true },
+              ...modes.map((m) => ({ id: m, label: m, match: (c: HudDriver) => c.mode === m })),
+            ].map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                data-lap-filter={f.id}
+                aria-pressed={filter === f.id}
+                className={`min-h-9 rounded-full border px-3 text-xs ${filter === f.id ? "border-brass text-fg" : "border-line text-muted"}`}
+                onClick={() => {
+                  setFilter(f.id);
+                  gameRef.current?.setShown(f.id === "all" ? null : (hud?.cars ?? []).filter(f.match).map((c) => c.id));
+                }}
+              >
+                {f.label}
+              </button>
+            ))}
+            {[1, 4, 16].map((x) => (
+              <button
+                key={x}
+                type="button"
+                data-speed={x}
+                aria-pressed={hud.speed === x}
+                className={`min-h-9 rounded-full border px-3 text-xs ${hud.speed === x ? "border-brass text-fg" : "border-line text-muted"}`}
+                onClick={() => gameRef.current?.setSpeed(x)}
+              >
+                {x}×
+              </button>
+            ))}
+            <button
+              type="button"
+              aria-pressed={hud.labels}
+              className={`min-h-9 rounded-full border px-3 text-xs ${hud.labels ? "border-brass text-fg" : "border-line text-muted"}`}
+              onClick={() => gameRef.current?.setLabels(!hud.labels)}
+            >
+              Labels
+            </button>
+          </div>
+        ) : null}
+
+        <ol className="flex flex-col" aria-label="Rover legend" data-legend>
           {(hud?.cars ?? []).map((car) => (
-            <li key={car.id}>
+            <li key={car.id} className={car.visible ? "" : "opacity-40"}>
               <button
                 type="button"
                 data-driver={car.id}
                 aria-pressed={hud?.selected === car.id}
-                className={`grid w-full grid-cols-[auto_1fr_auto] items-center gap-3 border-t border-line py-3 text-left ${hud?.selected === car.id ? "text-fg" : "text-muted"}`}
+                className={`grid w-full grid-cols-[auto_1fr_auto] items-center gap-3 border-t border-line py-2 text-left ${hud?.selected === car.id ? "text-fg" : "text-muted"}`}
                 onClick={() => gameRef.current?.select(car.id as DriverId)}
               >
-                <span className="swatch" />
+                <span
+                  className="h-3 w-3 rounded-full"
+                  style={{ background: car.color, boxShadow: hud?.selected === car.id ? `0 0 0 2px ${car.color}55` : "none" }}
+                />
                 <span>
                   <span className="block text-sm text-fg">
-                    {car.place}. {car.name}
+                    {car.isTrace ? car.label : `${car.place}. ${car.name}`}
                   </span>
-                  <span className="block text-xs text-muted">{car.note}</span>
+                  <span className="block text-xs text-muted">
+                    {car.isTrace
+                      ? (car.recorded ?? "no recorded result in this file")
+                      : car.note}
+                  </span>
                 </span>
                 <span className="text-right text-sm tabular-nums text-fg">
-                  <span className="block">{Math.round(car.speed)}</span>
-                  <span className="block text-xs text-muted">{car.gap}</span>
+                  <span className="block">{car.isTrace ? `${Math.round(car.progress)} m` : Math.round(car.speed)}</span>
+                  <span className="block text-xs text-muted">{car.isTrace ? `${Math.round(car.speed)} km/h` : car.gap}</span>
                 </span>
               </button>
             </li>

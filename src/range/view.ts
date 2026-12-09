@@ -202,6 +202,10 @@ function box(w: number, h: number, d: number, mat: THREE.Material, x: number, y:
   return mesh;
 }
 
+function clamp01(v: number, lo: number, hi: number) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
 export class CourseView {
   readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -213,6 +217,9 @@ export class CourseView {
   private cars = new Map<DriverId, ReturnType<typeof makeVehicle>>();
   private vehicleTemplates = new Map<string, THREE.Group>();
   private spin = new Map<DriverId, number>();
+  /** Trace rovers beyond DRIVERS (ltf, hydra_mdp_turn, ...): id -> paint. */
+  private extraCars = new Map<DriverId, number>();
+  private hidden = new Set<DriverId>();
   private focus = new THREE.Vector3();
   private look = new THREE.Vector3();
   private desired = new THREE.Vector3();
@@ -909,7 +916,31 @@ export class CourseView {
     const s = Math.sin(this.orbitYaw);
     const ox = -b.fx * c + b.lx * s;
     const oz = -b.fz * c + b.lz * s;
-    if (mode === "onboard") {
+    if (mode === "field") {
+      // Frame every visible rover: look straight down the course from above their centroid.
+      let cx = 0;
+      let cz = 0;
+      let n = 0;
+      for (const car of cars) {
+        if (this.hidden.has(car.id)) continue;
+        cx += car.x;
+        cz += car.z;
+        n++;
+      }
+      if (n === 0) {
+        cx = focus.x;
+        cz = focus.z;
+        n = 1;
+      }
+      cx /= n;
+      cz /= n;
+      let spread = 0;
+      for (const car of cars) if (!this.hidden.has(car.id)) spread = Math.max(spread, Math.hypot(car.x - cx, car.z - cz));
+      const lift = clamp01(14 + spread * 1.7, 22, 900);
+      this.desired.set(cx + ox * lift * 0.55, ground(cx, cz) + lift, cz + oz * lift * 0.55);
+      this.camera.position.lerp(this.desired, 1 - Math.exp(-dt * 2.5));
+      this.camera.lookAt(cx, ground(cx, cz), cz);
+    } else if (mode === "onboard") {
       const fx = b.fx * c + b.lx * s;
       const fz = b.fz * c + b.lz * s;
       this.desired.set(focus.x + b.fx * 0.4, focus.h + 1.25, focus.z + b.fz * 0.4);
@@ -1330,14 +1361,38 @@ export class CourseView {
     const kind = this.vehicleKind(world);
     const template = this.vehicleTemplates.get(kind);
     const fallback = kind === "truck" ? "suv" : kind;
-    for (const d of DRIVERS) {
+    const all: { id: DriverId; paint: number }[] = [...DRIVERS.map((d) => ({ id: d.id, paint: d.paint }))];
+    if (world.id === "hellas") for (const [id, paint] of this.extraCars) all.push({ id, paint });
+    for (const d of all) {
       const prev = this.cars.get(d.id);
       if (prev) this.stage.remove(prev.group);
       const built = template ? this.fromTemplate(template, d.paint, kind === "rover" ? 0.12 : 0.62) : makeVehicle(d.paint, fallback);
       this.stage.add(built.group);
+      built.group.visible = !this.hidden.has(d.id);
       this.cars.set(d.id, built);
       if (!this.spin.has(d.id)) this.spin.set(d.id, 0);
     }
+  }
+
+  /** Mount a rover for every trace key the built-in drivers do not cover. */
+  ensureCars(extra: { id: DriverId; paint: number }[]) {
+    const fresh = extra.some((e) => !this.extraCars.has(e.id));
+    for (const e of extra) this.extraCars.set(e.id, e.paint);
+    if (fresh && this.world && this.ready) this.mountCars(this.world);
+  }
+
+  setHidden(ids: DriverId[]) {
+    this.hidden = new Set(ids);
+    for (const [id, built] of this.cars) built.group.visible = !this.hidden.has(id);
+  }
+
+  /** CSS-pixel position over the canvas of a point above a car (call after render). */
+  project(x: number, y: number, z: number): { x: number; y: number; ok: boolean } {
+    const v = new THREE.Vector3(x, y, z).project(this.camera);
+    const el = this.renderer.domElement;
+    const w = el.clientWidth || 1280;
+    const h = el.clientHeight || 720;
+    return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, ok: v.z > -1 && v.z < 1 };
   }
 
   private splitPackedWheels(root: THREE.Object3D) {

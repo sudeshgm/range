@@ -297,7 +297,6 @@ export function scoreForecast(car: Car, time: number) {
 export function spawnCars(world: World): Car[] {
   const order: DriverId[] =
     world.id === "hellas" ? ["djepa", "ipad", "sgdrive"] : ["jepa", "vla", "safety", "apex"];
-  const lineS = 48;
   const slots =
     order.length === 3
       ? [
@@ -311,8 +310,16 @@ export function spawnCars(world: World): Car[] {
           { back: 16, lat: -2.15 },
           { back: 16, lat: 2.15 },
         ];
-  return order.map((id, i) => {
-    const slot = slots[i]!;
+  return order.map((id, i) => placeCar(world, id, slots[i]!));
+}
+
+export function spawnRover(world: World, id: DriverId): Car {
+  return placeCar(world, id, { back: 16, lat: 0 });
+}
+
+function placeCar(world: World, id: DriverId, slot: { back: number; lat: number }): Car {
+  const lineS = 48;
+  {
     const target = (lineS - slot.back + world.length) % world.length;
     let best = 0;
     let bestD = Infinity;
@@ -356,7 +363,7 @@ export function spawnCars(world: World): Car[] {
       prevS: s.s,
       bite: 0,
     };
-  });
+  }
 }
 
 export function updateProgress(car: Car, world: World, time: number) {

@@ -1,7 +1,7 @@
-import { DRIVERS } from "./drivers";
+import { driverById, isTraceRover } from "./drivers";
 import { act } from "./policies";
-import { forecast, resolveSolids, scoreForecast, separateCars, spawnCars, stepCar, updateProgress, type Car } from "./plant";
-import type { Command, DriverId, TraceFile, WorldId } from "./types";
+import { forecast, resolveSolids, scoreForecast, separateCars, spawnCars, spawnRover, stepCar, updateProgress, type Car } from "./plant";
+import type { Command, DriverId, LapMeta, TraceFile, WorldId } from "./types";
 import { buildWorld, type World } from "./worlds";
 
 export type Race = {
@@ -13,8 +13,7 @@ export type Race = {
   log: Record<DriverId, [number, number, number][]>;
 };
 
-const IDS: DriverId[] = ["jepa", "vla", "safety", "apex", "djepa", "ipad", "sgdrive"];
-const MARS_MODELS: DriverId[] = ["djepa", "ipad", "sgdrive"];
+const SCRIPTED: DriverId[] = ["jepa", "vla", "safety", "apex"];
 
 function blankLog(): Record<DriverId, [number, number, number][]> {
   return { jepa: [], vla: [], safety: [], apex: [], djepa: [], ipad: [], sgdrive: [] };
@@ -41,20 +40,39 @@ export function parseTrace(data: unknown, world: WorldId): { trace: TraceFile | 
   if (typeof rec.dt !== "number" || rec.dt <= 0) return { trace: null, note: "Trace needs a positive dt." };
   if (!rec.cars || typeof rec.cars !== "object") return { trace: null, note: "Trace needs a cars map." };
   const cars: TraceFile["cars"] = {};
-  for (const id of IDS) {
-    const rows = rec.cars[id];
+  const laps: Record<DriverId, LapMeta> = {};
+  const rawLaps = (rec as { laps?: unknown }).laps;
+  // Hellas traces may carry any rover key (ltf, hydra_mdp_turn, ...). Other courses only take their own drivers.
+  const ids = rec.world === "hellas" ? Object.keys(rec.cars) : SCRIPTED;
+  for (const id of ids) {
+    const rows = (rec.cars as Record<string, unknown>)[id];
     if (!rows) continue;
     if (!Array.isArray(rows) || rows.some((r) => !Array.isArray(r) || r.length < 3)) {
       return { trace: null, note: `Actions for ${id} should be [steer, throttle, brake] rows.` };
     }
-    cars[id] = rows.map((r) => [Number(r[0]), Number(r[1]), Number(r[2])]);
+    cars[id] = (rows as number[][]).map((r) => [Number(r[0]), Number(r[1]), Number(r[2])]);
+    const meta = rawLaps && typeof rawLaps === "object" ? (rawLaps as Record<string, unknown>)[id] : null;
+    if (meta && typeof meta === "object") laps[id] = meta as LapMeta;
   }
   if (Object.keys(cars).length === 0) return { trace: null, note: "No driver actions in that file." };
   const trace: TraceFile = { world: rec.world, dt: rec.dt, cars };
+  if (Object.keys(laps).length) trace.laps = laps;
   if (rec.world !== world) {
     return { trace, note: `This trace is for ${rec.world}. Switch the course to use it.` };
   }
   return { trace, note: "Trace in the plant. These are recorded actions, not poses." };
+}
+
+/** Put a trace in the race. On Hellas every rover key in it gets a car at the same start; keys the grid has no slot for are added. */
+export function attachTrace(race: Race, trace: TraceFile | null, note: string | null) {
+  race.trace = trace;
+  race.traceNote = note;
+  if (!trace || race.world.id !== "hellas" || trace.world !== "hellas") return;
+  for (const id of Object.keys(trace.cars)) {
+    if (race.cars.some((c) => c.id === id)) continue;
+    race.cars.push(spawnRover(race.world, id));
+    race.log[id] ??= [];
+  }
 }
 
 function traceCommand(race: Race, id: DriverId): Command | null {
@@ -79,13 +97,13 @@ export function tick(race: Race, dt: number, manual: { id: DriverId; cmd: Comman
     const fromTrace = traceCommand(race, car.id);
     const overridden = Boolean(manual && manual.id === car.id);
     const human = overridden && manual!.human !== false;
-    const waiting = race.world.id === "hellas" && MARS_MODELS.includes(car.id) && !fromTrace && !human;
+    const waiting = race.world.id === "hellas" && isTraceRover(car.id) && !fromTrace && !human;
     const cmd = overridden
       ? manual!.cmd
       : waiting
         ? { steer: 0, throttle: 0, brake: 1 }
         : (fromTrace ?? act(car, race.world, dt, race.time));
-    const meta = DRIVERS.find((d) => d.id === car.id)!;
+    const meta = driverById(car.id);
     const know = human ? true : meta.knowsGround && !fromTrace;
     const g = know ? race.world.g : 9.81;
     const mu = know ? (car.onRoad ? race.world.muRoad : race.world.muOff) : 0.9;
@@ -96,7 +114,7 @@ export function tick(race: Race, dt: number, manual: { id: DriverId; cmd: Comman
     }
     stepCar(car, race.world, cmd, dt, human);
     updateProgress(car, race.world, race.time);
-    race.log[car.id].push([
+    (race.log[car.id] ??= []).push([
       Number(cmd.steer.toFixed(3)),
       Number(cmd.throttle.toFixed(3)),
       Number(cmd.brake.toFixed(3)),
@@ -111,8 +129,7 @@ export function resetRace(race: Race) {
   const trace = race.trace;
   const note = race.traceNote;
   const next = createRace(race.world.id);
-  next.trace = trace;
-  next.traceNote = note;
+  attachTrace(next, trace, note);
   race.world = next.world;
   race.cars = next.cars;
   race.time = 0;

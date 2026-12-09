@@ -3,13 +3,13 @@
 //   node --experimental-strip-types --import ./scripts/mars-world/register.mjs scripts/mars-world/replay.ts \
 //     gpu_jobs/mars-three/out/trace.json
 import { readFileSync } from "node:fs";
-import { createRace, parseTrace, tick } from "../../src/range/simulate.ts";
+import { attachTrace, createRace, parseTrace, tick } from "../../src/range/simulate.ts";
 
 const file = process.argv[2] ?? "gpu_jobs/mars-three/out/trace.json";
 const parsed = parseTrace(JSON.parse(readFileSync(file, "utf8")), "hellas");
 if (!parsed.trace) throw new Error(parsed.note);
 const race = createRace("hellas");
-race.trace = parsed.trace;
+attachTrace(race, parsed.trace, parsed.note);
 const dt = parsed.trace.dt;
 const steps = Math.max(...Object.values(parsed.trace.cars).map((r) => r!.length));
 const out: Record<string, { step: number; x: number; z: number; yaw: number; v: number }[]> = {};

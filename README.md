@@ -48,6 +48,25 @@ They do not share a card. SGDrive takes one T4. The other two share the second T
 
 The request lives in [gpu_jobs/mars-three/JOB.md](gpu_jobs/mars-three/JOB.md). A CPU bot reads `STATUS.md` and does not run the models. GPU Bot is the only one that does, and only on a free card.
 
+## Watching every committed lap
+
+`public/traces/hellas-laps.json` holds every lap in `gpu_jobs/mars-three/out/trace.json` (actions) joined with the results in
+`out/manifest.json`. Hellas loads it on start, falls back to the older `hellas.json`, and puts one rover per lap on the same
+start. Each rover carries a floating label, `<model> · <mode>` (Hydra-MDP · turn, SGDrive · route-rule, Drive-JEPA · straight),
+and the legend lists colour, label, the recorded result (progress of the 946 m lap and why it stopped) and live progress.
+All laps / route-rule / straight / turn filter what is drawn; Field is a camera that frames every shown rover; 1× 4× 16× set
+the playback speed. Click a rover in the legend to follow it.
+
+After new GPU Bot laps land, refresh the file:
+
+```bash
+node scripts/mars-world/build-laps.mjs      # reads out/trace.json + out/manifest.json, writes public/traces/hellas-laps.json
+npm run dev                                 # http://localhost:8080, Hellas
+```
+
+Model names live in one table, `src/range/rovers.ts` (`ROVER_NAMES`). A key with no entry is shown as its raw key, and
+`npm test` fails if a rover in `registry.py` has no name.
+
 ## A real model on a T4
 
 The GPU field sends the selected car's onboard picture and its speed to a machine with a T4. That machine answers with steer, throttle, and brake. Until it answers, the car keeps the policy it already has.

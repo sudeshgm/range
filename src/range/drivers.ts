@@ -1,3 +1,4 @@
+import { roverLabel } from "./rovers";
 import type { DriverId } from "./types";
 
 export type DriverMeta = {
@@ -121,8 +122,18 @@ export const DRIVERS: DriverMeta[] = [
   },
 ];
 
+/** The four scripted drivers. Everything else on Hellas is a rover that only moves when a trace drives it. */
+export const SCRIPTED_IDS: DriverId[] = ["jepa", "vla", "safety", "apex"];
+
+export function isTraceRover(id: DriverId): boolean {
+  return !SCRIPTED_IDS.includes(id);
+}
+
+/** A rover key that is not in DRIVERS (ltf, hydra_mdp_turn, ...) plans like the other camera-only rovers. */
 export function driverById(id: DriverId): DriverMeta {
   const found = DRIVERS.find((d) => d.id === id);
-  if (!found) throw new Error(`unknown driver ${id}`);
-  return found;
+  if (found) return found;
+  const base = DRIVERS.find((d) => d.id === "djepa")!;
+  const { label } = roverLabel(id);
+  return { ...base, id, name: label, note: "Waits for a GPU Bot trace.", paint: 0x8a8f94 };
 }
