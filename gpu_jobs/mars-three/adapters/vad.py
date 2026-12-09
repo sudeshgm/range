@@ -314,12 +314,12 @@ def import_official(lib: Path) -> dict:
             del sys.modules[name]
     if str(lib) not in sys.path:
         sys.path.insert(0, str(lib))
-    addict = "builtin"
+    addict_source = "builtin"  # a string: it goes into adapter_info (JSON), so the module must not take this name
     try:
-        import addict  # noqa: F401
+        import addict as _addict  # noqa: F401
     except ImportError:
         sys.modules["addict"] = _addict_standin()
-        addict = "standin"
+        addict_source = "standin"
     finder = _LibFinder(lib)
     sys.meta_path.append(finder)
     with warnings.catch_warnings():
@@ -344,7 +344,7 @@ def import_official(lib: Path) -> dict:
     _IMPORT_INFO.update({"lib": str(lib), "build_model": models.build_model, "Config": mmcv.utils.Config,
                          "LiDARInstance3DBoxes": structures.LiDARInstance3DBoxes,
                          "stubbed_modules": sorted({s if s.startswith("mmcv") else s.split(".")[0] for s in finder.stubbed}),
-                         "msda_patched": len(patched), "addict": addict})
+                         "msda_patched": len(patched), "addict": addict_source})
     return _IMPORT_INFO
 
 

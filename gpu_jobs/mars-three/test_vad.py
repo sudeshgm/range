@@ -157,6 +157,9 @@ def test_msda_chunking_exact():
     a = V._TorchMSDA.impl(value, shapes, loc, w)
     b = V._TorchMSDA.chunked(value, shapes, loc, w)
     assert torch.equal(a, b)
+    import json
+    assert imp["addict"] in ("builtin", "standin") and isinstance(imp["addict"], str)
+    json.dumps({k: v for k, v in imp.items() if k in ("addict", "stubbed_modules", "msda_patched")})  # adapter_info
     print(f"  msda: chunked == one piece (bit-identical, 5000 queries); stubs {imp['stubbed_modules']}")
 
 
