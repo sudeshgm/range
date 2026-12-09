@@ -87,7 +87,7 @@ class EgoTrack:
         # registry RoverSpec.route_target: "" (every NAVSIM rover) = no target point at all, the status dict is the
         # NAVSIM one (command, velocity, acceleration, history); "carla" (tcp only) adds ego["target_point"]
         self.route_target = route_target
-        # registry RoverSpec.ego_can_bus (vad only): also keep one CAN-bus snapshot per history frame (can_frame);
+        # registry RoverSpec.ego_can_bus (vad, uniad): also keep one CAN-bus snapshot per history frame (can_frame);
         # off for every other rover, whose status dict stays exactly the NAVSIM one
         self.can_bus = can_bus
         self.poses = [(car.x, car.z, car.yaw)] * 4  # parked at spawn before t=0
@@ -137,7 +137,7 @@ class EgoTrack:
         elif self.route_target:
             raise SystemExit(f"route_target={self.route_target!r}: unknown")
         if self.can_bus:
-            # vad only: one snapshot per history frame (oldest first, current last) + the world's gravity (what an
+            # vad, uniad: one snapshot per history frame (oldest first, current last) + the world's gravity (what an
             # accelerometer adds to the vertical axis). Ego pose and motion only, nothing about the road.
             ego["can_bus_frames"] = [dict(f) for f in self.can]
             ego["gravity"] = float(world.g)

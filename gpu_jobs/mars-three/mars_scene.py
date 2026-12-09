@@ -664,7 +664,8 @@ def rover_cams(rover: str) -> list[Cam]:
     hydra_mdp   l0 | f0 | r0 stitched to 2048x512, each rendered at its 2x-down share (NAVSIM rig)
     diffusiondrive  same cameras as ltf; the LiDAR (RoverSpec.lidar) is lidar.py's ray-cast, see render_frame.
     tcp     three CARLA cameras (1600x900, fov 70; Bench2Drive TCP agent rig), built with carla_cam.
-    vad     the six nuScenes cameras at the real nuScenes rig, 1280x720 (RandomScale 0.8), built with intrinsics_cam."""
+    vad     the six nuScenes cameras at the real nuScenes rig, 1280x720 (RandomScale 0.8), built with intrinsics_cam.
+    uniad   the same six cameras at native 1600x900 (no resize), K unscaled."""
     if rover not in registry.ROVERS:
         raise ValueError(rover)
     return [intrinsics_cam(c) if c.intrinsics else carla_cam(c) if c.fov_deg > 0 else navsim_cam(c.name, c.width, c.height, crop_top=c.crop_top, crop_bottom=c.crop_bottom, yaw_deg=c.yaw_deg,

@@ -15,6 +15,7 @@ CPU Bot does not run this. GPU Bot does. Free only: Kaggle first, then Modal, th
 | `diffusiondrive` | Truncated diffusion over 20 anchor paths | DiffusionDrive (hustvl, NAVSIM 88.1 PDMS), ResNet-34 TransFuser, l0+f0+r0 stitch 1024x256 + ray-cast LiDAR BEV | any T4, alone (~0.3 GB weights, ~1-2 GB FP32) |
 | `tcp` | Waypoints + direct control (CARLA) | TCP (Bench2Drive release, Thinklab), ResNet-34, 3 CARLA cams stitched to 900x256, speed + target point + 6-way command; waypoint branch only | any T4, alone (~0.1 GB weights, ~1 GB) |
 | `vad` | Vectorized scene (agents + map) then a plan per command | VAD-Base (hustvl, ICCV 2023, nuScenes), ResNet-50 BEVFormer-style BEV, 6 nuScenes cams 1280x720, 4-keyframe temporal BEV, CAN bus + 3-way command | any T4, alone (0.7 GB weights, ~3.4 GB CPU RSS) |
+| `uniad` | Tracking + map + motion + occupancy, then a plan from the ego query + command | UniAD-B stage 2 (OpenDriveLab, CVPR 2023, nuScenes), R101-DCN BEVFormer-style BEV, 6 nuScenes cams 1600x900, 3-keyframe temporal clip, CAN bus + 3-way command | any T4, alone (1.0 GB weights, ~4.1 GB CPU RSS; 3 forwards per call) |
 
 A T4 is 16 GB, FP16 and INT8, and it has no BF16. Cast any BF16 checkpoint to FP16. Do not use FlashAttention. Do not put all three forwards on one card.
 
@@ -69,6 +70,8 @@ MODE=mars STEPS=finish ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # or R
   agent's JPEG q20 round trip, crops and bilinear resize to one 900x256 image (see TCP).
   vad six cameras at the real nuScenes rig (CAM_FRONT, FRONT_RIGHT, FRONT_LEFT, BACK, BACK_LEFT, BACK_RIGHT) rendered
   at 1280x720 with K x 0.8 (the test pipeline's RandomScale 0.8), padded to 736, 4 keyframes 0.5 s apart (see VAD).
+  uniad the same six cameras at native 1600x900 (no resize in its test pipeline), K unscaled, BGR minus mean, padded to 928,
+  3 keyframes 0.5 s apart (see UniAD).
 - Control (NAVSIM style, "Option A"): the model is called at t = 0, 4, 8 s (rows 0, 8, 16; `PLAN_HOLD` poses, default
   8 = the full 4 s plan) from the simulated state at that moment. The 8-pose plan is held, anchored in the world.
   Each 0.5 s row inverts the viewer's plant (slope, drag, rolling, off-road terms, throttle/brake gains, the 0.14 s
@@ -350,3 +353,44 @@ peak memory are logged per call. Replan interval = min(4 s, 3 s) = 6 rows.
 Memory (FP32): weights 0.23 GB in RAM, CPU peak RSS ~3.4 GB (one 4-frame call ~100 s on 8 CPU threads). On a T4 the
 same path should be well under 16 GB (see the sanity json's `cuda_max_mem_gib`). Not modelled: the nuScenes car's own
 body in the cameras. Like ltf, vad has no baked hellas.json slot and starts 16 m before the finish posts.
+
+## UniAD (OpenDriveLab/UniAD, nuScenes UniAD-B stage 2)
+
+```bash
+ROVER=uniad bash gpu_jobs/mars-three/download_weights.sh   # curl: uniad_base_e2e.pth (996,345,538 B) + motion_anchor_infos_mode6.pkl (5 KB)
+MODE=sanity ROVER=uniad python3 gpu_jobs/mars-three/infer.py
+ROUTE_CMD=turn MODE=mars STEPS=finish SAME_START=1 ROVER=uniad python3 gpu_jobs/mars-three/infer.py
+```
+
+Needs `torchvision` (the DCN) and `casadi` (pip, `--no-deps`, installed into `cache/uniaddeps` by the adapter if missing,
+~280 MB; the planner's collision post-process, the paper's setting). Nothing else is installed or compiled.
+Licences: code and README-stated assets Apache-2.0 (OpenDriveLab/UniAD; checkpoint on its v1.0.1 GitHub release, no
+separate weight licence stated, but trained on nuScenes, whose data licence is CC BY-NC-SA 4.0); runtime library
+Bench2DriveZoo `uniad/vad` is CC BY-NC-ND 4.0 (same as VAD). Research use only; Sudesh decides.
+Code: config `projects/configs/stage2_e2e/base_e2e.py` from OpenDriveLab/UniAD `main` @532fc330 (v1.0 code that the
+v1.0.1 weights were trained with; sparse clone of `projects/configs`, `cache/uniad`). Weights `uniad_base_e2e.pth`
+(release v1.0.1: R101, avg L2 0.90 m, collision 0.29 %, 131.8M parameters; 2457/2457 tensors checked strictly by name
+and shape, the adapter also checks the size and logs the sha256 in `adapter_info`) + `motion_anchor_infos_mode6.pkl`
+(release v1.0, sha256 45761de4...). Model code: the merged pure-Python `mmcv` of Bench2DriveZoo (`uniad/vad` @498c1f79,
+`cache/bench2drivezoo-vad`, shared with vad) which carries UniAD's heads; the config's `PerceptionTransformer` is renamed
+`UniADPerceptionTransformer` there, and its seg-head `get_bboxes` (metric-only lane masks; the library version crashes
+without the stuff head) is stubbed: the motion / occupancy / planning heads read the seg head's `args_tuple` only.
+Compiled ops replaced exactly: DCNv2 by `torchvision.ops.deform_conv2d` (checked against a transcription of the mmcv
+kernel), deformable attention by mmcv's PyTorch version plus the CUDA kernel's own indexing for the seg head
+(`adapters/vad.py cuda_kernel_layout`: the module has 4 levels on a 1-level BEV map and the kernel reads flat memory
+as 1 level; the released weights were trained that way; checked against a scalar transcription of the kernel).
+Inputs, as the official dataset + `UniAD.forward_test` build them (details in `adapters/uniad.py`):
+- images: 6 cameras, BGR minus mean (103.53, 116.28, 123.675), std 1, padded 900 -> 928; lidar2img from the real n015
+  calibration (`registry.NUSCENES_RIG`), checked against the renderer in `test_uniad.py`.
+- temporal state: each call is a fresh 3-keyframe scene (the stage-2 training clip), 0.5 s apart, through `forward_test`
+  in order (tracks, prev BEV and the SDC query carried inside the call, everything reset between calls: deterministic).
+  A call is 3 full forwards.
+- can_bus (18) + l2g_t / l2g_r_mat + time: the rover's own simulated pose and motion only (`EgoTrack.can_frame`; the
+  tracker moves its track queries with the ego motion). `RoverSpec.ego_can_bus` is now set for vad and uniad only.
+- command: NAVSIM right -> Right (0), left -> Left (1), straight / unknown -> Forward (2); the planner embeds it.
+No target / goal / route point and no ground truth is passed anywhere; all planning is the model's own forward pass.
+Output: `planning_head` `sdc_traj`, 6 absolute positions 0.5 s apart (3 s) of the LiDAR mount in the LiDAR frame (after the
+collision post-process; the shift it made is logged), converted like vad (lever arm 0.944 m back along the path tangent,
+`derived_tangent` heading). Replan interval = min(4 s, 3 s) = 6 rows. Not modelled: the nuScenes car's body in the cameras.
+Cost: a 3-frame call took 178 s on 8 CPU threads (random weights, plumbing check only), 4.1 GB peak RSS; render 18 images
+at 1600x900 per call. Like ltf, uniad has no baked hellas.json slot and starts 16 m before the finish posts.

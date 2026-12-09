@@ -6,7 +6,7 @@ Every per-rover fact the job used to hard-code in several files lives here:
   route-command kind and plan layout, and the MODE=single input text.
 infer.py, mars_scene.py, adapters/ and download_weights.sh read it. A new model is a new entry plus an adapter.
 
-  python3 gpu_jobs/mars-three/registry.py names              # djepa ipad sgdrive ltf recogdrive hydra_mdp diffusiondrive tcp vad
+  python3 gpu_jobs/mars-three/registry.py names              # djepa ipad sgdrive ltf recogdrive hydra_mdp diffusiondrive tcp vad uniad
   python3 gpu_jobs/mars-three/registry.py expect ROVER|all    # weight paths that must exist (relative to cache/weights)
   python3 gpu_jobs/mars-three/registry.py known               # path<TAB>sha256 of every pinned digest
   python3 gpu_jobs/mars-three/registry.py fetch ROVER|all     # one download line per weight source (see download_weights.sh)
@@ -113,7 +113,9 @@ def nuscenes_rig_cam(channel: str, scale: float) -> CamSpec:
 class WeightSource:
     """kind 'hf': `hf download repo files --repo-type repo_type --local-dir cache/weights/<subdir>`.
     kind 'gdrive_folder': `gdown --folder <url> -O cache/weights/<subdir>` unless `sentinel` is already non-empty.
-    kind 'gdrive_file': `gdown <url> -O cache/weights/<subdir>/<files[0]>` unless that file is already non-empty."""
+    kind 'gdrive_file': `gdown <url> -O cache/weights/<subdir>/<files[0]>` unless that file is already non-empty.
+    kind 'url_file': `curl -fL --retry 3 <url> -o cache/weights/<subdir>/<files[0]>` unless that file is already
+    non-empty (a public https file, e.g. a GitHub release asset)."""
     kind: str
     subdir: str
     files: tuple[str, ...]
@@ -386,6 +388,37 @@ ROVERS: dict[str, RoverSpec] = {
         plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
         ego_can_bus=True,
     ),
+    # UniAD (Planning-oriented Autonomous Driving, Hu et al., CVPR 2023 best-paper candidate), the official nuScenes
+    # UniAD-B stage-2 end-to-end checkpoint (README: R101, L2 avg 0.90 m, collision avg 0.29 %, tracking AMOTA 0.380).
+    # Config projects/configs/stage2_e2e/base_e2e.py from OpenDriveLab/UniAD `main` (v1.0 code, Apache-2.0) at the
+    # pinned SHA; weights uniad_base_e2e.pth from the v1.0.1 GitHub release (996,345,538 bytes) and the 5 KB
+    # motion_anchor_infos_mode6.pkl from the v1.0 release (the motion head's anchors). The model code runs from the same
+    # Bench2DriveZoo merged mmcv as vad (branch uniad/vad, CC BY-NC-ND 4.0), which carries UniAD's heads. Cameras +
+    # the rover's own pose/motion (CAN bus, ego-to-global pose, timestamps) + the 3-way driving command only: the planner
+    # reads the BEV, the ego (SDC) track query and a learned embedding of the command (adapters/uniad.py).
+    "uniad": RoverSpec(
+        name="uniad",
+        adapter="adapters.uniad:UniadAdapter",
+        repo="https://github.com/OpenDriveLab/UniAD.git",
+        repo_sha="532fc330151758c5e345aef74d2a1bf1042e50ab",
+        weights=(WeightSource(kind="url_file", subdir="uniad", files=("uniad_base_e2e.pth",),
+                              url="https://github.com/OpenDriveLab/UniAD/releases/download/v1.0.1/uniad_base_e2e.pth"),
+                 WeightSource(kind="url_file", subdir="uniad", files=("motion_anchor_infos_mode6.pkl",),
+                              url="https://github.com/OpenDriveLab/UniAD/releases/download/v1.0/"
+                                  "motion_anchor_infos_mode6.pkl",
+                              known_sha256=(("motion_anchor_infos_mode6.pkl",
+                                             "45761de4a965c590318987f43af7e7f50b8e043f9a2832a91246f4fd39bb57bb"),))),
+        # the six nuScenes cameras at the real nuScenes poses (NUSCENES_RIG), native 1600x900 (the test pipeline has no
+        # resize), UniAD's own camera order = VAD's: CAM_FRONT, FRONT_RIGHT, FRONT_LEFT, BACK, BACK_LEFT, BACK_RIGHT
+        cams=tuple(nuscenes_rig_cam(ch, 1.0) for ch in NUSCENES_RIG),
+        # stage-2 queue_length 3 (the training clip: 2 previous keyframes + the current one, 0.5 s apart)
+        history_frames=3,
+        spawn_back=16.0,  # no baked hellas.json slot, like ltf
+        route="navsim4",  # adapters/uniad.py maps the NAVSIM one-hot onto UniAD's (Right, Left, Forward)
+        # sdc_traj: 6 absolute positions 0.5 s apart (3 s), x right / y forward in the current LiDAR frame, no heading
+        plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
+        ego_can_bus=True,
+    ),
 }
 
 
@@ -419,8 +452,8 @@ def fetch_lines(rover: str = "all") -> list[str]:
                 lines.append("\t".join(["hf", spec.name, w.subdir, w.repo, w.repo_type, *w.files]))
             elif w.kind == "gdrive_folder":
                 lines.append("\t".join(["gdrive_folder", spec.name, w.subdir, w.url, w.sentinel]))
-            elif w.kind == "gdrive_file":
-                lines.append("\t".join(["gdrive_file", spec.name, w.subdir, w.url, w.files[0]]))
+            elif w.kind in ("gdrive_file", "url_file"):
+                lines.append("\t".join([w.kind, spec.name, w.subdir, w.url, w.files[0]]))
             else:
                 raise SystemExit(f"{spec.name}: unknown weight source kind {w.kind!r}")
     return lines

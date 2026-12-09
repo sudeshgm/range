@@ -275,6 +275,24 @@ def _addict_standin() -> types.ModuleType:
 MSDA_CHUNK = 2048  # queries per call of the PyTorch deformable attention (memory only; every query is independent)
 
 
+def cuda_kernel_layout(spatial_shapes, sampling_locations, attention_weights):
+    """What the compiled CUDA kernel actually reads when the module has more levels than the value has feature maps.
+    The kernel takes num_levels from spatial_shapes.size(0) and walks the flat sampling_loc / attn_weight arrays
+    from (b, q, head) * num_levels * num_point, so a tensor laid out for L' > L levels (UniAD's segmentation head:
+    num_levels 4 on the single-level BEV map) is read as its first N*L*P values reshaped to L levels; query-head pair s
+    gets the level s % L' of pair s // L'. mmcv's pure-PyTorch fallback instead raises a shape error. The released
+    weights were trained and evaluated under the kernel's behaviour, so it is reproduced exactly. A no-op when the
+    level counts agree (every VAD / BEVFormer / tracking attention)."""
+    levels = int(spatial_shapes.shape[0])
+    if sampling_locations.shape[3] == levels:
+        return sampling_locations, attention_weights
+    bs, nq, heads, _, points, _ = sampling_locations.shape
+    n = bs * nq * heads * levels * points
+    loc = sampling_locations.contiguous().reshape(-1)[: n * 2].reshape(bs, nq, heads, levels, points, 2)
+    weight = attention_weights.contiguous().reshape(-1)[:n].reshape(bs, nq, heads, levels, points)
+    return loc, weight
+
+
 class _TorchMSDA:
     """Drop-in for the compiled MultiScaleDeformableAttnFunction_fp32/_fp16 and for the modules' own CPU fallback:
     mmcv's pure-PyTorch multi_scale_deformable_attn_pytorch, run over the queries in chunks of MSDA_CHUNK. Each query
@@ -283,7 +301,13 @@ class _TorchMSDA:
     impl = None
 
     @staticmethod
+    def kernel_layout_impl(value, spatial_shapes, sampling_locations, attention_weights):
+        loc, weight = cuda_kernel_layout(spatial_shapes, sampling_locations, attention_weights)
+        return _TorchMSDA.impl(value, spatial_shapes, loc, weight)
+
+    @staticmethod
     def chunked(value, spatial_shapes, sampling_locations, attention_weights):
+        sampling_locations, attention_weights = cuda_kernel_layout(spatial_shapes, sampling_locations, attention_weights)
         n = sampling_locations.shape[1]
         if n <= MSDA_CHUNK:
             return _TorchMSDA.impl(value, spatial_shapes, sampling_locations, attention_weights)
@@ -331,6 +355,9 @@ def import_official(lib: Path) -> dict:
     if not str(mmcv.__file__).startswith(str(lib)):
         raise RuntimeError(f"mmcv imported from {mmcv.__file__}, not {lib}")
     _TorchMSDA.impl = msda.multi_scale_deformable_attn_pytorch
+    # the module's own CPU branch (value not on CUDA) calls this name: give it the kernel's layout too (a no-op for
+    # matching level counts, so VAD / BEVFormer / tracking attention is untouched)
+    msda.multi_scale_deformable_attn_pytorch = _TorchMSDA.kernel_layout_impl
     patched = []
     for name, mod in list(sys.modules.items()):
         if not name.startswith("mmcv.") or not isinstance(mod, types.ModuleType) or isinstance(mod, _Stub):

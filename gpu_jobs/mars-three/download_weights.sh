@@ -6,7 +6,9 @@
 #  ROVER=hydra_mdp: Zzxxxxxxxx/gtrs hydra_mdp_vov.ckpt -> weights/hydra_mdp;
 #  ROVER=diffusiondrive: hustvl/DiffusionDrive diffusiondrive_navsim_88p1_PDMS -> weights/diffusiondrive;
 #  ROVER=tcp: rethinklab/Bench2DriveZoo tcp_b2d.ckpt -> weights/tcp;
-#  ROVER=vad: hustvl/VAD README Google Drive VAD_base.pth -> weights/vad)
+#  ROVER=vad: hustvl/VAD README Google Drive VAD_base.pth -> weights/vad;
+#  ROVER=uniad: OpenDriveLab/UniAD release assets uniad_base_e2e.pth (v1.0.1, 996 MB) + motion_anchor_infos_mode6.pkl
+#  (v1.0) -> weights/uniad)
 # DRY_RUN=1 prints the download commands and exits (no pip, no network).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
@@ -45,6 +47,10 @@ while IFS=$'\t' read -r kind name subdir a b rest; do
     gdrive_file)  # a=file url b=file name
       if [ ! -s "$W/$subdir/$b" ]; then
         run gdown "$a" -O "$W/$subdir/$b" || { echo "FAILED: $name download" >&2; fail=1; }
+      fi ;;
+    url_file)  # a=file url b=file name
+      if [ ! -s "$W/$subdir/$b" ]; then
+        run curl -fL --retry 3 --retry-delay 5 "$a" -o "$W/$subdir/$b" || { echo "FAILED: $name download" >&2; fail=1; }
       fi ;;
     *) echo "unknown weight source $kind for $name" >&2; fail=1 ;;
   esac

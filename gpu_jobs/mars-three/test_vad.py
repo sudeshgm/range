@@ -182,10 +182,10 @@ def test_ego_dict():
             assert f["pos"] == [c.x, -c.z, c.h] and abs(f["yaw"] - math.remainder(c.yaw + math.pi / 2, 2 * math.pi)) < 1e-12
             assert len(ego["can_bus_frames"]) == 4 and ego["gravity"] == 3.721
     for r in registry.names():
-        assert registry.get(r).ego_can_bus == (r == "vad"), r
+        assert registry.get(r).ego_can_bus == (r in ("vad", "uniad")), r
     spec = registry.get("vad")
     assert infer.plan_hold_rows(spec.plan.dt, spec.plan.poses * spec.plan.dt) == 6
-    print("  ego: can_bus only for vad; every other rover's status dict is the NAVSIM one; vad replans every 6 rows")
+    print("  ego: can_bus only for vad / uniad; every other rover's status dict is the NAVSIM one; vad replans every 6 rows")
 
 
 def test_real_forward():
