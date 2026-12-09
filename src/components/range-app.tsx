@@ -181,24 +181,26 @@ export function RangeApp() {
 
         {hud?.cars.some((car) => car.isTrace) ? (
           <div className="flex flex-wrap items-center gap-2" aria-label="Which laps to show">
-            {[
-              { id: "all", label: "All laps", match: () => true },
-              ...modes.map((m) => ({ id: m, label: m, match: (c: HudDriver) => c.mode === m })),
-            ].map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                data-lap-filter={f.id}
-                aria-pressed={filter === f.id}
-                className={`min-h-9 rounded-full border px-3 text-xs ${filter === f.id ? "border-brass text-fg" : "border-line text-muted"}`}
-                onClick={() => {
-                  setFilter(f.id);
-                  gameRef.current?.setShown(f.id === "all" ? null : (hud?.cars ?? []).filter(f.match).map((c) => c.id));
-                }}
-              >
-                {f.label}
-              </button>
-            ))}
+            {modes.length > 1
+              ? [
+                  { id: "all", label: "All laps", match: () => true },
+                  ...modes.map((m) => ({ id: m, label: m, match: (c: HudDriver) => c.mode === m })),
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    data-lap-filter={f.id}
+                    aria-pressed={filter === f.id}
+                    className={`min-h-9 rounded-full border px-3 text-xs ${filter === f.id ? "border-brass text-fg" : "border-line text-muted"}`}
+                    onClick={() => {
+                      setFilter(f.id);
+                      gameRef.current?.setShown(f.id === "all" ? null : (hud?.cars ?? []).filter(f.match).map((c) => c.id));
+                    }}
+                  >
+                    {f.label}
+                  </button>
+                ))
+              : null}
             {[1, 4, 16].map((x) => (
               <button
                 key={x}

@@ -339,7 +339,7 @@ export function startGame(canvas: HTMLCanvasElement, hooks: Hooks): GameHandle {
   const lapNote = "Same start. Drive-JEPA 45.5 s, iPad 61.5 s, SGDrive 102 s.";
   const noteFor = (trace: TraceFile) =>
     trace.laps
-      ? `${Object.keys(trace.cars).length} recorded laps from the same start, each rover labelled with its model and command mode. Click a rover to follow it.`
+      ? `${Object.keys(trace.cars).length} turn laps from the same start. Click a rover to follow it.`
       : lapNote;
   let marsTrace: TraceFile | null = null;
 
@@ -358,6 +358,7 @@ export function startGame(canvas: HTMLCanvasElement, hooks: Hooks): GameHandle {
   const useMarsLap = () => {
     if (race.world.id !== "hellas" || !marsTrace) return;
     attachTrace(race, marsTrace, noteFor(marsTrace));
+    if (!race.cars.some((c) => c.id === selected)) selected = race.cars[0]?.id ?? "djepa_turn";
     mountTraceCars();
   };
 
@@ -641,6 +642,7 @@ export function startGame(canvas: HTMLCanvasElement, hooks: Hooks): GameHandle {
       const note = race.traceNote;
       race = createRace(id);
       attachTrace(race, trace, note);
+      if (!race.cars.some((c) => c.id === selected)) selected = race.cars[0]?.id ?? "djepa_turn";
       mountTraceCars();
       emit();
     },
@@ -651,6 +653,7 @@ export function startGame(canvas: HTMLCanvasElement, hooks: Hooks): GameHandle {
         race = createRace(id);
       }
       attachTrace(race, parsed.trace, parsed.trace?.laps ? `${parsed.note} ${Object.keys(parsed.trace.cars).length} laps.` : parsed.note);
+      if (!race.cars.some((c) => c.id === selected)) selected = race.cars[0]?.id ?? "djepa_turn";
       mountTraceCars();
       emit();
     },

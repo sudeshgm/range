@@ -42,8 +42,10 @@ export function parseTrace(data: unknown, world: WorldId): { trace: TraceFile | 
   const cars: TraceFile["cars"] = {};
   const laps: Record<DriverId, LapMeta> = {};
   const rawLaps = (rec as { laps?: unknown }).laps;
-  // Hellas traces may carry any rover key (ltf, hydra_mdp_turn, ...). Other courses only take their own drivers.
-  const ids = rec.world === "hellas" ? Object.keys(rec.cars) : SCRIPTED;
+  const keys = Object.keys(rec.cars);
+  const turns = keys.filter((id) => id.endsWith("_turn"));
+  // Hellas shows the turn laps only. Every model has one. A file with no turn key still loads as-is.
+  const ids = rec.world === "hellas" ? (turns.length > 0 ? turns : keys) : SCRIPTED;
   for (const id of ids) {
     const rows = (rec.cars as Record<string, unknown>)[id];
     if (!rows) continue;
@@ -68,6 +70,7 @@ export function attachTrace(race: Race, trace: TraceFile | null, note: string | 
   race.trace = trace;
   race.traceNote = note;
   if (!trace || race.world.id !== "hellas" || trace.world !== "hellas") return;
+  race.cars = race.cars.filter((c) => trace.cars[c.id]);
   for (const id of Object.keys(trace.cars)) {
     if (race.cars.some((c) => c.id === id)) continue;
     race.cars.push(spawnRover(race.world, id));
