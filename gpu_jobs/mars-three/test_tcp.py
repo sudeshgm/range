@@ -153,6 +153,14 @@ def test_carla_target_point():
     pts = route.carla_route_points(world)
     assert pts[0] == ms.FINISH_S and all(abs((b - a) - 52.0) < 1e-9 for a, b in zip(pts[:-1], pts[1:]) if b > a)
     car = ms.Car.spawn(world, "tcp")
+    # the target point exists only for route_target "carla" (tcp); every NAVSIM rover's ego status is the NAVSIM one
+    import infer
+    navsim_keys = ["acceleration", "command", "history", "velocity"]
+    for name in registry.names():
+        spec = registry.get(name)
+        ego = infer.EgoTrack(car, spec.route, spec.route_target).status(world, car)
+        assert sorted(ego) == (sorted(navsim_keys + ["target_point"]) if name == "tcp" else navsim_keys), (name, ego)
+    assert "target_point" not in infer.EgoTrack(car).status(world, car)
     dists = []
     for i in range(0, world.n, 3):
         c = sanity.car_at(world, i, "tcp", 4.0)

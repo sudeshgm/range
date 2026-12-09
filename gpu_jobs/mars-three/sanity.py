@@ -116,9 +116,9 @@ def build_states(world, rover: str) -> list[dict]:
     return states
 
 
-def ego_for(infer_mod, world, st: dict, command: list[float] | None = None) -> dict:
+def ego_for(infer_mod, world, st: dict, command: list[float] | None = None, route_target: str = "") -> dict:
     car = st["cars"][-1]
-    track = infer_mod.EgoTrack(car, "navsim4")
+    track = infer_mod.EgoTrack(car, "navsim4", route_target)
     track.poses = [(c.x, c.z, c.yaw) for c in st["cars"]]
     track.vel = (st["v"], 0.0)
     track.acc = (0.0, 0.0)
@@ -275,7 +275,8 @@ def t_command_flip(run: Runner, frames, infer_mod, world, st, ego, base: torch.T
         if name == true_cmd:
             plans[name] = base
         else:
-            plans[name], _ = run.plan(frames, ego_for(infer_mod, world, st, cmd))
+            plans[name], _ = run.plan(frames, ego_for(infer_mod, world, st, cmd,
+                                                      "carla" if "target_point" in ego else ""))
     y = {k: float(p[0, -1, 1]) for k, p in plans.items()}
     ordered = y["left"] > y["straight"] > y["right"]
     ok = ordered and (y["left"] - y["right"]) > FLIP_MARGIN_M
@@ -508,7 +509,7 @@ def run_sanity(rover: str, cache: Path, out: Path, *, adapter: Adapter | None = 
     by_name = {}
     for st in states:
         frames = render_frames(renderer, cams, st, spec.history_frames, spec.lidar)
-        ego = ego_for(infer_mod, world, st)
+        ego = ego_for(infer_mod, world, st, route_target=spec.route_target)
         base, prov = run.plan(frames, ego)
         if not bool(torch.isfinite(base).all()):
             result["states"][st["name"]] = {"status": "fail", "error": "non-finite plan"}

@@ -82,8 +82,11 @@ class EgoTrack:
     """Ego status from the simulated plant: body-frame velocity (last tick), acceleration over the last step, and
     poses at the previous NAVSIM frames (0.5 s apart) in the current ego frame (x forward, y left, heading left+)."""
 
-    def __init__(self, car, route_kind: str = "navsim4") -> None:
+    def __init__(self, car, route_kind: str = "navsim4", route_target: str = "") -> None:
         self.route_kind = route_kind  # registry RoverSpec.route: which command encoding status() reports
+        # registry RoverSpec.route_target: "" (every NAVSIM rover) = no target point at all, the status dict is the
+        # NAVSIM one (command, velocity, acceleration, history); "carla" (tcp only) adds ego["target_point"]
+        self.route_target = route_target
         self.poses = [(car.x, car.z, car.yaw)] * 4  # parked at spawn before t=0
         self.vel = (0.0, 0.0)
         self.vel_prev_step = (0.0, 0.0)
@@ -107,11 +110,16 @@ class EgoTrack:
             dx, dz = x - car.x, z - car.z
             hist.append([dx * fx + dz * fz, dx * lx + dz * lz, math.remainder(yaw - car.yaw, 2 * math.pi)])
         acc = getattr(self, "acc", (0.0, 0.0))
-        # target_point: the CARLA route target (route.carla_target_point; ego frame, x forward, y left, origin at the
-        # CARLA GNSS mount). Only CARLA-trained rovers (tcp) read it; the NAVSIM adapters ignore the key.
-        return {"command": route.command(self.route_kind, world, car), "velocity": [self.vel[0], self.vel[1]],
-                "acceleration": [acc[0], acc[1]], "history": hist,
-                "target_point": route.carla_target_point(world, car)}
+        ego = {"command": route.command(self.route_kind, world, car), "velocity": [self.vel[0], self.vel[1]],
+               "acceleration": [acc[0], acc[1]], "history": hist}
+        if self.route_target == "carla":
+            # the CARLA route target (route.carla_target_point; ego frame, x forward, y left, origin at the CARLA GNSS
+            # mount), tcp only. It is route geometry relative to the rover, so it is never computed for, or passed
+            # to, a NAVSIM rover.
+            ego["target_point"] = route.carla_target_point(world, car)
+        elif self.route_target:
+            raise SystemExit(f"route_target={self.route_target!r}: unknown")
+        return ego
 
 
 
@@ -287,7 +295,7 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     spawn = {"x": car.x, "z": car.z, "yaw": car.yaw, "h": car.h, "s": car.prevS}
     call0_command = route.command_for_mode(rc_mode, spec.route, world, car)
     start_x, start_z = car.x, car.z
-    track = EgoTrack(car, spec.route)
+    track = EgoTrack(car, spec.route, spec.route_target)
     t0 = time.time()
     if planner is None:
         model = MarsRover(rover, cache)

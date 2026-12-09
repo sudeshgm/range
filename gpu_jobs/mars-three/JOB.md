@@ -264,6 +264,11 @@ hellas.json slot and starts on the centreline 16 m before the finish posts (= `S
 
 ## TCP (Bench2Drive, CARLA)
 
+**Skipped (2026-12-09): do not run.** Sudesh rejected the CARLA target point as unfair: it tells the model where the
+route is relative to the rover, which no NAVSIM rover gets. The code stays for the record. The target point is only
+computed when a rover's `route_target` is `"carla"` (tcp only): the NAVSIM rovers' ego status is unchanged (command,
+velocity, acceleration, history), and their replan interval stays 8 rows / 4 s.
+
 ```bash
 ROVER=tcp bash gpu_jobs/mars-three/download_weights.sh   # rethinklab/Bench2DriveZoo tcp_b2d.ckpt (319 MB), sha256 checked
 MODE=sanity ROVER=tcp python3 gpu_jobs/mars-three/infer.py
