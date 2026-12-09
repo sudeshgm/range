@@ -36,6 +36,19 @@ test("colours repeat only after the palette runs out", () => {
   assert.equal(lapColor(0), lapColor(14));
 });
 
+test("labels still do not overlap when there is no room above", () => {
+  const items = Array.from({ length: 14 }, (_, i) => ({ id: `r${i}`, ax: 300, ay: 60 + i, w: 150, h: 22 }));
+  const out = layoutLabels(items, 600, 400);
+  assert.equal(out.length, 14);
+  for (let i = 0; i < out.length; i++) {
+    for (let j = i + 1; j < out.length; j++) {
+      const a = out[i]!;
+      const b = out[j]!;
+      assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${a.id} overlaps ${b.id}`);
+    }
+  }
+});
+
 test("labels that share an anchor are stacked, not overlapped", () => {
   const items = Array.from({ length: 14 }, (_, i) => ({ id: `r${i}`, ax: 400, ay: 500, w: 150, h: 22 }));
   const out = layoutLabels(items, 800, 600);

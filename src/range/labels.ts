@@ -18,13 +18,14 @@ export function layoutLabels(items: LabelIn[], width: number, height: number, ga
   for (const it of order) {
     if (it.ax < -it.w || it.ax > width + it.w || it.ay < -40 || it.ay > height + 40) continue;
     const x = Math.min(Math.max(2, it.ax - it.w / 2), Math.max(2, width - it.w - 2));
+    const free = (y: number) => !placed.some((p) => overlap({ x, y, w: it.w, h: it.h }, p, gap));
     let y = it.ay - LIFT - it.h;
-    for (let i = 0; i < 60; i++) {
-      const box = { x, y, w: it.w, h: it.h };
-      if (!placed.some((p) => overlap(box, p, gap))) break;
-      y -= it.h + gap;
+    while (y >= 2 && !free(y)) y -= it.h + gap;
+    if (y < 2) {
+      // No room above (small window, many labels): take the first free slot below the car instead.
+      y = it.ay + 10;
+      for (let i = 0; i < 60 && !free(y); i++) y += it.h + gap;
     }
-    y = Math.max(2, y);
     placed.push({ id: it.id, x, y, w: it.w, h: it.h, ax: it.ax, ay: it.ay });
   }
   return placed;
