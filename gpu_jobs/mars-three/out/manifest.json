@@ -3715,10 +3715,10 @@
       ],
       "input": "rendered Hellas frames (cam_l0 544x512, cam_f0 960x512, cam_r0 544x512, cam_l2 544x512, cam_b0 960x512, cam_r2 544x512), ego status from the simulated plant, route command",
       "control": "hold the model's 4 s plan, track it per 0.5 s row through the inverted plant, call again every 8 rows",
-      "steps": 97,
+      "steps": 227,
       "dt": 0.5,
       "plan_hold_rows": 8,
-      "model_calls": 13,
+      "model_calls": 29,
       "model_call_steps": [
         0,
         8,
@@ -3732,9 +3732,25 @@
         72,
         80,
         88,
-        96
+        96,
+        104,
+        112,
+        120,
+        128,
+        136,
+        144,
+        152,
+        160,
+        168,
+        176,
+        184,
+        192,
+        200,
+        208,
+        216,
+        224
       ],
-      "world_json": "5c38ca0ee783666b",
+      "world_json": "0520e917eb305d8b",
       "port_check": {
         "height_max_err": 1.9539925233402755e-13,
         "index_mismatch": 0,
@@ -3743,16 +3759,16 @@
       "renderer": "torch ray-march on cuda",
       "look": "nasa",
       "seconds": {
-        "load": 24.7,
-        "render": 164.5,
-        "forward": 22.6
+        "load": 22.6,
+        "render": 353.6,
+        "forward": 51.4
       },
-      "distance_m": 33.16,
+      "distance_m": 37.4,
       "final_v": 0.0,
       "on_road": false,
       "tracking_error_m": {
-        "mean": 0.885,
-        "max": 5.335
+        "mean": 0.965,
+        "max": 6.068
       },
       "plan_end_first_call": [
         5.7375,
@@ -3764,12 +3780,15 @@
         0.0,
         0.5807
       ],
-      "commands": 97,
+      "commands": 227,
       "finished": false,
-      "stop_reason": "off_road",
+      "stop_reason": "immobile",
+      "off_road_s": 95.0,
+      "max_dist_from_centreline_m": 10.9,
+      "solid_contact_rows": 0,
       "route_length_m": 930.364,
       "need_m": 946.364,
-      "progress_m": 34.0,
+      "progress_m": 38.0,
       "lap_time_s": null,
       "frames": [
         "frames/gtrs_dp_turn_step00_cam_b0.png",
@@ -3778,22 +3797,130 @@
         "frames/gtrs_dp_turn_step00_cam_l2.png",
         "frames/gtrs_dp_turn_step00_cam_r0.png",
         "frames/gtrs_dp_turn_step00_cam_r2.png",
+        "frames/gtrs_dp_turn_step128_cam_b0.png",
+        "frames/gtrs_dp_turn_step128_cam_f0.png",
+        "frames/gtrs_dp_turn_step128_cam_l0.png",
+        "frames/gtrs_dp_turn_step128_cam_l2.png",
+        "frames/gtrs_dp_turn_step128_cam_r0.png",
+        "frames/gtrs_dp_turn_step128_cam_r2.png",
+        "frames/gtrs_dp_turn_step192_cam_b0.png",
+        "frames/gtrs_dp_turn_step192_cam_f0.png",
+        "frames/gtrs_dp_turn_step192_cam_l0.png",
+        "frames/gtrs_dp_turn_step192_cam_l2.png",
+        "frames/gtrs_dp_turn_step192_cam_r0.png",
+        "frames/gtrs_dp_turn_step192_cam_r2.png",
+        "frames/gtrs_dp_turn_step226_cam_b0.png",
+        "frames/gtrs_dp_turn_step226_cam_f0.png",
+        "frames/gtrs_dp_turn_step226_cam_l0.png",
+        "frames/gtrs_dp_turn_step226_cam_l2.png",
+        "frames/gtrs_dp_turn_step226_cam_r0.png",
+        "frames/gtrs_dp_turn_step226_cam_r2.png",
         "frames/gtrs_dp_turn_step64_cam_b0.png",
         "frames/gtrs_dp_turn_step64_cam_f0.png",
         "frames/gtrs_dp_turn_step64_cam_l0.png",
         "frames/gtrs_dp_turn_step64_cam_l2.png",
         "frames/gtrs_dp_turn_step64_cam_r0.png",
-        "frames/gtrs_dp_turn_step64_cam_r2.png",
-        "frames/gtrs_dp_turn_step96_cam_b0.png",
-        "frames/gtrs_dp_turn_step96_cam_f0.png",
-        "frames/gtrs_dp_turn_step96_cam_l0.png",
-        "frames/gtrs_dp_turn_step96_cam_l2.png",
-        "frames/gtrs_dp_turn_step96_cam_r0.png",
-        "frames/gtrs_dp_turn_step96_cam_r2.png"
+        "frames/gtrs_dp_turn_step64_cam_r2.png"
       ],
       "route_cmd_mode": "turn",
       "output_tag": "gtrs_dp_turn",
       "commands_fed": [
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
         [
           0.0,
           0.0,
