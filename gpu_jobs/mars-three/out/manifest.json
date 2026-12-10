@@ -3543,10 +3543,10 @@
       ],
       "input": "rendered Hellas frames (cam_f0 1148x672, cam_b0 1148x672, cam_l0 1148x672, cam_r0 1148x672), ego status from the simulated plant, route command",
       "control": "hold the model's 4 s plan, track it per 0.5 s row through the inverted plant, call again every 8 rows",
-      "steps": 120,
+      "steps": 72,
       "dt": 0.5,
       "plan_hold_rows": 8,
-      "model_calls": 15,
+      "model_calls": 9,
       "model_call_steps": [
         0,
         8,
@@ -3556,15 +3556,9 @@
         40,
         48,
         56,
-        64,
-        72,
-        80,
-        88,
-        96,
-        104,
-        112
+        64
       ],
-      "world_json": "5c38ca0ee783666b",
+      "world_json": "0520e917eb305d8b",
       "port_check": {
         "height_max_err": 1.9539925233402755e-13,
         "index_mismatch": 0,
@@ -3573,16 +3567,16 @@
       "renderer": "torch ray-march on cuda",
       "look": "nasa",
       "seconds": {
-        "load": 7.8,
-        "render": 128.8,
-        "forward": 14.3
+        "load": 27.5,
+        "render": 84.7,
+        "forward": 11.3
       },
-      "distance_m": 46.47,
-      "final_v": 0.0,
+      "distance_m": 52.69,
+      "final_v": 2.934,
       "on_road": false,
       "tracking_error_m": {
-        "mean": 1.596,
-        "max": 8.435
+        "mean": 0.51,
+        "max": 3.858
       },
       "plan_end_first_call": [
         7.5815,
@@ -3594,9 +3588,12 @@
         0.0118,
         0.0
       ],
-      "commands": 120,
+      "commands": 72,
       "finished": false,
-      "stop_reason": "stuck",
+      "stop_reason": "out_of_bounds",
+      "off_road_s": 6.0,
+      "max_dist_from_centreline_m": 25.22,
+      "solid_contact_rows": 0,
       "route_length_m": 930.364,
       "need_m": 946.364,
       "progress_m": 44.0,
@@ -3606,54 +3603,18 @@
         "frames/drivor_turn_step00_cam_f0.png",
         "frames/drivor_turn_step00_cam_l0.png",
         "frames/drivor_turn_step00_cam_r0.png",
-        "frames/drivor_turn_step119_cam_b0.png",
-        "frames/drivor_turn_step119_cam_f0.png",
-        "frames/drivor_turn_step119_cam_l0.png",
-        "frames/drivor_turn_step119_cam_r0.png",
         "frames/drivor_turn_step64_cam_b0.png",
         "frames/drivor_turn_step64_cam_f0.png",
         "frames/drivor_turn_step64_cam_l0.png",
-        "frames/drivor_turn_step64_cam_r0.png"
+        "frames/drivor_turn_step64_cam_r0.png",
+        "frames/drivor_turn_step71_cam_b0.png",
+        "frames/drivor_turn_step71_cam_f0.png",
+        "frames/drivor_turn_step71_cam_l0.png",
+        "frames/drivor_turn_step71_cam_r0.png"
       ],
       "route_cmd_mode": "turn",
       "output_tag": "drivor_turn",
       "commands_fed": [
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
         [
           0.0,
           0.0,
