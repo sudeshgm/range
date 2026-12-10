@@ -90,8 +90,8 @@ MODE=mars STEPS=finish ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # or R
   is the posts at s = 48 m (`view.ts` addFinish). The viewer (`plant.ts` updateProgress, used by the HUD) marks a
   lap done when `traveled >= need`, with `need = spawn_back + world.length` (all three rovers start 16 m before the posts since 57d4cb9;
   Hellas length 930.364 m). A safety cap `MAX_STEPS` defaults to 2× the route length at 1.5 m/s
-  (2481 rows, 20.7 min of sim). The run also stops if along-track progress is under 0.5 m over 30 s (`stuck`) or
-  the rover is off-road that long (`off_road`). The manifest records `finished`, `stop_reason`, `steps`,
+  (2481 rows, 20.7 min of sim). Since the lap-policy change (see "Lap policy" below) being off-road never ends
+  a lap; it stops only at `finished`, `stalled`, `immobile`, `out_of_bounds` or `max_steps`. The manifest records `finished`, `stop_reason`, `steps`,
   `route_length_m`, `progress_m`, `lap_time_s`. Numeric `STEPS=N` still stops after N rows (or sooner if it
   finishes).
 - Same start: since 57d4cb9 the baked slots are already identical (centreline, 16 m before the finish posts, same
@@ -646,7 +646,7 @@ at 1600x900 per call. Like ltf, uniad has no baked hellas.json slot and starts 1
 
 ## Turn-lap results (ROUTE_CMD=turn, same start, Mars finish; as of 2026-12-10; `public/traces/hellas-laps.json`)
 
-Along-route progress in metres (need_m 946.364). All stopped off_road unless marked stuck.
+Along-route progress in metres (need_m 946.364). These 17 laps were run with the OLD rules (constant 1.35 m/s^2 off-road drag that full throttle could not beat, and a stop after 30 s off-road or 0.5 m of progress in 30 s), so every one ended `off_road` or `stuck` with the rover at v = 0 and throttle 1. They are superseded by the "Lap policy" rerun below. All stopped off_road unless marked stuck.
 
 | rover | turn-lap progress_m |
 |---|---|
@@ -664,3 +664,50 @@ Along-route progress in metres (need_m 946.364). All stopped off_road unless mar
 | prix | 22 (off_road) |
 
 Skipped: DiffusionDrive and GoalFlow (need LiDAR), TCP (CARLA target point, unfair), WoTE (needs LiDAR, not attempted).
+
+## Lap policy (2026-12-10): laps no longer end for simulator reasons
+
+Audit of why every turn lap ended at 12-398 m (code at 9bc156d):
+
+- Every lap ended with the rover at v = 0, applied throttle 1.0, 60 rows (30 s) off-road, and the model's plan unchanged
+  (same frame, same plan: a consequence, not a cause). Off-road drag was a constant 1.35 m/s^2, bigger than full-throttle
+  acceleration off-road (aMax = max(0.45, 0.3 * 3.71) = 1.11; 0.45 * 1.11 = +0.50), so a wheel over the lane edge could
+  never drive back, and `stuck` / `off_road` fired 30 s later. That is a sim bug, not a model failure.
+- Fix (`f9e9ed1` ported): off-road drag = ramp(0 at the lane edge, 1 at 5 m beyond) * (0.2 + 0.033 |v|), in `plant.ts` and
+  `mars_scene.py` (parity-checked), and `infer.plant_action` adds the same term back. On-road physics is unchanged
+  (`test_plant_offroad.py` on-road bit-identical check; oracle laps at 3.5 m/s are identical before and after).
+  A rover at rest, 2 m or more past the lane edge, at full throttle straight at the road now climbs back in 21 of 24 test
+  spots (0 of 24 before). The berm (0.28 m ridge at the lane edge, slope up to 0.74 m/s^2) is real terrain and still stops
+  a rover that sits at its foot below ~1.5 m/s; that is not changed.
+- New stop rules, one place: `lap_policy.py` (`STALL_S` 30, `STALL_ACCEL_MPS2` 0.1, `IMMOBILE_S` 90, `IMMOBILE_M` 1, `BOUNDARY_M` 25;
+  env names override for diagnostics). A lap ends only at `finished`, `stalled` (at rest for 30 s and the held plan asks for
+  no forward acceleration: the model chose to stop), `immobile` (never left a 1 m disc for 90 s although it was commanded
+  to go: physically blocked), `out_of_bounds` (more than 25 m from the centreline) or `max_steps`. Off-road and stone
+  contact are events: `mars_<rover>_turn.json` has `lap_events` (policy, `off_road_rows`, `off_road_s`,
+  `max_dist_from_centreline_m`, `solid_contact_rows`, `events` list with step, t, s, traveled, lateral) and the manifest
+  has `off_road_s`, `max_dist_from_centreline_m`, `solid_contact_rows`.
+- The centreline oracle (diagnostic, not a rover) stalled at 1.5-2 m/s near s = 542-584 m: not slope, rolling
+  resistance or the inverter. A solid stone (r = 1.04 m) sits on the centreline at s ~ 560; the blind oracle grinds into it for
+  5 s and is shoved aside. Without solids it finishes at 1.0, 1.5, 2 and 3.5 m/s. With a lateral dodge around the stone it
+  finishes at 1.5, 2 and 3.5 m/s. At 3.5 m/s it glances off the stone. Stones and pits in the lane are hazards by design.
+- Controller note (unchanged on purpose): `plant_action` treats a target behind the nose (x < 0) as "brake, steer 0", since the
+  plant cannot reverse and yaw needs speed. After a collision turns a rover more than 90 degrees away, a held plan can leave
+  it standing; the plan is replaced at the next call (every 4 s), so for a model this only lasts until then. Letting the
+  controller drive toward a target behind was tried and made the oracle orbit in circles, so it was reverted.
+
+Rerun every turn lap (one rover per GPU job, Kaggle; same command shape as above, `paid=0`):
+
+```bash
+cd /kaggle/working && rm -rf range && git clone https://github.com/sudeshgm/range.git
+cd range && git checkout generic-adapters && git log -1 --format=%H > /kaggle/working/commit.txt
+ROVER=<rover> bash gpu_jobs/mars-three/download_weights.sh 2>&1 | tee /kaggle/working/gpu_job.log
+ROUTE_CMD=turn MODE=mars STEPS=finish SAME_START=1 ROVER=<rover> python3 gpu_jobs/mars-three/infer.py 2>&1 | tee -a /kaggle/working/gpu_job.log
+echo "rc=${PIPESTATUS[0]} paid=0" > /kaggle/working/run_meta.txt
+```
+
+Order (cheapest per model call first, so the new rules are checked early): ego_mlp, djepa, hydra_mdp, prix, ltf, gtrs_aug,
+gtrs_dense, drivor, recogdrive, ipad, law, gtrs_dp, sgdrive, ssr, sparsedrive, uniad, vad.
+Wall time is dominated by the ray-march render and the forward (seconds per call from the old manifests: ego_mlp 0,
+djepa 6, hydra_mdp 7, prix 7, ltf 8, gtrs_aug 8, gtrs_dense 9, drivor 10, recogdrive 10, ipad 12, law 13, gtrs_dp 14,
+sgdrive 20, ssr 39, sparsedrive 52, uniad 53, vad 69); the sim itself is ~14 ms per 0.5 s row on CPU. A lap that finishes at an
+average 3.5 m/s is 541 rows = 68 calls; the `MAX_STEPS` cap is 2481 rows = 311 calls.

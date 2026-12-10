@@ -56,6 +56,15 @@ CPU checks before any GPU job: `mars_scene.py --check`, `test_route_command.py`,
 
 `turn` uses only the route geometry ahead. It never uses the ego's lateral offset or heading error, so it gives no lane-keeping coaching. 30 m is about the 4 s plan horizon at 7.5 m/s; 8 deg over 30 m is a centreline radius of 215 m. The Hellas loop turns right everywhere, so its turn profile from s=32 is RIGHT 0-96 m, STRAIGHT 98-262 m, RIGHT 264-572 m, STRAIGHT 574-736 m, RIGHT 738-930 m, with no flip-flops and no hysteresis. Non-default modes write `out/mars_<rover>_<mode>.json`, `cars.<rover>_<mode>`, `rovers.<rover>_<mode>`, `frames/<rover>_<mode>_*` and `run_meta_<rover>_<mode>.txt`, and log `route_cmd_mode` and `commands_fed`.
 
+## Lap stop rules (MODE=mars STEPS=finish)
+
+Off-road is never a stop. A lap ends only at `finished`, `stalled` (30 s at rest and the model's plan asks for no
+acceleration), `immobile` (90 s inside a 1 m disc though commanded to go), `out_of_bounds` (> 25 m from the centreline) or
+`max_steps`. All thresholds live in `gpu_jobs/mars-three/lap_policy.py`; off-road time and stone contacts are logged as
+`lap_events`. Off-road drag is recoverable (plant.ts / mars_scene.py `offRoadDrag`). Laps run before 2026-12-10 used the old
+rules (30 s off-road or no progress ends the lap, drag 1.35 m/s^2 that full throttle could not beat). Details and the rerun
+commands: `gpu_jobs/mars-three/JOB.md`, "Lap policy".
+
 ## Download command
 
 ```bash

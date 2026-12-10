@@ -6,7 +6,8 @@ MODE=sanity: step-2 sanity checks (sanity.py), results in out/sanity/<rover>.jso
 MODE=mars STEPS=20: closed loop in the repo's Hellas scene, NAVSIM style (Option A), for a fixed number of 0.5 s rows.
 MODE=mars STEPS=finish: the same loop, but it runs until the rover crosses the viewer's finish line (plant.ts
 updateProgress: traveled >= need, the posts at s = 48 m), or until a safety cap (MAX_STEPS, default = 2x the route
-length at 1.5 m/s) or an early stop (stuck: < 0.5 m of along-track progress over 30 s; or off-road that long).
+length at 1.5 m/s) or a lap_policy.py stop (stalled, immobile, out_of_bounds). Being off-road is logged as an
+event, never a stop.
 The model is called every PLAN_HOLD rows (default 8 = its full 4 s plan) on frames rendered from the viewer's terrain
 (mars_scene.py) with ego status from the simulated state. The plan is held, anchored in the world, and every 0.5 s
 row drives the viewer's plant (inverted, re-anchored to the rover's actual pose) to the plan's pose for that row's
@@ -37,6 +38,7 @@ JOB = Path(__file__).resolve().parent
 if str(JOB) not in sys.path:
     sys.path.insert(0, str(JOB))
 import navsim_path  # noqa: E402,F401  (kept importable from infer for older callers)
+import lap_policy  # noqa: E402
 import registry  # noqa: E402
 import route  # noqa: E402
 from adapters.base import Adapter, make_adapter  # noqa: E402
@@ -68,9 +70,7 @@ MARS_STEPS_DEFAULT = 20  # 20 x dt 0.5 s = 10 s of driving per rover
 # STEPS=finish cap: 2x the baked route length at 1.5 m/s, in 0.5 s rows (Hellas: 2481).
 FINISH_CAP_SPEED = 1.5
 FINISH_CAP_MARGIN = 2.0
-STUCK_PROGRESS_M = 0.5
-STUCK_S = 30.0
-OFF_ROAD_S = 30.0
+# Lap stop rules (finished / stalled / immobile / out_of_bounds / max_steps) and every threshold: lap_policy.py.
 
 
 def mars_route_command(world, car) -> list[float]:
@@ -307,9 +307,7 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     world = ms.World()
     limit, until_finish = mars_step_limit(world.length, dt)
     every = frame_every(until_finish)
-    stuck_s = float(os.environ.get("STUCK_S", STUCK_S))
-    off_road_s = float(os.environ.get("OFF_ROAD_S", OFF_ROAD_S))
-    stuck_m = float(os.environ.get("STUCK_PROGRESS_M", STUCK_PROGRESS_M))
+    monitor = lap_policy.LapMonitor(lap_policy.LapPolicy.from_env(), dt)
     port = ms.check_port(world)
     if renderer is None:
         renderer = ms.Renderer(world, cache / "mars")
@@ -354,8 +352,6 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     sim_time = 0.0
     render_s = forward_s = 0.0
     errors: list[float] = []
-    progress_at = [car.traveled]    # along-track travelled before step 0
-    off_road_from: int | None = None
     stop_reason = "steps"
     saved_steps: set[int] = set()
     k = 0
@@ -411,10 +407,13 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
         # Replay exactly like simulate.ts tick(): the row index is floor(time / dt) on the accumulated 1/60 clock.
         # updateProgress is called with the time at the start of each 1/60 tick, before time advances.
         ticks = 0
+        contact = False
         while math.floor(sim_time / dt) <= k:
             before = (car.x, car.z, car.yaw)
             ms.step_car(car, world, steer, throttle, brake, ms.TICK)
+            at = (car.x, car.z)
             ms.resolve_solids(car, world)
+            contact = contact or (car.x, car.z) != at   # a stone pushed the rover this tick
             ms.update_progress(car, world, sim_time)
             track.tick(before, car, ms.TICK)
             sim_time += ms.TICK
@@ -443,22 +442,10 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
               f"v {car.v:.2f} m/s traveled {car.traveled:.2f}/{car.need:.1f} m err {err:.2f} m "
               f"cmd {act['applied']} raw {act['raw']}", flush=True)
 
-        progress_at.append(car.traveled)
-        if car.finished is not None:
-            stop_reason = "finished"
+        verdict = monitor.update(k, car, world.project(car.x, car.z), act["a_need"], contact)
+        if verdict is not None:
+            stop_reason = verdict
             break
-        window = int(round(stuck_s / dt))
-        if window >= 1 and len(progress_at) > window and progress_at[-1] - progress_at[-(window + 1)] < stuck_m:
-            stop_reason = "stuck"
-            break
-        if not car.onRoad:
-            if off_road_from is None:
-                off_road_from = k
-            if (k - off_road_from + 1) * dt >= off_road_s:
-                stop_reason = "off_road"
-                break
-        else:
-            off_road_from = None
         k += 1
     else:
         stop_reason = "max_steps" if until_finish else "steps"
@@ -477,7 +464,7 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     (out / f"mars_{tag}.json").write_text(json.dumps({
         "rover": rover, **straight_extra, "same_start": same_start, "spawn": spawn, "call0_command": call0_command,
         "dt": dt, "plan_hold_rows": hold, "model_call_steps": [c["step"] for c in calls],
-        "finished": car.finished is not None, "stop_reason": stop_reason,
+        "finished": car.finished is not None, "stop_reason": stop_reason, "lap_events": monitor.summary(),
         "route_length_m": world.length, "need_m": car.need, "progress_m": car.traveled,
         "lap_time_s": car.finished, "calls": calls, "steps": log}, indent=1) + "\n")
     trace = read_json(out / "trace.json", {"world": "hellas", "dt": dt, "cars": {}})  # re-read: keep other rovers
@@ -503,6 +490,8 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
         "plan_end_first_call": calls[0]["raw_plan"][-1] if calls else None, "command": rows[0] if rows else None,
         "commands": len(rows),
         "finished": car.finished is not None, "stop_reason": stop_reason,
+        "off_road_s": monitor.summary()["off_road_s"], "max_dist_from_centreline_m": round(monitor.max_dist_m, 2),
+        "solid_contact_rows": monitor.summary()["solid_contact_rows"],
         "route_length_m": round(world.length, 3), "need_m": round(car.need, 3),
         "progress_m": round(car.traveled, 3),
         "lap_time_s": None if car.finished is None else round(car.finished, 3),

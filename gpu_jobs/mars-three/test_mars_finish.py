@@ -162,13 +162,72 @@ def test_cap_and_numeric_steps():
     assert numeric["steps"] == 5
 
 
-def test_stuck_stop():
-    result = run_loop(parked_plan, STEPS="finish", MAX_STEPS="80", STUCK_S="2", FRAME_EVERY="8")
-    assert result["stop_reason"] == "stuck", result
+def test_stalled_stop():
+    """A rover that plans to stay put (throttle 0, v 0) ends the lap after STALL_S seconds as `stalled`."""
+    result = run_loop(parked_plan, STEPS="finish", MAX_STEPS="80", STALL_S="2", FRAME_EVERY="8")
+    assert result["stop_reason"] == "stalled", result
     assert result["finished"] is False
     # 2 s window at dt 0.5 is 4 rows; stop on the row that completes the window
     assert 4 <= result["steps"] <= 8, result["steps"]
     assert result["progress_m"] < 0.5
+
+
+def straight_ahead_plan(world, car, ego, speed=2.5):  # noqa: ARG001
+    """Stand-in plan that ignores the road: 8 poses straight along the current heading. Test only."""
+    return torch.tensor([[[speed * infer_mod.NAVSIM_DT * k, 0.0, 0.0] for k in range(1, 9)]], dtype=torch.float32), {}
+
+
+def run_loop_log(planner, **env_vars) -> tuple[dict, dict]:
+    with env(**env_vars), tempfile.TemporaryDirectory(prefix="mars-finish-") as tmp:
+        out = Path(tmp)
+        (out / "frames").mkdir()
+        res = infer_mod.run_mars("djepa", cache=JOB / "cache", out=out, planner=planner, renderer=DummyRenderer())
+        return res, json.loads((out / "mars_djepa.json").read_text())
+
+
+def test_off_road_is_an_event_not_a_stop():
+    """Driving straight on at the first bend leaves the road. The old rule ended the lap after 30 s off-road
+    (stop_reason off_road). Now it is logged, and the lap ends only at max_steps (boundary and stall disabled)."""
+    result, log = run_loop_log(straight_ahead_plan, STEPS="finish", MAX_STEPS="160", FRAME_EVERY="8",
+                               BOUNDARY_M="1e9", STALL_S="1e9", IMMOBILE_S="1e9")
+    assert result["stop_reason"] == "max_steps", result["stop_reason"]
+    assert result["steps"] == 160
+    assert result["off_road_s"] > 30.0, result["off_road_s"]  # more than the old 30 s limit
+    kinds = [e["kind"] for e in log["lap_events"]["events"]]
+    assert "off_road_start" in kinds, kinds
+    assert log["lap_events"]["policy"]["boundary_m"] == 1e9
+
+
+def test_out_of_bounds_stop():
+    result, log = run_loop_log(straight_ahead_plan, STEPS="finish", MAX_STEPS="400", FRAME_EVERY="8")
+    assert result["stop_reason"] == "out_of_bounds", result["stop_reason"]
+    assert result["max_dist_from_centreline_m"] > 25.0
+    assert log["lap_events"]["events"][0]["kind"] == "off_road_start"
+
+
+def test_off_road_rover_can_drive_back():
+    """Start 4 m past the lane edge at rest, facing the road, and plan to drive straight on at 3 m/s. With the old
+    constant 1.35 m/s^2 off-road drag the rover could not move (full throttle gives +0.5); now it gathers speed,
+    climbs the berm and is back on the road (off_road_end), and the lap goes on instead of ending off_road."""
+    done = {}
+
+    def planner(world, car, ego):
+        if not done:
+            q = world.project(car.x, car.z)
+            side = 1.0 if q["lateral"] >= 0 else -1.0
+            off = side * (world.half + 4.0) - q["lateral"]
+            car.x += q["lx"] * off
+            car.z += q["lz"] * off
+            car.yaw = math.atan2(side * q["lx"], side * q["lz"])  # forward = -side * (lx, lz): toward the centreline
+            done["start_dist"] = world.project(car.x, car.z)["dist"]
+        return straight_ahead_plan(world, car, ego, speed=3.0)
+
+    result, log = run_loop_log(planner, STEPS="finish", MAX_STEPS="60", FRAME_EVERY="8")
+    assert done["start_dist"] > 11.0, done
+    kinds = [e["kind"] for e in log["lap_events"]["events"]]
+    assert kinds[0] == "off_road_start" and "off_road_end" in kinds, kinds
+    assert result["stop_reason"] != "off_road"
+    assert max(r["after"]["v"] for r in log["steps"]) > 1.5
 
 
 def test_same_start():
@@ -244,8 +303,14 @@ def main() -> None:
     print("ok finish detection")
     test_cap_and_numeric_steps()
     print("ok cap and numeric STEPS")
-    test_stuck_stop()
-    print("ok stuck stop")
+    test_stalled_stop()
+    print("ok stalled stop")
+    test_off_road_is_an_event_not_a_stop()
+    print("ok off-road is an event, not a stop")
+    test_out_of_bounds_stop()
+    print("ok out_of_bounds stop")
+    test_off_road_rover_can_drive_back()
+    print("ok off-road rover drives back")
     test_same_start()
     print("ok SAME_START spawn and call-0 command")
     print("all test_mars_finish checks passed")

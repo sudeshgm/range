@@ -1,0 +1,112 @@
+"""STEPS=finish lap policy: when a closed-loop Hellas lap ends, and what is only recorded. One place for every
+threshold (env names in brackets override a value for a diagnostic run; GPU laps use the defaults).
+
+A lap ends only at one of these:
+  finished      traveled >= need (the viewer's finish line, plant.ts updateProgress)
+  stalled       the rover is at rest (v < STALL_SPEED_MPS) AND the held plan asked for no forward acceleration
+                (the plan-implied mean acceleration a_need <= STALL_ACCEL_MPS2; plant_action's `a_need`, before the
+                plant's own rolling / slope / drag terms are added back) on every row for STALL_S seconds [STALL_S]:
+                the model planned to stop and stayed
+  immobile      the rover moved less than IMMOBILE_M metres in IMMOBILE_S seconds although it was commanded to
+                accelerate [IMMOBILE_S, IMMOBILE_M]: physically blocked, not a planning choice
+  out_of_bounds the rover is more than BOUNDARY_M metres from the road centreline [BOUNDARY_M]
+  max_steps     MAX_STEPS safety cap (infer.default_max_steps)
+
+Being off the road, hitting a stone and driving back are NOT stops. They are logged as `events` and summarised in
+`lap_events` of mars_<rover>.json. The off-road drag in plant.ts / mars_scene.py is recoverable (net +0.25 m/s^2 at
+v = 0, ~3.5 m/s top speed off-road), so an off-road rover can drive back whenever the model plans that.
+Nothing here touches steer, throttle or brake."""
+
+from __future__ import annotations
+
+import math
+import os
+from dataclasses import dataclass
+
+STALL_S = 30.0
+STALL_SPEED_MPS = 0.05
+STALL_ACCEL_MPS2 = 0.1
+IMMOBILE_S = 90.0
+IMMOBILE_M = 1.0
+BOUNDARY_M = 25.0
+
+
+@dataclass(frozen=True)
+class LapPolicy:
+    stall_s: float = STALL_S
+    stall_speed: float = STALL_SPEED_MPS
+    stall_accel: float = STALL_ACCEL_MPS2
+    immobile_s: float = IMMOBILE_S
+    immobile_m: float = IMMOBILE_M
+    boundary_m: float = BOUNDARY_M
+
+    @classmethod
+    def from_env(cls) -> "LapPolicy":
+        def f(name: str, default: float) -> float:
+            raw = os.environ.get(name, "").strip()
+            return float(raw) if raw else default
+        return cls(stall_s=f("STALL_S", STALL_S), immobile_s=f("IMMOBILE_S", IMMOBILE_S),
+                   immobile_m=f("IMMOBILE_M", IMMOBILE_M), boundary_m=f("BOUNDARY_M", BOUNDARY_M))
+
+    def as_dict(self) -> dict:
+        return {"stall_s": self.stall_s, "stall_speed_mps": self.stall_speed, "stall_accel_mps2": self.stall_accel,
+                "immobile_s": self.immobile_s, "immobile_m": self.immobile_m, "boundary_m": self.boundary_m}
+
+
+class LapMonitor:
+    """Fed once per 0.5 s row after the row has been driven. `update` returns a stop reason or None."""
+
+    def __init__(self, policy: LapPolicy, dt: float) -> None:
+        self.policy, self.dt = policy, dt
+        self.events: list[dict] = []
+        self.rest_rows = 0            # consecutive rows at rest with no throttle commanded
+        self.positions: list[tuple[float, float]] = []
+        self.off_road_rows = 0
+        self.max_dist_m = 0.0
+        self._off_open = False
+        self._contact_open = False
+        self._n_contact_rows = 0
+
+    def _event(self, kind: str, step: int, car, dist: float, lateral: float, s: float) -> None:
+        self.events.append({"kind": kind, "step": step, "t": round(step * self.dt, 3), "s": round(s, 1),
+                            "traveled": round(car.traveled, 2), "lateral_m": round(lateral, 2),
+                            "v": round(car.v, 3)})
+
+    def update(self, step: int, car, q: dict, a_need: float, contact: bool) -> str | None:
+        p = self.policy
+        dist, lateral, s = q["dist"], q["lateral"], q["s"]
+        self.max_dist_m = max(self.max_dist_m, dist)
+        off = not car.onRoad
+        self.off_road_rows += off
+        if off and not self._off_open:
+            self._event("off_road_start", step, car, dist, lateral, s)
+        elif not off and self._off_open:
+            self._event("off_road_end", step, car, dist, lateral, s)
+        self._off_open = off
+        self._n_contact_rows += contact
+        if contact and not self._contact_open:
+            self._event("solid_contact", step, car, dist, lateral, s)
+        self._contact_open = contact
+
+        if car.finished is not None:
+            return "finished"
+        if dist > p.boundary_m:
+            return "out_of_bounds"
+        at_rest = car.v < p.stall_speed and a_need <= p.stall_accel
+        self.rest_rows = self.rest_rows + 1 if at_rest else 0
+        if self.rest_rows * self.dt >= p.stall_s:
+            return "stalled"
+        self.positions.append((car.x, car.z))
+        window = int(round(p.immobile_s / self.dt))
+        if len(self.positions) > window:
+            x0, z0 = self.positions[-(window + 1)]
+            # the rover never left a disc of IMMOBILE_M around where the window began (a rover orbiting in a loop
+            # that happens to close would pass an end-to-end test, so the whole window is checked)
+            if all(math.hypot(x - x0, z - z0) < p.immobile_m for x, z in self.positions[-window:]):
+                return "immobile"
+        return None
+
+    def summary(self) -> dict:
+        return {"policy": self.policy.as_dict(), "off_road_rows": self.off_road_rows,
+                "off_road_s": round(self.off_road_rows * self.dt, 2), "max_dist_from_centreline_m": round(self.max_dist_m, 2),
+                "solid_contact_rows": self._n_contact_rows, "events": self.events}
