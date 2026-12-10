@@ -297,7 +297,10 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     rc_mode = route.route_cmd_mode() if route_cmd_mode is None else route_cmd_mode
     if rc_mode not in route.ROUTE_CMD_MODES:
         raise SystemExit(f"unknown route_cmd_mode={rc_mode!r}")
-    tag = rover if rc_mode == "route" else f"{rover}_{rc_mode}"
+    # TURN_LOOKAHEAD_M / TURN_THRESHOLD_DEG non-default (ROUTE_CMD=turn): "_la15" / "_th6" is appended to the tag.
+    tag = route.output_tag(rover, rc_mode)
+    turn_params = ({"turn_lookahead_m": route.turn_lookahead_m(), "turn_threshold_deg": route.turn_threshold_deg()}
+                   if rc_mode == "turn" else {})
     trace = read_json(out / "trace.json", {"world": "hellas", "dt": 0.5, "cars": {}})
     if trace.get("world") != "hellas":
         raise SystemExit(f"out/trace.json is for world {trace.get('world')!r}, not hellas")
@@ -460,7 +463,8 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
 
     straight_extra = {} if rc_mode == "route" else {
         "route_cmd_mode": rc_mode, "output_tag": tag,
-        "commands_fed": [c.get("command_fed") for c in calls]}  # ego command handed to the adapter at each call
+        "commands_fed": [c.get("command_fed") for c in calls],  # ego command handed to the adapter at each call
+        **turn_params}  # ROUTE_CMD=turn: look-ahead window (m) and threshold (deg) used
     (out / f"mars_{tag}.json").write_text(json.dumps({
         "rover": rover, **straight_extra, "same_start": same_start, "spawn": spawn, "call0_command": call0_command,
         "dt": dt, "plan_hold_rows": hold, "model_call_steps": [c["step"] for c in calls],
@@ -531,7 +535,9 @@ def main() -> None:
     rc_mode = route.route_cmd_mode()
     if rc_mode != "route" and mode != "mars":
         raise SystemExit(f"ROUTE_CMD={rc_mode} is only for MODE=mars (got MODE={mode})")
-    tag = rover if rc_mode == "route" else f"{rover}_{rc_mode}"
+    tag = route.output_tag(rover, rc_mode)
+    turn_params = ({"turn_lookahead_m": route.turn_lookahead_m(), "turn_threshold_deg": route.turn_threshold_deg()}
+                   if rc_mode == "turn" else {})
     # Keep the other rovers' results; only this rover's entry is rewritten.
     manifest = read_json(out / "manifest.json", {})
     if rc_mode == "route":
@@ -558,6 +564,7 @@ def main() -> None:
     meta_path = out / "run_meta.txt" if rc_mode == "route" else out / f"run_meta_{tag}.txt"
     meta_extra = "" if rc_mode == "route" else (f"route_cmd_mode={rc_mode}\ncommands_fed="
                                                  + json.dumps(rovers[tag].get("commands_fed")) + "\n")
+    meta_extra += "".join(f"{k}={v:g}\n" for k, v in turn_params.items())
     meta_path.write_text(f"paid=0\nrover={rover}\nmode={mode}\n{meta_extra}sha={sha}\n\n{gpu_text()}\n")
     print(json.dumps({tag: rovers[tag]}, indent=2))
     if rovers[tag].get("state") != "loaded":

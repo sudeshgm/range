@@ -80,8 +80,57 @@ COMMANDS = {"navsim4": navsim4}
 #     (radius ~73 m), and the loop turns right everywhere (total -360 deg), so the profile is RIGHT / STRAIGHT only.
 #   No hysteresis or minimum segment length: the raw profile on Hellas has 5 long segments (shortest 96 m) and never
 #     flip-flops (test_route_cmd_turn_profile).
+# Env overrides (2026-12-10, Sudesh: test whether a later RIGHT switch changes the laps):
+#   TURN_LOOKAHEAD_M   window in metres (default 30). TURN_THRESHOLD_DEG   threshold in degrees (default 8).
+#   Unset / "" = the defaults, and the command is then bit-identical to the constants above. Non-default values in
+#   ROUTE_CMD=turn give the outputs a suffix ("_la15", "_th6") so the "<rover>_turn" laps are never overwritten.
 TURN_LOOKAHEAD_M = 30.0
 TURN_ANGLE_DEG = 8.0
+
+
+def _turn_env(name: str, default: float, positive: bool) -> float:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        raise SystemExit(f"{name}={raw!r}: must be a number") from None
+    if not math.isfinite(value) or (value <= 0.0 if positive else value < 0.0):
+        raise SystemExit(f"{name}={raw!r}: must be {'> 0' if positive else '>= 0'} and finite")
+    return value
+
+
+def turn_lookahead_m() -> float:
+    """TURN_LOOKAHEAD_M env, default TURN_LOOKAHEAD_M = 30 m."""
+    return _turn_env("TURN_LOOKAHEAD_M", TURN_LOOKAHEAD_M, positive=True)
+
+
+def turn_threshold_deg() -> float:
+    """TURN_THRESHOLD_DEG env, default TURN_ANGLE_DEG = 8 deg."""
+    return _turn_env("TURN_THRESHOLD_DEG", TURN_ANGLE_DEG, positive=False)
+
+
+def _num_tag(v: float) -> str:
+    return f"{v:g}".replace(".", "p").replace("-", "m")
+
+
+def turn_param_suffix() -> str:
+    """"" at the defaults; "_la15" / "_th6" / "_la15_th6" when TURN_LOOKAHEAD_M / TURN_THRESHOLD_DEG are non-default."""
+    suffix = ""
+    if turn_lookahead_m() != TURN_LOOKAHEAD_M:
+        suffix += f"_la{_num_tag(turn_lookahead_m())}"
+    if turn_threshold_deg() != TURN_ANGLE_DEG:
+        suffix += f"_th{_num_tag(turn_threshold_deg())}"
+    return suffix
+
+
+def output_tag(rover: str, mode: str) -> str:
+    """Output key: <rover> (route), <rover>_straight, <rover>_turn, <rover>_turn_la15 (non-default turn window)."""
+    tag = rover if mode == "route" else f"{rover}_{mode}"
+    return tag + turn_param_suffix() if mode == "turn" else tag
+
+
 def _centreline_headings(world):
     x = [float(v) for v in world.s["x"]]
     z = [float(v) for v in world.s["z"]]
@@ -92,20 +141,21 @@ def _centreline_headings(world):
 
 
 def turn_heading_change_deg(world, car) -> float:
-    """Centreline heading change (deg, left +) from the ego's projected sample to TURN_LOOKAHEAD_M further along."""
+    """Centreline heading change (deg, left +) from the ego's projected sample to turn_lookahead_m() further along."""
     sv, h = _centreline_headings(world)
     n = len(sv)
     i = world.project_index(car.x, car.z)
-    target = (sv[i] + TURN_LOOKAHEAD_M) % world.length
+    target = (sv[i] + turn_lookahead_m()) % world.length
     j = min(range(n), key=lambda k: min(abs(sv[k] - target), world.length - abs(sv[k] - target)))
     return math.degrees(math.remainder(h[j] - h[i], 2 * math.pi))
 
 
 def turn_command(world, car) -> list[float]:
     change = turn_heading_change_deg(world, car)
-    if change > TURN_ANGLE_DEG:
+    threshold = turn_threshold_deg()
+    if change > threshold:
         return list(LEFT)
-    if change < -TURN_ANGLE_DEG:
+    if change < -threshold:
         return list(RIGHT)
     return list(STRAIGHT)
 
@@ -133,6 +183,45 @@ def command_for_mode(mode: str, kind: str, world, car) -> list[float]:
 
 def command(kind: str, world, car) -> list[float]:
     return command_for_mode(route_cmd_mode(), kind, world, car)
+
+
+def turn_profile(world, start_index: int) -> list[dict]:
+    """ROUTE_CMD=turn command along the centreline from start_index, in the direction of travel, using the current
+    TURN_LOOKAHEAD_M / TURN_THRESHOLD_DEG. Distances are measured from start_index along the centreline (the lap's
+    progress from the same-start spawn). Returns segments [{"command", "from_m", "to_m"}]; the last one wraps to the end
+    of the loop. Segments are split where the command changes between consecutive samples (2 m apart on Hellas)."""
+    import types
+
+    sv, _ = _centreline_headings(world)
+    n = len(sv)
+    steps = [sv[k + 1] - sv[k] for k in range(n - 1)]  # the closing segment back to sample 0 may differ
+    if abs(sv[0]) > 1e-9 or max(steps) - min(steps) > 1e-6:
+        raise SystemExit("turn_profile expects centreline samples evenly spaced from s = 0")
+    names = []
+    for k in range(n):
+        i = (start_index + k) % n
+        car = types.SimpleNamespace(x=float(world.s["x"][i]), z=float(world.s["z"][i]), yaw=0.0)
+        names.append(navsim4_name(turn_command(world, car)))
+    segs = []
+    for k, name in enumerate(names):
+        if not segs or segs[-1]["command"] != name:
+            if segs:
+                segs[-1]["to_m"] = 2.0 * k
+            segs.append({"command": name, "from_m": 2.0 * k, "to_m": None})
+    segs[-1]["to_m"] = float(world.length)
+    return segs
+
+
+def format_turn_profile(world, start_index: int) -> str:
+    segs = turn_profile(world, start_index)
+    # end = last sample in the segment (2 m before the next segment starts), as in JOB.md ("RIGHT 0-96 m, STRAIGHT
+    # 98-262 m"); the final segment runs to the end of the loop
+    sv, _ = _centreline_headings(world)
+    step = sv[1] - sv[0]
+    body = ", ".join(f"{g['command'].upper()} {g['from_m']:.0f}-"
+                     f"{(g['to_m'] if k == len(segs) - 1 else g['to_m'] - step):.0f}" for k, g in enumerate(segs))
+    return (f"ROUTE_CMD=turn profile (look-ahead {turn_lookahead_m():g} m, threshold {turn_threshold_deg():g} deg, "
+            f"centreline {world.length:.1f} m): {body}")
 
 
 # ---------------------------------------------------------------- CARLA target point (TCP / Bench2Drive)
@@ -206,3 +295,17 @@ def carla_target_point(world, car, finish_s: float | None = None) -> list[float]
     _, px, pz = best
     dx, dz = px - gx, pz - gz
     return [dx * fx + dz * fz, dx * lx + dz * lz]
+
+
+if __name__ == "__main__":
+    # Print the turn profile from the same-start spawn, e.g.  TURN_LOOKAHEAD_M=15 python3 route.py
+    import sys
+
+    sys_path_dir = os.path.dirname(os.path.abspath(__file__))
+    if sys_path_dir not in sys.path:
+        sys.path.insert(0, sys_path_dir)
+    import mars_scene as ms
+
+    world = ms.World()
+    start = ms.Car.spawn(world, "ltf")
+    print(format_turn_profile(world, world.project_index(start.x, start.z)))

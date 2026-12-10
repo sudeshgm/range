@@ -110,6 +110,16 @@ MODE=mars STEPS=finish ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # or R
   Outputs use the `_turn` suffix, like `_straight`. On Hellas the profile from the s=32 start is RIGHT 0-96 m,
   STRAIGHT 98-262 m, RIGHT 264-572 m, STRAIGHT 574-736 m, RIGHT 738-930 m (the loop turns right everywhere).
   `ROUTE_CMD=turn MODE=mars STEPS=finish SAME_START=1 ROVER=<rover> python3 gpu_jobs/mars-three/infer.py`
+- Adjustable turn window (2026-12-10): `TURN_LOOKAHEAD_M` (default 30) and `TURN_THRESHOLD_DEG` (default 8) override the
+  two constants for `ROUTE_CMD=turn`. Unset or empty = the defaults, and the command is bit-identical to before. With a
+  non-default value the outputs get a suffix, so the `<rover>_turn` results are never overwritten: `<rover>_turn_la15`
+  (15 m window), `<rover>_turn_th6` (6 deg), `<rover>_turn_la15_th6` (both). That covers `out/mars_<tag>.json`,
+  `trace.json` `cars.<tag>`, `frames/<tag>_step*.png`, `manifest.json` `rovers.<tag>` and `out/run_meta_<tag>.txt`.
+  `turn_lookahead_m` and `turn_threshold_deg` are recorded in the mars json, the manifest entry and run_meta of every
+  `ROUTE_CMD=turn` run. `python3 gpu_jobs/mars-three/route.py` prints the profile from the same-start spawn.
+  Profile at 15 m / 8 deg: RIGHT 0-26 m, STRAIGHT 28-302 m, RIGHT 304-364 m, STRAIGHT 366-484 m, RIGHT 486-546 m,
+  STRAIGHT 548-822 m, RIGHT 824-930 m (the later RIGHT segments start 40 m and 86 m later than at 30 m).
+  `TURN_LOOKAHEAD_M=15 ROUTE_CMD=turn MODE=mars STEPS=finish SAME_START=1 ROVER=<rover> python3 gpu_jobs/mars-three/infer.py`
 - Weights: manifest `weights_matched` is `n/total` tensors (djepa 396/396, ipad 423/423, sgdrive vlm + planner).
   Anything under 100%, or extra checkpoint tensors, fails the run.
 - `scripts/mars-world/replay.ts out/trace.json` replays a trace through the viewer's own simulate.ts.
