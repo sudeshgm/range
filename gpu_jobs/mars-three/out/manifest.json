@@ -4089,6 +4089,221 @@
           0.0
         ]
       ]
+    },
+    "ssr_turn": {
+      "state": "loaded",
+      "mode": "mars",
+      "weights_matched": "583/583",
+      "checkpoint_bytes": 401048428,
+      "checkpoint_sha256": "c8a5c52ddd0c8cc6cb8ec16271598aaa7cd152a8b9dd8e9d1c912c91b451b455",
+      "params": 34848139,
+      "config": "projects/configs/SSR/SSR_e2e.py",
+      "ckpt_epoch": 12,
+      "ckpt_iter": 42204,
+      "ckpt_exp": "SSR_e2e.py",
+      "stubbed_modules": [
+        "casadi",
+        "lyft_dataset_sdk",
+        "mmcv.ops.iou3d_det.iou3d_cuda",
+        "mmcv.ops.roiaware_pool3d.roiaware_pool3d_ext",
+        "nuscenes",
+        "terminaltables",
+        "trimesh",
+        "turbojpeg",
+        "yapf"
+      ],
+      "aliases": [
+        "mmcv.cnn",
+        "mmcv.cnn.bricks.*",
+        "mmcv.runner(.base_module)",
+        "mmdet.*",
+        "mmdet3d.*",
+        "shadow registries"
+      ],
+      "msda": "mmcv multi_scale_deformable_attn_pytorch in chunks (5 SSR entry points)",
+      "checkpoint": "ssr.pth",
+      "repo_sha": "9b17910e1f86c6f324583efd71045b3b8eb1819e",
+      "lib_repo": "https://github.com/Thinklab-SJTU/Bench2DriveZoo.git",
+      "lib_sha": "498c1f799dd90faf840dedb3f0d3234ec2e567db",
+      "device": "cuda fp32",
+      "queue": 3,
+      "inputs": "6 cameras + camera calibration + the rover's own CAN bus (as vad) + 3-way command (no target point, no centreline value)",
+      "plan": "ego_fut_preds[command].cumsum (planning head only); heading derived_tangent",
+      "command_map": "navsim right->Right, left->Left, straight/unknown->Straight",
+      "same_start": true,
+      "spawn": {
+        "x": 178.474026533677,
+        "z": 31.3546775166942,
+        "yaw": 2.79277915718687,
+        "h": 0.205683066444481,
+        "s": 32.0
+      },
+      "call0_command": [
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "input": "rendered Hellas frames (cam_f0 640x360, cam_r0 640x360, cam_l0 640x360, cam_b0 640x360, cam_l2 640x360, cam_r2 640x360), ego status from the simulated plant, route command",
+      "control": "hold the model's 3 s plan, track it per 0.5 s row through the inverted plant, call again every 6 rows",
+      "steps": 76,
+      "dt": 0.5,
+      "plan_hold_rows": 6,
+      "model_calls": 13,
+      "model_call_steps": [
+        0,
+        6,
+        12,
+        18,
+        24,
+        30,
+        36,
+        42,
+        48,
+        54,
+        60,
+        66,
+        72
+      ],
+      "world_json": "5c38ca0ee783666b",
+      "port_check": {
+        "height_max_err": 1.9539925233402755e-13,
+        "index_mismatch": 0,
+        "plant_max_err": 2.842170943040401e-14
+      },
+      "renderer": "torch ray-march on cuda",
+      "look": "nasa",
+      "seconds": {
+        "load": 16.9,
+        "render": 502.0,
+        "forward": 9.9
+      },
+      "distance_m": 18.11,
+      "final_v": 0.0,
+      "on_road": false,
+      "tracking_error_m": {
+        "mean": 2.873,
+        "max": 13.17
+      },
+      "plan_end_first_call": [
+        4.572,
+        -1.8581,
+        -0.8349
+      ],
+      "command": [
+        1.0,
+        1.0,
+        0.0
+      ],
+      "commands": 76,
+      "finished": false,
+      "stop_reason": "off_road",
+      "route_length_m": 930.364,
+      "need_m": 946.364,
+      "progress_m": 16.0,
+      "lap_time_s": null,
+      "frames": [
+        "frames/ssr_turn_step00_cam_b0.png",
+        "frames/ssr_turn_step00_cam_f0.png",
+        "frames/ssr_turn_step00_cam_l0.png",
+        "frames/ssr_turn_step00_cam_l2.png",
+        "frames/ssr_turn_step00_cam_r0.png",
+        "frames/ssr_turn_step00_cam_r2.png",
+        "frames/ssr_turn_step48_cam_b0.png",
+        "frames/ssr_turn_step48_cam_f0.png",
+        "frames/ssr_turn_step48_cam_l0.png",
+        "frames/ssr_turn_step48_cam_l2.png",
+        "frames/ssr_turn_step48_cam_r0.png",
+        "frames/ssr_turn_step48_cam_r2.png",
+        "frames/ssr_turn_step75_cam_b0.png",
+        "frames/ssr_turn_step75_cam_f0.png",
+        "frames/ssr_turn_step75_cam_l0.png",
+        "frames/ssr_turn_step75_cam_l2.png",
+        "frames/ssr_turn_step75_cam_r0.png",
+        "frames/ssr_turn_step75_cam_r2.png"
+      ],
+      "route_cmd_mode": "turn",
+      "output_tag": "ssr_turn",
+      "commands_fed": [
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ]
+      ]
     }
   },
   "rover": "ltf",
