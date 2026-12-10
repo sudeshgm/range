@@ -3099,6 +3099,176 @@
           0.0
         ]
       ]
+    },
+    "ego_mlp_turn": {
+      "state": "loaded",
+      "mode": "mars",
+      "weights_matched": "8/8",
+      "checkpoint_tensors": 8,
+      "params": 542232,
+      "ckpt_epoch": 49,
+      "ckpt_global_step": 133000,
+      "pytorch_lightning_version": "2.2.1",
+      "checkpoint": "ego_status_mlp/ego_status_mlp_seed_0.ckpt",
+      "checkpoint_bytes": 6518594,
+      "repo_sha": "0811876c274e8b058ab2be9b3dcd4d37bd23f177",
+      "device": "cpu fp32",
+      "sensors": "none (blind baseline)",
+      "same_start": true,
+      "spawn": {
+        "x": 178.474026533677,
+        "z": 31.3546775166942,
+        "yaw": 2.79277915718687,
+        "h": 0.205683066444481,
+        "s": 32.0
+      },
+      "call0_command": [
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "input": "rendered Hellas frames (), ego status from the simulated plant, route command",
+      "control": "hold the model's 4 s plan, track it per 0.5 s row through the inverted plant, call again every 8 rows",
+      "steps": 104,
+      "dt": 0.5,
+      "plan_hold_rows": 8,
+      "model_calls": 13,
+      "model_call_steps": [
+        0,
+        8,
+        16,
+        24,
+        32,
+        40,
+        48,
+        56,
+        64,
+        72,
+        80,
+        88,
+        96
+      ],
+      "world_json": "5c38ca0ee783666b",
+      "port_check": {
+        "height_max_err": 1.9539925233402755e-13,
+        "index_mismatch": 0,
+        "plant_max_err": 2.842170943040401e-14
+      },
+      "renderer": "torch ray-march on cuda",
+      "look": "nasa",
+      "seconds": {
+        "load": 0.0,
+        "render": 0.0,
+        "forward": 0.0
+      },
+      "distance_m": 23.62,
+      "final_v": 0.0,
+      "on_road": false,
+      "tracking_error_m": {
+        "mean": 1.266,
+        "max": 5.662
+      },
+      "plan_end_first_call": [
+        5.6536,
+        -0.3171,
+        -0.2138
+      ],
+      "command": [
+        0.0,
+        0.0,
+        0.0619
+      ],
+      "commands": 104,
+      "finished": false,
+      "stop_reason": "stuck",
+      "route_length_m": 930.364,
+      "need_m": 946.364,
+      "progress_m": 22.0,
+      "lap_time_s": null,
+      "frames": [],
+      "route_cmd_mode": "turn",
+      "output_tag": "ego_mlp_turn",
+      "commands_fed": [
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ]
+      ]
     }
   },
   "rover": "ltf",

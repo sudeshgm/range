@@ -1,0 +1,410 @@
+{
+ "rover": "ego_mlp",
+ "mode": "sanity",
+ "plan_source": "model",
+ "env": {
+  "torch": "2.11.0+cu130",
+  "torch_cuda": "13.0",
+  "cuda_available": true,
+  "python": "3.13.16",
+  "numpy": "2.1.3",
+  "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+  "commit": "d92470fdc95b10b248c5dc9181d06ca694d2a152",
+  "dirty": false,
+  "registry_repo_sha": "0811876c274e8b058ab2be9b3dcd4d37bd23f177",
+  "fp32": true,
+  "TF32_matmul": false,
+  "paid": 0,
+  "gpu": "Tesla T4",
+  "gpu_memory_gb": 14.6
+ },
+ "adapter": "EgoMlpAdapter",
+ "adapter_info": {
+  "weights_matched": "8/8",
+  "checkpoint_tensors": 8,
+  "params": 542232,
+  "ckpt_epoch": 49,
+  "ckpt_global_step": 133000,
+  "pytorch_lightning_version": "2.2.1",
+  "checkpoint": "ego_status_mlp/ego_status_mlp_seed_0.ckpt",
+  "checkpoint_bytes": 6518594,
+  "repo_sha": "0811876c274e8b058ab2be9b3dcd4d37bd23f177",
+  "device": "cpu fp32",
+  "sensors": "none (blind baseline)"
+ },
+ "world_json": "5c38ca0ee783666b",
+ "renderer": "torch ray-march on cuda",
+ "criteria": {
+  "determinism": "pass bit-identical; warn max diff < 1e-5; else fail",
+  "blank_camera": "fail if non-finite; warn if plan == real-scene plan to < 1e-3 m",
+  "mirror": "warn if end-pose xy error > 1.5 m or a bend with |y_end| > 3.0 m turns the same way",
+  "command_flip": "pass if y_end left > straight > right and left - right > 0.5 m",
+  "straight_road": "pass if |y_end| <= 1.5 m, |h_end| <= 0.2 rad, x_end >= 4.0 m",
+  "lidar_zero": "info only (rovers with a LiDAR): plan with the ray-cast cloud vs an empty cloud",
+  "markers": "pass if renderer pinhole, NAVSIM nominal camera and (ipad) the model's NAVSIM rig all match the rendered marker within 1.5 px"
+ },
+ "inputs": "rendered Hellas frames, kinematic ego (4 m/s along the centreline, 2 m between frames; spawn at rest)",
+ "states": {
+  "spawn_rest": {
+   "sample": 16,
+   "pose": [
+    178.474,
+    31.355,
+    2.7928
+   ],
+   "v": 0.0,
+   "route_command": "right",
+   "lookahead_lateral_m": -2.155,
+   "plan": [
+    [
+     -0.02375,
+     -0.00511,
+     -0.00141
+    ],
+    [
+     0.02271,
+     -0.00156,
+     -0.00208
+    ],
+    [
+     0.24123,
+     0.00208,
+     -0.00085
+    ],
+    [
+     0.79449,
+     -0.00857,
+     -0.00292
+    ],
+    [
+     1.68372,
+     -0.01878,
+     -0.00272
+    ],
+    [
+     2.84975,
+     -0.04302,
+     -0.03148
+    ],
+    [
+     4.20903,
+     -0.12086,
+     -0.0972
+    ],
+    [
+     5.65357,
+     -0.31712,
+     -0.2138
+    ]
+   ],
+   "plan_sha256": "843ac298e846f4d906eb7bccd9bdc077240bba3c41018029a4321a9c79d96c81",
+   "raw_sha256": "843ac298e846f4d906eb7bccd9bdc077240bba3c41018029a4321a9c79d96c81"
+  },
+  "straight": {
+   "sample": 341,
+   "pose": [
+    -8.161,
+    -111.972,
+    -1.5804
+   ],
+   "v": 4.0,
+   "route_command": "straight",
+   "lookahead_lateral_m": -0.323,
+   "plan": [
+    [
+     1.92355,
+     0.00251,
+     -0.00721
+    ],
+    [
+     3.88234,
+     -0.01346,
+     -0.01372
+    ],
+    [
+     5.82682,
+     -0.05377,
+     -0.00707
+    ],
+    [
+     7.68705,
+     -0.09133,
+     -0.01147
+    ],
+    [
+     9.47387,
+     -0.14653,
+     -0.01873
+    ],
+    [
+     11.12554,
+     -0.21416,
+     -0.02977
+    ],
+    [
+     12.6209,
+     -0.29199,
+     -0.04134
+    ],
+    [
+     14.06931,
+     -0.35883,
+     -0.03297
+    ]
+   ],
+   "plan_sha256": "13dd5d8f1e3d060ecd4531b6872cfbe0a0a1124f0aebc829e64a7facfd9085da",
+   "raw_sha256": "13dd5d8f1e3d060ecd4531b6872cfbe0a0a1124f0aebc829e64a7facfd9085da"
+  },
+  "right_bend": {
+   "sample": 276,
+   "pose": [
+    -130.669,
+    -81.084,
+    -0.7385
+   ],
+   "v": 4.0,
+   "route_command": "right",
+   "lookahead_lateral_m": -2.778,
+   "plan": [
+    [
+     1.92441,
+     -0.00676,
+     -0.01121
+    ],
+    [
+     3.89952,
+     -0.05737,
+     -0.04325
+    ],
+    [
+     5.86847,
+     -0.19255,
+     -0.08852
+    ],
+    [
+     7.77867,
+     -0.4821,
+     -0.16383
+    ],
+    [
+     9.67984,
+     -0.92099,
+     -0.26003
+    ],
+    [
+     11.52672,
+     -1.61839,
+     -0.39096
+    ],
+    [
+     13.30663,
+     -2.52043,
+     -0.51279
+    ],
+    [
+     15.12451,
+     -3.63609,
+     -0.64795
+    ]
+   ],
+   "plan_sha256": "c106dde9de4a6ef8bb003ce5bb1b4d7419fb30325e49d62823fcfcabe2767693",
+   "raw_sha256": "c106dde9de4a6ef8bb003ce5bb1b4d7419fb30325e49d62823fcfcabe2767693"
+  }
+ },
+ "tests": {
+  "determinism": {
+   "spawn_rest": {
+    "status": "pass",
+    "bit_identical": true,
+    "max_diff": 0.0,
+    "raw_sha256_equal": true
+   },
+   "straight": {
+    "status": "pass",
+    "bit_identical": true,
+    "max_diff": 0.0,
+    "raw_sha256_equal": true
+   },
+   "status": "pass"
+  },
+  "mirror": {
+   "spawn_rest": {
+    "status": "pass",
+    "end_xy_error_m": 0.7944,
+    "max_component_error": 0.764,
+    "end_pose": [
+     5.6536,
+     -0.3171,
+     -0.2138
+    ],
+    "mirrored_end_pose": [
+     4.8896,
+     0.5349,
+     0.2165
+    ],
+    "turns_same_way": false,
+    "plan_sha256": "bf139f682bb44de482f3630fed49a2bfc475b84a0718e6b011a6e5ff4461c09c"
+   },
+   "straight": {
+    "status": "pass",
+    "end_xy_error_m": 0.7177,
+    "max_component_error": 0.7177,
+    "end_pose": [
+     14.0693,
+     -0.3588,
+     -0.033
+    ],
+    "mirrored_end_pose": [
+     14.0693,
+     -0.3588,
+     -0.033
+    ],
+    "turns_same_way": false,
+    "plan_sha256": "13dd5d8f1e3d060ecd4531b6872cfbe0a0a1124f0aebc829e64a7facfd9085da"
+   },
+   "right_bend": {
+    "status": "pass",
+    "end_xy_error_m": 1.1076,
+    "max_component_error": 0.9734,
+    "end_pose": [
+     15.1245,
+     -3.6361,
+     -0.6479
+    ],
+    "mirrored_end_pose": [
+     14.596,
+     2.6627,
+     0.427
+    ],
+    "turns_same_way": false,
+    "plan_sha256": "afff99d7414a87d928db1bf0597ba78f17c29a16c715fc50a4af4c069e62e8d0"
+   },
+   "status": "pass"
+  },
+  "command_flip": {
+   "spawn_rest": {
+    "status": "pass",
+    "true_command": "right",
+    "ordered_left_gt_straight_gt_right": true,
+    "y_end_m": {
+     "left": 0.5349,
+     "straight": -0.0099,
+     "right": -0.3171
+    },
+    "left_minus_right_m": 0.852,
+    "end_pose": {
+     "left": [
+      4.8896,
+      0.5349,
+      0.2165
+     ],
+     "straight": [
+      6.444,
+      -0.0099,
+      -0.0026
+     ],
+     "right": [
+      5.6536,
+      -0.3171,
+      -0.2138
+     ]
+    }
+   },
+   "straight": {
+    "status": "pass",
+    "true_command": "straight",
+    "ordered_left_gt_straight_gt_right": true,
+    "y_end_m": {
+     "left": 2.6627,
+     "straight": -0.3588,
+     "right": -3.6361
+    },
+    "left_minus_right_m": 6.2988,
+    "end_pose": {
+     "left": [
+      14.596,
+      2.6627,
+      0.427
+     ],
+     "straight": [
+      14.0693,
+      -0.3588,
+      -0.033
+     ],
+     "right": [
+      15.1245,
+      -3.6361,
+      -0.6479
+     ]
+    }
+   },
+   "right_bend": {
+    "status": "pass",
+    "true_command": "right",
+    "ordered_left_gt_straight_gt_right": true,
+    "y_end_m": {
+     "left": 2.6627,
+     "straight": -0.3588,
+     "right": -3.6361
+    },
+    "left_minus_right_m": 6.2988,
+    "end_pose": {
+     "left": [
+      14.596,
+      2.6627,
+      0.427
+     ],
+     "straight": [
+      14.0693,
+      -0.3588,
+      -0.033
+     ],
+     "right": [
+      15.1245,
+      -3.6361,
+      -0.6479
+     ]
+    }
+   },
+   "status": "pass"
+  },
+  "blank_camera": {
+   "status": "info",
+   "note": "no cameras (RoverSpec.cams is empty)"
+  },
+  "straight_road": {
+   "status": "pass",
+   "end_pose": [
+    14.0693,
+    -0.3588,
+    -0.033
+   ],
+   "route_command": "straight",
+   "lookahead_lateral_m": -0.323
+  },
+  "markers": {
+   "status": "info",
+   "note": "no cameras (RoverSpec.cams is empty)"
+  }
+ },
+ "max_left_lookahead_lateral_m": -0.323,
+ "summary": {
+  "tests": {
+   "determinism": "pass",
+   "mirror": "pass",
+   "command_flip": "pass",
+   "blank_camera": "info",
+   "straight_road": "pass",
+   "markers": "info"
+  },
+  "counts": {
+   "pass": 4,
+   "info": 2
+  },
+  "overall": "pass",
+  "forwards": 14,
+  "forward_s": 0.1,
+  "load_s": 1.3,
+  "total_s": 8.9
+ }
+}
