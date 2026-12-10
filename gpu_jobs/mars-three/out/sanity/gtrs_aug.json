@@ -1,0 +1,1145 @@
+{
+ "rover": "gtrs_aug",
+ "mode": "sanity",
+ "plan_source": "model",
+ "env": {
+  "torch": "2.11.0+cu130",
+  "torch_cuda": "13.0",
+  "cuda_available": true,
+  "python": "3.13.16",
+  "numpy": "2.1.3",
+  "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+  "commit": "312a235b518cb5a63386852fa5113f84fb0267cf",
+  "dirty": false,
+  "registry_repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
+  "fp32": true,
+  "TF32_matmul": false,
+  "paid": 0,
+  "gpu": "Tesla T4",
+  "gpu_memory_gb": 14.6
+ },
+ "adapter": "GtrsAugAdapter",
+ "adapter_info": {
+  "weights_half": "teacher",
+  "weights_matched": "846/846",
+  "other_half_ignored": 846,
+  "checkpoint_tensors": 1692,
+  "vocab": {
+   "source": "checkpoint teacher half (official: loaded as-is)",
+   "sha256": "18a101fb60587aa7de811c71e4652f4009e3ddd4a9323148e505c744cfc5f78e",
+   "student_equals_file": true,
+   "teacher_max_abs_drift_m": 0.0007095,
+   "file": "traj_final/8192.npy (8192, 40, 3)"
+  },
+  "params": 86434898,
+  "backbone": "vov V-99-eSE",
+  "use_back_view": false,
+  "n_camera": 3,
+  "num_poses": 40,
+  "interval_length": 0.1,
+  "refinement": "1 stage, top256",
+  "ckpt_epoch": null,
+  "ckpt_global_step": null,
+  "torch": "2.11.0+cu130",
+  "einops": "0.8.2",
+  "timm": "1.0.30",
+  "checkpoint": "gtrs_aug_vov.ckpt",
+  "checkpoint_bytes": 692722574,
+  "checkpoint_sha256": "c1c433be768781f98b16d946b41fae4c4cc31d7b1715ee6b8b683dcf637ddd26",
+  "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
+  "plan_source": "first_stage",
+  "dp_candidates": "none (vocabulary only, DP_PREDS removed)",
+  "device": "cuda fp32",
+  "sdpa_backends_enabled": {
+   "flash": false,
+   "mem_efficient": true,
+   "math": true
+  }
+ },
+ "world_json": "5c38ca0ee783666b",
+ "renderer": "torch ray-march on cuda",
+ "criteria": {
+  "determinism": "pass bit-identical; warn max diff < 1e-5; else fail",
+  "blank_camera": "fail if non-finite; warn if plan == real-scene plan to < 1e-3 m",
+  "mirror": "warn if end-pose xy error > 1.5 m or a bend with |y_end| > 3.0 m turns the same way",
+  "command_flip": "pass if y_end left > straight > right and left - right > 0.5 m",
+  "straight_road": "pass if |y_end| <= 1.5 m, |h_end| <= 0.2 rad, x_end >= 4.0 m",
+  "lidar_zero": "info only (rovers with a LiDAR): plan with the ray-cast cloud vs an empty cloud",
+  "markers": "pass if renderer pinhole, NAVSIM nominal camera and (ipad) the model's NAVSIM rig all match the rendered marker within 1.5 px"
+ },
+ "inputs": "rendered Hellas frames, kinematic ego (4 m/s along the centreline, 2 m between frames; spawn at rest)",
+ "states": {
+  "spawn_rest": {
+   "sample": 16,
+   "pose": [
+    178.474,
+    31.355,
+    2.7928
+   ],
+   "v": 0.0,
+   "route_command": "right",
+   "lookahead_lateral_m": -2.155,
+   "plan": [
+    [
+     0.17003,
+     -0.00244,
+     -0.00202
+    ],
+    [
+     0.33658,
+     -0.00525,
+     -0.00398
+    ],
+    [
+     0.49984,
+     -0.00925,
+     -0.0059
+    ],
+    [
+     0.65881,
+     -0.01404,
+     -0.00782
+    ],
+    [
+     0.81382,
+     -0.01957,
+     -0.00976
+    ],
+    [
+     0.96616,
+     -0.02537,
+     -0.01167
+    ],
+    [
+     1.11658,
+     -0.03124,
+     -0.01352
+    ],
+    [
+     1.26623,
+     -0.03754,
+     -0.01539
+    ],
+    [
+     1.41646,
+     -0.04446,
+     -0.01726
+    ],
+    [
+     1.56763,
+     -0.05204,
+     -0.0191
+    ],
+    [
+     1.72036,
+     -0.05985,
+     -0.02101
+    ],
+    [
+     1.87493,
+     -0.06848,
+     -0.02309
+    ],
+    [
+     2.03272,
+     -0.07781,
+     -0.02528
+    ],
+    [
+     2.19525,
+     -0.08762,
+     -0.02755
+    ],
+    [
+     2.36461,
+     -0.09826,
+     -0.02991
+    ],
+    [
+     2.54298,
+     -0.11003,
+     -0.03253
+    ],
+    [
+     2.73264,
+     -0.12304,
+     -0.03559
+    ],
+    [
+     2.93484,
+     -0.13779,
+     -0.03907
+    ],
+    [
+     3.1508,
+     -0.15467,
+     -0.04296
+    ],
+    [
+     3.38041,
+     -0.17307,
+     -0.04729
+    ],
+    [
+     3.62424,
+     -0.19419,
+     -0.05232
+    ],
+    [
+     3.88192,
+     -0.21886,
+     -0.05813
+    ],
+    [
+     4.15446,
+     -0.24672,
+     -0.06468
+    ],
+    [
+     4.44206,
+     -0.27838,
+     -0.07202
+    ],
+    [
+     4.74532,
+     -0.31523,
+     -0.08041
+    ],
+    [
+     5.06239,
+     -0.35786,
+     -0.08986
+    ],
+    [
+     5.39525,
+     -0.40773,
+     -0.10081
+    ],
+    [
+     5.7412,
+     -0.46534,
+     -0.11321
+    ],
+    [
+     6.09942,
+     -0.53074,
+     -0.12686
+    ],
+    [
+     6.46952,
+     -0.60411,
+     -0.14163
+    ],
+    [
+     6.85049,
+     -0.68591,
+     -0.15776
+    ],
+    [
+     7.2417,
+     -0.77712,
+     -0.17543
+    ],
+    [
+     7.64392,
+     -0.88002,
+     -0.19477
+    ],
+    [
+     8.05557,
+     -0.99411,
+     -0.21548
+    ],
+    [
+     8.47537,
+     -1.12186,
+     -0.23802
+    ],
+    [
+     8.90209,
+     -1.26259,
+     -0.26205
+    ],
+    [
+     9.33553,
+     -1.41584,
+     -0.28712
+    ],
+    [
+     9.7741,
+     -1.58217,
+     -0.31287
+    ],
+    [
+     10.21756,
+     -1.76039,
+     -0.33896
+    ],
+    [
+     10.66316,
+     -1.95086,
+     -0.36494
+    ]
+   ],
+   "plan_sha256": "e594a7863a27aaf4d2839e8d01ecbac84ca197184f332424861f3f677d3a2412",
+   "raw_sha256": "e594a7863a27aaf4d2839e8d01ecbac84ca197184f332424861f3f677d3a2412"
+  },
+  "straight": {
+   "sample": 341,
+   "pose": [
+    -8.161,
+    -111.972,
+    -1.5804
+   ],
+   "v": 4.0,
+   "route_command": "straight",
+   "lookahead_lateral_m": -0.323,
+   "plan": [
+    [
+     0.40015,
+     0.00119,
+     -1e-05
+    ],
+    [
+     0.80055,
+     0.0019,
+     -4e-05
+    ],
+    [
+     1.20124,
+     0.00248,
+     -5e-05
+    ],
+    [
+     1.60231,
+     0.00194,
+     -7e-05
+    ],
+    [
+     2.00392,
+     0.00055,
+     -0.00012
+    ],
+    [
+     2.40517,
+     -0.00075,
+     -0.00016
+    ],
+    [
+     2.80688,
+     -0.0025,
+     -0.00023
+    ],
+    [
+     3.20761,
+     -0.00494,
+     -0.00032
+    ],
+    [
+     3.60714,
+     -0.00691,
+     -0.00035
+    ],
+    [
+     4.00526,
+     -0.00887,
+     -0.00035
+    ],
+    [
+     4.4019,
+     -0.01082,
+     -0.00037
+    ],
+    [
+     4.797,
+     -0.0123,
+     -0.00028
+    ],
+    [
+     5.19035,
+     -0.01331,
+     -0.0002
+    ],
+    [
+     5.58172,
+     -0.01364,
+     -0.00014
+    ],
+    [
+     5.97222,
+     -0.01397,
+     -6e-05
+    ],
+    [
+     6.36105,
+     -0.01423,
+     2e-05
+    ],
+    [
+     6.74864,
+     -0.01434,
+     8e-05
+    ],
+    [
+     7.13562,
+     -0.0147,
+     0.00011
+    ],
+    [
+     7.52102,
+     -0.01503,
+     0.00014
+    ],
+    [
+     7.90606,
+     -0.01498,
+     0.00025
+    ],
+    [
+     8.29115,
+     -0.01494,
+     0.00035
+    ],
+    [
+     8.67593,
+     -0.01477,
+     0.00044
+    ],
+    [
+     9.06128,
+     -0.01402,
+     0.00057
+    ],
+    [
+     9.44826,
+     -0.01278,
+     0.00069
+    ],
+    [
+     9.83735,
+     -0.01155,
+     0.00077
+    ],
+    [
+     10.2293,
+     -0.00983,
+     0.00087
+    ],
+    [
+     10.62484,
+     -0.00782,
+     0.00097
+    ],
+    [
+     11.02471,
+     -0.0055,
+     0.00113
+    ],
+    [
+     11.42893,
+     -0.00275,
+     0.00129
+    ],
+    [
+     11.83839,
+     4e-05,
+     0.00143
+    ],
+    [
+     12.25391,
+     0.00298,
+     0.0016
+    ],
+    [
+     12.67616,
+     0.0057,
+     0.0018
+    ],
+    [
+     13.10402,
+     0.00852,
+     0.00206
+    ],
+    [
+     13.53994,
+     0.01127,
+     0.00243
+    ],
+    [
+     13.98328,
+     0.01359,
+     0.0028
+    ],
+    [
+     14.43388,
+     0.01614,
+     0.0033
+    ],
+    [
+     14.89318,
+     0.01888,
+     0.00382
+    ],
+    [
+     15.36079,
+     0.02161,
+     0.00434
+    ],
+    [
+     15.83579,
+     0.02465,
+     0.00494
+    ],
+    [
+     16.31901,
+     0.0283,
+     0.00567
+    ]
+   ],
+   "plan_sha256": "95f393b9d2f8f4752da387a6a4c398cb51c654644f69ae0120521e57c707c491",
+   "raw_sha256": "95f393b9d2f8f4752da387a6a4c398cb51c654644f69ae0120521e57c707c491"
+  },
+  "right_bend": {
+   "sample": 276,
+   "pose": [
+    -130.669,
+    -81.084,
+    -0.7385
+   ],
+   "v": 4.0,
+   "route_command": "right",
+   "lookahead_lateral_m": -2.778,
+   "plan": [
+    [
+     0.43815,
+     -0.01689,
+     -0.00924
+    ],
+    [
+     0.87267,
+     -0.03768,
+     -0.01874
+    ],
+    [
+     1.30367,
+     -0.06261,
+     -0.02846
+    ],
+    [
+     1.72979,
+     -0.09118,
+     -0.03824
+    ],
+    [
+     2.15163,
+     -0.12352,
+     -0.04808
+    ],
+    [
+     2.56752,
+     -0.15936,
+     -0.05799
+    ],
+    [
+     2.97873,
+     -0.19939,
+     -0.06815
+    ],
+    [
+     3.38398,
+     -0.2444,
+     -0.07877
+    ],
+    [
+     3.78333,
+     -0.29364,
+     -0.08966
+    ],
+    [
+     4.17663,
+     -0.34717,
+     -0.10076
+    ],
+    [
+     4.56336,
+     -0.40562,
+     -0.11226
+    ],
+    [
+     4.94408,
+     -0.4689,
+     -0.12423
+    ],
+    [
+     5.31716,
+     -0.53654,
+     -0.13646
+    ],
+    [
+     5.68457,
+     -0.60853,
+     -0.14893
+    ],
+    [
+     6.04578,
+     -0.68455,
+     -0.16168
+    ],
+    [
+     6.39938,
+     -0.76547,
+     -0.1749
+    ],
+    [
+     6.749,
+     -0.85119,
+     -0.18849
+    ],
+    [
+     7.09188,
+     -0.9414,
+     -0.2022
+    ],
+    [
+     7.42958,
+     -1.03611,
+     -0.21621
+    ],
+    [
+     7.76158,
+     -1.13543,
+     -0.23063
+    ],
+    [
+     8.08777,
+     -1.2396,
+     -0.24559
+    ],
+    [
+     8.4085,
+     -1.34795,
+     -0.26086
+    ],
+    [
+     8.72266,
+     -1.45932,
+     -0.27613
+    ],
+    [
+     9.0314,
+     -1.57446,
+     -0.29151
+    ],
+    [
+     9.33384,
+     -1.69306,
+     -0.30705
+    ],
+    [
+     9.62921,
+     -1.8146,
+     -0.32267
+    ],
+    [
+     9.9181,
+     -1.93953,
+     -0.33843
+    ],
+    [
+     10.2006,
+     -2.06718,
+     -0.35409
+    ],
+    [
+     10.47606,
+     -2.19691,
+     -0.36969
+    ],
+    [
+     10.74507,
+     -2.33004,
+     -0.38545
+    ],
+    [
+     11.00674,
+     -2.46558,
+     -0.40121
+    ],
+    [
+     11.26167,
+     -2.60394,
+     -0.41695
+    ],
+    [
+     11.50853,
+     -2.74406,
+     -0.43252
+    ],
+    [
+     11.74751,
+     -2.88582,
+     -0.44799
+    ],
+    [
+     11.97854,
+     -3.02898,
+     -0.46334
+    ],
+    [
+     12.20104,
+     -3.17345,
+     -0.47864
+    ],
+    [
+     12.41592,
+     -3.31832,
+     -0.49364
+    ],
+    [
+     12.62323,
+     -3.46456,
+     -0.5086
+    ],
+    [
+     12.82276,
+     -3.61136,
+     -0.52345
+    ],
+    [
+     13.01475,
+     -3.75878,
+     -0.53812
+    ]
+   ],
+   "plan_sha256": "1dd98900101e0ae3f22b98b2da9be9ddd582acb2601929f2b58ec928f218a524",
+   "raw_sha256": "1dd98900101e0ae3f22b98b2da9be9ddd582acb2601929f2b58ec928f218a524"
+  }
+ },
+ "tests": {
+  "determinism": {
+   "spawn_rest": {
+    "status": "pass",
+    "bit_identical": true,
+    "max_diff": 0.0,
+    "raw_sha256_equal": true
+   },
+   "straight": {
+    "status": "pass",
+    "bit_identical": true,
+    "max_diff": 0.0,
+    "raw_sha256_equal": true
+   },
+   "status": "pass"
+  },
+  "mirror": {
+   "spawn_rest": {
+    "status": "pass",
+    "end_xy_error_m": 0.4662,
+    "max_component_error": 0.8857,
+    "end_pose": [
+     10.6632,
+     -1.9509,
+     -0.3649
+    ],
+    "mirrored_end_pose": [
+     10.894,
+     2.3559,
+     0.3859
+    ],
+    "turns_same_way": false,
+    "plan_sha256": "bd83bf4d57f4c6d4089d02887a2ebd3909398219710eda1927f7c5cd75eca481"
+   },
+   "straight": {
+    "status": "pass",
+    "end_xy_error_m": 0.8302,
+    "max_component_error": 0.7736,
+    "end_pose": [
+     16.319,
+     0.0283,
+     0.0057
+    ],
+    "mirrored_end_pose": [
+     15.5455,
+     0.273,
+     0.0633
+    ],
+    "turns_same_way": false,
+    "plan_sha256": "265a1ec718add72b4e0e1794f26fc80218243a5bff699de0a75e822ce04556c0"
+   },
+   "right_bend": {
+    "status": "warn",
+    "end_xy_error_m": 1.6612,
+    "max_component_error": 1.6031,
+    "end_pose": [
+     13.0148,
+     -3.7588,
+     -0.5381
+    ],
+    "mirrored_end_pose": [
+     14.6179,
+     4.194,
+     0.4736
+    ],
+    "turns_same_way": false,
+    "plan_sha256": "7a424f09cbf3803a046fa5d21bba6b2368869efe35bcbc56144597fbc9d341c6"
+   },
+   "status": "warn"
+  },
+  "command_flip": {
+   "spawn_rest": {
+    "status": "pass",
+    "true_command": "right",
+    "ordered_left_gt_straight_gt_right": true,
+    "y_end_m": {
+     "left": 1.7239,
+     "straight": -0.1342,
+     "right": -1.9509
+    },
+    "left_minus_right_m": 3.6748,
+    "end_pose": {
+     "left": [
+      10.0094,
+      1.7239,
+      0.3053
+     ],
+     "straight": [
+      12.2024,
+      -0.1342,
+      -0.0139
+     ],
+     "right": [
+      10.6632,
+      -1.9509,
+      -0.3649
+     ]
+    }
+   },
+   "straight": {
+    "status": "pass",
+    "true_command": "straight",
+    "ordered_left_gt_straight_gt_right": true,
+    "y_end_m": {
+     "left": 3.0857,
+     "straight": 0.0283,
+     "right": -2.0814
+    },
+    "left_minus_right_m": 5.1671,
+    "end_pose": {
+     "left": [
+      13.1115,
+      3.0857,
+      0.399
+     ],
+     "straight": [
+      16.319,
+      0.0283,
+      0.0057
+     ],
+     "right": [
+      12.2567,
+      -2.0814,
+      -0.3366
+     ]
+    }
+   },
+   "right_bend": {
+    "status": "pass",
+    "true_command": "right",
+    "ordered_left_gt_straight_gt_right": true,
+    "y_end_m": {
+     "left": 0.6975,
+     "straight": -0.8393,
+     "right": -3.7588
+    },
+    "left_minus_right_m": 4.4562,
+    "end_pose": {
+     "left": [
+      10.0083,
+      0.6975,
+      0.1181
+     ],
+     "straight": [
+      12.2318,
+      -0.8393,
+      -0.1439
+     ],
+     "right": [
+      13.0148,
+      -3.7588,
+      -0.5381
+     ]
+    }
+   },
+   "status": "pass"
+  },
+  "blank_camera": {
+   "black": {
+    "status": "pass",
+    "finite": true,
+    "end_pose": [
+     12.2567,
+     -2.0814,
+     -0.3366
+    ],
+    "max_diff_vs_scene_m": 4.062314987182617,
+    "plan_sha256": "904c9777c0a0b818f4465d7de4473fabe4f1179d52a1b288b5779ab043b21c69"
+   },
+   "gray": {
+    "status": "pass",
+    "finite": true,
+    "end_pose": [
+     11.3394,
+     -2.1275,
+     -0.2546
+    ],
+    "max_diff_vs_scene_m": 4.979599952697754,
+    "plan_sha256": "3c2748d07d20ec74d565f86857ef739343f444eedb8c18698bffe7b45694106e"
+   },
+   "status": "pass",
+   "scene_end_pose": [
+    16.319,
+    0.0283,
+    0.0057
+   ]
+  },
+  "straight_road": {
+   "status": "pass",
+   "end_pose": [
+    16.319,
+    0.0283,
+    0.0057
+   ],
+   "route_command": "straight",
+   "lookahead_lateral_m": -0.323
+  },
+  "markers": {
+   "cam_l0": [
+    {
+     "point_cam_frame_m": [
+      12.0,
+      0.0,
+      0.0
+     ],
+     "renderer_pinhole_px": [
+      272.0,
+      266.0
+     ],
+     "navsim_nominal_px": [
+      272.0,
+      266.0
+     ],
+     "rendered_px": [
+      272.0,
+      266.0
+     ],
+     "marker_pixels": 1584,
+     "err_renderer_pinhole_px": 0.0,
+     "err_navsim_nominal_px": 0.0
+    },
+    {
+     "point_cam_frame_m": [
+      12.0,
+      2.5,
+      0.8
+     ],
+     "renderer_pinhole_px": [
+      111.0625,
+      214.5
+     ],
+     "navsim_nominal_px": [
+      111.0625,
+      214.5
+     ],
+     "rendered_px": [
+      110.9401,
+      214.46027
+     ],
+     "marker_pixels": 1636,
+     "err_renderer_pinhole_px": 0.129,
+     "err_navsim_nominal_px": 0.129
+    },
+    {
+     "point_cam_frame_m": [
+      20.0,
+      -3.0,
+      1.5
+     ],
+     "renderer_pinhole_px": [
+      387.875,
+      208.0625
+     ],
+     "navsim_nominal_px": [
+      387.875,
+      208.0625
+     ],
+     "rendered_px": [
+      387.86689,
+      208.0785
+     ],
+     "marker_pixels": 586,
+     "err_renderer_pinhole_px": 0.018,
+     "err_navsim_nominal_px": 0.018
+    }
+   ],
+   "cam_f0": [
+    {
+     "point_cam_frame_m": [
+      12.0,
+      0.0,
+      0.0
+     ],
+     "renderer_pinhole_px": [
+      480.0,
+      266.0
+     ],
+     "navsim_nominal_px": [
+      480.0,
+      266.0
+     ],
+     "rendered_px": [
+      480.0,
+      266.0
+     ],
+     "marker_pixels": 1584,
+     "err_renderer_pinhole_px": 0.0,
+     "err_navsim_nominal_px": 0.0
+    },
+    {
+     "point_cam_frame_m": [
+      12.0,
+      2.5,
+      0.8
+     ],
+     "renderer_pinhole_px": [
+      319.0625,
+      214.5
+     ],
+     "navsim_nominal_px": [
+      319.0625,
+      214.5
+     ],
+     "rendered_px": [
+      318.9401,
+      214.46027
+     ],
+     "marker_pixels": 1636,
+     "err_renderer_pinhole_px": 0.129,
+     "err_navsim_nominal_px": 0.129
+    },
+    {
+     "point_cam_frame_m": [
+      20.0,
+      -3.0,
+      1.5
+     ],
+     "renderer_pinhole_px": [
+      595.875,
+      208.0625
+     ],
+     "navsim_nominal_px": [
+      595.875,
+      208.0625
+     ],
+     "rendered_px": [
+      595.87329,
+      208.07021
+     ],
+     "marker_pixels": 584,
+     "err_renderer_pinhole_px": 0.008,
+     "err_navsim_nominal_px": 0.008
+    }
+   ],
+   "cam_r0": [
+    {
+     "point_cam_frame_m": [
+      12.0,
+      0.0,
+      0.0
+     ],
+     "renderer_pinhole_px": [
+      272.0,
+      266.0
+     ],
+     "navsim_nominal_px": [
+      272.0,
+      266.0
+     ],
+     "rendered_px": [
+      272.0,
+      266.0
+     ],
+     "marker_pixels": 1584,
+     "err_renderer_pinhole_px": 0.0,
+     "err_navsim_nominal_px": 0.0
+    },
+    {
+     "point_cam_frame_m": [
+      12.0,
+      2.5,
+      0.8
+     ],
+     "renderer_pinhole_px": [
+      111.0625,
+      214.5
+     ],
+     "navsim_nominal_px": [
+      111.0625,
+      214.5
+     ],
+     "rendered_px": [
+      110.9401,
+      214.46027
+     ],
+     "marker_pixels": 1636,
+     "err_renderer_pinhole_px": 0.129,
+     "err_navsim_nominal_px": 0.129
+    },
+    {
+     "point_cam_frame_m": [
+      20.0,
+      -3.0,
+      1.5
+     ],
+     "renderer_pinhole_px": [
+      387.875,
+      208.0625
+     ],
+     "navsim_nominal_px": [
+      387.875,
+      208.0625
+     ],
+     "rendered_px": [
+      387.87329,
+      208.07021
+     ],
+     "marker_pixels": 584,
+     "err_renderer_pinhole_px": 0.008,
+     "err_navsim_nominal_px": 0.008
+    }
+   ],
+   "worst_err_px": 0.129,
+   "visible_markers": 9,
+   "status": "pass"
+  }
+ },
+ "max_left_lookahead_lateral_m": -0.323,
+ "summary": {
+  "tests": {
+   "determinism": "pass",
+   "mirror": "warn",
+   "command_flip": "pass",
+   "blank_camera": "pass",
+   "straight_road": "pass",
+   "markers": "pass"
+  },
+  "counts": {
+   "pass": 5,
+   "warn": 1
+  },
+  "overall": "warn",
+  "forwards": 16,
+  "forward_s": 12.8,
+  "load_s": 15.7,
+  "total_s": 95.6
+ }
+}
