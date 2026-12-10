@@ -25,15 +25,15 @@ Compare rows inside one group only: they were trained on the same data. Architec
 | rover | arch_family | backbone | bev | temporal | turn-lap progress_m |
 |---|---|---|---|---|---|
 | hydra_mdp (camera only) | vocabulary scoring | V2-99 | no | no | 398 |
-| gtrs_dense | vocabulary scoring | V2-99 | no | no | 76 (GPU Bot, Kaggle T4, 06c9327) |
+| gtrs_dense | vocabulary scoring | V2-99 | no | no | 76 (GPU Bot, Kaggle T4, 06c9327; sanity 4 pass + 2 warn) |
 | sgdrive | VLM + diffusion | InternVL3-2B | no | yes (4 frames) | 84 |
 | djepa | single regression (perception-free) | ViT-L V-JEPA 2 | no | yes (2 frames) | 30 |
 | ltf | single regression | ResNet-34 | yes | no | 30 |
 | recogdrive | VLM + diffusion | InternVL3-2B | no | yes (4 ego poses; 1 image) | 30 |
 | ipad | proposal scoring | ResNet-34 | no (sparse proposal queries) | no | 26 |
-| ego_mlp (blind control) | single regression | none | no | no | 22 (GPU Bot, 3bc9dce; stuck) |
-| prix | diffusion | ResNet-34 + CaRT | no | no | pending (GPU Bot running); CPU here 20 |
-| drivor | proposal scoring | ViT-S DINOv2 + LoRA | no | no | not run yet (adapter ready, CPU sanity 4 pass / 2 warn) |
+| ego_mlp (blind control) | single regression | none | no | no | 22 stuck (GPU Bot, 3bc9dce; sanity pass 8/8) |
+| prix | diffusion | ResNet-34 + CaRT | no | no | 22 off_road (GPU Bot, 78670a0; sanity 6/6; 11 model calls) |
+| drivor | proposal scoring | ViT-S DINOv2 + LoRA | no | no | queued with GPU Bot (adapter ready, CPU sanity 4 pass / 2 warn) |
 | diffusiondrive | diffusion | ResNet-34 + LiDAR | yes | no | skipped (needs LiDAR) |
 
 ### training_data = nuscenes
@@ -46,5 +46,7 @@ Compare rows inside one group only: they were trained on the same data. Architec
 | rover | arch_family | backbone | bev | temporal | turn-lap progress_m |
 |---|---|---|---|---|---|
 | tcp | waypoints + control | ResNet-34 | no | no | skipped (needs a target point) |
+
+Viewer: all 11 turn laps above are in `public/traces/hellas-laps.json` (keys `<rover>_turn`); screenshot `/workspace/range-plans/viewer/turn-laps-next10-legend.png`.
 
 Queued, not run: gtrs_aug, gtrs_dp (navsim_navtrain); law, sparsedrive, momad, ssr (nuscenes). See NEXT10.md.

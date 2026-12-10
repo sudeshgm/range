@@ -10,6 +10,9 @@ test("trace keys become model name and mode", () => {
   assert.equal(roverLabel("djepa_straight").label, "Drive-JEPA · straight");
   assert.equal(roverLabel("recogdrive_turn").label, "ReCogDrive · turn");
   assert.equal(roverLabel("ltf").label, "LTF · route-rule");
+  assert.equal(roverLabel("ego_mlp_turn").label, "Ego MLP (blind) · turn");
+  assert.equal(roverLabel("gtrs_dense_turn").label, "GTRS-Dense (camera only) · turn");
+  assert.equal(roverLabel("prix_turn").label, "PRIX · turn");
 });
 
 test("an unknown model falls back to its raw key", () => {

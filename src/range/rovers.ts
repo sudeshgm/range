@@ -15,7 +15,7 @@ export const ROVER_NAMES: Record<string, string> = {
   vad: "VAD",
   uniad: "UniAD",
   gtrs_dense: "GTRS-Dense (camera only)",
-  ego_mlp: "Ego-status MLP (blind)",
+  ego_mlp: "Ego MLP (blind)",
   prix: "PRIX",
   drivor: "DrivoR",
 };
