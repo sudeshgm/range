@@ -3154,10 +3154,10 @@
       ],
       "input": "rendered Hellas frames (), ego status from the simulated plant, route command",
       "control": "hold the model's 4 s plan, track it per 0.5 s row through the inverted plant, call again every 8 rows",
-      "steps": 104,
+      "steps": 138,
       "dt": 0.5,
       "plan_hold_rows": 8,
-      "model_calls": 13,
+      "model_calls": 18,
       "model_call_steps": [
         0,
         8,
@@ -3171,9 +3171,14 @@
         72,
         80,
         88,
-        96
+        96,
+        104,
+        112,
+        120,
+        128,
+        136
       ],
-      "world_json": "5c38ca0ee783666b",
+      "world_json": "0520e917eb305d8b",
       "port_check": {
         "height_max_err": 1.9539925233402755e-13,
         "index_mismatch": 0,
@@ -3182,16 +3187,16 @@
       "renderer": "torch ray-march on cuda",
       "look": "nasa",
       "seconds": {
-        "load": 0.0,
+        "load": 1.3,
         "render": 0.0,
-        "forward": 0.0
+        "forward": 0.1
       },
-      "distance_m": 23.62,
-      "final_v": 0.0,
+      "distance_m": 39.86,
+      "final_v": 2.276,
       "on_road": false,
       "tracking_error_m": {
-        "mean": 1.266,
-        "max": 5.662
+        "mean": 0.613,
+        "max": 4.561
       },
       "plan_end_first_call": [
         5.6536,
@@ -3203,17 +3208,50 @@
         0.0,
         0.0619
       ],
-      "commands": 104,
+      "commands": 138,
       "finished": false,
-      "stop_reason": "stuck",
+      "stop_reason": "out_of_bounds",
+      "off_road_s": 31.0,
+      "max_dist_from_centreline_m": 25.67,
+      "solid_contact_rows": 0,
       "route_length_m": 930.364,
       "need_m": 946.364,
-      "progress_m": 22.0,
+      "progress_m": 62.0,
       "lap_time_s": null,
       "frames": [],
       "route_cmd_mode": "turn",
       "output_tag": "ego_mlp_turn",
       "commands_fed": [
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
         [
           0.0,
           0.0,
