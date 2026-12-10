@@ -236,36 +236,6 @@
    0.0,
    1.0,
    0.0
-  ],
-  [
-   0.0,
-   0.0,
-   1.0,
-   0.0
-  ],
-  [
-   0.0,
-   0.0,
-   1.0,
-   0.0
-  ],
-  [
-   0.0,
-   0.0,
-   1.0,
-   0.0
-  ],
-  [
-   0.0,
-   0.0,
-   1.0,
-   0.0
-  ],
-  [
-   0.0,
-   0.0,
-   1.0,
-   0.0
   ]
  ],
  "same_start": true,
@@ -323,18 +293,47 @@
   280,
   288,
   296,
-  304,
-  312,
-  320,
-  328,
-  336,
-  344
+  304
  ],
  "finished": false,
- "stop_reason": "off_road",
+ "stop_reason": "out_of_bounds",
+ "lap_events": {
+  "policy": {
+   "stall_s": 30.0,
+   "stall_speed_mps": 0.05,
+   "stall_accel_mps2": 0.1,
+   "immobile_s": 90.0,
+   "immobile_m": 1.0,
+   "boundary_m": 25.0
+  },
+  "off_road_rows": 18,
+  "off_road_s": 9.0,
+  "max_dist_from_centreline_m": 25.42,
+  "solid_contact_rows": 7,
+  "events": [
+   {
+    "kind": "solid_contact",
+    "step": 249,
+    "t": 124.5,
+    "s": 374.0,
+    "traveled": 342.0,
+    "lateral_m": -4.76,
+    "v": 1.852
+   },
+   {
+    "kind": "off_road_start",
+    "step": 290,
+    "t": 145.0,
+    "s": 428.0,
+    "traveled": 396.0,
+    "lateral_m": -7.45,
+    "v": 2.377
+   }
+  ]
+ },
  "route_length_m": 930.3644439636964,
  "need_m": 946.3644439636964,
- "progress_m": 398.0,
+ "progress_m": 402.0,
  "lap_time_s": null,
  "calls": [
   {
@@ -789,24 +788,24 @@
     "hydra_mdp_turn_step00_cam_r0.png"
    ],
    "selected_index": 15785,
-   "imi_logit": -0.3047,
+   "imi_logit": -0.3044,
    "p_no_at_fault_collisions": 0.9993,
    "p_drivable_area_compliance": 0.9898,
    "p_time_to_collision_within_bound": 0.9999,
-   "p_ego_progress": 0.6944,
-   "p_driving_direction_compliance": 0.6519,
+   "p_ego_progress": 0.6945,
+   "p_driving_direction_compliance": 0.6518,
    "p_lane_keeping": 0.9999,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 1,
     "inputs": {
      "camera_feature": {
-      "sha256": "a1ad49956b24daf55566d8fb81a6fe28db9ef70b943da6019bc8161669029f08",
+      "sha256": "ffc2516ea8caf0a62f952b002a3980fcf6432c092f40e7e89f3b883ebbd6749a",
       "shape": [
        1,
        3,
@@ -1487,7 +1486,7 @@
    ],
    "frames": [],
    "selected_index": 13739,
-   "imi_logit": -9.6425,
+   "imi_logit": -9.6435,
    "p_no_at_fault_collisions": 1.0,
    "p_drivable_area_compliance": 0.9947,
    "p_time_to_collision_within_bound": 1.0,
@@ -1495,16 +1494,16 @@
    "p_driving_direction_compliance": 0.9872,
    "p_lane_keeping": 0.9977,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 2,
     "inputs": {
      "camera_feature": {
-      "sha256": "7933bbe12fb6137e57275d3342b78a436003fdfa638ad6dfe173958deb25c43e",
+      "sha256": "e75e037480087c60c470b816e779b6d5796d263dd28036b967beb25240d8df56",
       "shape": [
        1,
        3,
@@ -2185,24 +2184,24 @@
    ],
    "frames": [],
    "selected_index": 9539,
-   "imi_logit": -12.9231,
+   "imi_logit": -12.9287,
    "p_no_at_fault_collisions": 1.0,
    "p_drivable_area_compliance": 0.9985,
    "p_time_to_collision_within_bound": 0.9999,
    "p_ego_progress": 0.3233,
-   "p_driving_direction_compliance": 0.9621,
+   "p_driving_direction_compliance": 0.9622,
    "p_lane_keeping": 0.9983,
    "p_traffic_light_compliance": 0.9999,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 3,
     "inputs": {
      "camera_feature": {
-      "sha256": "82241e0e22a35d69aea32f2cb07d4579932ee0b0435400b1a923dc205d8ea81e",
+      "sha256": "ce474118157db1e2e30860b3654db31f6083bac5a2c8940cc796761887ad8140",
       "shape": [
        1,
        3,
@@ -2883,24 +2882,24 @@
    ],
    "frames": [],
    "selected_index": 11736,
-   "imi_logit": -14.9885,
+   "imi_logit": -14.9889,
    "p_no_at_fault_collisions": 0.9998,
-   "p_drivable_area_compliance": 0.907,
+   "p_drivable_area_compliance": 0.9069,
    "p_time_to_collision_within_bound": 0.9995,
-   "p_ego_progress": 0.2656,
-   "p_driving_direction_compliance": 0.8618,
+   "p_ego_progress": 0.2657,
+   "p_driving_direction_compliance": 0.8617,
    "p_lane_keeping": 0.9998,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 4,
     "inputs": {
      "camera_feature": {
-      "sha256": "2edfa7a3ef2b8497edc8375304a4df8950a2b0fa69efa0cc5e702ceb00f585f8",
+      "sha256": "d95b860e2fb82eb849df072faa3ed4b34cb7f47124a8583bbe6a47c9884bbfe6",
       "shape": [
        1,
        3,
@@ -3581,7 +3580,7 @@
    ],
    "frames": [],
    "selected_index": 287,
-   "imi_logit": -12.2447,
+   "imi_logit": -12.2438,
    "p_no_at_fault_collisions": 1.0,
    "p_drivable_area_compliance": 0.983,
    "p_time_to_collision_within_bound": 1.0,
@@ -3589,16 +3588,16 @@
    "p_driving_direction_compliance": 0.9983,
    "p_lane_keeping": 0.9989,
    "p_traffic_light_compliance": 0.9997,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 5,
     "inputs": {
      "camera_feature": {
-      "sha256": "650928d90f742a02be8fdc94c4c02dff2b5eabc0f2d1de1ac6782fa1cd8af71b",
+      "sha256": "f48c29731c11ef006793cb46cf9c5ff8e14861bb511bf339359699a83643c774",
       "shape": [
        1,
        3,
@@ -4279,24 +4278,24 @@
    ],
    "frames": [],
    "selected_index": 11145,
-   "imi_logit": -5.553,
+   "imi_logit": -5.5496,
    "p_no_at_fault_collisions": 0.9998,
    "p_drivable_area_compliance": 0.947,
    "p_time_to_collision_within_bound": 0.9996,
    "p_ego_progress": 0.4679,
-   "p_driving_direction_compliance": 0.8044,
+   "p_driving_direction_compliance": 0.8047,
    "p_lane_keeping": 0.9996,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 6,
     "inputs": {
      "camera_feature": {
-      "sha256": "ff935a0d4ffa3eb89da7673f9a3274bf33ec719426320a1437168eff17d79027",
+      "sha256": "72bf79a4e2a778373b8a8073cf517216ad19bc1ada456609bff45a63268444d5",
       "shape": [
        1,
        3,
@@ -4977,7 +4976,7 @@
    ],
    "frames": [],
    "selected_index": 15713,
-   "imi_logit": -13.2583,
+   "imi_logit": -13.2594,
    "p_no_at_fault_collisions": 0.9995,
    "p_drivable_area_compliance": 0.9565,
    "p_time_to_collision_within_bound": 0.9992,
@@ -4985,16 +4984,16 @@
    "p_driving_direction_compliance": 0.6925,
    "p_lane_keeping": 0.9996,
    "p_traffic_light_compliance": 0.9999,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 7,
     "inputs": {
      "camera_feature": {
-      "sha256": "0250ec35f20af42a04078447fe74c8fa504a3690e5b930418d814df81770e94e",
+      "sha256": "8eed9072bdbb159ba69475512a2fe62fae8345047b0ea9feedcc52311e46c055",
       "shape": [
        1,
        3,
@@ -5675,24 +5674,24 @@
    ],
    "frames": [],
    "selected_index": 2597,
-   "imi_logit": -9.1294,
+   "imi_logit": -9.1322,
    "p_no_at_fault_collisions": 0.9998,
    "p_drivable_area_compliance": 0.936,
    "p_time_to_collision_within_bound": 0.9996,
-   "p_ego_progress": 0.5566,
-   "p_driving_direction_compliance": 0.8401,
+   "p_ego_progress": 0.5563,
+   "p_driving_direction_compliance": 0.8399,
    "p_lane_keeping": 0.9994,
    "p_traffic_light_compliance": 0.9999,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 8,
     "inputs": {
      "camera_feature": {
-      "sha256": "cd993e656228188efbcebe35f70c68c29dc729b8fa109c046e15885f49ac66ee",
+      "sha256": "9b4292392d74aa1258a6058c9ae0ad282ae7a55d09882701a024dbf5558075de",
       "shape": [
        1,
        3,
@@ -6377,24 +6376,24 @@
     "hydra_mdp_turn_step64_cam_r0.png"
    ],
    "selected_index": 11140,
-   "imi_logit": -8.9037,
+   "imi_logit": -8.9042,
    "p_no_at_fault_collisions": 0.9995,
-   "p_drivable_area_compliance": 0.951,
+   "p_drivable_area_compliance": 0.9509,
    "p_time_to_collision_within_bound": 0.999,
-   "p_ego_progress": 0.914,
-   "p_driving_direction_compliance": 0.8243,
+   "p_ego_progress": 0.9143,
+   "p_driving_direction_compliance": 0.8242,
    "p_lane_keeping": 0.9993,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 9,
     "inputs": {
      "camera_feature": {
-      "sha256": "fe85c2009c35031d452171914bd6ebc817d29564b8c469e469103f2c98429413",
+      "sha256": "24f6065db837dabc14ea91a1994a8c542cc1f3787ff63596e289ce5961429d4e",
       "shape": [
        1,
        3,
@@ -7075,24 +7074,24 @@
    ],
    "frames": [],
    "selected_index": 15282,
-   "imi_logit": -3.7644,
+   "imi_logit": -3.7648,
    "p_no_at_fault_collisions": 0.9995,
    "p_drivable_area_compliance": 0.9153,
    "p_time_to_collision_within_bound": 0.9987,
-   "p_ego_progress": 0.4982,
+   "p_ego_progress": 0.4983,
    "p_driving_direction_compliance": 0.9816,
    "p_lane_keeping": 0.9953,
    "p_traffic_light_compliance": 0.9999,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 10,
     "inputs": {
      "camera_feature": {
-      "sha256": "4146b31f14e6204075ec837f982c71698dbaba3ddb127382261993a9939d0af8",
+      "sha256": "22bea0d663508b22c50c458cdebcda1be23a73f9ddcc2cf50339f7a59b2c783e",
       "shape": [
        1,
        3,
@@ -7773,24 +7772,24 @@
    ],
    "frames": [],
    "selected_index": 8809,
-   "imi_logit": -18.1675,
+   "imi_logit": -18.1683,
    "p_no_at_fault_collisions": 0.9986,
    "p_drivable_area_compliance": 0.9634,
    "p_time_to_collision_within_bound": 0.9985,
    "p_ego_progress": 0.9187,
-   "p_driving_direction_compliance": 0.9171,
+   "p_driving_direction_compliance": 0.917,
    "p_lane_keeping": 0.9997,
    "p_traffic_light_compliance": 0.9999,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 11,
     "inputs": {
      "camera_feature": {
-      "sha256": "2217ab27ee6de14fd8f4910d3ab11a51566d88c26d1dca92fadeaddd2f427042",
+      "sha256": "c3e5cc991276bd49ba69b2d6b39f4a0be2718b3a3c497a2a03cb71f6bb8b6d22",
       "shape": [
        1,
        3,
@@ -8471,7 +8470,7 @@
    ],
    "frames": [],
    "selected_index": 12183,
-   "imi_logit": -37.2396,
+   "imi_logit": -37.239,
    "p_no_at_fault_collisions": 1.0,
    "p_drivable_area_compliance": 0.9335,
    "p_time_to_collision_within_bound": 1.0,
@@ -8479,16 +8478,16 @@
    "p_driving_direction_compliance": 0.9998,
    "p_lane_keeping": 0.9993,
    "p_traffic_light_compliance": 0.9976,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 12,
     "inputs": {
      "camera_feature": {
-      "sha256": "c399013f372990e6839090d4ac4a67c0570e75574a0a73c3f17ddf705f62b8bf",
+      "sha256": "277a4ec345405f557230d909bd2b674e76ec26654470ad91c8dab00502b85d5c",
       "shape": [
        1,
        3,
@@ -9169,24 +9168,24 @@
    ],
    "frames": [],
    "selected_index": 6995,
-   "imi_logit": -2.8449,
+   "imi_logit": -2.8457,
    "p_no_at_fault_collisions": 1.0,
    "p_drivable_area_compliance": 0.9547,
    "p_time_to_collision_within_bound": 1.0,
    "p_ego_progress": 0.63,
-   "p_driving_direction_compliance": 0.9754,
+   "p_driving_direction_compliance": 0.9755,
    "p_lane_keeping": 0.9997,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 13,
     "inputs": {
      "camera_feature": {
-      "sha256": "adc3011f8f37e0129abe898833ae1d20765b73ccc3800265beea1678b27ac722",
+      "sha256": "f8217fee59650bbb72520883b04d0393a8ee0381dfeb391f75c937e1093a425a",
       "shape": [
        1,
        3,
@@ -9867,24 +9866,24 @@
    ],
    "frames": [],
    "selected_index": 13743,
-   "imi_logit": -6.0474,
+   "imi_logit": -6.0471,
    "p_no_at_fault_collisions": 1.0,
    "p_drivable_area_compliance": 0.9878,
    "p_time_to_collision_within_bound": 0.9999,
    "p_ego_progress": 0.5237,
-   "p_driving_direction_compliance": 0.6167,
+   "p_driving_direction_compliance": 0.6166,
    "p_lane_keeping": 0.9998,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 14,
     "inputs": {
      "camera_feature": {
-      "sha256": "78c4c5fb75904fe34861fff96e815eb7b9e3a0709581288cea85fb1bd02dd61d",
+      "sha256": "3be1aa30c3b4b73731adb43b719de195a841c317e4070bd2b1e21a1aab7d3239",
       "shape": [
        1,
        3,
@@ -10565,24 +10564,24 @@
    ],
    "frames": [],
    "selected_index": 12837,
-   "imi_logit": -16.6815,
+   "imi_logit": -16.6818,
    "p_no_at_fault_collisions": 1.0,
    "p_drivable_area_compliance": 0.9864,
    "p_time_to_collision_within_bound": 0.9999,
-   "p_ego_progress": 0.775,
-   "p_driving_direction_compliance": 0.9781,
+   "p_ego_progress": 0.7749,
+   "p_driving_direction_compliance": 0.9782,
    "p_lane_keeping": 0.9998,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 15,
     "inputs": {
      "camera_feature": {
-      "sha256": "db726fa462a4b49edfb71172d12e06f7e01e30bf53ea541bd4900a71cc9f2044",
+      "sha256": "58b8bb64ce4b0c8e1e67c79c858863845f580578142c1dcaf93a00b5842e2afe",
       "shape": [
        1,
        3,
@@ -11263,24 +11262,24 @@
    ],
    "frames": [],
    "selected_index": 10717,
-   "imi_logit": -15.0811,
+   "imi_logit": -15.0809,
    "p_no_at_fault_collisions": 1.0,
    "p_drivable_area_compliance": 0.9971,
    "p_time_to_collision_within_bound": 0.9999,
-   "p_ego_progress": 0.7825,
+   "p_ego_progress": 0.7826,
    "p_driving_direction_compliance": 0.9811,
    "p_lane_keeping": 0.9988,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 16,
     "inputs": {
      "camera_feature": {
-      "sha256": "42ef92f17a77ba286dd02fddfbe47ed5a076b9323c3993c68b2e49f1682da1b9",
+      "sha256": "5faecabecbf9d671bc536480c8aa28e34a61685ea90f0b9b200be6368540cef4",
       "shape": [
        1,
        3,
@@ -11965,7 +11964,7 @@
     "hydra_mdp_turn_step128_cam_r0.png"
    ],
    "selected_index": 7361,
-   "imi_logit": -19.8057,
+   "imi_logit": -19.805,
    "p_no_at_fault_collisions": 1.0,
    "p_drivable_area_compliance": 0.9283,
    "p_time_to_collision_within_bound": 1.0,
@@ -11973,16 +11972,16 @@
    "p_driving_direction_compliance": 0.3354,
    "p_lane_keeping": 0.9996,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 17,
     "inputs": {
      "camera_feature": {
-      "sha256": "caf85609ee6ea8dad785a0c1bececa73b3756df3ac6bd4130d6833a922a03203",
+      "sha256": "52003dcac8d8e1265f179eec487bc824bb8f368c8d2f4c4e66986dbf2d9877b6",
       "shape": [
        1,
        3,
@@ -12663,7 +12662,7 @@
    ],
    "frames": [],
    "selected_index": 11750,
-   "imi_logit": -23.8412,
+   "imi_logit": -23.8417,
    "p_no_at_fault_collisions": 0.9999,
    "p_drivable_area_compliance": 0.9993,
    "p_time_to_collision_within_bound": 0.9999,
@@ -12671,16 +12670,16 @@
    "p_driving_direction_compliance": 0.9997,
    "p_lane_keeping": 0.997,
    "p_traffic_light_compliance": 0.9997,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 18,
     "inputs": {
      "camera_feature": {
-      "sha256": "abef306f4b7b6cb467164c057efe02e1075ca035ffea58aee06c142d319f7c38",
+      "sha256": "28873e71f54a2bfc51a1916c965a61dd2f04334bc2b4a6c08dcbc7d7507f2d41",
       "shape": [
        1,
        3,
@@ -13361,7 +13360,7 @@
    ],
    "frames": [],
    "selected_index": 14232,
-   "imi_logit": -0.9046,
+   "imi_logit": -0.9041,
    "p_no_at_fault_collisions": 1.0,
    "p_drivable_area_compliance": 0.9989,
    "p_time_to_collision_within_bound": 1.0,
@@ -13369,16 +13368,16 @@
    "p_driving_direction_compliance": 0.9758,
    "p_lane_keeping": 0.9802,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 19,
     "inputs": {
      "camera_feature": {
-      "sha256": "d26f5392b7ee5cf3a2e618fa7bf35883ba61821114fe677719d255c472def39b",
+      "sha256": "3cc2bf66019cfd05d1aab7d711f9361010dec5086e47aef1bdd4d8d0c234a77b",
       "shape": [
        1,
        3,
@@ -14059,24 +14058,24 @@
    ],
    "frames": [],
    "selected_index": 2880,
-   "imi_logit": -18.6141,
+   "imi_logit": -18.6143,
    "p_no_at_fault_collisions": 1.0,
    "p_drivable_area_compliance": 0.8811,
    "p_time_to_collision_within_bound": 0.9999,
-   "p_ego_progress": 0.3036,
+   "p_ego_progress": 0.3035,
    "p_driving_direction_compliance": 0.8939,
    "p_lane_keeping": 0.9956,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 20,
     "inputs": {
      "camera_feature": {
-      "sha256": "47a20174b3ed815c5be80510ec031608bb1bffac022794489d2cf750ad3319ec",
+      "sha256": "1ae48a6530e11d422501a7e73bd44a777147f3273fda469575e01a5b884e8624",
       "shape": [
        1,
        3,
@@ -14757,7 +14756,7 @@
    ],
    "frames": [],
    "selected_index": 14654,
-   "imi_logit": -9.0327,
+   "imi_logit": -9.033,
    "p_no_at_fault_collisions": 1.0,
    "p_drivable_area_compliance": 0.9718,
    "p_time_to_collision_within_bound": 1.0,
@@ -14765,16 +14764,16 @@
    "p_driving_direction_compliance": 0.9717,
    "p_lane_keeping": 0.9995,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 21,
     "inputs": {
      "camera_feature": {
-      "sha256": "2d6458daa6ea1037d586fd4e6eb5bf25ee8b6ddc08065a19dfa84aad76e119e5",
+      "sha256": "38b4ec97c4ff5ba6f5c84507883c0a7bffff7005a47ea642423086f844745bdc",
       "shape": [
        1,
        3,
@@ -15455,7 +15454,7 @@
    ],
    "frames": [],
    "selected_index": 3154,
-   "imi_logit": -2.1961,
+   "imi_logit": -2.1949,
    "p_no_at_fault_collisions": 1.0,
    "p_drivable_area_compliance": 0.9962,
    "p_time_to_collision_within_bound": 1.0,
@@ -15463,16 +15462,16 @@
    "p_driving_direction_compliance": 0.9622,
    "p_lane_keeping": 0.9987,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 22,
     "inputs": {
      "camera_feature": {
-      "sha256": "e77c3aa3f45fb50b08a19fe001dd1aacd0a98effb034284eb49544f7d38f14f6",
+      "sha256": "65d5854c2596251b93cc10e702e0681b168fceaf098e311b49a41225ceed5318",
       "shape": [
        1,
        3,
@@ -16153,24 +16152,24 @@
    ],
    "frames": [],
    "selected_index": 15249,
-   "imi_logit": -13.1401,
+   "imi_logit": -13.1414,
    "p_no_at_fault_collisions": 1.0,
    "p_drivable_area_compliance": 0.9922,
    "p_time_to_collision_within_bound": 1.0,
-   "p_ego_progress": 0.5035,
-   "p_driving_direction_compliance": 0.7747,
+   "p_ego_progress": 0.5034,
+   "p_driving_direction_compliance": 0.7746,
    "p_lane_keeping": 0.9902,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 23,
     "inputs": {
      "camera_feature": {
-      "sha256": "54caf2a21b4c24af992f2b769242c76cc59258463b2ff43551fdf80ecf857cfd",
+      "sha256": "a24bbbde26936e9b740f3f173311d403fa8e2468e4f9256bcbf2b8ab98dbb6de",
       "shape": [
        1,
        3,
@@ -16851,24 +16850,24 @@
    ],
    "frames": [],
    "selected_index": 15282,
-   "imi_logit": -10.6598,
+   "imi_logit": -10.66,
    "p_no_at_fault_collisions": 1.0,
    "p_drivable_area_compliance": 0.9909,
    "p_time_to_collision_within_bound": 0.9999,
-   "p_ego_progress": 0.6305,
+   "p_ego_progress": 0.6304,
    "p_driving_direction_compliance": 0.7674,
    "p_lane_keeping": 0.9854,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 24,
     "inputs": {
      "camera_feature": {
-      "sha256": "30f3aaf5dd49f2f9cfbc8af3183e23f24d97dada5d415d0d2642d02b8895fb16",
+      "sha256": "9eff0eea119fe10952149027fe1b0944d608e474d1d8b81d83d335bd0e51aae4",
       "shape": [
        1,
        3,
@@ -17561,16 +17560,16 @@
    "p_driving_direction_compliance": 0.998,
    "p_lane_keeping": 0.9814,
    "p_traffic_light_compliance": 0.9999,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 25,
     "inputs": {
      "camera_feature": {
-      "sha256": "a04c85638f2f634db50cf6f99f4274e523776f989a12a9732d8297f4dc75a2f3",
+      "sha256": "e7b4e28af0271a307c48f3129b18e40b9c551c6eeecee41f575fd81a6f2c44c7",
       "shape": [
        1,
        3,
@@ -18251,24 +18250,24 @@
    ],
    "frames": [],
    "selected_index": 2364,
-   "imi_logit": -10.2085,
+   "imi_logit": -10.2081,
    "p_no_at_fault_collisions": 0.9999,
-   "p_drivable_area_compliance": 0.9499,
+   "p_drivable_area_compliance": 0.9498,
    "p_time_to_collision_within_bound": 0.9998,
-   "p_ego_progress": 0.4296,
-   "p_driving_direction_compliance": 0.5841,
+   "p_ego_progress": 0.4297,
+   "p_driving_direction_compliance": 0.5842,
    "p_lane_keeping": 0.9791,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 26,
     "inputs": {
      "camera_feature": {
-      "sha256": "f5e11900186ce3541576484287743bce18a3baadf4fbf26ada16381f74746476",
+      "sha256": "5ded5cc4b0e50c4a690ec9ea1dd20718f732b18989bd5558a93e5534fb653a25",
       "shape": [
        1,
        3,
@@ -18949,24 +18948,24 @@
    ],
    "frames": [],
    "selected_index": 16032,
-   "imi_logit": -15.2057,
+   "imi_logit": -15.2058,
    "p_no_at_fault_collisions": 0.9999,
    "p_drivable_area_compliance": 0.8519,
    "p_time_to_collision_within_bound": 0.9997,
-   "p_ego_progress": 0.1738,
+   "p_ego_progress": 0.1737,
    "p_driving_direction_compliance": 0.1473,
    "p_lane_keeping": 0.9995,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 27,
     "inputs": {
      "camera_feature": {
-      "sha256": "4228341760315c7c947e327b834f183cab8eed03bf1bb99893b75b22d81dec55",
+      "sha256": "04bca03d24159adf8fe3d2e63ccec88e0adb5b164f2533542a756a3962469202",
       "shape": [
        1,
        3,
@@ -19647,7 +19646,7 @@
    ],
    "frames": [],
    "selected_index": 3257,
-   "imi_logit": -2.0203,
+   "imi_logit": -2.0204,
    "p_no_at_fault_collisions": 0.9996,
    "p_drivable_area_compliance": 0.9983,
    "p_time_to_collision_within_bound": 0.9991,
@@ -19655,16 +19654,16 @@
    "p_driving_direction_compliance": 0.9736,
    "p_lane_keeping": 0.9956,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 28,
     "inputs": {
      "camera_feature": {
-      "sha256": "7a72710318c507d1760e0e0f43b09ec0da319b690ed378b8517712a0ba4649aa",
+      "sha256": "35e698e555ffaae0de4f8a521607c3a994b793d3fe5e26f5546e325a64f1a4a3",
       "shape": [
        1,
        3,
@@ -20345,7 +20344,7 @@
    ],
    "frames": [],
    "selected_index": 15580,
-   "imi_logit": -20.8379,
+   "imi_logit": -20.8381,
    "p_no_at_fault_collisions": 0.9986,
    "p_drivable_area_compliance": 0.9158,
    "p_time_to_collision_within_bound": 0.9961,
@@ -20353,16 +20352,16 @@
    "p_driving_direction_compliance": 0.8254,
    "p_lane_keeping": 0.9974,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 29,
     "inputs": {
      "camera_feature": {
-      "sha256": "0a4243c6335ca7cd2dbc5f511d5ad7dcc6dd89067c2dfbf6dcd1672ccdbcc8f4",
+      "sha256": "f6d44eb5e18c0320edf56b2163869f1928ec8384e0fd0676b469668a07b64fef",
       "shape": [
        1,
        3,
@@ -21043,24 +21042,24 @@
    ],
    "frames": [],
    "selected_index": 15016,
-   "imi_logit": -10.4665,
+   "imi_logit": -10.467,
    "p_no_at_fault_collisions": 0.9999,
    "p_drivable_area_compliance": 0.9999,
    "p_time_to_collision_within_bound": 0.9999,
    "p_ego_progress": 0.6978,
-   "p_driving_direction_compliance": 0.9309,
+   "p_driving_direction_compliance": 0.9308,
    "p_lane_keeping": 0.9974,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 30,
     "inputs": {
      "camera_feature": {
-      "sha256": "08690da339357d15229b5a895c02cac18b1651e10c956c12610a6302b156fadd",
+      "sha256": "0df10db6176cac1a6fd89407f9a3d7a2f4bb081f3b84038a8d17fcc8e81d1b63",
       "shape": [
        1,
        3,
@@ -21741,24 +21740,24 @@
    ],
    "frames": [],
    "selected_index": 1171,
-   "imi_logit": -8.0026,
+   "imi_logit": -8.0041,
    "p_no_at_fault_collisions": 0.9969,
    "p_drivable_area_compliance": 0.9939,
    "p_time_to_collision_within_bound": 0.996,
-   "p_ego_progress": 0.4378,
+   "p_ego_progress": 0.4377,
    "p_driving_direction_compliance": 0.4488,
    "p_lane_keeping": 0.9951,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 31,
     "inputs": {
      "camera_feature": {
-      "sha256": "cb25443a13f72f212bbc9d08e3e42b1921e982382d4e85fa5745d86bdf9fb6e9",
+      "sha256": "5fc276d8faa71b12ddf3dcce665f0b9bedab258e8bb46b7c2509fa78ba3e9d2e",
       "shape": [
        1,
        3,
@@ -22447,16 +22446,16 @@
    "p_driving_direction_compliance": 0.9452,
    "p_lane_keeping": 0.9753,
    "p_traffic_light_compliance": 0.9997,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 32,
     "inputs": {
      "camera_feature": {
-      "sha256": "40a83f0daafddcfce0ac413221c76846e338fdf8e9dba869e286c73bb915cfdc",
+      "sha256": "b196b112cd80c9bf5db7495f17a4cca1a0a0a82ad079904c2631b7ac62eabeaa",
       "shape": [
        1,
        3,
@@ -23141,24 +23140,24 @@
     "hydra_mdp_turn_step256_cam_r0.png"
    ],
    "selected_index": 10662,
-   "imi_logit": -7.3508,
+   "imi_logit": -7.351,
    "p_no_at_fault_collisions": 0.9996,
-   "p_drivable_area_compliance": 0.9155,
+   "p_drivable_area_compliance": 0.9154,
    "p_time_to_collision_within_bound": 0.9993,
    "p_ego_progress": 0.4542,
    "p_driving_direction_compliance": 0.9217,
    "p_lane_keeping": 0.9891,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 33,
     "inputs": {
      "camera_feature": {
-      "sha256": "98f86d688dce283878a9720314c1e0a67b773b2d9201d0d4661395d03c6e9ecb",
+      "sha256": "3d916f27d27424804e96ed3973331c2a6495b960274dca1802d20dc2c5e5a4c7",
       "shape": [
        1,
        3,
@@ -23839,24 +23838,24 @@
    ],
    "frames": [],
    "selected_index": 4961,
-   "imi_logit": -13.5546,
+   "imi_logit": -13.56,
    "p_no_at_fault_collisions": 0.9996,
-   "p_drivable_area_compliance": 0.9542,
+   "p_drivable_area_compliance": 0.9543,
    "p_time_to_collision_within_bound": 0.9991,
-   "p_ego_progress": 0.555,
+   "p_ego_progress": 0.5545,
    "p_driving_direction_compliance": 0.9644,
    "p_lane_keeping": 0.9983,
    "p_traffic_light_compliance": 0.9999,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 34,
     "inputs": {
      "camera_feature": {
-      "sha256": "7dac04fdd616711194e36475c47d724f5e69bb9236df59da3ba570f26d56e6cf",
+      "sha256": "604e46426e1b188fd2d9d5cc42e1d40d6b05dccf4df4adbe6a723c90f439850a",
       "shape": [
        1,
        3,
@@ -24537,7 +24536,7 @@
    ],
    "frames": [],
    "selected_index": 8293,
-   "imi_logit": -7.3433,
+   "imi_logit": -7.3431,
    "p_no_at_fault_collisions": 1.0,
    "p_drivable_area_compliance": 1.0,
    "p_time_to_collision_within_bound": 1.0,
@@ -24545,16 +24544,16 @@
    "p_driving_direction_compliance": 0.9997,
    "p_lane_keeping": 0.9979,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 35,
     "inputs": {
      "camera_feature": {
-      "sha256": "ce12b8c0e6903ad873f837b6c645ecca4df4dee85b1e338cc9eb203ceac34446",
+      "sha256": "4eb25699455467afc198ea11a8e240f8066ec9f981e6b53f9d2fdb51cb7f6b98",
       "shape": [
        1,
        3,
@@ -25235,7 +25234,7 @@
    ],
    "frames": [],
    "selected_index": 2295,
-   "imi_logit": -14.4234,
+   "imi_logit": -14.4233,
    "p_no_at_fault_collisions": 0.9987,
    "p_drivable_area_compliance": 0.9473,
    "p_time_to_collision_within_bound": 0.9975,
@@ -25243,16 +25242,16 @@
    "p_driving_direction_compliance": 0.9675,
    "p_lane_keeping": 0.9941,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 36,
     "inputs": {
      "camera_feature": {
-      "sha256": "6f45808705cec06fc59997ee3b795bdcc3108f91e8e8f476b6e9300bf774dfdf",
+      "sha256": "8d137111602c6524d55fb0dbadfdad55f9d07e76c74f9c3c6ff050202df338fb",
       "shape": [
        1,
        3,
@@ -25933,7 +25932,7 @@
    ],
    "frames": [],
    "selected_index": 2132,
-   "imi_logit": 0.2535,
+   "imi_logit": 0.2523,
    "p_no_at_fault_collisions": 0.9996,
    "p_drivable_area_compliance": 0.9541,
    "p_time_to_collision_within_bound": 0.9991,
@@ -25941,16 +25940,16 @@
    "p_driving_direction_compliance": 0.9378,
    "p_lane_keeping": 0.9909,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 37,
     "inputs": {
      "camera_feature": {
-      "sha256": "543156264e83bf3cf2d16f8ab27ec14062bdeb9ce6189bca73775d45775d832c",
+      "sha256": "c02531896dd8bd291dc0338bb47ea85e50225a2ef494c273c69e016a85d5d96c",
       "shape": [
        1,
        3,
@@ -26188,11 +26187,11 @@
    "step": 296,
    "t": 148.0,
    "pose": [
-    -143.462,
-    32.71,
-    -0.417
+    -141.6,
+    29.383,
+    -0.599
    ],
-   "v": 0.32,
+   "v": 3.164,
    "command_fed": [
     0.0,
     0.0,
@@ -26207,416 +26206,416 @@
      0.0
     ],
     "velocity": [
-     0.32,
+     3.164,
      0.0
     ],
     "acceleration": [
-     -0.907,
-     -0.005
+     0.097,
+     -0.468
     ]
    },
    "raw_plan": [
     [
-     0.0034,
-     -0.0026,
-     -0.0004
+     0.2907,
+     0.0051,
+     -0.0255
     ],
     [
-     0.008,
-     -0.0057,
-     -0.0013
+     0.581,
+     0.0029,
+     -0.0516
     ],
     [
-     0.0146,
-     -0.0088,
-     -0.0026
+     0.8707,
+     -0.0071,
+     -0.0781
     ],
     [
-     0.0242,
-     -0.0116,
-     -0.0041
+     1.1611,
+     -0.0252,
+     -0.105
     ],
     [
-     0.0376,
-     -0.0145,
-     -0.0058
+     1.4515,
+     -0.0514,
+     -0.1321
     ],
     [
-     0.0573,
-     -0.0173,
-     -0.0079
+     1.7433,
+     -0.0861,
+     -0.1593
     ],
     [
-     0.0846,
-     -0.0203,
-     -0.0105
+     2.0358,
+     -0.1293,
+     -0.1871
     ],
     [
-     0.1221,
-     -0.0233,
-     -0.0135
+     2.3282,
+     -0.1812,
+     -0.2154
     ],
     [
-     0.1723,
-     -0.0258,
-     -0.0172
+     2.6224,
+     -0.2425,
+     -0.2444
     ],
     [
-     0.2365,
-     -0.0284,
-     -0.0216
+     2.9178,
+     -0.3141,
+     -0.2739
     ],
     [
-     0.3163,
-     -0.0313,
-     -0.0266
+     3.216,
+     -0.3967,
+     -0.3037
     ],
     [
-     0.4114,
-     -0.0339,
-     -0.0321
+     3.515,
+     -0.49,
+     -0.3343
     ],
     [
-     0.5222,
-     -0.0361,
-     -0.0379
+     3.8131,
+     -0.5936,
+     -0.3666
     ],
     [
-     0.6488,
-     -0.0394,
-     -0.044
+     4.1112,
+     -0.7073,
+     -0.4009
     ],
     [
-     0.7911,
-     -0.0446,
-     -0.0501
+     4.4096,
+     -0.8328,
+     -0.4373
     ],
     [
-     0.9491,
-     -0.0511,
-     -0.0562
+     4.7085,
+     -0.9703,
+     -0.4752
     ],
     [
-     1.1244,
-     -0.0589,
-     -0.0624
+     5.0073,
+     -1.1211,
+     -0.5142
     ],
     [
-     1.3132,
-     -0.0691,
-     -0.0687
+     5.3034,
+     -1.2861,
+     -0.5535
     ],
     [
-     1.5161,
-     -0.0816,
-     -0.0751
+     5.597,
+     -1.4661,
+     -0.5928
     ],
     [
-     1.7322,
-     -0.0958,
-     -0.0814
+     5.8868,
+     -1.661,
+     -0.6319
     ],
     [
-     1.96,
-     -0.1119,
-     -0.0875
+     6.1726,
+     -1.8708,
+     -0.6705
     ],
     [
-     2.1985,
-     -0.1297,
-     -0.0933
+     6.4539,
+     -2.0949,
+     -0.7082
     ],
     [
-     2.4483,
-     -0.1503,
-     -0.0986
+     6.7308,
+     -2.3322,
+     -0.7441
     ],
     [
-     2.7057,
-     -0.1729,
-     -0.1033
+     7.0047,
+     -2.5825,
+     -0.7772
     ],
     [
-     2.9734,
-     -0.197,
-     -0.1078
+     7.2772,
+     -2.8451,
+     -0.8069
     ],
     [
-     3.2505,
-     -0.2232,
-     -0.1119
+     7.548,
+     -3.119,
+     -0.8334
     ],
     [
-     3.5376,
-     -0.2518,
-     -0.1155
+     7.8167,
+     -3.4038,
+     -0.8568
     ],
     [
-     3.8329,
-     -0.2829,
-     -0.1181
+     8.0842,
+     -3.6998,
+     -0.8776
     ],
     [
-     4.1359,
-     -0.3155,
-     -0.1194
+     8.3514,
+     -4.008,
+     -0.8955
     ],
     [
-     4.4483,
-     -0.3498,
-     -0.1192
+     8.62,
+     -4.3279,
+     -0.91
     ],
     [
-     4.7681,
-     -0.3853,
-     -0.1174
+     8.8908,
+     -4.6587,
+     -0.9213
     ],
     [
-     5.0946,
-     -0.4211,
-     -0.1143
+     9.1641,
+     -4.9976,
+     -0.9296
     ],
     [
-     5.4297,
-     -0.4574,
-     -0.1096
+     9.4414,
+     -5.3455,
+     -0.9355
     ],
     [
-     5.7695,
-     -0.4927,
-     -0.1036
+     9.7232,
+     -5.7041,
+     -0.9399
     ],
     [
-     6.1149,
-     -0.5268,
-     -0.0961
+     10.0108,
+     -6.075,
+     -0.9439
     ],
     [
-     6.4641,
-     -0.5595,
-     -0.087
+     10.3024,
+     -6.4599,
+     -0.9484
     ],
     [
-     6.8157,
-     -0.5902,
-     -0.0763
+     10.5969,
+     -6.8575,
+     -0.9539
     ],
     [
-     7.166,
-     -0.6179,
-     -0.0641
+     10.8945,
+     -7.2685,
+     -0.9603
     ],
     [
-     7.516,
-     -0.6414,
-     -0.0505
+     11.1953,
+     -7.6928,
+     -0.9674
     ],
     [
-     7.8635,
-     -0.6606,
-     -0.0363
+     11.5003,
+     -8.1301,
+     -0.9753
     ]
    ],
    "world_plan": [
     [
-     -143.459,
-     32.708,
-     -0.418
+     -141.44,
+     29.141,
+     -0.624
     ],
     [
-     -143.454,
-     32.705,
-     -0.419
+     -141.275,
+     28.902,
+     -0.65
     ],
     [
-     -143.448,
-     32.7,
-     -0.42
+     -141.103,
+     28.668,
+     -0.677
     ],
     [
-     -143.442,
-     32.693,
-     -0.421
+     -140.925,
+     28.439,
+     -0.704
     ],
     [
-     -143.434,
-     32.682,
-     -0.423
+     -140.739,
+     28.213,
+     -0.731
     ],
     [
-     -143.423,
-     32.665,
-     -0.425
+     -140.546,
+     27.992,
+     -0.758
     ],
     [
-     -143.41,
-     32.641,
-     -0.428
+     -140.345,
+     27.775,
+     -0.786
     ],
     [
-     -143.392,
-     32.608,
-     -0.431
+     -140.138,
+     27.562,
+     -0.814
     ],
     [
-     -143.369,
-     32.563,
-     -0.435
+     -139.921,
+     27.354,
+     -0.843
     ],
     [
-     -143.341,
-     32.505,
-     -0.439
+     -139.696,
+     27.15,
+     -0.873
     ],
     [
-     -143.306,
-     32.434,
-     -0.444
+     -139.459,
+     26.951,
+     -0.902
     ],
     [
-     -143.265,
-     32.348,
-     -0.45
+     -139.214,
+     26.756,
+     -0.933
     ],
     [
-     -143.218,
-     32.247,
-     -0.455
+     -138.96,
+     26.568,
+     -0.965
     ],
     [
-     -143.163,
-     32.133,
-     -0.461
+     -138.698,
+     26.386,
+     -1.0
     ],
     [
-     -143.101,
-     32.005,
-     -0.468
+     -138.426,
+     26.21,
+     -1.036
     ],
     [
-     -143.031,
-     31.863,
-     -0.474
+     -138.144,
+     26.041,
+     -1.074
     ],
     [
-     -142.953,
-     31.706,
-     -0.48
+     -137.851,
+     25.879,
+     -1.113
     ],
     [
-     -142.867,
-     31.538,
-     -0.486
+     -137.548,
+     25.728,
+     -1.152
     ],
     [
-     -142.773,
-     31.357,
-     -0.492
+     -137.234,
+     25.587,
+     -1.192
     ],
     [
-     -142.673,
-     31.165,
-     -0.499
+     -136.91,
+     25.457,
+     -1.231
     ],
     [
-     -142.566,
-     30.964,
-     -0.505
+     -136.575,
+     25.339,
+     -1.269
     ],
     [
-     -142.453,
-     30.753,
-     -0.511
+     -136.232,
+     25.233,
+     -1.307
     ],
     [
-     -142.333,
-     30.533,
-     -0.516
+     -135.88,
+     25.138,
+     -1.343
     ],
     [
-     -142.208,
-     30.307,
-     -0.521
+     -135.518,
+     25.053,
+     -1.376
     ],
     [
-     -142.077,
-     30.072,
-     -0.525
+     -135.148,
+     24.976,
+     -1.406
     ],
     [
-     -141.941,
-     29.829,
-     -0.529
+     -134.769,
+     24.907,
+     -1.432
     ],
     [
-     -141.798,
-     29.578,
-     -0.533
+     -134.382,
+     24.845,
+     -1.456
     ],
     [
-     -141.65,
-     29.321,
-     -0.536
+     -133.987,
+     24.791,
+     -1.476
     ],
     [
-     -141.497,
-     29.057,
-     -0.537
+     -133.582,
+     24.744,
+     -1.494
     ],
     [
-     -141.339,
-     28.785,
-     -0.537
+     -133.166,
+     24.703,
+     -1.509
     ],
     [
-     -141.177,
-     28.507,
-     -0.535
+     -132.74,
+     24.665,
+     -1.52
     ],
     [
-     -141.012,
-     28.224,
-     -0.532
+     -132.306,
+     24.631,
+     -1.528
     ],
     [
-     -140.843,
-     27.932,
-     -0.527
+     -131.863,
+     24.598,
+     -1.534
     ],
     [
-     -140.673,
-     27.636,
-     -0.521
+     -131.408,
+     24.567,
+     -1.539
     ],
     [
-     -140.502,
-     27.334,
-     -0.514
+     -130.939,
+     24.539,
+     -1.543
     ],
     [
-     -140.331,
-     27.028,
-     -0.504
+     -130.457,
+     24.515,
+     -1.547
     ],
     [
-     -140.16,
-     26.719,
-     -0.494
+     -129.962,
+     24.496,
+     -1.553
     ],
     [
-     -139.993,
-     26.41,
-     -0.481
+     -129.455,
+     24.481,
+     -1.559
     ],
     [
-     -139.829,
-     26.099,
-     -0.468
+     -128.935,
+     24.472,
+     -1.566
     ],
     [
-     -139.671,
-     25.789,
-     -0.454
+     -128.402,
+     24.467,
+     -1.574
     ]
    ],
    "rows": [
@@ -26630,25 +26629,25 @@
     303
    ],
    "frames": [],
-   "selected_index": 11630,
-   "imi_logit": -18.9366,
-   "p_no_at_fault_collisions": 0.9998,
-   "p_drivable_area_compliance": 0.9989,
-   "p_time_to_collision_within_bound": 0.9999,
-   "p_ego_progress": 0.6131,
-   "p_driving_direction_compliance": 0.9742,
+   "selected_index": 5233,
+   "imi_logit": -11.1299,
+   "p_no_at_fault_collisions": 0.9754,
+   "p_drivable_area_compliance": 0.9073,
+   "p_time_to_collision_within_bound": 0.9889,
+   "p_ego_progress": 0.3873,
+   "p_driving_direction_compliance": 0.7611,
    "p_lane_keeping": 0.9999,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 38,
     "inputs": {
      "camera_feature": {
-      "sha256": "9191ab24342825ce087a8a221ae7e0fcf3a30dd4d740d3a9db140ccbdbc8be64",
+      "sha256": "37b5570bac4ec2fc6b321000c48ce2acdfab13e72ebda253ece39949c4cf73b5",
       "shape": [
        1,
        3,
@@ -26658,7 +26657,7 @@
       "dtype": "torch.float32"
      },
      "status_feature": {
-      "sha256": "d901790e88356386c8e7574018df554d3ce1b96dd39ba0fe2d3dc2cf451ecb86",
+      "sha256": "61dae28f7b5acde00eb31f887b2fbecf0e9ddc8f0147dc0885efd762b19a085c",
       "shape": [
        1,
        8
@@ -26667,7 +26666,7 @@
      }
     },
     "raw": {
-     "sha256": "82088340fb1b2e5939582b233e3093e0d0a20b1232cf324aedd9e0411f7f3e34",
+     "sha256": "a994c04b028318249ac79469799ee90683edec71df32c8fdc5e5a65d59dd503a",
      "shape": [
       1,
       40,
@@ -26676,209 +26675,209 @@
      "values": [
       [
        [
-        0.0033926963806152344,
-        -0.0025991189759224653,
-        -0.00044407235691323876
+        0.29066622257232666,
+        0.005065319128334522,
+        -0.025485699996352196
        ],
        [
-        0.007979869842529297,
-        -0.005732179153710604,
-        -0.001328078331425786
+        0.5810362100601196,
+        0.0029272630345076323,
+        -0.05156722292304039
        ],
        [
-        0.0145949125289917,
-        -0.008754889480769634,
-        -0.0025755788665264845
+        0.870747447013855,
+        -0.007116297259926796,
+        -0.07812066376209259
        ],
        [
-        0.024165749549865723,
-        -0.011591286398470402,
-        -0.004069783259183168
+        1.1611016988754272,
+        -0.02516053430736065,
+        -0.10504629462957382
        ],
        [
-        0.037575483322143555,
-        -0.014470263384282589,
-        -0.005776394158601761
+        1.451526165008545,
+        -0.05143282935023308,
+        -0.13206489384174347
        ],
        [
-        0.0572819709777832,
-        -0.017269155010581017,
-        -0.00788887683302164
+        1.7432894706726074,
+        -0.08613879978656769,
+        -0.15930694341659546
        ],
        [
-        0.0845949649810791,
-        -0.02030641958117485,
-        -0.010480904020369053
+        2.035773754119873,
+        -0.12934909760951996,
+        -0.1871364861726761
        ],
        [
-        0.12208151817321777,
-        -0.02326655201613903,
-        -0.013478189706802368
+        2.3282012939453125,
+        -0.18115954101085663,
+        -0.21540410816669464
        ],
        [
-        0.17232275009155273,
-        -0.02582728862762451,
-        -0.017236266285181046
+        2.6223807334899902,
+        -0.24254973232746124,
+        -0.24442319571971893
        ],
        [
-        0.23647642135620117,
-        -0.028378205373883247,
-        -0.021645138040184975
+        2.917790174484253,
+        -0.31410908699035645,
+        -0.27389636635780334
        ],
        [
-        0.3162713050842285,
-        -0.03128143399953842,
-        -0.026616785675287247
+        3.2160403728485107,
+        -0.39668843150138855,
+        -0.3036904036998749
        ],
        [
-        0.411374568939209,
-        -0.033851396292448044,
-        -0.032108284533023834
+        3.5150020122528076,
+        -0.4899769425392151,
+        -0.334318071603775
        ],
        [
-        0.5221738815307617,
-        -0.036091506481170654,
-        -0.03791443631052971
+        3.8131368160247803,
+        -0.5936251878738403,
+        -0.3665788769721985
        ],
        [
-        0.648801326751709,
-        -0.03944339603185654,
-        -0.043994661420583725
+        4.1111884117126465,
+        -0.7073405385017395,
+        -0.4008544385433197
        ],
        [
-        0.7910699844360352,
-        -0.044556353241205215,
-        -0.0501490980386734
+        4.409641742706299,
+        -0.8327868580818176,
+        -0.4372527003288269
        ],
        [
-        0.9491176605224609,
-        -0.05113435536623001,
-        -0.05619575455784798
+        4.708491325378418,
+        -0.9703298211097717,
+        -0.47523102164268494
        ],
        [
-        1.1243882179260254,
-        -0.05892568826675415,
-        -0.062361523509025574
+        5.007303714752197,
+        -1.1211458444595337,
+        -0.514159083366394
        ],
        [
-        1.3132357597351074,
-        -0.06909854710102081,
-        -0.06872498989105225
+        5.303428649902344,
+        -1.286149263381958,
+        -0.5535157322883606
        ],
        [
-        1.516127109527588,
-        -0.0815562978386879,
-        -0.07506976276636124
+        5.597021102905273,
+        -1.4660680294036865,
+        -0.5928446054458618
        ],
        [
-        1.7322487831115723,
-        -0.09575249254703522,
-        -0.08141007274389267
+        5.886810302734375,
+        -1.661049485206604,
+        -0.6318681836128235
        ],
        [
-        1.9600472450256348,
-        -0.11193769425153732,
-        -0.08751099556684494
+        6.1725664138793945,
+        -1.8708466291427612,
+        -0.6705016493797302
        ],
        [
-        2.198498249053955,
-        -0.1296858787536621,
-        -0.09329782426357269
+        6.453900337219238,
+        -2.0949087142944336,
+        -0.7082250714302063
        ],
        [
-        2.4482779502868652,
-        -0.15028390288352966,
-        -0.09859254956245422
+        6.730787754058838,
+        -2.332205295562744,
+        -0.7441182732582092
        ],
        [
-        2.705737590789795,
-        -0.17288723587989807,
-        -0.10329500585794449
+        7.004709720611572,
+        -2.582496404647827,
+        -0.7772459387779236
        ],
        [
-        2.973383903503418,
-        -0.1970214545726776,
-        -0.10776327550411224
+        7.277240753173828,
+        -2.8451132774353027,
+        -0.8069420456886292
        ],
        [
-        3.250516891479492,
-        -0.22323326766490936,
-        -0.11193747818470001
+        7.548030376434326,
+        -3.1189656257629395,
+        -0.8334070444107056
        ],
        [
-        3.5375771522521973,
-        -0.25180912017822266,
-        -0.11554495245218277
+        7.816676139831543,
+        -3.403839349746704,
+        -0.8568135499954224
        ],
        [
-        3.8329262733459473,
-        -0.2828998565673828,
-        -0.11813344806432724
+        8.084245681762695,
+        -3.699775218963623,
+        -0.8776329159736633
        ],
        [
-        4.135870933532715,
-        -0.3155458867549896,
-        -0.11937181651592255
+        8.351381301879883,
+        -4.007999420166016,
+        -0.8954865336418152
        ],
        [
-        4.448308944702148,
-        -0.3498154282569885,
-        -0.11915088444948196
+        8.620018005371094,
+        -4.327867031097412,
+        -0.9100250005722046
        ],
        [
-        4.768088340759277,
-        -0.38525426387786865,
-        -0.11744963377714157
+        8.890804290771484,
+        -4.658659934997559,
+        -0.9213416576385498
        ],
        [
-        5.094609260559082,
-        -0.4211452007293701,
-        -0.11428362131118774
+        9.164068222045898,
+        -4.997595310211182,
+        -0.9295945167541504
        ],
        [
-        5.429666042327881,
-        -0.4573743939399719,
-        -0.10959082841873169
+        9.441441535949707,
+        -5.345541000366211,
+        -0.9354870915412903
        ],
        [
-        5.76949405670166,
-        -0.4927416443824768,
-        -0.10356612503528595
+        9.723159790039062,
+        -5.704072952270508,
+        -0.9399228096008301
        ],
        [
-        6.114860534667969,
-        -0.5268272161483765,
-        -0.0961119681596756
+        10.010804176330566,
+        -6.075008392333984,
+        -0.9439271688461304
        ],
        [
-        6.464058876037598,
-        -0.5595360994338989,
-        -0.08704794198274612
+        10.3024263381958,
+        -6.4598917961120605,
+        -0.9484382271766663
        ],
        [
-        6.815737724304199,
-        -0.5901602506637573,
-        -0.07632401585578918
+        10.5968656539917,
+        -6.8575334548950195,
+        -0.9539462924003601
        ],
        [
-        7.166006088256836,
-        -0.617940366268158,
-        -0.06405876576900482
+        10.89449691772461,
+        -7.2685346603393555,
+        -0.9603100419044495
        ],
        [
-        7.516012191772461,
-        -0.6413713097572327,
-        -0.05050593242049217
+        11.195343017578125,
+        -7.6928300857543945,
+        -0.9674406051635742
        ],
        [
-        7.863480567932129,
-        -0.6605576276779175,
-        -0.03628730773925781
+        11.500341415405273,
+        -8.130109786987305,
+        -0.9753220677375793
        ]
       ]
      ]
     },
-    "plan_sha256": "82088340fb1b2e5939582b233e3093e0d0a20b1232cf324aedd9e0411f7f3e34"
+    "plan_sha256": "a994c04b028318249ac79469799ee90683edec71df32c8fdc5e5a65d59dd503a"
    }
   },
   {
@@ -26886,11 +26885,11 @@
    "step": 304,
    "t": 152.0,
    "pose": [
-    -143.442,
-    32.663,
-    -0.419
+    -132.769,
+    24.59,
+    -1.463
    ],
-   "v": 0.0,
+   "v": 2.678,
    "command_fed": [
     0.0,
     0.0,
@@ -26905,448 +26904,444 @@
      0.0
     ],
     "velocity": [
-     0.0,
-     -0.0
+     2.678,
+     0.0
     ],
     "acceleration": [
-     0.0,
-     0.0
+     0.122,
+     -0.234
     ]
    },
    "raw_plan": [
     [
-     0.0034,
-     -0.0026,
-     -0.0004
+     0.2196,
+     -0.0,
+     -0.009
     ],
     [
-     0.008,
-     -0.0057,
-     -0.0013
+     0.4444,
+     -0.0019,
+     -0.019
     ],
     [
-     0.0146,
-     -0.0088,
-     -0.0026
+     0.675,
+     -0.0061,
+     -0.0296
     ],
     [
-     0.0242,
-     -0.0116,
-     -0.0041
+     0.9117,
+     -0.0129,
+     -0.0405
     ],
     [
-     0.0376,
-     -0.0145,
-     -0.0058
+     1.1546,
+     -0.0225,
+     -0.052
     ],
     [
-     0.0573,
-     -0.0173,
-     -0.0079
+     1.404,
+     -0.0355,
+     -0.0646
     ],
     [
-     0.0846,
-     -0.0203,
-     -0.0105
+     1.6598,
+     -0.0524,
+     -0.0779
     ],
     [
-     0.1221,
-     -0.0233,
-     -0.0135
+     1.9221,
+     -0.0727,
+     -0.0919
     ],
     [
-     0.1723,
-     -0.0258,
-     -0.0172
+     2.1909,
+     -0.096,
+     -0.1066
     ],
     [
-     0.2365,
-     -0.0284,
-     -0.0216
+     2.4644,
+     -0.1231,
+     -0.1224
     ],
     [
-     0.3163,
-     -0.0313,
-     -0.0266
+     2.7441,
+     -0.1545,
+     -0.1388
     ],
     [
-     0.4114,
-     -0.0339,
-     -0.0321
+     3.0268,
+     -0.1898,
+     -0.1556
     ],
     [
-     0.5222,
-     -0.0361,
-     -0.0379
+     3.3105,
+     -0.2294,
+     -0.1736
     ],
     [
-     0.6488,
-     -0.0394,
-     -0.044
+     3.5963,
+     -0.2742,
+     -0.193
     ],
     [
-     0.7911,
-     -0.0446,
-     -0.0501
+     3.8803,
+     -0.3247,
+     -0.2131
     ],
     [
-     0.9491,
-     -0.0511,
-     -0.0562
+     4.1726,
+     -0.3829,
+     -0.2344
     ],
     [
-     1.1244,
-     -0.0589,
-     -0.0624
+     4.4645,
+     -0.4464,
+     -0.2558
     ],
     [
-     1.3132,
-     -0.0691,
-     -0.0687
+     4.7579,
+     -0.5166,
+     -0.2784
     ],
     [
-     1.5161,
-     -0.0816,
-     -0.0751
+     5.0495,
+     -0.5942,
+     -0.302
     ],
     [
-     1.7322,
-     -0.0958,
-     -0.0814
+     5.3427,
+     -0.681,
+     -0.3267
     ],
     [
-     1.96,
-     -0.1119,
-     -0.0875
+     5.6349,
+     -0.7763,
+     -0.3522
     ],
     [
-     2.1985,
-     -0.1297,
-     -0.0933
+     5.9257,
+     -0.8802,
+     -0.3791
     ],
     [
-     2.4483,
-     -0.1503,
-     -0.0986
+     6.217,
+     -0.9943,
+     -0.4074
     ],
     [
-     2.7057,
-     -0.1729,
-     -0.1033
+     6.5059,
+     -1.1179,
+     -0.4363
     ],
     [
-     2.9734,
-     -0.197,
-     -0.1078
+     6.7948,
+     -1.2517,
+     -0.4654
     ],
     [
-     3.2505,
-     -0.2232,
-     -0.1119
+     7.0842,
+     -1.3964,
+     -0.4951
     ],
     [
-     3.5376,
-     -0.2518,
-     -0.1155
+     7.374,
+     -1.5525,
+     -0.5254
     ],
     [
-     3.8329,
-     -0.2829,
-     -0.1181
+     7.6632,
+     -1.7195,
+     -0.5564
     ],
     [
-     4.1359,
-     -0.3155,
-     -0.1194
+     7.9525,
+     -1.8988,
+     -0.5878
     ],
     [
-     4.4483,
-     -0.3498,
-     -0.1192
+     8.2405,
+     -2.0895,
+     -0.6194
     ],
     [
-     4.7681,
-     -0.3853,
-     -0.1174
+     8.5303,
+     -2.2937,
+     -0.6517
     ],
     [
-     5.0946,
-     -0.4211,
-     -0.1143
+     8.82,
+     -2.5117,
+     -0.6848
     ],
     [
-     5.4297,
-     -0.4574,
-     -0.1096
+     9.1074,
+     -2.7436,
+     -0.7186
     ],
     [
-     5.7695,
-     -0.4927,
-     -0.1036
+     9.3913,
+     -2.9898,
+     -0.7526
     ],
     [
-     6.1149,
-     -0.5268,
-     -0.0961
+     9.6718,
+     -3.2506,
+     -0.7872
     ],
     [
-     6.4641,
-     -0.5595,
-     -0.087
+     9.9475,
+     -3.5256,
+     -0.8223
     ],
     [
-     6.8157,
-     -0.5902,
-     -0.0763
+     10.2183,
+     -3.8153,
+     -0.8583
     ],
     [
-     7.166,
-     -0.6179,
-     -0.0641
+     10.4835,
+     -4.1199,
+     -0.8948
     ],
     [
-     7.516,
-     -0.6414,
-     -0.0505
+     10.7417,
+     -4.439,
+     -0.9314
     ],
     [
-     7.8635,
-     -0.6606,
-     -0.0363
+     10.9919,
+     -4.7719,
+     -0.9678
     ]
    ],
    "world_plan": [
     [
-     -143.438,
-     32.661,
-     -0.419
+     -132.55,
+     24.566,
+     -1.472
     ],
     [
-     -143.433,
-     32.658,
-     -0.42
+     -132.327,
+     24.544,
+     -1.482
     ],
     [
-     -143.428,
-     32.653,
-     -0.421
+     -132.097,
+     24.523,
+     -1.493
     ],
     [
-     -143.421,
-     32.646,
-     -0.423
+     -131.861,
+     24.505,
+     -1.504
     ],
     [
-     -143.413,
-     32.635,
-     -0.424
+     -131.618,
+     24.488,
+     -1.515
     ],
     [
-     -143.403,
-     32.618,
-     -0.426
+     -131.369,
+     24.474,
+     -1.528
     ],
     [
-     -143.389,
-     32.594,
-     -0.429
+     -131.113,
+     24.464,
+     -1.541
     ],
     [
-     -143.371,
-     32.561,
-     -0.432
+     -130.85,
+     24.456,
+     -1.555
     ],
     [
-     -143.348,
-     32.516,
-     -0.436
+     -130.58,
+     24.45,
+     -1.57
     ],
     [
-     -143.32,
-     32.459,
-     -0.44
+     -130.305,
+     24.448,
+     -1.586
     ],
     [
-     -143.284,
-     32.387,
-     -0.445
+     -130.024,
+     24.449,
+     -1.602
     ],
     [
-     -143.243,
-     32.301,
-     -0.451
+     -129.739,
+     24.454,
+     -1.619
     ],
     [
-     -143.196,
-     32.201,
-     -0.457
+     -129.453,
+     24.463,
+     -1.637
     ],
     [
-     -143.142,
-     32.086,
-     -0.463
+     -129.164,
+     24.477,
+     -1.656
     ],
     [
-     -143.079,
-     31.959,
-     -0.469
+     -128.876,
+     24.497,
+     -1.677
     ],
     [
-     -143.009,
-     31.817,
-     -0.475
+     -128.579,
+     24.523,
+     -1.698
     ],
     [
-     -142.931,
-     31.66,
-     -0.481
+     -128.282,
+     24.555,
+     -1.719
     ],
     [
-     -142.845,
-     31.491,
-     -0.487
+     -127.983,
+     24.593,
+     -1.742
     ],
     [
-     -142.751,
-     31.311,
-     -0.494
+     -127.685,
+     24.639,
+     -1.765
     ],
     [
-     -142.65,
-     31.119,
-     -0.5
+     -127.384,
+     24.694,
+     -1.79
     ],
     [
-     -142.543,
-     30.918,
-     -0.506
+     -127.083,
+     24.758,
+     -1.816
     ],
     [
-     -142.429,
-     30.707,
-     -0.512
+     -126.783,
+     24.83,
+     -1.842
     ],
     [
-     -142.309,
-     30.487,
-     -0.517
+     -126.481,
+     24.912,
+     -1.871
     ],
     [
-     -142.184,
-     30.261,
-     -0.522
+     -126.18,
+     25.004,
+     -1.9
     ],
     [
-     -142.053,
-     30.027,
-     -0.526
+     -125.879,
+     25.106,
+     -1.929
     ],
     [
-     -141.916,
-     29.784,
-     -0.531
+     -125.576,
+     25.219,
+     -1.958
     ],
     [
-     -141.774,
-     29.533,
-     -0.534
+     -125.271,
+     25.343,
+     -1.989
     ],
     [
-     -141.625,
-     29.276,
-     -0.537
+     -124.965,
+     25.478,
+     -2.02
     ],
     [
-     -141.472,
-     29.013,
-     -0.538
+     -124.659,
+     25.625,
+     -2.051
     ],
     [
-     -141.314,
-     28.741,
-     -0.538
+     -124.352,
+     25.784,
+     -2.083
     ],
     [
-     -141.151,
-     28.463,
-     -0.536
+     -124.042,
+     25.956,
+     -2.115
     ],
     [
-     -140.986,
-     28.18,
-     -0.533
+     -123.73,
+     26.142,
+     -2.148
     ],
     [
-     -140.817,
-     27.888,
-     -0.528
+     -123.42,
+     26.342,
+     -2.182
     ],
     [
-     -140.646,
-     27.592,
-     -0.522
+     -123.111,
+     26.556,
+     -2.216
     ],
     [
-     -140.475,
-     27.29,
-     -0.515
+     -122.804,
+     26.785,
+     -2.251
     ],
     [
-     -140.303,
-     26.985,
-     -0.506
+     -122.501,
+     27.029,
+     -2.286
     ],
     [
-     -140.132,
-     26.676,
-     -0.495
+     -122.2,
+     27.288,
+     -2.322
     ],
     [
-     -139.964,
-     26.367,
-     -0.483
+     -121.904,
+     27.563,
+     -2.358
     ],
     [
-     -139.8,
-     26.057,
-     -0.469
+     -121.613,
+     27.852,
+     -2.395
     ],
     [
-     -139.642,
-     25.747,
-     -0.455
+     -121.329,
+     28.156,
+     -2.431
     ]
    ],
    "rows": [
     304,
     305,
     306,
-    307,
-    308,
-    309,
-    310,
-    311
+    307
    ],
    "frames": [],
-   "selected_index": 11630,
-   "imi_logit": -7.3228,
-   "p_no_at_fault_collisions": 1.0,
-   "p_drivable_area_compliance": 0.9994,
-   "p_time_to_collision_within_bound": 1.0,
-   "p_ego_progress": 0.7312,
-   "p_driving_direction_compliance": 0.9921,
-   "p_lane_keeping": 0.9994,
+   "selected_index": 2808,
+   "imi_logit": -10.1558,
+   "p_no_at_fault_collisions": 0.9877,
+   "p_drivable_area_compliance": 0.9472,
+   "p_time_to_collision_within_bound": 0.9939,
+   "p_ego_progress": 0.4605,
+   "p_driving_direction_compliance": 0.916,
+   "p_lane_keeping": 0.9987,
    "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
+   "cuda_max_mem_gib": 1.034,
    "provenance": {
     "adapter": "HydraMdpAdapter",
     "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
+    "torch": "2.11.0+cu130",
     "device": "cuda",
     "forward_index": 39,
     "inputs": {
      "camera_feature": {
-      "sha256": "ca4724c2a5edba626d356d567d2a65be69bf848d97b103eb8ddd8478255c9fce",
+      "sha256": "51ef1201e2b77c40d75fcf637cb9e4bfd5b9c493f0087070dcd54dfdd5451797",
       "shape": [
        1,
        3,
@@ -27356,7 +27351,7 @@
       "dtype": "torch.float32"
      },
      "status_feature": {
-      "sha256": "331d381208bd8744b670cee80ebac2d3d95d0465d35323df460c2ef08af46a41",
+      "sha256": "32643375077aff990a98f01f2d8a23f8929176727e8b2f20287c77c73d7d7dae",
       "shape": [
        1,
        8
@@ -27365,7 +27360,7 @@
      }
     },
     "raw": {
-     "sha256": "82088340fb1b2e5939582b233e3093e0d0a20b1232cf324aedd9e0411f7f3e34",
+     "sha256": "1bc99405c0d03321c3dfd233039c8b72c46909a841844d411d9bb8a490cc8f8a",
      "shape": [
       1,
       40,
@@ -27374,3701 +27369,209 @@
      "values": [
       [
        [
-        0.0033926963806152344,
-        -0.0025991189759224653,
-        -0.00044407235691323876
+        0.2195756435394287,
+        -3.7675839848816395e-05,
+        -0.008962421678006649
        ],
        [
-        0.007979869842529297,
-        -0.005732179153710604,
-        -0.001328078331425786
+        0.4443979561328888,
+        -0.0019466814119368792,
+        -0.019006116315722466
        ],
        [
-        0.0145949125289917,
-        -0.008754889480769634,
-        -0.0025755788665264845
+        0.6750475764274597,
+        -0.006095701828598976,
+        -0.02955356240272522
        ],
        [
-        0.024165749549865723,
-        -0.011591286398470402,
-        -0.004069783259183168
+        0.9116941094398499,
+        -0.012931650504469872,
+        -0.04047686234116554
        ],
        [
-        0.037575483322143555,
-        -0.014470263384282589,
-        -0.005776394158601761
+        1.1546332836151123,
+        -0.022452250123023987,
+        -0.0519934743642807
        ],
        [
-        0.0572819709777832,
-        -0.017269155010581017,
-        -0.00788887683302164
+        1.4039928913116455,
+        -0.03545500710606575,
+        -0.06456233561038971
        ],
        [
-        0.0845949649810791,
-        -0.02030641958117485,
-        -0.010480904020369053
+        1.6597853899002075,
+        -0.0523667149245739,
+        -0.07791124284267426
        ],
        [
-        0.12208151817321777,
-        -0.02326655201613903,
-        -0.013478189706802368
+        1.9221056699752808,
+        -0.07265029102563858,
+        -0.09189155697822571
        ],
        [
-        0.17232275009155273,
-        -0.02582728862762451,
-        -0.017236266285181046
+        2.190884828567505,
+        -0.09603442996740341,
+        -0.10664798319339752
        ],
        [
-        0.23647642135620117,
-        -0.028378205373883247,
-        -0.021645138040184975
+        2.464381217956543,
+        -0.12313590198755264,
+        -0.1223767101764679
        ],
        [
-        0.3162713050842285,
-        -0.03128143399953842,
-        -0.026616785675287247
+        2.7440948486328125,
+        -0.1544877290725708,
+        -0.13879327476024628
        ],
        [
-        0.411374568939209,
-        -0.033851396292448044,
-        -0.032108284533023834
+        3.026810646057129,
+        -0.18981494009494781,
+        -0.15564917027950287
        ],
        [
-        0.5221738815307617,
-        -0.036091506481170654,
-        -0.03791443631052971
+        3.3105077743530273,
+        -0.22935476899147034,
+        -0.17355677485466003
        ],
        [
-        0.648801326751709,
-        -0.03944339603185654,
-        -0.043994661420583725
+        3.5963282585144043,
+        -0.2741800546646118,
+        -0.1930052787065506
        ],
        [
-        0.7910699844360352,
-        -0.044556353241205215,
-        -0.0501490980386734
+        3.8803462982177734,
+        -0.3246910572052002,
+        -0.2131330817937851
        ],
        [
-        0.9491176605224609,
-        -0.05113435536623001,
-        -0.05619575455784798
+        4.172572612762451,
+        -0.3828964829444885,
+        -0.23435260355472565
        ],
        [
-        1.1243882179260254,
-        -0.05892568826675415,
-        -0.062361523509025574
+        4.464533805847168,
+        -0.4463648498058319,
+        -0.2558019459247589
        ],
        [
-        1.3132357597351074,
-        -0.06909854710102081,
-        -0.06872498989105225
+        4.757918357849121,
+        -0.5166348814964294,
+        -0.2784462869167328
        ],
        [
-        1.516127109527588,
-        -0.0815562978386879,
-        -0.07506976276636124
+        5.049455642700195,
+        -0.5942073464393616,
+        -0.30203062295913696
        ],
        [
-        1.7322487831115723,
-        -0.09575249254703522,
-        -0.08141007274389267
+        5.342720031738281,
+        -0.6809946298599243,
+        -0.32671794295310974
        ],
        [
-        1.9600472450256348,
-        -0.11193769425153732,
-        -0.08751099556684494
+        5.634913444519043,
+        -0.7762526869773865,
+        -0.3522126078605652
        ],
        [
-        2.198498249053955,
-        -0.1296858787536621,
-        -0.09329782426357269
+        5.925729274749756,
+        -0.8801884055137634,
+        -0.3790567219257355
        ],
        [
-        2.4482779502868652,
-        -0.15028390288352966,
-        -0.09859254956245422
+        6.217040061950684,
+        -0.9943122863769531,
+        -0.40741032361984253
        ],
        [
-        2.705737590789795,
-        -0.17288723587989807,
-        -0.10329500585794449
+        6.505941867828369,
+        -1.117850422859192,
+        -0.4362524449825287
        ],
        [
-        2.973383903503418,
-        -0.1970214545726776,
-        -0.10776327550411224
+        6.794780731201172,
+        -1.2516779899597168,
+        -0.4654468595981598
        ],
        [
-        3.250516891479492,
-        -0.22323326766490936,
-        -0.11193747818470001
+        7.084162712097168,
+        -1.3964060544967651,
+        -0.4950542449951172
        ],
        [
-        3.5375771522521973,
-        -0.25180912017822266,
-        -0.11554495245218277
+        7.374002933502197,
+        -1.5524678230285645,
+        -0.525444507598877
        ],
        [
-        3.8329262733459473,
-        -0.2828998565673828,
-        -0.11813344806432724
+        7.663228988647461,
+        -1.7195370197296143,
+        -0.5564031600952148
        ],
        [
-        4.135870933532715,
-        -0.3155458867549896,
-        -0.11937181651592255
+        7.952456951141357,
+        -1.8988401889801025,
+        -0.5877580642700195
        ],
        [
-        4.448308944702148,
-        -0.3498154282569885,
-        -0.11915088444948196
+        8.240469932556152,
+        -2.0895371437072754,
+        -0.6194057464599609
        ],
        [
-        4.768088340759277,
-        -0.38525426387786865,
-        -0.11744963377714157
+        8.530311584472656,
+        -2.293736219406128,
+        -0.651710033416748
        ],
        [
-        5.094609260559082,
-        -0.4211452007293701,
-        -0.11428362131118774
+        8.819953918457031,
+        -2.511742353439331,
+        -0.6848301887512207
        ],
        [
-        5.429666042327881,
-        -0.4573743939399719,
-        -0.10959082841873169
+        9.107414245605469,
+        -2.7436256408691406,
+        -0.7185533046722412
        ],
        [
-        5.76949405670166,
-        -0.4927416443824768,
-        -0.10356612503528595
+        9.391326904296875,
+        -2.9897875785827637,
+        -0.7525951862335205
        ],
        [
-        6.114860534667969,
-        -0.5268272161483765,
-        -0.0961119681596756
+        9.671760559082031,
+        -3.25058913230896,
+        -0.7871569991111755
        ],
        [
-        6.464058876037598,
-        -0.5595360994338989,
-        -0.08704794198274612
+        9.947452545166016,
+        -3.5256197452545166,
+        -0.8223443627357483
        ],
        [
-        6.815737724304199,
-        -0.5901602506637573,
-        -0.07632401585578918
+        10.218259811401367,
+        -3.8152782917022705,
+        -0.8582873344421387
        ],
        [
-        7.166006088256836,
-        -0.617940366268158,
-        -0.06405876576900482
+        10.48351001739502,
+        -4.119922161102295,
+        -0.8947786688804626
        ],
        [
-        7.516012191772461,
-        -0.6413713097572327,
-        -0.05050593242049217
+        10.741665840148926,
+        -4.439047336578369,
+        -0.931389570236206
        ],
        [
-        7.863480567932129,
-        -0.6605576276779175,
-        -0.03628730773925781
+        10.991857528686523,
+        -4.771906852722168,
+        -0.9678337574005127
        ]
       ]
      ]
     },
-    "plan_sha256": "82088340fb1b2e5939582b233e3093e0d0a20b1232cf324aedd9e0411f7f3e34"
-   }
-  },
-  {
-   "call": 39,
-   "step": 312,
-   "t": 156.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "command_fed": [
-    0.0,
-    0.0,
-    1.0,
-    0.0
-   ],
-   "ego": {
-    "command": [
-     0.0,
-     0.0,
-     1.0,
-     0.0
-    ],
-    "velocity": [
-     0.0,
-     -0.0
-    ],
-    "acceleration": [
-     0.0,
-     0.0
-    ]
-   },
-   "raw_plan": [
-    [
-     0.0034,
-     -0.0026,
-     -0.0004
-    ],
-    [
-     0.008,
-     -0.0057,
-     -0.0013
-    ],
-    [
-     0.0146,
-     -0.0088,
-     -0.0026
-    ],
-    [
-     0.0242,
-     -0.0116,
-     -0.0041
-    ],
-    [
-     0.0376,
-     -0.0145,
-     -0.0058
-    ],
-    [
-     0.0573,
-     -0.0173,
-     -0.0079
-    ],
-    [
-     0.0846,
-     -0.0203,
-     -0.0105
-    ],
-    [
-     0.1221,
-     -0.0233,
-     -0.0135
-    ],
-    [
-     0.1723,
-     -0.0258,
-     -0.0172
-    ],
-    [
-     0.2365,
-     -0.0284,
-     -0.0216
-    ],
-    [
-     0.3163,
-     -0.0313,
-     -0.0266
-    ],
-    [
-     0.4114,
-     -0.0339,
-     -0.0321
-    ],
-    [
-     0.5222,
-     -0.0361,
-     -0.0379
-    ],
-    [
-     0.6488,
-     -0.0394,
-     -0.044
-    ],
-    [
-     0.7911,
-     -0.0446,
-     -0.0501
-    ],
-    [
-     0.9491,
-     -0.0511,
-     -0.0562
-    ],
-    [
-     1.1244,
-     -0.0589,
-     -0.0624
-    ],
-    [
-     1.3132,
-     -0.0691,
-     -0.0687
-    ],
-    [
-     1.5161,
-     -0.0816,
-     -0.0751
-    ],
-    [
-     1.7322,
-     -0.0958,
-     -0.0814
-    ],
-    [
-     1.96,
-     -0.1119,
-     -0.0875
-    ],
-    [
-     2.1985,
-     -0.1297,
-     -0.0933
-    ],
-    [
-     2.4483,
-     -0.1503,
-     -0.0986
-    ],
-    [
-     2.7057,
-     -0.1729,
-     -0.1033
-    ],
-    [
-     2.9734,
-     -0.197,
-     -0.1078
-    ],
-    [
-     3.2505,
-     -0.2232,
-     -0.1119
-    ],
-    [
-     3.5376,
-     -0.2518,
-     -0.1155
-    ],
-    [
-     3.8329,
-     -0.2829,
-     -0.1181
-    ],
-    [
-     4.1359,
-     -0.3155,
-     -0.1194
-    ],
-    [
-     4.4483,
-     -0.3498,
-     -0.1192
-    ],
-    [
-     4.7681,
-     -0.3853,
-     -0.1174
-    ],
-    [
-     5.0946,
-     -0.4211,
-     -0.1143
-    ],
-    [
-     5.4297,
-     -0.4574,
-     -0.1096
-    ],
-    [
-     5.7695,
-     -0.4927,
-     -0.1036
-    ],
-    [
-     6.1149,
-     -0.5268,
-     -0.0961
-    ],
-    [
-     6.4641,
-     -0.5595,
-     -0.087
-    ],
-    [
-     6.8157,
-     -0.5902,
-     -0.0763
-    ],
-    [
-     7.166,
-     -0.6179,
-     -0.0641
-    ],
-    [
-     7.516,
-     -0.6414,
-     -0.0505
-    ],
-    [
-     7.8635,
-     -0.6606,
-     -0.0363
-    ]
-   ],
-   "world_plan": [
-    [
-     -143.438,
-     32.661,
-     -0.419
-    ],
-    [
-     -143.433,
-     32.658,
-     -0.42
-    ],
-    [
-     -143.428,
-     32.653,
-     -0.421
-    ],
-    [
-     -143.421,
-     32.646,
-     -0.423
-    ],
-    [
-     -143.413,
-     32.635,
-     -0.424
-    ],
-    [
-     -143.403,
-     32.618,
-     -0.426
-    ],
-    [
-     -143.389,
-     32.594,
-     -0.429
-    ],
-    [
-     -143.371,
-     32.561,
-     -0.432
-    ],
-    [
-     -143.348,
-     32.516,
-     -0.436
-    ],
-    [
-     -143.32,
-     32.459,
-     -0.44
-    ],
-    [
-     -143.284,
-     32.387,
-     -0.445
-    ],
-    [
-     -143.243,
-     32.301,
-     -0.451
-    ],
-    [
-     -143.196,
-     32.201,
-     -0.457
-    ],
-    [
-     -143.142,
-     32.086,
-     -0.463
-    ],
-    [
-     -143.079,
-     31.959,
-     -0.469
-    ],
-    [
-     -143.009,
-     31.817,
-     -0.475
-    ],
-    [
-     -142.931,
-     31.66,
-     -0.481
-    ],
-    [
-     -142.845,
-     31.491,
-     -0.487
-    ],
-    [
-     -142.751,
-     31.311,
-     -0.494
-    ],
-    [
-     -142.65,
-     31.119,
-     -0.5
-    ],
-    [
-     -142.543,
-     30.918,
-     -0.506
-    ],
-    [
-     -142.429,
-     30.707,
-     -0.512
-    ],
-    [
-     -142.309,
-     30.487,
-     -0.517
-    ],
-    [
-     -142.184,
-     30.261,
-     -0.522
-    ],
-    [
-     -142.053,
-     30.027,
-     -0.526
-    ],
-    [
-     -141.916,
-     29.784,
-     -0.531
-    ],
-    [
-     -141.774,
-     29.533,
-     -0.534
-    ],
-    [
-     -141.625,
-     29.276,
-     -0.537
-    ],
-    [
-     -141.472,
-     29.013,
-     -0.538
-    ],
-    [
-     -141.314,
-     28.741,
-     -0.538
-    ],
-    [
-     -141.151,
-     28.463,
-     -0.536
-    ],
-    [
-     -140.986,
-     28.18,
-     -0.533
-    ],
-    [
-     -140.817,
-     27.888,
-     -0.528
-    ],
-    [
-     -140.646,
-     27.592,
-     -0.522
-    ],
-    [
-     -140.475,
-     27.29,
-     -0.515
-    ],
-    [
-     -140.303,
-     26.985,
-     -0.506
-    ],
-    [
-     -140.132,
-     26.676,
-     -0.495
-    ],
-    [
-     -139.964,
-     26.367,
-     -0.483
-    ],
-    [
-     -139.8,
-     26.057,
-     -0.469
-    ],
-    [
-     -139.642,
-     25.747,
-     -0.455
-    ]
-   ],
-   "rows": [
-    312,
-    313,
-    314,
-    315,
-    316,
-    317,
-    318,
-    319
-   ],
-   "frames": [],
-   "selected_index": 11630,
-   "imi_logit": -7.3228,
-   "p_no_at_fault_collisions": 1.0,
-   "p_drivable_area_compliance": 0.9994,
-   "p_time_to_collision_within_bound": 1.0,
-   "p_ego_progress": 0.7312,
-   "p_driving_direction_compliance": 0.9921,
-   "p_lane_keeping": 0.9994,
-   "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
-   "provenance": {
-    "adapter": "HydraMdpAdapter",
-    "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
-    "device": "cuda",
-    "forward_index": 40,
-    "inputs": {
-     "camera_feature": {
-      "sha256": "ca4724c2a5edba626d356d567d2a65be69bf848d97b103eb8ddd8478255c9fce",
-      "shape": [
-       1,
-       3,
-       512,
-       2048
-      ],
-      "dtype": "torch.float32"
-     },
-     "status_feature": {
-      "sha256": "331d381208bd8744b670cee80ebac2d3d95d0465d35323df460c2ef08af46a41",
-      "shape": [
-       1,
-       8
-      ],
-      "dtype": "torch.float32"
-     }
-    },
-    "raw": {
-     "sha256": "82088340fb1b2e5939582b233e3093e0d0a20b1232cf324aedd9e0411f7f3e34",
-     "shape": [
-      1,
-      40,
-      3
-     ],
-     "values": [
-      [
-       [
-        0.0033926963806152344,
-        -0.0025991189759224653,
-        -0.00044407235691323876
-       ],
-       [
-        0.007979869842529297,
-        -0.005732179153710604,
-        -0.001328078331425786
-       ],
-       [
-        0.0145949125289917,
-        -0.008754889480769634,
-        -0.0025755788665264845
-       ],
-       [
-        0.024165749549865723,
-        -0.011591286398470402,
-        -0.004069783259183168
-       ],
-       [
-        0.037575483322143555,
-        -0.014470263384282589,
-        -0.005776394158601761
-       ],
-       [
-        0.0572819709777832,
-        -0.017269155010581017,
-        -0.00788887683302164
-       ],
-       [
-        0.0845949649810791,
-        -0.02030641958117485,
-        -0.010480904020369053
-       ],
-       [
-        0.12208151817321777,
-        -0.02326655201613903,
-        -0.013478189706802368
-       ],
-       [
-        0.17232275009155273,
-        -0.02582728862762451,
-        -0.017236266285181046
-       ],
-       [
-        0.23647642135620117,
-        -0.028378205373883247,
-        -0.021645138040184975
-       ],
-       [
-        0.3162713050842285,
-        -0.03128143399953842,
-        -0.026616785675287247
-       ],
-       [
-        0.411374568939209,
-        -0.033851396292448044,
-        -0.032108284533023834
-       ],
-       [
-        0.5221738815307617,
-        -0.036091506481170654,
-        -0.03791443631052971
-       ],
-       [
-        0.648801326751709,
-        -0.03944339603185654,
-        -0.043994661420583725
-       ],
-       [
-        0.7910699844360352,
-        -0.044556353241205215,
-        -0.0501490980386734
-       ],
-       [
-        0.9491176605224609,
-        -0.05113435536623001,
-        -0.05619575455784798
-       ],
-       [
-        1.1243882179260254,
-        -0.05892568826675415,
-        -0.062361523509025574
-       ],
-       [
-        1.3132357597351074,
-        -0.06909854710102081,
-        -0.06872498989105225
-       ],
-       [
-        1.516127109527588,
-        -0.0815562978386879,
-        -0.07506976276636124
-       ],
-       [
-        1.7322487831115723,
-        -0.09575249254703522,
-        -0.08141007274389267
-       ],
-       [
-        1.9600472450256348,
-        -0.11193769425153732,
-        -0.08751099556684494
-       ],
-       [
-        2.198498249053955,
-        -0.1296858787536621,
-        -0.09329782426357269
-       ],
-       [
-        2.4482779502868652,
-        -0.15028390288352966,
-        -0.09859254956245422
-       ],
-       [
-        2.705737590789795,
-        -0.17288723587989807,
-        -0.10329500585794449
-       ],
-       [
-        2.973383903503418,
-        -0.1970214545726776,
-        -0.10776327550411224
-       ],
-       [
-        3.250516891479492,
-        -0.22323326766490936,
-        -0.11193747818470001
-       ],
-       [
-        3.5375771522521973,
-        -0.25180912017822266,
-        -0.11554495245218277
-       ],
-       [
-        3.8329262733459473,
-        -0.2828998565673828,
-        -0.11813344806432724
-       ],
-       [
-        4.135870933532715,
-        -0.3155458867549896,
-        -0.11937181651592255
-       ],
-       [
-        4.448308944702148,
-        -0.3498154282569885,
-        -0.11915088444948196
-       ],
-       [
-        4.768088340759277,
-        -0.38525426387786865,
-        -0.11744963377714157
-       ],
-       [
-        5.094609260559082,
-        -0.4211452007293701,
-        -0.11428362131118774
-       ],
-       [
-        5.429666042327881,
-        -0.4573743939399719,
-        -0.10959082841873169
-       ],
-       [
-        5.76949405670166,
-        -0.4927416443824768,
-        -0.10356612503528595
-       ],
-       [
-        6.114860534667969,
-        -0.5268272161483765,
-        -0.0961119681596756
-       ],
-       [
-        6.464058876037598,
-        -0.5595360994338989,
-        -0.08704794198274612
-       ],
-       [
-        6.815737724304199,
-        -0.5901602506637573,
-        -0.07632401585578918
-       ],
-       [
-        7.166006088256836,
-        -0.617940366268158,
-        -0.06405876576900482
-       ],
-       [
-        7.516012191772461,
-        -0.6413713097572327,
-        -0.05050593242049217
-       ],
-       [
-        7.863480567932129,
-        -0.6605576276779175,
-        -0.03628730773925781
-       ]
-      ]
-     ]
-    },
-    "plan_sha256": "82088340fb1b2e5939582b233e3093e0d0a20b1232cf324aedd9e0411f7f3e34"
-   }
-  },
-  {
-   "call": 40,
-   "step": 320,
-   "t": 160.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "command_fed": [
-    0.0,
-    0.0,
-    1.0,
-    0.0
-   ],
-   "ego": {
-    "command": [
-     0.0,
-     0.0,
-     1.0,
-     0.0
-    ],
-    "velocity": [
-     0.0,
-     -0.0
-    ],
-    "acceleration": [
-     0.0,
-     0.0
-    ]
-   },
-   "raw_plan": [
-    [
-     0.0034,
-     -0.0026,
-     -0.0004
-    ],
-    [
-     0.008,
-     -0.0057,
-     -0.0013
-    ],
-    [
-     0.0146,
-     -0.0088,
-     -0.0026
-    ],
-    [
-     0.0242,
-     -0.0116,
-     -0.0041
-    ],
-    [
-     0.0376,
-     -0.0145,
-     -0.0058
-    ],
-    [
-     0.0573,
-     -0.0173,
-     -0.0079
-    ],
-    [
-     0.0846,
-     -0.0203,
-     -0.0105
-    ],
-    [
-     0.1221,
-     -0.0233,
-     -0.0135
-    ],
-    [
-     0.1723,
-     -0.0258,
-     -0.0172
-    ],
-    [
-     0.2365,
-     -0.0284,
-     -0.0216
-    ],
-    [
-     0.3163,
-     -0.0313,
-     -0.0266
-    ],
-    [
-     0.4114,
-     -0.0339,
-     -0.0321
-    ],
-    [
-     0.5222,
-     -0.0361,
-     -0.0379
-    ],
-    [
-     0.6488,
-     -0.0394,
-     -0.044
-    ],
-    [
-     0.7911,
-     -0.0446,
-     -0.0501
-    ],
-    [
-     0.9491,
-     -0.0511,
-     -0.0562
-    ],
-    [
-     1.1244,
-     -0.0589,
-     -0.0624
-    ],
-    [
-     1.3132,
-     -0.0691,
-     -0.0687
-    ],
-    [
-     1.5161,
-     -0.0816,
-     -0.0751
-    ],
-    [
-     1.7322,
-     -0.0958,
-     -0.0814
-    ],
-    [
-     1.96,
-     -0.1119,
-     -0.0875
-    ],
-    [
-     2.1985,
-     -0.1297,
-     -0.0933
-    ],
-    [
-     2.4483,
-     -0.1503,
-     -0.0986
-    ],
-    [
-     2.7057,
-     -0.1729,
-     -0.1033
-    ],
-    [
-     2.9734,
-     -0.197,
-     -0.1078
-    ],
-    [
-     3.2505,
-     -0.2232,
-     -0.1119
-    ],
-    [
-     3.5376,
-     -0.2518,
-     -0.1155
-    ],
-    [
-     3.8329,
-     -0.2829,
-     -0.1181
-    ],
-    [
-     4.1359,
-     -0.3155,
-     -0.1194
-    ],
-    [
-     4.4483,
-     -0.3498,
-     -0.1192
-    ],
-    [
-     4.7681,
-     -0.3853,
-     -0.1174
-    ],
-    [
-     5.0946,
-     -0.4211,
-     -0.1143
-    ],
-    [
-     5.4297,
-     -0.4574,
-     -0.1096
-    ],
-    [
-     5.7695,
-     -0.4927,
-     -0.1036
-    ],
-    [
-     6.1149,
-     -0.5268,
-     -0.0961
-    ],
-    [
-     6.4641,
-     -0.5595,
-     -0.087
-    ],
-    [
-     6.8157,
-     -0.5902,
-     -0.0763
-    ],
-    [
-     7.166,
-     -0.6179,
-     -0.0641
-    ],
-    [
-     7.516,
-     -0.6414,
-     -0.0505
-    ],
-    [
-     7.8635,
-     -0.6606,
-     -0.0363
-    ]
-   ],
-   "world_plan": [
-    [
-     -143.438,
-     32.661,
-     -0.419
-    ],
-    [
-     -143.433,
-     32.658,
-     -0.42
-    ],
-    [
-     -143.428,
-     32.653,
-     -0.421
-    ],
-    [
-     -143.421,
-     32.646,
-     -0.423
-    ],
-    [
-     -143.413,
-     32.635,
-     -0.424
-    ],
-    [
-     -143.403,
-     32.618,
-     -0.426
-    ],
-    [
-     -143.389,
-     32.594,
-     -0.429
-    ],
-    [
-     -143.371,
-     32.561,
-     -0.432
-    ],
-    [
-     -143.348,
-     32.516,
-     -0.436
-    ],
-    [
-     -143.32,
-     32.459,
-     -0.44
-    ],
-    [
-     -143.284,
-     32.387,
-     -0.445
-    ],
-    [
-     -143.243,
-     32.301,
-     -0.451
-    ],
-    [
-     -143.196,
-     32.201,
-     -0.457
-    ],
-    [
-     -143.142,
-     32.086,
-     -0.463
-    ],
-    [
-     -143.079,
-     31.959,
-     -0.469
-    ],
-    [
-     -143.009,
-     31.817,
-     -0.475
-    ],
-    [
-     -142.931,
-     31.66,
-     -0.481
-    ],
-    [
-     -142.845,
-     31.491,
-     -0.487
-    ],
-    [
-     -142.751,
-     31.311,
-     -0.494
-    ],
-    [
-     -142.65,
-     31.119,
-     -0.5
-    ],
-    [
-     -142.543,
-     30.918,
-     -0.506
-    ],
-    [
-     -142.429,
-     30.707,
-     -0.512
-    ],
-    [
-     -142.309,
-     30.487,
-     -0.517
-    ],
-    [
-     -142.184,
-     30.261,
-     -0.522
-    ],
-    [
-     -142.053,
-     30.027,
-     -0.526
-    ],
-    [
-     -141.916,
-     29.784,
-     -0.531
-    ],
-    [
-     -141.774,
-     29.533,
-     -0.534
-    ],
-    [
-     -141.625,
-     29.276,
-     -0.537
-    ],
-    [
-     -141.472,
-     29.013,
-     -0.538
-    ],
-    [
-     -141.314,
-     28.741,
-     -0.538
-    ],
-    [
-     -141.151,
-     28.463,
-     -0.536
-    ],
-    [
-     -140.986,
-     28.18,
-     -0.533
-    ],
-    [
-     -140.817,
-     27.888,
-     -0.528
-    ],
-    [
-     -140.646,
-     27.592,
-     -0.522
-    ],
-    [
-     -140.475,
-     27.29,
-     -0.515
-    ],
-    [
-     -140.303,
-     26.985,
-     -0.506
-    ],
-    [
-     -140.132,
-     26.676,
-     -0.495
-    ],
-    [
-     -139.964,
-     26.367,
-     -0.483
-    ],
-    [
-     -139.8,
-     26.057,
-     -0.469
-    ],
-    [
-     -139.642,
-     25.747,
-     -0.455
-    ]
-   ],
-   "rows": [
-    320,
-    321,
-    322,
-    323,
-    324,
-    325,
-    326,
-    327
-   ],
-   "frames": [
-    "hydra_mdp_turn_step320_cam_l0.png",
-    "hydra_mdp_turn_step320_cam_f0.png",
-    "hydra_mdp_turn_step320_cam_r0.png"
-   ],
-   "selected_index": 11630,
-   "imi_logit": -7.3228,
-   "p_no_at_fault_collisions": 1.0,
-   "p_drivable_area_compliance": 0.9994,
-   "p_time_to_collision_within_bound": 1.0,
-   "p_ego_progress": 0.7312,
-   "p_driving_direction_compliance": 0.9921,
-   "p_lane_keeping": 0.9994,
-   "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
-   "provenance": {
-    "adapter": "HydraMdpAdapter",
-    "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
-    "device": "cuda",
-    "forward_index": 41,
-    "inputs": {
-     "camera_feature": {
-      "sha256": "ca4724c2a5edba626d356d567d2a65be69bf848d97b103eb8ddd8478255c9fce",
-      "shape": [
-       1,
-       3,
-       512,
-       2048
-      ],
-      "dtype": "torch.float32"
-     },
-     "status_feature": {
-      "sha256": "331d381208bd8744b670cee80ebac2d3d95d0465d35323df460c2ef08af46a41",
-      "shape": [
-       1,
-       8
-      ],
-      "dtype": "torch.float32"
-     }
-    },
-    "raw": {
-     "sha256": "82088340fb1b2e5939582b233e3093e0d0a20b1232cf324aedd9e0411f7f3e34",
-     "shape": [
-      1,
-      40,
-      3
-     ],
-     "values": [
-      [
-       [
-        0.0033926963806152344,
-        -0.0025991189759224653,
-        -0.00044407235691323876
-       ],
-       [
-        0.007979869842529297,
-        -0.005732179153710604,
-        -0.001328078331425786
-       ],
-       [
-        0.0145949125289917,
-        -0.008754889480769634,
-        -0.0025755788665264845
-       ],
-       [
-        0.024165749549865723,
-        -0.011591286398470402,
-        -0.004069783259183168
-       ],
-       [
-        0.037575483322143555,
-        -0.014470263384282589,
-        -0.005776394158601761
-       ],
-       [
-        0.0572819709777832,
-        -0.017269155010581017,
-        -0.00788887683302164
-       ],
-       [
-        0.0845949649810791,
-        -0.02030641958117485,
-        -0.010480904020369053
-       ],
-       [
-        0.12208151817321777,
-        -0.02326655201613903,
-        -0.013478189706802368
-       ],
-       [
-        0.17232275009155273,
-        -0.02582728862762451,
-        -0.017236266285181046
-       ],
-       [
-        0.23647642135620117,
-        -0.028378205373883247,
-        -0.021645138040184975
-       ],
-       [
-        0.3162713050842285,
-        -0.03128143399953842,
-        -0.026616785675287247
-       ],
-       [
-        0.411374568939209,
-        -0.033851396292448044,
-        -0.032108284533023834
-       ],
-       [
-        0.5221738815307617,
-        -0.036091506481170654,
-        -0.03791443631052971
-       ],
-       [
-        0.648801326751709,
-        -0.03944339603185654,
-        -0.043994661420583725
-       ],
-       [
-        0.7910699844360352,
-        -0.044556353241205215,
-        -0.0501490980386734
-       ],
-       [
-        0.9491176605224609,
-        -0.05113435536623001,
-        -0.05619575455784798
-       ],
-       [
-        1.1243882179260254,
-        -0.05892568826675415,
-        -0.062361523509025574
-       ],
-       [
-        1.3132357597351074,
-        -0.06909854710102081,
-        -0.06872498989105225
-       ],
-       [
-        1.516127109527588,
-        -0.0815562978386879,
-        -0.07506976276636124
-       ],
-       [
-        1.7322487831115723,
-        -0.09575249254703522,
-        -0.08141007274389267
-       ],
-       [
-        1.9600472450256348,
-        -0.11193769425153732,
-        -0.08751099556684494
-       ],
-       [
-        2.198498249053955,
-        -0.1296858787536621,
-        -0.09329782426357269
-       ],
-       [
-        2.4482779502868652,
-        -0.15028390288352966,
-        -0.09859254956245422
-       ],
-       [
-        2.705737590789795,
-        -0.17288723587989807,
-        -0.10329500585794449
-       ],
-       [
-        2.973383903503418,
-        -0.1970214545726776,
-        -0.10776327550411224
-       ],
-       [
-        3.250516891479492,
-        -0.22323326766490936,
-        -0.11193747818470001
-       ],
-       [
-        3.5375771522521973,
-        -0.25180912017822266,
-        -0.11554495245218277
-       ],
-       [
-        3.8329262733459473,
-        -0.2828998565673828,
-        -0.11813344806432724
-       ],
-       [
-        4.135870933532715,
-        -0.3155458867549896,
-        -0.11937181651592255
-       ],
-       [
-        4.448308944702148,
-        -0.3498154282569885,
-        -0.11915088444948196
-       ],
-       [
-        4.768088340759277,
-        -0.38525426387786865,
-        -0.11744963377714157
-       ],
-       [
-        5.094609260559082,
-        -0.4211452007293701,
-        -0.11428362131118774
-       ],
-       [
-        5.429666042327881,
-        -0.4573743939399719,
-        -0.10959082841873169
-       ],
-       [
-        5.76949405670166,
-        -0.4927416443824768,
-        -0.10356612503528595
-       ],
-       [
-        6.114860534667969,
-        -0.5268272161483765,
-        -0.0961119681596756
-       ],
-       [
-        6.464058876037598,
-        -0.5595360994338989,
-        -0.08704794198274612
-       ],
-       [
-        6.815737724304199,
-        -0.5901602506637573,
-        -0.07632401585578918
-       ],
-       [
-        7.166006088256836,
-        -0.617940366268158,
-        -0.06405876576900482
-       ],
-       [
-        7.516012191772461,
-        -0.6413713097572327,
-        -0.05050593242049217
-       ],
-       [
-        7.863480567932129,
-        -0.6605576276779175,
-        -0.03628730773925781
-       ]
-      ]
-     ]
-    },
-    "plan_sha256": "82088340fb1b2e5939582b233e3093e0d0a20b1232cf324aedd9e0411f7f3e34"
-   }
-  },
-  {
-   "call": 41,
-   "step": 328,
-   "t": 164.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "command_fed": [
-    0.0,
-    0.0,
-    1.0,
-    0.0
-   ],
-   "ego": {
-    "command": [
-     0.0,
-     0.0,
-     1.0,
-     0.0
-    ],
-    "velocity": [
-     0.0,
-     -0.0
-    ],
-    "acceleration": [
-     0.0,
-     0.0
-    ]
-   },
-   "raw_plan": [
-    [
-     0.0034,
-     -0.0026,
-     -0.0004
-    ],
-    [
-     0.008,
-     -0.0057,
-     -0.0013
-    ],
-    [
-     0.0146,
-     -0.0088,
-     -0.0026
-    ],
-    [
-     0.0242,
-     -0.0116,
-     -0.0041
-    ],
-    [
-     0.0376,
-     -0.0145,
-     -0.0058
-    ],
-    [
-     0.0573,
-     -0.0173,
-     -0.0079
-    ],
-    [
-     0.0846,
-     -0.0203,
-     -0.0105
-    ],
-    [
-     0.1221,
-     -0.0233,
-     -0.0135
-    ],
-    [
-     0.1723,
-     -0.0258,
-     -0.0172
-    ],
-    [
-     0.2365,
-     -0.0284,
-     -0.0216
-    ],
-    [
-     0.3163,
-     -0.0313,
-     -0.0266
-    ],
-    [
-     0.4114,
-     -0.0339,
-     -0.0321
-    ],
-    [
-     0.5222,
-     -0.0361,
-     -0.0379
-    ],
-    [
-     0.6488,
-     -0.0394,
-     -0.044
-    ],
-    [
-     0.7911,
-     -0.0446,
-     -0.0501
-    ],
-    [
-     0.9491,
-     -0.0511,
-     -0.0562
-    ],
-    [
-     1.1244,
-     -0.0589,
-     -0.0624
-    ],
-    [
-     1.3132,
-     -0.0691,
-     -0.0687
-    ],
-    [
-     1.5161,
-     -0.0816,
-     -0.0751
-    ],
-    [
-     1.7322,
-     -0.0958,
-     -0.0814
-    ],
-    [
-     1.96,
-     -0.1119,
-     -0.0875
-    ],
-    [
-     2.1985,
-     -0.1297,
-     -0.0933
-    ],
-    [
-     2.4483,
-     -0.1503,
-     -0.0986
-    ],
-    [
-     2.7057,
-     -0.1729,
-     -0.1033
-    ],
-    [
-     2.9734,
-     -0.197,
-     -0.1078
-    ],
-    [
-     3.2505,
-     -0.2232,
-     -0.1119
-    ],
-    [
-     3.5376,
-     -0.2518,
-     -0.1155
-    ],
-    [
-     3.8329,
-     -0.2829,
-     -0.1181
-    ],
-    [
-     4.1359,
-     -0.3155,
-     -0.1194
-    ],
-    [
-     4.4483,
-     -0.3498,
-     -0.1192
-    ],
-    [
-     4.7681,
-     -0.3853,
-     -0.1174
-    ],
-    [
-     5.0946,
-     -0.4211,
-     -0.1143
-    ],
-    [
-     5.4297,
-     -0.4574,
-     -0.1096
-    ],
-    [
-     5.7695,
-     -0.4927,
-     -0.1036
-    ],
-    [
-     6.1149,
-     -0.5268,
-     -0.0961
-    ],
-    [
-     6.4641,
-     -0.5595,
-     -0.087
-    ],
-    [
-     6.8157,
-     -0.5902,
-     -0.0763
-    ],
-    [
-     7.166,
-     -0.6179,
-     -0.0641
-    ],
-    [
-     7.516,
-     -0.6414,
-     -0.0505
-    ],
-    [
-     7.8635,
-     -0.6606,
-     -0.0363
-    ]
-   ],
-   "world_plan": [
-    [
-     -143.438,
-     32.661,
-     -0.419
-    ],
-    [
-     -143.433,
-     32.658,
-     -0.42
-    ],
-    [
-     -143.428,
-     32.653,
-     -0.421
-    ],
-    [
-     -143.421,
-     32.646,
-     -0.423
-    ],
-    [
-     -143.413,
-     32.635,
-     -0.424
-    ],
-    [
-     -143.403,
-     32.618,
-     -0.426
-    ],
-    [
-     -143.389,
-     32.594,
-     -0.429
-    ],
-    [
-     -143.371,
-     32.561,
-     -0.432
-    ],
-    [
-     -143.348,
-     32.516,
-     -0.436
-    ],
-    [
-     -143.32,
-     32.459,
-     -0.44
-    ],
-    [
-     -143.284,
-     32.387,
-     -0.445
-    ],
-    [
-     -143.243,
-     32.301,
-     -0.451
-    ],
-    [
-     -143.196,
-     32.201,
-     -0.457
-    ],
-    [
-     -143.142,
-     32.086,
-     -0.463
-    ],
-    [
-     -143.079,
-     31.959,
-     -0.469
-    ],
-    [
-     -143.009,
-     31.817,
-     -0.475
-    ],
-    [
-     -142.931,
-     31.66,
-     -0.481
-    ],
-    [
-     -142.845,
-     31.491,
-     -0.487
-    ],
-    [
-     -142.751,
-     31.311,
-     -0.494
-    ],
-    [
-     -142.65,
-     31.119,
-     -0.5
-    ],
-    [
-     -142.543,
-     30.918,
-     -0.506
-    ],
-    [
-     -142.429,
-     30.707,
-     -0.512
-    ],
-    [
-     -142.309,
-     30.487,
-     -0.517
-    ],
-    [
-     -142.184,
-     30.261,
-     -0.522
-    ],
-    [
-     -142.053,
-     30.027,
-     -0.526
-    ],
-    [
-     -141.916,
-     29.784,
-     -0.531
-    ],
-    [
-     -141.774,
-     29.533,
-     -0.534
-    ],
-    [
-     -141.625,
-     29.276,
-     -0.537
-    ],
-    [
-     -141.472,
-     29.013,
-     -0.538
-    ],
-    [
-     -141.314,
-     28.741,
-     -0.538
-    ],
-    [
-     -141.151,
-     28.463,
-     -0.536
-    ],
-    [
-     -140.986,
-     28.18,
-     -0.533
-    ],
-    [
-     -140.817,
-     27.888,
-     -0.528
-    ],
-    [
-     -140.646,
-     27.592,
-     -0.522
-    ],
-    [
-     -140.475,
-     27.29,
-     -0.515
-    ],
-    [
-     -140.303,
-     26.985,
-     -0.506
-    ],
-    [
-     -140.132,
-     26.676,
-     -0.495
-    ],
-    [
-     -139.964,
-     26.367,
-     -0.483
-    ],
-    [
-     -139.8,
-     26.057,
-     -0.469
-    ],
-    [
-     -139.642,
-     25.747,
-     -0.455
-    ]
-   ],
-   "rows": [
-    328,
-    329,
-    330,
-    331,
-    332,
-    333,
-    334,
-    335
-   ],
-   "frames": [],
-   "selected_index": 11630,
-   "imi_logit": -7.3228,
-   "p_no_at_fault_collisions": 1.0,
-   "p_drivable_area_compliance": 0.9994,
-   "p_time_to_collision_within_bound": 1.0,
-   "p_ego_progress": 0.7312,
-   "p_driving_direction_compliance": 0.9921,
-   "p_lane_keeping": 0.9994,
-   "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
-   "provenance": {
-    "adapter": "HydraMdpAdapter",
-    "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
-    "device": "cuda",
-    "forward_index": 42,
-    "inputs": {
-     "camera_feature": {
-      "sha256": "ca4724c2a5edba626d356d567d2a65be69bf848d97b103eb8ddd8478255c9fce",
-      "shape": [
-       1,
-       3,
-       512,
-       2048
-      ],
-      "dtype": "torch.float32"
-     },
-     "status_feature": {
-      "sha256": "331d381208bd8744b670cee80ebac2d3d95d0465d35323df460c2ef08af46a41",
-      "shape": [
-       1,
-       8
-      ],
-      "dtype": "torch.float32"
-     }
-    },
-    "raw": {
-     "sha256": "82088340fb1b2e5939582b233e3093e0d0a20b1232cf324aedd9e0411f7f3e34",
-     "shape": [
-      1,
-      40,
-      3
-     ],
-     "values": [
-      [
-       [
-        0.0033926963806152344,
-        -0.0025991189759224653,
-        -0.00044407235691323876
-       ],
-       [
-        0.007979869842529297,
-        -0.005732179153710604,
-        -0.001328078331425786
-       ],
-       [
-        0.0145949125289917,
-        -0.008754889480769634,
-        -0.0025755788665264845
-       ],
-       [
-        0.024165749549865723,
-        -0.011591286398470402,
-        -0.004069783259183168
-       ],
-       [
-        0.037575483322143555,
-        -0.014470263384282589,
-        -0.005776394158601761
-       ],
-       [
-        0.0572819709777832,
-        -0.017269155010581017,
-        -0.00788887683302164
-       ],
-       [
-        0.0845949649810791,
-        -0.02030641958117485,
-        -0.010480904020369053
-       ],
-       [
-        0.12208151817321777,
-        -0.02326655201613903,
-        -0.013478189706802368
-       ],
-       [
-        0.17232275009155273,
-        -0.02582728862762451,
-        -0.017236266285181046
-       ],
-       [
-        0.23647642135620117,
-        -0.028378205373883247,
-        -0.021645138040184975
-       ],
-       [
-        0.3162713050842285,
-        -0.03128143399953842,
-        -0.026616785675287247
-       ],
-       [
-        0.411374568939209,
-        -0.033851396292448044,
-        -0.032108284533023834
-       ],
-       [
-        0.5221738815307617,
-        -0.036091506481170654,
-        -0.03791443631052971
-       ],
-       [
-        0.648801326751709,
-        -0.03944339603185654,
-        -0.043994661420583725
-       ],
-       [
-        0.7910699844360352,
-        -0.044556353241205215,
-        -0.0501490980386734
-       ],
-       [
-        0.9491176605224609,
-        -0.05113435536623001,
-        -0.05619575455784798
-       ],
-       [
-        1.1243882179260254,
-        -0.05892568826675415,
-        -0.062361523509025574
-       ],
-       [
-        1.3132357597351074,
-        -0.06909854710102081,
-        -0.06872498989105225
-       ],
-       [
-        1.516127109527588,
-        -0.0815562978386879,
-        -0.07506976276636124
-       ],
-       [
-        1.7322487831115723,
-        -0.09575249254703522,
-        -0.08141007274389267
-       ],
-       [
-        1.9600472450256348,
-        -0.11193769425153732,
-        -0.08751099556684494
-       ],
-       [
-        2.198498249053955,
-        -0.1296858787536621,
-        -0.09329782426357269
-       ],
-       [
-        2.4482779502868652,
-        -0.15028390288352966,
-        -0.09859254956245422
-       ],
-       [
-        2.705737590789795,
-        -0.17288723587989807,
-        -0.10329500585794449
-       ],
-       [
-        2.973383903503418,
-        -0.1970214545726776,
-        -0.10776327550411224
-       ],
-       [
-        3.250516891479492,
-        -0.22323326766490936,
-        -0.11193747818470001
-       ],
-       [
-        3.5375771522521973,
-        -0.25180912017822266,
-        -0.11554495245218277
-       ],
-       [
-        3.8329262733459473,
-        -0.2828998565673828,
-        -0.11813344806432724
-       ],
-       [
-        4.135870933532715,
-        -0.3155458867549896,
-        -0.11937181651592255
-       ],
-       [
-        4.448308944702148,
-        -0.3498154282569885,
-        -0.11915088444948196
-       ],
-       [
-        4.768088340759277,
-        -0.38525426387786865,
-        -0.11744963377714157
-       ],
-       [
-        5.094609260559082,
-        -0.4211452007293701,
-        -0.11428362131118774
-       ],
-       [
-        5.429666042327881,
-        -0.4573743939399719,
-        -0.10959082841873169
-       ],
-       [
-        5.76949405670166,
-        -0.4927416443824768,
-        -0.10356612503528595
-       ],
-       [
-        6.114860534667969,
-        -0.5268272161483765,
-        -0.0961119681596756
-       ],
-       [
-        6.464058876037598,
-        -0.5595360994338989,
-        -0.08704794198274612
-       ],
-       [
-        6.815737724304199,
-        -0.5901602506637573,
-        -0.07632401585578918
-       ],
-       [
-        7.166006088256836,
-        -0.617940366268158,
-        -0.06405876576900482
-       ],
-       [
-        7.516012191772461,
-        -0.6413713097572327,
-        -0.05050593242049217
-       ],
-       [
-        7.863480567932129,
-        -0.6605576276779175,
-        -0.03628730773925781
-       ]
-      ]
-     ]
-    },
-    "plan_sha256": "82088340fb1b2e5939582b233e3093e0d0a20b1232cf324aedd9e0411f7f3e34"
-   }
-  },
-  {
-   "call": 42,
-   "step": 336,
-   "t": 168.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "command_fed": [
-    0.0,
-    0.0,
-    1.0,
-    0.0
-   ],
-   "ego": {
-    "command": [
-     0.0,
-     0.0,
-     1.0,
-     0.0
-    ],
-    "velocity": [
-     0.0,
-     -0.0
-    ],
-    "acceleration": [
-     0.0,
-     0.0
-    ]
-   },
-   "raw_plan": [
-    [
-     0.0034,
-     -0.0026,
-     -0.0004
-    ],
-    [
-     0.008,
-     -0.0057,
-     -0.0013
-    ],
-    [
-     0.0146,
-     -0.0088,
-     -0.0026
-    ],
-    [
-     0.0242,
-     -0.0116,
-     -0.0041
-    ],
-    [
-     0.0376,
-     -0.0145,
-     -0.0058
-    ],
-    [
-     0.0573,
-     -0.0173,
-     -0.0079
-    ],
-    [
-     0.0846,
-     -0.0203,
-     -0.0105
-    ],
-    [
-     0.1221,
-     -0.0233,
-     -0.0135
-    ],
-    [
-     0.1723,
-     -0.0258,
-     -0.0172
-    ],
-    [
-     0.2365,
-     -0.0284,
-     -0.0216
-    ],
-    [
-     0.3163,
-     -0.0313,
-     -0.0266
-    ],
-    [
-     0.4114,
-     -0.0339,
-     -0.0321
-    ],
-    [
-     0.5222,
-     -0.0361,
-     -0.0379
-    ],
-    [
-     0.6488,
-     -0.0394,
-     -0.044
-    ],
-    [
-     0.7911,
-     -0.0446,
-     -0.0501
-    ],
-    [
-     0.9491,
-     -0.0511,
-     -0.0562
-    ],
-    [
-     1.1244,
-     -0.0589,
-     -0.0624
-    ],
-    [
-     1.3132,
-     -0.0691,
-     -0.0687
-    ],
-    [
-     1.5161,
-     -0.0816,
-     -0.0751
-    ],
-    [
-     1.7322,
-     -0.0958,
-     -0.0814
-    ],
-    [
-     1.96,
-     -0.1119,
-     -0.0875
-    ],
-    [
-     2.1985,
-     -0.1297,
-     -0.0933
-    ],
-    [
-     2.4483,
-     -0.1503,
-     -0.0986
-    ],
-    [
-     2.7057,
-     -0.1729,
-     -0.1033
-    ],
-    [
-     2.9734,
-     -0.197,
-     -0.1078
-    ],
-    [
-     3.2505,
-     -0.2232,
-     -0.1119
-    ],
-    [
-     3.5376,
-     -0.2518,
-     -0.1155
-    ],
-    [
-     3.8329,
-     -0.2829,
-     -0.1181
-    ],
-    [
-     4.1359,
-     -0.3155,
-     -0.1194
-    ],
-    [
-     4.4483,
-     -0.3498,
-     -0.1192
-    ],
-    [
-     4.7681,
-     -0.3853,
-     -0.1174
-    ],
-    [
-     5.0946,
-     -0.4211,
-     -0.1143
-    ],
-    [
-     5.4297,
-     -0.4574,
-     -0.1096
-    ],
-    [
-     5.7695,
-     -0.4927,
-     -0.1036
-    ],
-    [
-     6.1149,
-     -0.5268,
-     -0.0961
-    ],
-    [
-     6.4641,
-     -0.5595,
-     -0.087
-    ],
-    [
-     6.8157,
-     -0.5902,
-     -0.0763
-    ],
-    [
-     7.166,
-     -0.6179,
-     -0.0641
-    ],
-    [
-     7.516,
-     -0.6414,
-     -0.0505
-    ],
-    [
-     7.8635,
-     -0.6606,
-     -0.0363
-    ]
-   ],
-   "world_plan": [
-    [
-     -143.438,
-     32.661,
-     -0.419
-    ],
-    [
-     -143.433,
-     32.658,
-     -0.42
-    ],
-    [
-     -143.428,
-     32.653,
-     -0.421
-    ],
-    [
-     -143.421,
-     32.646,
-     -0.423
-    ],
-    [
-     -143.413,
-     32.635,
-     -0.424
-    ],
-    [
-     -143.403,
-     32.618,
-     -0.426
-    ],
-    [
-     -143.389,
-     32.594,
-     -0.429
-    ],
-    [
-     -143.371,
-     32.561,
-     -0.432
-    ],
-    [
-     -143.348,
-     32.516,
-     -0.436
-    ],
-    [
-     -143.32,
-     32.459,
-     -0.44
-    ],
-    [
-     -143.284,
-     32.387,
-     -0.445
-    ],
-    [
-     -143.243,
-     32.301,
-     -0.451
-    ],
-    [
-     -143.196,
-     32.201,
-     -0.457
-    ],
-    [
-     -143.142,
-     32.086,
-     -0.463
-    ],
-    [
-     -143.079,
-     31.959,
-     -0.469
-    ],
-    [
-     -143.009,
-     31.817,
-     -0.475
-    ],
-    [
-     -142.931,
-     31.66,
-     -0.481
-    ],
-    [
-     -142.845,
-     31.491,
-     -0.487
-    ],
-    [
-     -142.751,
-     31.311,
-     -0.494
-    ],
-    [
-     -142.65,
-     31.119,
-     -0.5
-    ],
-    [
-     -142.543,
-     30.918,
-     -0.506
-    ],
-    [
-     -142.429,
-     30.707,
-     -0.512
-    ],
-    [
-     -142.309,
-     30.487,
-     -0.517
-    ],
-    [
-     -142.184,
-     30.261,
-     -0.522
-    ],
-    [
-     -142.053,
-     30.027,
-     -0.526
-    ],
-    [
-     -141.916,
-     29.784,
-     -0.531
-    ],
-    [
-     -141.774,
-     29.533,
-     -0.534
-    ],
-    [
-     -141.625,
-     29.276,
-     -0.537
-    ],
-    [
-     -141.472,
-     29.013,
-     -0.538
-    ],
-    [
-     -141.314,
-     28.741,
-     -0.538
-    ],
-    [
-     -141.151,
-     28.463,
-     -0.536
-    ],
-    [
-     -140.986,
-     28.18,
-     -0.533
-    ],
-    [
-     -140.817,
-     27.888,
-     -0.528
-    ],
-    [
-     -140.646,
-     27.592,
-     -0.522
-    ],
-    [
-     -140.475,
-     27.29,
-     -0.515
-    ],
-    [
-     -140.303,
-     26.985,
-     -0.506
-    ],
-    [
-     -140.132,
-     26.676,
-     -0.495
-    ],
-    [
-     -139.964,
-     26.367,
-     -0.483
-    ],
-    [
-     -139.8,
-     26.057,
-     -0.469
-    ],
-    [
-     -139.642,
-     25.747,
-     -0.455
-    ]
-   ],
-   "rows": [
-    336,
-    337,
-    338,
-    339,
-    340,
-    341,
-    342,
-    343
-   ],
-   "frames": [],
-   "selected_index": 11630,
-   "imi_logit": -7.3228,
-   "p_no_at_fault_collisions": 1.0,
-   "p_drivable_area_compliance": 0.9994,
-   "p_time_to_collision_within_bound": 1.0,
-   "p_ego_progress": 0.7312,
-   "p_driving_direction_compliance": 0.9921,
-   "p_lane_keeping": 0.9994,
-   "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
-   "provenance": {
-    "adapter": "HydraMdpAdapter",
-    "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
-    "device": "cuda",
-    "forward_index": 43,
-    "inputs": {
-     "camera_feature": {
-      "sha256": "ca4724c2a5edba626d356d567d2a65be69bf848d97b103eb8ddd8478255c9fce",
-      "shape": [
-       1,
-       3,
-       512,
-       2048
-      ],
-      "dtype": "torch.float32"
-     },
-     "status_feature": {
-      "sha256": "331d381208bd8744b670cee80ebac2d3d95d0465d35323df460c2ef08af46a41",
-      "shape": [
-       1,
-       8
-      ],
-      "dtype": "torch.float32"
-     }
-    },
-    "raw": {
-     "sha256": "82088340fb1b2e5939582b233e3093e0d0a20b1232cf324aedd9e0411f7f3e34",
-     "shape": [
-      1,
-      40,
-      3
-     ],
-     "values": [
-      [
-       [
-        0.0033926963806152344,
-        -0.0025991189759224653,
-        -0.00044407235691323876
-       ],
-       [
-        0.007979869842529297,
-        -0.005732179153710604,
-        -0.001328078331425786
-       ],
-       [
-        0.0145949125289917,
-        -0.008754889480769634,
-        -0.0025755788665264845
-       ],
-       [
-        0.024165749549865723,
-        -0.011591286398470402,
-        -0.004069783259183168
-       ],
-       [
-        0.037575483322143555,
-        -0.014470263384282589,
-        -0.005776394158601761
-       ],
-       [
-        0.0572819709777832,
-        -0.017269155010581017,
-        -0.00788887683302164
-       ],
-       [
-        0.0845949649810791,
-        -0.02030641958117485,
-        -0.010480904020369053
-       ],
-       [
-        0.12208151817321777,
-        -0.02326655201613903,
-        -0.013478189706802368
-       ],
-       [
-        0.17232275009155273,
-        -0.02582728862762451,
-        -0.017236266285181046
-       ],
-       [
-        0.23647642135620117,
-        -0.028378205373883247,
-        -0.021645138040184975
-       ],
-       [
-        0.3162713050842285,
-        -0.03128143399953842,
-        -0.026616785675287247
-       ],
-       [
-        0.411374568939209,
-        -0.033851396292448044,
-        -0.032108284533023834
-       ],
-       [
-        0.5221738815307617,
-        -0.036091506481170654,
-        -0.03791443631052971
-       ],
-       [
-        0.648801326751709,
-        -0.03944339603185654,
-        -0.043994661420583725
-       ],
-       [
-        0.7910699844360352,
-        -0.044556353241205215,
-        -0.0501490980386734
-       ],
-       [
-        0.9491176605224609,
-        -0.05113435536623001,
-        -0.05619575455784798
-       ],
-       [
-        1.1243882179260254,
-        -0.05892568826675415,
-        -0.062361523509025574
-       ],
-       [
-        1.3132357597351074,
-        -0.06909854710102081,
-        -0.06872498989105225
-       ],
-       [
-        1.516127109527588,
-        -0.0815562978386879,
-        -0.07506976276636124
-       ],
-       [
-        1.7322487831115723,
-        -0.09575249254703522,
-        -0.08141007274389267
-       ],
-       [
-        1.9600472450256348,
-        -0.11193769425153732,
-        -0.08751099556684494
-       ],
-       [
-        2.198498249053955,
-        -0.1296858787536621,
-        -0.09329782426357269
-       ],
-       [
-        2.4482779502868652,
-        -0.15028390288352966,
-        -0.09859254956245422
-       ],
-       [
-        2.705737590789795,
-        -0.17288723587989807,
-        -0.10329500585794449
-       ],
-       [
-        2.973383903503418,
-        -0.1970214545726776,
-        -0.10776327550411224
-       ],
-       [
-        3.250516891479492,
-        -0.22323326766490936,
-        -0.11193747818470001
-       ],
-       [
-        3.5375771522521973,
-        -0.25180912017822266,
-        -0.11554495245218277
-       ],
-       [
-        3.8329262733459473,
-        -0.2828998565673828,
-        -0.11813344806432724
-       ],
-       [
-        4.135870933532715,
-        -0.3155458867549896,
-        -0.11937181651592255
-       ],
-       [
-        4.448308944702148,
-        -0.3498154282569885,
-        -0.11915088444948196
-       ],
-       [
-        4.768088340759277,
-        -0.38525426387786865,
-        -0.11744963377714157
-       ],
-       [
-        5.094609260559082,
-        -0.4211452007293701,
-        -0.11428362131118774
-       ],
-       [
-        5.429666042327881,
-        -0.4573743939399719,
-        -0.10959082841873169
-       ],
-       [
-        5.76949405670166,
-        -0.4927416443824768,
-        -0.10356612503528595
-       ],
-       [
-        6.114860534667969,
-        -0.5268272161483765,
-        -0.0961119681596756
-       ],
-       [
-        6.464058876037598,
-        -0.5595360994338989,
-        -0.08704794198274612
-       ],
-       [
-        6.815737724304199,
-        -0.5901602506637573,
-        -0.07632401585578918
-       ],
-       [
-        7.166006088256836,
-        -0.617940366268158,
-        -0.06405876576900482
-       ],
-       [
-        7.516012191772461,
-        -0.6413713097572327,
-        -0.05050593242049217
-       ],
-       [
-        7.863480567932129,
-        -0.6605576276779175,
-        -0.03628730773925781
-       ]
-      ]
-     ]
-    },
-    "plan_sha256": "82088340fb1b2e5939582b233e3093e0d0a20b1232cf324aedd9e0411f7f3e34"
-   }
-  },
-  {
-   "call": 43,
-   "step": 344,
-   "t": 172.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "command_fed": [
-    0.0,
-    0.0,
-    1.0,
-    0.0
-   ],
-   "ego": {
-    "command": [
-     0.0,
-     0.0,
-     1.0,
-     0.0
-    ],
-    "velocity": [
-     0.0,
-     -0.0
-    ],
-    "acceleration": [
-     0.0,
-     0.0
-    ]
-   },
-   "raw_plan": [
-    [
-     0.0034,
-     -0.0026,
-     -0.0004
-    ],
-    [
-     0.008,
-     -0.0057,
-     -0.0013
-    ],
-    [
-     0.0146,
-     -0.0088,
-     -0.0026
-    ],
-    [
-     0.0242,
-     -0.0116,
-     -0.0041
-    ],
-    [
-     0.0376,
-     -0.0145,
-     -0.0058
-    ],
-    [
-     0.0573,
-     -0.0173,
-     -0.0079
-    ],
-    [
-     0.0846,
-     -0.0203,
-     -0.0105
-    ],
-    [
-     0.1221,
-     -0.0233,
-     -0.0135
-    ],
-    [
-     0.1723,
-     -0.0258,
-     -0.0172
-    ],
-    [
-     0.2365,
-     -0.0284,
-     -0.0216
-    ],
-    [
-     0.3163,
-     -0.0313,
-     -0.0266
-    ],
-    [
-     0.4114,
-     -0.0339,
-     -0.0321
-    ],
-    [
-     0.5222,
-     -0.0361,
-     -0.0379
-    ],
-    [
-     0.6488,
-     -0.0394,
-     -0.044
-    ],
-    [
-     0.7911,
-     -0.0446,
-     -0.0501
-    ],
-    [
-     0.9491,
-     -0.0511,
-     -0.0562
-    ],
-    [
-     1.1244,
-     -0.0589,
-     -0.0624
-    ],
-    [
-     1.3132,
-     -0.0691,
-     -0.0687
-    ],
-    [
-     1.5161,
-     -0.0816,
-     -0.0751
-    ],
-    [
-     1.7322,
-     -0.0958,
-     -0.0814
-    ],
-    [
-     1.96,
-     -0.1119,
-     -0.0875
-    ],
-    [
-     2.1985,
-     -0.1297,
-     -0.0933
-    ],
-    [
-     2.4483,
-     -0.1503,
-     -0.0986
-    ],
-    [
-     2.7057,
-     -0.1729,
-     -0.1033
-    ],
-    [
-     2.9734,
-     -0.197,
-     -0.1078
-    ],
-    [
-     3.2505,
-     -0.2232,
-     -0.1119
-    ],
-    [
-     3.5376,
-     -0.2518,
-     -0.1155
-    ],
-    [
-     3.8329,
-     -0.2829,
-     -0.1181
-    ],
-    [
-     4.1359,
-     -0.3155,
-     -0.1194
-    ],
-    [
-     4.4483,
-     -0.3498,
-     -0.1192
-    ],
-    [
-     4.7681,
-     -0.3853,
-     -0.1174
-    ],
-    [
-     5.0946,
-     -0.4211,
-     -0.1143
-    ],
-    [
-     5.4297,
-     -0.4574,
-     -0.1096
-    ],
-    [
-     5.7695,
-     -0.4927,
-     -0.1036
-    ],
-    [
-     6.1149,
-     -0.5268,
-     -0.0961
-    ],
-    [
-     6.4641,
-     -0.5595,
-     -0.087
-    ],
-    [
-     6.8157,
-     -0.5902,
-     -0.0763
-    ],
-    [
-     7.166,
-     -0.6179,
-     -0.0641
-    ],
-    [
-     7.516,
-     -0.6414,
-     -0.0505
-    ],
-    [
-     7.8635,
-     -0.6606,
-     -0.0363
-    ]
-   ],
-   "world_plan": [
-    [
-     -143.438,
-     32.661,
-     -0.419
-    ],
-    [
-     -143.433,
-     32.658,
-     -0.42
-    ],
-    [
-     -143.428,
-     32.653,
-     -0.421
-    ],
-    [
-     -143.421,
-     32.646,
-     -0.423
-    ],
-    [
-     -143.413,
-     32.635,
-     -0.424
-    ],
-    [
-     -143.403,
-     32.618,
-     -0.426
-    ],
-    [
-     -143.389,
-     32.594,
-     -0.429
-    ],
-    [
-     -143.371,
-     32.561,
-     -0.432
-    ],
-    [
-     -143.348,
-     32.516,
-     -0.436
-    ],
-    [
-     -143.32,
-     32.459,
-     -0.44
-    ],
-    [
-     -143.284,
-     32.387,
-     -0.445
-    ],
-    [
-     -143.243,
-     32.301,
-     -0.451
-    ],
-    [
-     -143.196,
-     32.201,
-     -0.457
-    ],
-    [
-     -143.142,
-     32.086,
-     -0.463
-    ],
-    [
-     -143.079,
-     31.959,
-     -0.469
-    ],
-    [
-     -143.009,
-     31.817,
-     -0.475
-    ],
-    [
-     -142.931,
-     31.66,
-     -0.481
-    ],
-    [
-     -142.845,
-     31.491,
-     -0.487
-    ],
-    [
-     -142.751,
-     31.311,
-     -0.494
-    ],
-    [
-     -142.65,
-     31.119,
-     -0.5
-    ],
-    [
-     -142.543,
-     30.918,
-     -0.506
-    ],
-    [
-     -142.429,
-     30.707,
-     -0.512
-    ],
-    [
-     -142.309,
-     30.487,
-     -0.517
-    ],
-    [
-     -142.184,
-     30.261,
-     -0.522
-    ],
-    [
-     -142.053,
-     30.027,
-     -0.526
-    ],
-    [
-     -141.916,
-     29.784,
-     -0.531
-    ],
-    [
-     -141.774,
-     29.533,
-     -0.534
-    ],
-    [
-     -141.625,
-     29.276,
-     -0.537
-    ],
-    [
-     -141.472,
-     29.013,
-     -0.538
-    ],
-    [
-     -141.314,
-     28.741,
-     -0.538
-    ],
-    [
-     -141.151,
-     28.463,
-     -0.536
-    ],
-    [
-     -140.986,
-     28.18,
-     -0.533
-    ],
-    [
-     -140.817,
-     27.888,
-     -0.528
-    ],
-    [
-     -140.646,
-     27.592,
-     -0.522
-    ],
-    [
-     -140.475,
-     27.29,
-     -0.515
-    ],
-    [
-     -140.303,
-     26.985,
-     -0.506
-    ],
-    [
-     -140.132,
-     26.676,
-     -0.495
-    ],
-    [
-     -139.964,
-     26.367,
-     -0.483
-    ],
-    [
-     -139.8,
-     26.057,
-     -0.469
-    ],
-    [
-     -139.642,
-     25.747,
-     -0.455
-    ]
-   ],
-   "rows": [
-    344,
-    345,
-    346,
-    347,
-    348,
-    349
-   ],
-   "frames": [],
-   "selected_index": 11630,
-   "imi_logit": -7.3228,
-   "p_no_at_fault_collisions": 1.0,
-   "p_drivable_area_compliance": 0.9994,
-   "p_time_to_collision_within_bound": 1.0,
-   "p_ego_progress": 0.7312,
-   "p_driving_direction_compliance": 0.9921,
-   "p_lane_keeping": 0.9994,
-   "p_traffic_light_compliance": 1.0,
-   "cuda_max_mem_gib": 1.032,
-   "provenance": {
-    "adapter": "HydraMdpAdapter",
-    "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
-    "torch": "2.5.1+cu124",
-    "device": "cuda",
-    "forward_index": 44,
-    "inputs": {
-     "camera_feature": {
-      "sha256": "ca4724c2a5edba626d356d567d2a65be69bf848d97b103eb8ddd8478255c9fce",
-      "shape": [
-       1,
-       3,
-       512,
-       2048
-      ],
-      "dtype": "torch.float32"
-     },
-     "status_feature": {
-      "sha256": "331d381208bd8744b670cee80ebac2d3d95d0465d35323df460c2ef08af46a41",
-      "shape": [
-       1,
-       8
-      ],
-      "dtype": "torch.float32"
-     }
-    },
-    "raw": {
-     "sha256": "82088340fb1b2e5939582b233e3093e0d0a20b1232cf324aedd9e0411f7f3e34",
-     "shape": [
-      1,
-      40,
-      3
-     ],
-     "values": [
-      [
-       [
-        0.0033926963806152344,
-        -0.0025991189759224653,
-        -0.00044407235691323876
-       ],
-       [
-        0.007979869842529297,
-        -0.005732179153710604,
-        -0.001328078331425786
-       ],
-       [
-        0.0145949125289917,
-        -0.008754889480769634,
-        -0.0025755788665264845
-       ],
-       [
-        0.024165749549865723,
-        -0.011591286398470402,
-        -0.004069783259183168
-       ],
-       [
-        0.037575483322143555,
-        -0.014470263384282589,
-        -0.005776394158601761
-       ],
-       [
-        0.0572819709777832,
-        -0.017269155010581017,
-        -0.00788887683302164
-       ],
-       [
-        0.0845949649810791,
-        -0.02030641958117485,
-        -0.010480904020369053
-       ],
-       [
-        0.12208151817321777,
-        -0.02326655201613903,
-        -0.013478189706802368
-       ],
-       [
-        0.17232275009155273,
-        -0.02582728862762451,
-        -0.017236266285181046
-       ],
-       [
-        0.23647642135620117,
-        -0.028378205373883247,
-        -0.021645138040184975
-       ],
-       [
-        0.3162713050842285,
-        -0.03128143399953842,
-        -0.026616785675287247
-       ],
-       [
-        0.411374568939209,
-        -0.033851396292448044,
-        -0.032108284533023834
-       ],
-       [
-        0.5221738815307617,
-        -0.036091506481170654,
-        -0.03791443631052971
-       ],
-       [
-        0.648801326751709,
-        -0.03944339603185654,
-        -0.043994661420583725
-       ],
-       [
-        0.7910699844360352,
-        -0.044556353241205215,
-        -0.0501490980386734
-       ],
-       [
-        0.9491176605224609,
-        -0.05113435536623001,
-        -0.05619575455784798
-       ],
-       [
-        1.1243882179260254,
-        -0.05892568826675415,
-        -0.062361523509025574
-       ],
-       [
-        1.3132357597351074,
-        -0.06909854710102081,
-        -0.06872498989105225
-       ],
-       [
-        1.516127109527588,
-        -0.0815562978386879,
-        -0.07506976276636124
-       ],
-       [
-        1.7322487831115723,
-        -0.09575249254703522,
-        -0.08141007274389267
-       ],
-       [
-        1.9600472450256348,
-        -0.11193769425153732,
-        -0.08751099556684494
-       ],
-       [
-        2.198498249053955,
-        -0.1296858787536621,
-        -0.09329782426357269
-       ],
-       [
-        2.4482779502868652,
-        -0.15028390288352966,
-        -0.09859254956245422
-       ],
-       [
-        2.705737590789795,
-        -0.17288723587989807,
-        -0.10329500585794449
-       ],
-       [
-        2.973383903503418,
-        -0.1970214545726776,
-        -0.10776327550411224
-       ],
-       [
-        3.250516891479492,
-        -0.22323326766490936,
-        -0.11193747818470001
-       ],
-       [
-        3.5375771522521973,
-        -0.25180912017822266,
-        -0.11554495245218277
-       ],
-       [
-        3.8329262733459473,
-        -0.2828998565673828,
-        -0.11813344806432724
-       ],
-       [
-        4.135870933532715,
-        -0.3155458867549896,
-        -0.11937181651592255
-       ],
-       [
-        4.448308944702148,
-        -0.3498154282569885,
-        -0.11915088444948196
-       ],
-       [
-        4.768088340759277,
-        -0.38525426387786865,
-        -0.11744963377714157
-       ],
-       [
-        5.094609260559082,
-        -0.4211452007293701,
-        -0.11428362131118774
-       ],
-       [
-        5.429666042327881,
-        -0.4573743939399719,
-        -0.10959082841873169
-       ],
-       [
-        5.76949405670166,
-        -0.4927416443824768,
-        -0.10356612503528595
-       ],
-       [
-        6.114860534667969,
-        -0.5268272161483765,
-        -0.0961119681596756
-       ],
-       [
-        6.464058876037598,
-        -0.5595360994338989,
-        -0.08704794198274612
-       ],
-       [
-        6.815737724304199,
-        -0.5901602506637573,
-        -0.07632401585578918
-       ],
-       [
-        7.166006088256836,
-        -0.617940366268158,
-        -0.06405876576900482
-       ],
-       [
-        7.516012191772461,
-        -0.6413713097572327,
-        -0.05050593242049217
-       ],
-       [
-        7.863480567932129,
-        -0.6605576276779175,
-        -0.03628730773925781
-       ]
-      ]
-     ]
-    },
-    "plan_sha256": "82088340fb1b2e5939582b233e3093e0d0a20b1232cf324aedd9e0411f7f3e34"
+    "plan_sha256": "1bc99405c0d03321c3dfd233039c8b72c46909a841844d411d9bb8a490cc8f8a"
    }
   }
  ],
@@ -49101,16 +45604,16 @@
    "ticks": 30,
    "after": {
     "x": -144.599,
-    "z": 36.024,
-    "yaw": -0.2437,
-    "v": 2.332,
+    "z": 36.023,
+    "yaw": -0.2438,
+    "v": 2.377,
     "on_road": false,
     "traveled": 396.0,
     "finished": null
    },
-   "tracking_error_m": 0.503,
+   "tracking_error_m": 0.502,
    "pose_in_plan_frame": [
-    3.33,
+    3.331,
     -0.108,
     -0.1
    ]
@@ -49123,10 +45626,10 @@
    "plan_time": 2.0,
    "pose": [
     -144.599,
-    36.024,
+    36.023,
     -0.244
    ],
-   "v": 2.332,
+   "v": 2.377,
    "target_at_call": [
     5.1663,
     -0.3734,
@@ -49138,12 +45641,12 @@
     -0.333
    ],
    "raw": [
-    -0.2853,
-    18.6567,
+    -0.2854,
+    14.4476,
     0.0
    ],
    "applied": [
-    -0.2853,
+    -0.2854,
     1.0,
     0.0
    ],
@@ -49153,28 +45656,28 @@
     false
    ],
    "target_now": [
-    1.8537,
-    -0.0808,
-    -0.0897
+    1.8526,
+    -0.0807,
+    -0.0896
    ],
-   "arc_m": 1.8561,
-   "a_need": 5.5215,
+   "arc_m": 1.8549,
+   "a_need": 5.3327,
    "steer_from": "target pose",
    "ticks": 30,
    "after": {
-    "x": -144.311,
-    "z": 34.98,
-    "yaw": -0.2947,
-    "v": 2.055,
+    "x": -144.253,
+    "z": 34.793,
+    "yaw": -0.3043,
+    "v": 2.749,
     "on_road": false,
     "traveled": 396.0,
     "finished": null
    },
-   "tracking_error_m": 0.773,
+   "tracking_error_m": 0.577,
    "pose_in_plan_frame": [
-    4.405,
-    -0.243,
-    -0.151
+    4.598,
+    -0.274,
+    -0.161
    ]
   },
   {
@@ -49184,11 +45687,11 @@
    "plan_index": 4,
    "plan_time": 2.5,
    "pose": [
-    -144.311,
-    34.98,
-    -0.295
+    -144.253,
+    34.793,
+    -0.304
    ],
-   "v": 2.055,
+   "v": 2.749,
    "target_at_call": [
     6.5091,
     -0.6868,
@@ -49200,12 +45703,12 @@
     -0.399
    ],
    "raw": [
-    -0.2963,
-    27.1115,
+    -0.3015,
+    12.0851,
     0.0
    ],
    "applied": [
-    -0.2963,
+    -0.3015,
     1.0,
     0.0
    ],
@@ -49215,28 +45718,28 @@
     false
    ],
    "target_now": [
-    2.1473,
-    -0.1217,
-    -0.1044
+    1.953,
+    -0.102,
+    -0.0948
    ],
-   "arc_m": 2.1519,
-   "a_need": 8.9958,
+   "arc_m": 1.9565,
+   "a_need": 4.6569,
    "steer_from": "target pose",
    "ticks": 30,
    "after": {
-    "x": -144.016,
-    "z": 34.089,
-    "yaw": -0.3441,
-    "v": 1.68,
+    "x": -143.771,
+    "z": 33.446,
+    "yaw": -0.3807,
+    "v": 2.941,
     "on_road": false,
     "traveled": 398.0,
     "finished": null
    },
-   "tracking_error_m": 1.213,
+   "tracking_error_m": 0.525,
    "pose_in_plan_frame": [
-    5.328,
-    -0.408,
-    -0.201
+    6.0,
+    -0.558,
+    -0.237
    ]
   },
   {
@@ -49246,11 +45749,11 @@
    "plan_index": 5,
    "plan_time": 3.0,
    "pose": [
-    -144.016,
-    34.089,
-    -0.344
+    -143.771,
+    33.446,
+    -0.381
    ],
-   "v": 1.68,
+   "v": 2.941,
    "target_at_call": [
     7.8628,
     -1.0986,
@@ -49262,12 +45765,12 @@
     -0.468
    ],
    "raw": [
-    -0.2704,
-    42.705,
+    -0.2458,
+    10.5793,
     0.0
    ],
    "applied": [
-    -0.2704,
+    -0.2458,
     1.0,
     0.0
    ],
@@ -49277,28 +45780,28 @@
     false
    ],
    "target_now": [
-    2.6215,
-    -0.172,
-    -0.1239
+    1.9375,
+    -0.0881,
+    -0.0873
    ],
-   "arc_m": 2.629,
-   "a_need": 14.3117,
+   "arc_m": 1.9401,
+   "a_need": 3.7565,
    "steer_from": "target pose",
    "ticks": 30,
    "after": {
-    "x": -143.76,
-    "z": 33.415,
-    "yaw": -0.3801,
-    "v": 1.221,
+    "x": -143.161,
+    "z": 32.072,
+    "yaw": -0.4508,
+    "v": 3.053,
     "on_road": false,
     "traveled": 398.0,
     "finished": null
    },
-   "tracking_error_m": 1.906,
+   "tracking_error_m": 0.437,
    "pose_in_plan_frame": [
-    6.033,
-    -0.565,
-    -0.237
+    7.447,
+    -0.965,
+    -0.307
    ]
   },
   {
@@ -49308,11 +45811,11 @@
    "plan_index": 6,
    "plan_time": 3.5,
    "pose": [
-    -143.76,
-    33.415,
-    -0.38
+    -143.161,
+    32.072,
+    -0.451
    ],
-   "v": 1.221,
+   "v": 3.053,
    "target_at_call": [
     9.2103,
     -1.6129,
@@ -49324,12 +45827,12 @@
     -0.539
    ],
    "raw": [
-    -0.2731,
-    63.6482,
+    -0.2727,
+    8.3403,
     0.0
    ],
    "applied": [
-    -0.2731,
+    -0.2727,
     1.0,
     0.0
    ],
@@ -49339,28 +45842,28 @@
     false
    ],
    "target_now": [
-    3.3347,
-    -0.2742,
-    -0.159
+    1.8771,
+    -0.0843,
+    -0.0883
    ],
-   "arc_m": 3.3497,
-   "a_need": 21.9155,
+   "arc_m": 1.8796,
+   "a_need": 2.8249,
    "steer_from": "target pose",
    "ticks": 30,
    "after": {
-    "x": -143.57,
-    "z": 32.958,
-    "yaw": -0.4043,
-    "v": 0.773,
+    "x": -142.437,
+    "z": 30.71,
+    "yaw": -0.5246,
+    "v": 3.115,
     "on_road": false,
-    "traveled": 398.0,
+    "traveled": 400.0,
     "finished": null
    },
-   "tracking_error_m": 2.853,
+   "tracking_error_m": 0.336,
    "pose_in_plan_frame": [
-    6.512,
-    -0.687,
-    -0.261
+    8.899,
+    -1.487,
+    -0.381
    ]
   },
   {
@@ -49370,11 +45873,11 @@
    "plan_index": 7,
    "plan_time": 4.0,
    "pose": [
-    -143.57,
-    32.958,
-    -0.404
+    -142.437,
+    30.71,
+    -0.525
    ],
-   "v": 0.773,
+   "v": 3.115,
    "target_at_call": [
     10.5366,
     -2.2252,
@@ -49386,12 +45889,12 @@
     -0.611
    ],
    "raw": [
-    -0.2676,
-    89.701,
+    -0.2601,
+    5.9763,
     0.0
    ],
    "applied": [
-    -0.2676,
+    -0.2601,
     1.0,
     0.0
    ],
@@ -49401,28 +45904,28 @@
     false
    ],
    "target_now": [
-    4.2853,
-    -0.4487,
-    -0.2066
+    1.7951,
+    -0.0763,
+    -0.0863
    ],
-   "arc_m": 4.3165,
-   "a_need": 31.4395,
+   "arc_m": 1.7973,
+   "a_need": 1.9167,
    "steer_from": "target pose",
    "ticks": 30,
    "after": {
-    "x": -143.462,
-    "z": 32.71,
-    "yaw": -0.4174,
-    "v": 0.32,
+    "x": -141.6,
+    "z": 29.383,
+    "yaw": -0.5988,
+    "v": 3.164,
     "on_road": false,
-    "traveled": 398.0,
+    "traveled": 402.0,
     "finished": null
    },
-   "tracking_error_m": 4.04,
+   "tracking_error_m": 0.228,
    "pose_in_plan_frame": [
-    6.772,
-    -0.758,
-    -0.274
+    10.331,
+    -2.126,
+    -0.455
    ]
   },
   {
@@ -49432,30 +45935,30 @@
    "plan_index": 0,
    "plan_time": 0.5,
    "pose": [
-    -143.462,
-    32.71,
-    -0.417
+    -141.6,
+    29.383,
+    -0.599
    ],
-   "v": 0.32,
+   "v": 3.164,
    "target_at_call": [
-    0.0376,
-    -0.0145,
-    -0.0058
+    1.4515,
+    -0.0514,
+    -0.1321
    ],
    "target_world": [
-    -143.434,
-    32.682,
-    -0.423
+    -140.739,
+    28.213,
+    -0.731
    ],
    "raw": [
+    -0.2755,
     0.0,
-    0.9729,
-    0.0
+    0.8275
    ],
    "applied": [
+    -0.2755,
     0.0,
-    0.9729,
-    0.0
+    0.8275
    ],
    "saturated": [
     false,
@@ -49463,28 +45966,28 @@
     false
    ],
    "target_now": [
-    0.0376,
-    -0.0145,
-    -0.0058
+    1.4515,
+    -0.0514,
+    -0.1321
    ],
-   "arc_m": 0.0412,
-   "a_need": -0.9489,
-   "steer_from": "none",
+   "arc_m": 1.4527,
+   "a_need": -1.033,
+   "steer_from": "target pose",
    "ticks": 30,
    "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
+    "x": -140.725,
+    "z": 28.198,
+    "yaw": -0.6706,
+    "v": 2.642,
     "on_road": false,
-    "traveled": 398.0,
+    "traveled": 402.0,
     "finished": null
    },
-   "tracking_error_m": 0.02,
+   "tracking_error_m": 0.021,
    "pose_in_plan_frame": [
-    0.051,
-    -0.0,
-    -0.001
+    1.472,
+    -0.054,
+    -0.072
    ]
   },
   {
@@ -49494,28 +45997,28 @@
    "plan_index": 1,
    "plan_time": 1.0,
    "pose": [
-    -143.442,
-    32.663,
-    -0.419
+    -140.725,
+    28.198,
+    -0.671
    ],
-   "v": 0.0,
+   "v": 2.642,
    "target_at_call": [
-    0.2365,
-    -0.0284,
-    -0.0216
+    2.9178,
+    -0.3141,
+    -0.2739
    ],
    "target_world": [
-    -143.341,
-    32.505,
-    -0.439
+    -139.696,
+    27.15,
+    -0.873
    ],
    "raw": [
-    0.0,
-    7.7157,
+    -0.9506,
+    5.1472,
     0.0
    ],
    "applied": [
-    0.0,
+    -0.9506,
     1.0,
     0.0
    ],
@@ -49525,28 +46028,28 @@
     false
    ],
    "target_now": [
-    0.1852,
-    -0.0281,
-    -0.0204
+    1.4606,
+    -0.1554,
+    -0.2021
    ],
-   "arc_m": 0.188,
-   "a_need": 1.5043,
-   "steer_from": "none",
+   "arc_m": 1.4716,
+   "a_need": 1.2038,
+   "steer_from": "target pose",
    "ticks": 30,
    "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
+    "x": -139.87,
+    "z": 27.276,
+    "yaw": -0.8512,
+    "v": 2.487,
     "on_road": false,
-    "traveled": 398.0,
+    "traveled": 402.0,
     "finished": null
    },
-   "tracking_error_m": 0.187,
+   "tracking_error_m": 0.215,
    "pose_in_plan_frame": [
-    0.051,
-    -0.0,
-    -0.001
+    2.716,
+    -0.241,
+    -0.252
    ]
   },
   {
@@ -49556,59 +46059,59 @@
    "plan_index": 2,
    "plan_time": 1.5,
    "pose": [
-    -143.442,
-    32.663,
-    -0.419
+    -139.87,
+    27.276,
+    -0.851
    ],
-   "v": 0.0,
+   "v": 2.487,
    "target_at_call": [
-    0.7911,
-    -0.0446,
-    -0.0501
+    4.4096,
+    -0.8328,
+    -0.4373
    ],
    "target_world": [
-    -143.101,
-    32.005,
-    -0.468
+    -138.426,
+    26.21,
+    -1.036
    ],
    "raw": [
-    -1.1497,
-    19.8523,
+    -0.3526,
+    12.8297,
     0.0
    ],
    "applied": [
-    -1.0,
+    -0.3526,
     1.0,
     0.0
    ],
    "saturated": [
-    true,
+    false,
     true,
     false
    ],
    "target_now": [
-    0.7398,
-    -0.0436,
-    -0.0489
+    1.7879,
+    -0.1499,
+    -0.1849
    ],
-   "arc_m": 0.7415,
-   "a_need": 5.9322,
+   "arc_m": 1.7963,
+   "a_need": 4.4242,
    "steer_from": "target pose",
    "ticks": 30,
    "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
+    "x": -138.889,
+    "z": 26.508,
+    "yaw": -0.9657,
+    "v": 2.515,
     "on_road": false,
-    "traveled": 398.0,
+    "traveled": 402.0,
     "finished": null
    },
-   "tracking_error_m": 0.741,
+   "tracking_error_m": 0.55,
    "pose_in_plan_frame": [
-    0.051,
-    -0.0,
-    -0.001
+    3.904,
+    -0.619,
+    -0.367
    ]
   },
   {
@@ -49618,28 +46121,28 @@
    "plan_index": 3,
    "plan_time": 2.0,
    "pose": [
-    -143.442,
-    32.663,
-    -0.419
+    -138.889,
+    26.508,
+    -0.966
    ],
-   "v": 0.0,
+   "v": 2.515,
    "target_at_call": [
-    1.7322,
-    -0.0958,
-    -0.0814
+    5.8868,
+    -1.661,
+    -0.6319
    ],
    "target_world": [
-    -142.673,
-    31.165,
-    -0.499
+    -136.91,
+    25.457,
+    -1.231
    ],
    "raw": [
-    -0.1394,
-    40.5459,
+    -0.6427,
+    22.363,
     0.0
    ],
    "applied": [
-    -0.1394,
+    -0.6427,
     1.0,
     0.0
    ],
@@ -49649,28 +46152,28 @@
     false
    ],
    "target_now": [
-    1.6811,
-    -0.0937,
-    -0.0802
+    2.2253,
+    -0.2618,
+    -0.265
    ],
-   "arc_m": 1.6845,
-   "a_need": 13.4763,
+   "arc_m": 2.2457,
+   "a_need": 7.9059,
    "steer_from": "target pose",
    "ticks": 30,
    "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
+    "x": -137.8,
+    "z": 25.854,
+    "yaw": -1.0996,
+    "v": 2.567,
     "on_road": false,
-    "traveled": 398.0,
+    "traveled": 402.0,
     "finished": null
    },
-   "tracking_error_m": 1.684,
+   "tracking_error_m": 0.974,
    "pose_in_plan_frame": [
-    0.051,
-    -0.0,
-    -0.001
+    5.058,
+    -1.149,
+    -0.501
    ]
   },
   {
@@ -49680,28 +46183,28 @@
    "plan_index": 4,
    "plan_time": 2.5,
    "pose": [
-    -143.442,
-    32.663,
-    -0.419
+    -137.8,
+    25.854,
+    -1.1
    ],
-   "v": 0.0,
+   "v": 2.567,
    "target_at_call": [
-    2.9734,
-    -0.197,
-    -0.1078
+    7.2772,
+    -2.8451,
+    -0.8069
    ],
    "target_world": [
-    -142.077,
-    30.072,
-    -0.525
+    -135.148,
+    24.976,
+    -1.406
    ],
    "raw": [
-    -0.2843,
-    67.8956,
+    -0.5708,
+    34.1341,
     0.0
    ],
    "applied": [
-    -0.2843,
+    -0.5708,
     1.0,
     0.0
    ],
@@ -49711,28 +46214,28 @@
     false
    ],
    "target_now": [
-    2.9223,
-    -0.1934,
-    -0.1066
+    2.7612,
+    -0.4221,
+    -0.3062
    ],
-   "arc_m": 2.9308,
-   "a_need": 23.4467,
+   "arc_m": 2.804,
+   "a_need": 12.1642,
    "steer_from": "target pose",
    "ticks": 30,
    "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
+    "x": -136.61,
+    "z": 25.353,
+    "yaw": -1.2391,
+    "v": 2.595,
     "on_road": false,
-    "traveled": 398.0,
+    "traveled": 402.0,
     "finished": null
    },
-   "tracking_error_m": 2.929,
+   "tracking_error_m": 1.51,
    "pose_in_plan_frame": [
-    0.051,
-    -0.0,
-    -0.001
+    6.142,
+    -1.85,
+    -0.64
    ]
   },
   {
@@ -49742,28 +46245,28 @@
    "plan_index": 5,
    "plan_time": 3.0,
    "pose": [
-    -143.442,
-    32.663,
-    -0.419
+    -136.61,
+    25.353,
+    -1.239
    ],
-   "v": 0.0,
+   "v": 2.595,
    "target_at_call": [
-    4.4483,
-    -0.3498,
-    -0.1192
+    8.62,
+    -4.3279,
+    -0.91
    ],
    "target_world": [
-    -141.339,
-    28.785,
-    -0.537
+    -133.166,
+    24.703,
+    -1.509
    ],
    "raw": [
-    -0.1665,
-    100.4733,
+    -0.4097,
+    49.642,
     0.0
    ],
    "applied": [
-    -0.1665,
+    -0.4097,
     1.0,
     0.0
    ],
@@ -49773,28 +46276,28 @@
     false
    ],
    "target_now": [
-    4.3974,
-    -0.3444,
-    -0.1179
+    3.4677,
+    -0.5066,
+    -0.2698
    ],
-   "arc_m": 4.4154,
-   "a_need": 35.3231,
+   "arc_m": 3.5169,
+   "a_need": 17.7559,
    "steer_from": "target pose",
    "ticks": 30,
    "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
+    "x": -135.359,
+    "z": 25.001,
+    "yaw": -1.3457,
+    "v": 2.601,
     "on_road": false,
-    "traveled": 398.0,
+    "traveled": 402.0,
     "finished": null
    },
-   "tracking_error_m": 4.411,
+   "tracking_error_m": 2.213,
    "pose_in_plan_frame": [
-    0.051,
-    -0.0,
-    -0.001
+    7.137,
+    -2.685,
+    -0.747
    ]
   },
   {
@@ -49804,28 +46307,28 @@
    "plan_index": 6,
    "plan_time": 3.5,
    "pose": [
-    -143.442,
-    32.663,
-    -0.419
+    -135.359,
+    25.001,
+    -1.346
    ],
-   "v": 0.0,
+   "v": 2.601,
    "target_at_call": [
-    6.1149,
-    -0.5268,
-    -0.0961
+    10.0108,
+    -6.075,
+    -0.9439
    ],
    "target_world": [
-    -140.502,
-    27.334,
-    -0.514
+    -130.939,
+    24.539,
+    -1.543
    ],
    "raw": [
-    -0.1519,
-    137.3055,
+    -0.2591,
+    70.248,
     0.0
    ],
    "applied": [
-    -0.1519,
+    -0.2591,
     1.0,
     0.0
    ],
@@ -49835,28 +46338,28 @@
     false
    ],
    "target_now": [
-    6.0642,
-    -0.5194,
-    -0.0949
+    4.412,
+    -0.5355,
+    -0.197
    ],
-   "arc_m": 6.0938,
-   "a_need": 48.7505,
+   "arc_m": 4.4553,
+   "a_need": 25.2386,
    "steer_from": "target pose",
    "ticks": 30,
    "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
+    "x": -134.079,
+    "z": 24.76,
+    "yaw": -1.4158,
+    "v": 2.617,
     "on_road": false,
-    "traveled": 398.0,
+    "traveled": 402.0,
     "finished": null
    },
-   "tracking_error_m": 6.086,
+   "tracking_error_m": 3.148,
    "pose_in_plan_frame": [
-    0.051,
-    -0.0,
-    -0.001
+    8.058,
+    -3.606,
+    -0.817
    ]
   },
   {
@@ -49866,28 +46369,28 @@
    "plan_index": 7,
    "plan_time": 4.0,
    "pose": [
-    -143.442,
-    32.663,
-    -0.419
+    -134.079,
+    24.76,
+    -1.416
    ],
-   "v": 0.0,
+   "v": 2.617,
    "target_at_call": [
-    7.8635,
-    -0.6606,
-    -0.0363
+    11.5003,
+    -8.1301,
+    -0.9753
    ],
    "target_world": [
-    -139.671,
-    25.789,
-    -0.454
+    -128.402,
+    24.467,
+    -1.574
    ],
    "raw": [
-    -0.1058,
-    175.8243,
+    -0.18,
+    97.0613,
     0.0
    ],
    "applied": [
-    -0.1058,
+    -0.18,
     1.0,
     0.0
    ],
@@ -49897,28 +46400,28 @@
     false
    ],
    "target_now": [
-    7.813,
-    -0.651,
-    -0.0351
+    5.6544,
+    -0.5869,
+    -0.1584
    ],
-   "arc_m": 7.8491,
-   "a_need": 62.7927,
+   "arc_m": 5.6949,
+   "a_need": 35.0922,
    "steer_from": "target pose",
    "ticks": 30,
    "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
+    "x": -132.769,
+    "z": 24.59,
+    "yaw": -1.4634,
+    "v": 2.678,
     "on_road": false,
-    "traveled": 398.0,
+    "traveled": 402.0,
     "finished": null
    },
-   "tracking_error_m": 7.84,
+   "tracking_error_m": 4.368,
    "pose_in_plan_frame": [
-    0.051,
-    -0.0,
-    -0.001
+    8.937,
+    -4.593,
+    -0.865
    ]
   },
   {
@@ -49928,59 +46431,59 @@
    "plan_index": 0,
    "plan_time": 0.5,
    "pose": [
-    -143.442,
-    32.663,
-    -0.419
+    -132.769,
+    24.59,
+    -1.463
    ],
-   "v": 0.0,
+   "v": 2.678,
    "target_at_call": [
-    0.0376,
-    -0.0145,
-    -0.0058
+    1.1546,
+    -0.0225,
+    -0.052
    ],
    "target_world": [
-    -143.413,
-    32.635,
-    -0.424
+    -131.618,
+    24.488,
+    -1.515
    ],
    "raw": [
+    -0.1901,
     0.0,
-    4.4833,
-    0.0
+    1.3409
    ],
    "applied": [
+    -0.1901,
     0.0,
-    1.0,
-    0.0
+    1.0
    ],
    "saturated": [
     false,
-    true,
-    false
+    false,
+    true
    ],
    "target_now": [
-    0.0376,
-    -0.0145,
-    -0.0058
+    1.1546,
+    -0.0225,
+    -0.052
    ],
-   "arc_m": 0.0412,
-   "a_need": 0.3295,
-   "steer_from": "none",
+   "arc_m": 1.1549,
+   "a_need": -1.4724,
+   "steer_from": "target pose",
    "ticks": 30,
    "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
+    "x": -131.558,
+    "z": 24.446,
+    "yaw": -1.4879,
+    "v": 2.074,
     "on_road": false,
-    "traveled": 398.0,
+    "traveled": 402.0,
     "finished": null
    },
-   "tracking_error_m": 0.04,
+   "tracking_error_m": 0.073,
    "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
+    1.219,
+    0.013,
+    -0.024
    ]
   },
   {
@@ -49990,59 +46493,59 @@
    "plan_index": 1,
    "plan_time": 1.0,
    "pose": [
-    -143.442,
-    32.663,
-    -0.419
+    -131.558,
+    24.446,
+    -1.488
    ],
-   "v": 0.0,
+   "v": 2.074,
    "target_at_call": [
-    0.2365,
-    -0.0284,
-    -0.0216
+    2.4644,
+    -0.1231,
+    -0.1224
    ],
    "target_world": [
-    -143.32,
-    32.459,
-    -0.44
+    -130.305,
+    24.448,
+    -1.586
    ],
    "raw": [
-    -3.3729,
-    8.8186,
+    -0.9189,
+    6.1972,
     0.0
    ],
    "applied": [
-    -1.0,
+    -0.9189,
     1.0,
     0.0
    ],
    "saturated": [
-    true,
+    false,
     true,
     false
    ],
    "target_now": [
-    0.2365,
-    -0.0284,
-    -0.0216
+    1.2485,
+    -0.1056,
+    -0.0979
    ],
-   "arc_m": 0.2387,
-   "a_need": 1.9099,
+   "arc_m": 1.2545,
+   "a_need": 1.7391,
    "steer_from": "target pose",
    "ticks": 30,
    "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
+    "x": -130.601,
+    "z": 24.39,
+    "yaw": -1.62,
+    "v": 1.917,
     "on_road": false,
-    "traveled": 398.0,
+    "traveled": 402.0,
     "finished": null
    },
-   "tracking_error_m": 0.238,
+   "tracking_error_m": 0.301,
    "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
+    2.177,
+    -0.034,
+    -0.157
    ]
   },
   {
@@ -50052,28 +46555,28 @@
    "plan_index": 2,
    "plan_time": 1.5,
    "pose": [
-    -143.442,
-    32.663,
-    -0.419
+    -130.601,
+    24.39,
+    -1.62
    ],
-   "v": 0.0,
+   "v": 1.917,
    "target_at_call": [
-    0.7911,
-    -0.0446,
-    -0.0501
+    3.8803,
+    -0.3247,
+    -0.2131
    ],
    "target_world": [
-    -143.079,
-    31.959,
-    -0.469
+    -128.876,
+    24.497,
+    -1.677
    ],
    "raw": [
-    -0.6761,
-    20.9759,
+    0.2251,
+    17.1628,
     0.0
    ],
    "applied": [
-    -0.6761,
+    0.2251,
     1.0,
     0.0
    ],
@@ -50083,28 +46586,28 @@
     false
    ],
    "target_now": [
-    0.7911,
-    -0.0446,
-    -0.0501
+    1.7278,
+    -0.0215,
+    -0.0566
    ],
-   "arc_m": 0.7927,
-   "a_need": 6.3419,
+   "arc_m": 1.728,
+   "a_need": 6.1566,
    "steer_from": "target pose",
    "ticks": 30,
    "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
+    "x": -129.617,
+    "z": 24.456,
+    "yaw": -1.6309,
+    "v": 2.021,
     "on_road": false,
-    "traveled": 398.0,
+    "traveled": 402.0,
     "finished": null
    },
-   "tracking_error_m": 0.792,
+   "tracking_error_m": 0.742,
    "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
+    3.148,
+    -0.205,
+    -0.167
    ]
   },
   {
@@ -50114,28 +46617,28 @@
    "plan_index": 3,
    "plan_time": 2.0,
    "pose": [
-    -143.442,
-    32.663,
-    -0.419
+    -129.617,
+    24.456,
+    -1.631
    ],
-   "v": 0.0,
+   "v": 2.021,
    "target_at_call": [
-    1.7322,
-    -0.0958,
-    -0.0814
+    5.3427,
+    -0.681,
+    -0.3267
    ],
    "target_world": [
-    -142.65,
-    31.119,
-    -0.5
+    -127.384,
+    24.694,
+    -1.79
    ],
    "raw": [
-    -0.2286,
-    41.6703,
+    -0.3876,
+    27.5775,
     0.0
    ],
    "applied": [
-    -0.2286,
+    -0.3876,
     1.0,
     0.0
    ],
@@ -50145,2632 +46648,28 @@
     false
    ],
    "target_now": [
-    1.7322,
-    -0.0958,
-    -0.0814
+    2.2437,
+    -0.1038,
+    -0.1593
    ],
-   "arc_m": 1.7358,
-   "a_need": 13.8862,
+   "arc_m": 2.2469,
+   "a_need": 9.8921,
    "steer_from": "target pose",
    "ticks": 30,
    "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
+    "x": -128.586,
+    "z": 24.535,
+    "yaw": -1.6757,
+    "v": 2.11,
     "on_road": false,
-    "traveled": 398.0,
+    "traveled": 402.0,
     "finished": null
    },
-   "tracking_error_m": 1.735,
+   "tracking_error_m": 1.213,
    "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 308,
-   "t": 154.0,
-   "call": 38,
-   "plan_index": 4,
-   "plan_time": 2.5,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    2.9734,
-    -0.197,
-    -0.1078
-   ],
-   "target_world": [
-    -142.053,
-    30.027,
-    -0.526
-   ],
-   "raw": [
-    -0.2494,
-    69.02,
-    0.0
-   ],
-   "applied": [
-    -0.2494,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    2.9734,
-    -0.197,
-    -0.1078
-   ],
-   "arc_m": 2.9821,
-   "a_need": 23.8566,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 2.98,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 309,
-   "t": 154.5,
-   "call": 38,
-   "plan_index": 5,
-   "plan_time": 3.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    4.4483,
-    -0.3498,
-    -0.1192
-   ],
-   "target_world": [
-    -141.314,
-    28.741,
-    -0.538
-   ],
-   "raw": [
-    -0.1763,
-    101.5977,
-    0.0
-   ],
-   "applied": [
-    -0.1763,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    4.4483,
-    -0.3498,
-    -0.1192
-   ],
-   "arc_m": 4.4666,
-   "a_need": 35.733,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 4.462,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 310,
-   "t": 155.0,
-   "call": 38,
-   "plan_index": 6,
-   "plan_time": 3.5,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    6.1149,
-    -0.5268,
-    -0.0961
-   ],
-   "target_world": [
-    -140.475,
-    27.29,
-    -0.515
-   ],
-   "raw": [
-    -0.1481,
-    138.4305,
-    0.0
-   ],
-   "applied": [
-    -0.1481,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    6.1149,
-    -0.5268,
-    -0.0961
-   ],
-   "arc_m": 6.1451,
-   "a_need": 49.1606,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 6.138,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 311,
-   "t": 155.5,
-   "call": 38,
-   "plan_index": 7,
-   "plan_time": 4.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    7.8635,
-    -0.6606,
-    -0.0363
-   ],
-   "target_world": [
-    -139.642,
-    25.747,
-    -0.455
-   ],
-   "raw": [
-    -0.1073,
-    176.9508,
-    0.0
-   ],
-   "applied": [
-    -0.1073,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    7.8635,
-    -0.6606,
-    -0.0363
-   ],
-   "arc_m": 7.9004,
-   "a_need": 63.2034,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 7.891,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 312,
-   "t": 156.0,
-   "call": 39,
-   "plan_index": 0,
-   "plan_time": 0.5,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    0.0376,
-    -0.0145,
-    -0.0058
-   ],
-   "target_world": [
-    -143.413,
-    32.635,
-    -0.424
-   ],
-   "raw": [
-    0.0,
-    4.4833,
-    0.0
-   ],
-   "applied": [
-    0.0,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    0.0376,
-    -0.0145,
-    -0.0058
-   ],
-   "arc_m": 0.0412,
-   "a_need": 0.3295,
-   "steer_from": "none",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 0.04,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 313,
-   "t": 156.5,
-   "call": 39,
-   "plan_index": 1,
-   "plan_time": 1.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    0.2365,
-    -0.0284,
-    -0.0216
-   ],
-   "target_world": [
-    -143.32,
-    32.459,
-    -0.44
-   ],
-   "raw": [
-    -3.3729,
-    8.8186,
-    0.0
-   ],
-   "applied": [
-    -1.0,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    true,
-    true,
-    false
-   ],
-   "target_now": [
-    0.2365,
-    -0.0284,
-    -0.0216
-   ],
-   "arc_m": 0.2387,
-   "a_need": 1.9099,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 0.238,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 314,
-   "t": 157.0,
-   "call": 39,
-   "plan_index": 2,
-   "plan_time": 1.5,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    0.7911,
-    -0.0446,
-    -0.0501
-   ],
-   "target_world": [
-    -143.079,
-    31.959,
-    -0.469
-   ],
-   "raw": [
-    -0.6761,
-    20.9759,
-    0.0
-   ],
-   "applied": [
-    -0.6761,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    0.7911,
-    -0.0446,
-    -0.0501
-   ],
-   "arc_m": 0.7927,
-   "a_need": 6.3419,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 0.792,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 315,
-   "t": 157.5,
-   "call": 39,
-   "plan_index": 3,
-   "plan_time": 2.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    1.7322,
-    -0.0958,
-    -0.0814
-   ],
-   "target_world": [
-    -142.65,
-    31.119,
-    -0.5
-   ],
-   "raw": [
-    -0.2286,
-    41.6703,
-    0.0
-   ],
-   "applied": [
-    -0.2286,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    1.7322,
-    -0.0958,
-    -0.0814
-   ],
-   "arc_m": 1.7358,
-   "a_need": 13.8862,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 1.735,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 316,
-   "t": 158.0,
-   "call": 39,
-   "plan_index": 4,
-   "plan_time": 2.5,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    2.9734,
-    -0.197,
-    -0.1078
-   ],
-   "target_world": [
-    -142.053,
-    30.027,
-    -0.526
-   ],
-   "raw": [
-    -0.2494,
-    69.02,
-    0.0
-   ],
-   "applied": [
-    -0.2494,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    2.9734,
-    -0.197,
-    -0.1078
-   ],
-   "arc_m": 2.9821,
-   "a_need": 23.8566,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 2.98,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 317,
-   "t": 158.5,
-   "call": 39,
-   "plan_index": 5,
-   "plan_time": 3.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    4.4483,
-    -0.3498,
-    -0.1192
-   ],
-   "target_world": [
-    -141.314,
-    28.741,
-    -0.538
-   ],
-   "raw": [
-    -0.1763,
-    101.5977,
-    0.0
-   ],
-   "applied": [
-    -0.1763,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    4.4483,
-    -0.3498,
-    -0.1192
-   ],
-   "arc_m": 4.4666,
-   "a_need": 35.733,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 4.462,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 318,
-   "t": 159.0,
-   "call": 39,
-   "plan_index": 6,
-   "plan_time": 3.5,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    6.1149,
-    -0.5268,
-    -0.0961
-   ],
-   "target_world": [
-    -140.475,
-    27.29,
-    -0.515
-   ],
-   "raw": [
-    -0.1481,
-    138.4305,
-    0.0
-   ],
-   "applied": [
-    -0.1481,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    6.1149,
-    -0.5268,
-    -0.0961
-   ],
-   "arc_m": 6.1451,
-   "a_need": 49.1606,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 6.138,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 319,
-   "t": 159.5,
-   "call": 39,
-   "plan_index": 7,
-   "plan_time": 4.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    7.8635,
-    -0.6606,
-    -0.0363
-   ],
-   "target_world": [
-    -139.642,
-    25.747,
-    -0.455
-   ],
-   "raw": [
-    -0.1073,
-    176.9508,
-    0.0
-   ],
-   "applied": [
-    -0.1073,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    7.8635,
-    -0.6606,
-    -0.0363
-   ],
-   "arc_m": 7.9004,
-   "a_need": 63.2034,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 7.891,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 320,
-   "t": 160.0,
-   "call": 40,
-   "plan_index": 0,
-   "plan_time": 0.5,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    0.0376,
-    -0.0145,
-    -0.0058
-   ],
-   "target_world": [
-    -143.413,
-    32.635,
-    -0.424
-   ],
-   "raw": [
-    0.0,
-    4.4833,
-    0.0
-   ],
-   "applied": [
-    0.0,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    0.0376,
-    -0.0145,
-    -0.0058
-   ],
-   "arc_m": 0.0412,
-   "a_need": 0.3295,
-   "steer_from": "none",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 0.04,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 321,
-   "t": 160.5,
-   "call": 40,
-   "plan_index": 1,
-   "plan_time": 1.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    0.2365,
-    -0.0284,
-    -0.0216
-   ],
-   "target_world": [
-    -143.32,
-    32.459,
-    -0.44
-   ],
-   "raw": [
-    -3.3729,
-    8.8186,
-    0.0
-   ],
-   "applied": [
-    -1.0,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    true,
-    true,
-    false
-   ],
-   "target_now": [
-    0.2365,
-    -0.0284,
-    -0.0216
-   ],
-   "arc_m": 0.2387,
-   "a_need": 1.9099,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 0.238,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 322,
-   "t": 161.0,
-   "call": 40,
-   "plan_index": 2,
-   "plan_time": 1.5,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    0.7911,
-    -0.0446,
-    -0.0501
-   ],
-   "target_world": [
-    -143.079,
-    31.959,
-    -0.469
-   ],
-   "raw": [
-    -0.6761,
-    20.9759,
-    0.0
-   ],
-   "applied": [
-    -0.6761,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    0.7911,
-    -0.0446,
-    -0.0501
-   ],
-   "arc_m": 0.7927,
-   "a_need": 6.3419,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 0.792,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 323,
-   "t": 161.5,
-   "call": 40,
-   "plan_index": 3,
-   "plan_time": 2.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    1.7322,
-    -0.0958,
-    -0.0814
-   ],
-   "target_world": [
-    -142.65,
-    31.119,
-    -0.5
-   ],
-   "raw": [
-    -0.2286,
-    41.6703,
-    0.0
-   ],
-   "applied": [
-    -0.2286,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    1.7322,
-    -0.0958,
-    -0.0814
-   ],
-   "arc_m": 1.7358,
-   "a_need": 13.8862,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 1.735,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 324,
-   "t": 162.0,
-   "call": 40,
-   "plan_index": 4,
-   "plan_time": 2.5,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    2.9734,
-    -0.197,
-    -0.1078
-   ],
-   "target_world": [
-    -142.053,
-    30.027,
-    -0.526
-   ],
-   "raw": [
-    -0.2494,
-    69.02,
-    0.0
-   ],
-   "applied": [
-    -0.2494,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    2.9734,
-    -0.197,
-    -0.1078
-   ],
-   "arc_m": 2.9821,
-   "a_need": 23.8566,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 2.98,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 325,
-   "t": 162.5,
-   "call": 40,
-   "plan_index": 5,
-   "plan_time": 3.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    4.4483,
-    -0.3498,
-    -0.1192
-   ],
-   "target_world": [
-    -141.314,
-    28.741,
-    -0.538
-   ],
-   "raw": [
-    -0.1763,
-    101.5977,
-    0.0
-   ],
-   "applied": [
-    -0.1763,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    4.4483,
-    -0.3498,
-    -0.1192
-   ],
-   "arc_m": 4.4666,
-   "a_need": 35.733,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 4.462,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 326,
-   "t": 163.0,
-   "call": 40,
-   "plan_index": 6,
-   "plan_time": 3.5,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    6.1149,
-    -0.5268,
-    -0.0961
-   ],
-   "target_world": [
-    -140.475,
-    27.29,
-    -0.515
-   ],
-   "raw": [
-    -0.1481,
-    138.4305,
-    0.0
-   ],
-   "applied": [
-    -0.1481,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    6.1149,
-    -0.5268,
-    -0.0961
-   ],
-   "arc_m": 6.1451,
-   "a_need": 49.1606,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 6.138,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 327,
-   "t": 163.5,
-   "call": 40,
-   "plan_index": 7,
-   "plan_time": 4.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    7.8635,
-    -0.6606,
-    -0.0363
-   ],
-   "target_world": [
-    -139.642,
-    25.747,
-    -0.455
-   ],
-   "raw": [
-    -0.1073,
-    176.9508,
-    0.0
-   ],
-   "applied": [
-    -0.1073,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    7.8635,
-    -0.6606,
-    -0.0363
-   ],
-   "arc_m": 7.9004,
-   "a_need": 63.2034,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 7.891,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 328,
-   "t": 164.0,
-   "call": 41,
-   "plan_index": 0,
-   "plan_time": 0.5,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    0.0376,
-    -0.0145,
-    -0.0058
-   ],
-   "target_world": [
-    -143.413,
-    32.635,
-    -0.424
-   ],
-   "raw": [
-    0.0,
-    4.4833,
-    0.0
-   ],
-   "applied": [
-    0.0,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    0.0376,
-    -0.0145,
-    -0.0058
-   ],
-   "arc_m": 0.0412,
-   "a_need": 0.3295,
-   "steer_from": "none",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 0.04,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 329,
-   "t": 164.5,
-   "call": 41,
-   "plan_index": 1,
-   "plan_time": 1.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    0.2365,
-    -0.0284,
-    -0.0216
-   ],
-   "target_world": [
-    -143.32,
-    32.459,
-    -0.44
-   ],
-   "raw": [
-    -3.3729,
-    8.8186,
-    0.0
-   ],
-   "applied": [
-    -1.0,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    true,
-    true,
-    false
-   ],
-   "target_now": [
-    0.2365,
-    -0.0284,
-    -0.0216
-   ],
-   "arc_m": 0.2387,
-   "a_need": 1.9099,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 0.238,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 330,
-   "t": 165.0,
-   "call": 41,
-   "plan_index": 2,
-   "plan_time": 1.5,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    0.7911,
-    -0.0446,
-    -0.0501
-   ],
-   "target_world": [
-    -143.079,
-    31.959,
-    -0.469
-   ],
-   "raw": [
-    -0.6761,
-    20.9759,
-    0.0
-   ],
-   "applied": [
-    -0.6761,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    0.7911,
-    -0.0446,
-    -0.0501
-   ],
-   "arc_m": 0.7927,
-   "a_need": 6.3419,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 0.792,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 331,
-   "t": 165.5,
-   "call": 41,
-   "plan_index": 3,
-   "plan_time": 2.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    1.7322,
-    -0.0958,
-    -0.0814
-   ],
-   "target_world": [
-    -142.65,
-    31.119,
-    -0.5
-   ],
-   "raw": [
-    -0.2286,
-    41.6703,
-    0.0
-   ],
-   "applied": [
-    -0.2286,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    1.7322,
-    -0.0958,
-    -0.0814
-   ],
-   "arc_m": 1.7358,
-   "a_need": 13.8862,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 1.735,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 332,
-   "t": 166.0,
-   "call": 41,
-   "plan_index": 4,
-   "plan_time": 2.5,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    2.9734,
-    -0.197,
-    -0.1078
-   ],
-   "target_world": [
-    -142.053,
-    30.027,
-    -0.526
-   ],
-   "raw": [
-    -0.2494,
-    69.02,
-    0.0
-   ],
-   "applied": [
-    -0.2494,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    2.9734,
-    -0.197,
-    -0.1078
-   ],
-   "arc_m": 2.9821,
-   "a_need": 23.8566,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 2.98,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 333,
-   "t": 166.5,
-   "call": 41,
-   "plan_index": 5,
-   "plan_time": 3.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    4.4483,
-    -0.3498,
-    -0.1192
-   ],
-   "target_world": [
-    -141.314,
-    28.741,
-    -0.538
-   ],
-   "raw": [
-    -0.1763,
-    101.5977,
-    0.0
-   ],
-   "applied": [
-    -0.1763,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    4.4483,
-    -0.3498,
-    -0.1192
-   ],
-   "arc_m": 4.4666,
-   "a_need": 35.733,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 4.462,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 334,
-   "t": 167.0,
-   "call": 41,
-   "plan_index": 6,
-   "plan_time": 3.5,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    6.1149,
-    -0.5268,
-    -0.0961
-   ],
-   "target_world": [
-    -140.475,
-    27.29,
-    -0.515
-   ],
-   "raw": [
-    -0.1481,
-    138.4305,
-    0.0
-   ],
-   "applied": [
-    -0.1481,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    6.1149,
-    -0.5268,
-    -0.0961
-   ],
-   "arc_m": 6.1451,
-   "a_need": 49.1606,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 6.138,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 335,
-   "t": 167.5,
-   "call": 41,
-   "plan_index": 7,
-   "plan_time": 4.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    7.8635,
-    -0.6606,
-    -0.0363
-   ],
-   "target_world": [
-    -139.642,
-    25.747,
-    -0.455
-   ],
-   "raw": [
-    -0.1073,
-    176.9508,
-    0.0
-   ],
-   "applied": [
-    -0.1073,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    7.8635,
-    -0.6606,
-    -0.0363
-   ],
-   "arc_m": 7.9004,
-   "a_need": 63.2034,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 7.891,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 336,
-   "t": 168.0,
-   "call": 42,
-   "plan_index": 0,
-   "plan_time": 0.5,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    0.0376,
-    -0.0145,
-    -0.0058
-   ],
-   "target_world": [
-    -143.413,
-    32.635,
-    -0.424
-   ],
-   "raw": [
-    0.0,
-    4.4833,
-    0.0
-   ],
-   "applied": [
-    0.0,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    0.0376,
-    -0.0145,
-    -0.0058
-   ],
-   "arc_m": 0.0412,
-   "a_need": 0.3295,
-   "steer_from": "none",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 0.04,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 337,
-   "t": 168.5,
-   "call": 42,
-   "plan_index": 1,
-   "plan_time": 1.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    0.2365,
-    -0.0284,
-    -0.0216
-   ],
-   "target_world": [
-    -143.32,
-    32.459,
-    -0.44
-   ],
-   "raw": [
-    -3.3729,
-    8.8186,
-    0.0
-   ],
-   "applied": [
-    -1.0,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    true,
-    true,
-    false
-   ],
-   "target_now": [
-    0.2365,
-    -0.0284,
-    -0.0216
-   ],
-   "arc_m": 0.2387,
-   "a_need": 1.9099,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 0.238,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 338,
-   "t": 169.0,
-   "call": 42,
-   "plan_index": 2,
-   "plan_time": 1.5,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    0.7911,
-    -0.0446,
-    -0.0501
-   ],
-   "target_world": [
-    -143.079,
-    31.959,
-    -0.469
-   ],
-   "raw": [
-    -0.6761,
-    20.9759,
-    0.0
-   ],
-   "applied": [
-    -0.6761,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    0.7911,
-    -0.0446,
-    -0.0501
-   ],
-   "arc_m": 0.7927,
-   "a_need": 6.3419,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 0.792,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 339,
-   "t": 169.5,
-   "call": 42,
-   "plan_index": 3,
-   "plan_time": 2.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    1.7322,
-    -0.0958,
-    -0.0814
-   ],
-   "target_world": [
-    -142.65,
-    31.119,
-    -0.5
-   ],
-   "raw": [
-    -0.2286,
-    41.6703,
-    0.0
-   ],
-   "applied": [
-    -0.2286,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    1.7322,
-    -0.0958,
-    -0.0814
-   ],
-   "arc_m": 1.7358,
-   "a_need": 13.8862,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 1.735,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 340,
-   "t": 170.0,
-   "call": 42,
-   "plan_index": 4,
-   "plan_time": 2.5,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    2.9734,
-    -0.197,
-    -0.1078
-   ],
-   "target_world": [
-    -142.053,
-    30.027,
-    -0.526
-   ],
-   "raw": [
-    -0.2494,
-    69.02,
-    0.0
-   ],
-   "applied": [
-    -0.2494,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    2.9734,
-    -0.197,
-    -0.1078
-   ],
-   "arc_m": 2.9821,
-   "a_need": 23.8566,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 2.98,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 341,
-   "t": 170.5,
-   "call": 42,
-   "plan_index": 5,
-   "plan_time": 3.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    4.4483,
-    -0.3498,
-    -0.1192
-   ],
-   "target_world": [
-    -141.314,
-    28.741,
-    -0.538
-   ],
-   "raw": [
-    -0.1763,
-    101.5977,
-    0.0
-   ],
-   "applied": [
-    -0.1763,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    4.4483,
-    -0.3498,
-    -0.1192
-   ],
-   "arc_m": 4.4666,
-   "a_need": 35.733,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 4.462,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 342,
-   "t": 171.0,
-   "call": 42,
-   "plan_index": 6,
-   "plan_time": 3.5,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    6.1149,
-    -0.5268,
-    -0.0961
-   ],
-   "target_world": [
-    -140.475,
-    27.29,
-    -0.515
-   ],
-   "raw": [
-    -0.1481,
-    138.4305,
-    0.0
-   ],
-   "applied": [
-    -0.1481,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    6.1149,
-    -0.5268,
-    -0.0961
-   ],
-   "arc_m": 6.1451,
-   "a_need": 49.1606,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 6.138,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 343,
-   "t": 171.5,
-   "call": 42,
-   "plan_index": 7,
-   "plan_time": 4.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    7.8635,
-    -0.6606,
-    -0.0363
-   ],
-   "target_world": [
-    -139.642,
-    25.747,
-    -0.455
-   ],
-   "raw": [
-    -0.1073,
-    176.9508,
-    0.0
-   ],
-   "applied": [
-    -0.1073,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    7.8635,
-    -0.6606,
-    -0.0363
-   ],
-   "arc_m": 7.9004,
-   "a_need": 63.2034,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 7.891,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 344,
-   "t": 172.0,
-   "call": 43,
-   "plan_index": 0,
-   "plan_time": 0.5,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    0.0376,
-    -0.0145,
-    -0.0058
-   ],
-   "target_world": [
-    -143.413,
-    32.635,
-    -0.424
-   ],
-   "raw": [
-    0.0,
-    4.4833,
-    0.0
-   ],
-   "applied": [
-    0.0,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    0.0376,
-    -0.0145,
-    -0.0058
-   ],
-   "arc_m": 0.0412,
-   "a_need": 0.3295,
-   "steer_from": "none",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 0.04,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 345,
-   "t": 172.5,
-   "call": 43,
-   "plan_index": 1,
-   "plan_time": 1.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    0.2365,
-    -0.0284,
-    -0.0216
-   ],
-   "target_world": [
-    -143.32,
-    32.459,
-    -0.44
-   ],
-   "raw": [
-    -3.3729,
-    8.8186,
-    0.0
-   ],
-   "applied": [
-    -1.0,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    true,
-    true,
-    false
-   ],
-   "target_now": [
-    0.2365,
-    -0.0284,
-    -0.0216
-   ],
-   "arc_m": 0.2387,
-   "a_need": 1.9099,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 0.238,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 346,
-   "t": 173.0,
-   "call": 43,
-   "plan_index": 2,
-   "plan_time": 1.5,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    0.7911,
-    -0.0446,
-    -0.0501
-   ],
-   "target_world": [
-    -143.079,
-    31.959,
-    -0.469
-   ],
-   "raw": [
-    -0.6761,
-    20.9759,
-    0.0
-   ],
-   "applied": [
-    -0.6761,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    0.7911,
-    -0.0446,
-    -0.0501
-   ],
-   "arc_m": 0.7927,
-   "a_need": 6.3419,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 0.792,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 347,
-   "t": 173.5,
-   "call": 43,
-   "plan_index": 3,
-   "plan_time": 2.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    1.7322,
-    -0.0958,
-    -0.0814
-   ],
-   "target_world": [
-    -142.65,
-    31.119,
-    -0.5
-   ],
-   "raw": [
-    -0.2286,
-    41.6703,
-    0.0
-   ],
-   "applied": [
-    -0.2286,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    1.7322,
-    -0.0958,
-    -0.0814
-   ],
-   "arc_m": 1.7358,
-   "a_need": 13.8862,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 1.735,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 348,
-   "t": 174.0,
-   "call": 43,
-   "plan_index": 4,
-   "plan_time": 2.5,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    2.9734,
-    -0.197,
-    -0.1078
-   ],
-   "target_world": [
-    -142.053,
-    30.027,
-    -0.526
-   ],
-   "raw": [
-    -0.2494,
-    69.02,
-    0.0
-   ],
-   "applied": [
-    -0.2494,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    2.9734,
-    -0.197,
-    -0.1078
-   ],
-   "arc_m": 2.9821,
-   "a_need": 23.8566,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 2.98,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
-   ]
-  },
-  {
-   "step": 349,
-   "t": 174.5,
-   "call": 43,
-   "plan_index": 5,
-   "plan_time": 3.0,
-   "pose": [
-    -143.442,
-    32.663,
-    -0.419
-   ],
-   "v": 0.0,
-   "target_at_call": [
-    4.4483,
-    -0.3498,
-    -0.1192
-   ],
-   "target_world": [
-    -141.314,
-    28.741,
-    -0.538
-   ],
-   "raw": [
-    -0.1763,
-    101.5977,
-    0.0
-   ],
-   "applied": [
-    -0.1763,
-    1.0,
-    0.0
-   ],
-   "saturated": [
-    false,
-    true,
-    false
-   ],
-   "target_now": [
-    4.4483,
-    -0.3498,
-    -0.1192
-   ],
-   "arc_m": 4.4666,
-   "a_need": 35.733,
-   "steer_from": "target pose",
-   "ticks": 30,
-   "after": {
-    "x": -143.442,
-    "z": 32.663,
-    "yaw": -0.4186,
-    "v": 0.0,
-    "on_road": false,
-    "traveled": 398.0,
-    "finished": null
-   },
-   "tracking_error_m": 4.462,
-   "pose_in_plan_frame": [
-    0.0,
-    -0.0,
-    0.0
+    4.165,
+    -0.394,
+    -0.212
    ]
   }
  ]

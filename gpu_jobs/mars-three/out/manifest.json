@@ -2071,6 +2071,7 @@
       "mode": "mars",
       "weights_matched": "797/797",
       "checkpoint_tensors": 797,
+      "vocab_from": "checkpoint",
       "params": 82951502,
       "vocab": "traj_final/16384.npy (16384, 40, 3) == checkpoint",
       "backbone": "vov V-99-eSE",
@@ -2080,7 +2081,7 @@
       "ckpt_epoch": 19,
       "ckpt_global_step": 3920,
       "pytorch_lightning_version": "2.2.1",
-      "torch": "2.5.1+cu124",
+      "torch": "2.11.0+cu130",
       "einops": "0.8.2",
       "timm": "1.0.30",
       "checkpoint": "hydra_mdp_vov.ckpt",
@@ -2107,10 +2108,10 @@
       ],
       "input": "rendered Hellas frames (cam_l0 544x512, cam_f0 960x512, cam_r0 544x512), ego status from the simulated plant, route command",
       "control": "hold the model's 4 s plan, track it per 0.5 s row through the inverted plant, call again every 8 rows",
-      "steps": 350,
+      "steps": 308,
       "dt": 0.5,
       "plan_hold_rows": 8,
-      "model_calls": 44,
+      "model_calls": 39,
       "model_call_steps": [
         0,
         8,
@@ -2150,14 +2151,9 @@
         280,
         288,
         296,
-        304,
-        312,
-        320,
-        328,
-        336,
-        344
+        304
       ],
-      "world_json": "dd18519d21f65f9a",
+      "world_json": "0520e917eb305d8b",
       "port_check": {
         "height_max_err": 1.9539925233402755e-13,
         "index_mismatch": 0,
@@ -2166,16 +2162,16 @@
       "renderer": "torch ray-march on cuda",
       "look": "nasa",
       "seconds": {
-        "load": 5.3,
-        "render": 263.3,
-        "forward": 47.0
+        "load": 11.2,
+        "render": 252.7,
+        "forward": 57.9
       },
-      "distance_m": 321.92,
-      "final_v": 0.0,
+      "distance_m": 307.14,
+      "final_v": 2.11,
       "on_road": false,
       "tracking_error_m": {
-        "mean": 0.9,
-        "max": 7.891
+        "mean": 0.539,
+        "max": 5.126
       },
       "plan_end_first_call": [
         5.597,
@@ -2187,12 +2183,15 @@
         0.2984,
         0.0
       ],
-      "commands": 350,
+      "commands": 308,
       "finished": false,
-      "stop_reason": "off_road",
+      "stop_reason": "out_of_bounds",
+      "off_road_s": 9.0,
+      "max_dist_from_centreline_m": 25.42,
+      "solid_contact_rows": 7,
       "route_length_m": 930.364,
       "need_m": 946.364,
-      "progress_m": 398.0,
+      "progress_m": 402.0,
       "lap_time_s": null,
       "frames": [
         "frames/hydra_mdp_turn_step00_cam_f0.png",
@@ -2207,12 +2206,9 @@
         "frames/hydra_mdp_turn_step256_cam_f0.png",
         "frames/hydra_mdp_turn_step256_cam_l0.png",
         "frames/hydra_mdp_turn_step256_cam_r0.png",
-        "frames/hydra_mdp_turn_step320_cam_f0.png",
-        "frames/hydra_mdp_turn_step320_cam_l0.png",
-        "frames/hydra_mdp_turn_step320_cam_r0.png",
-        "frames/hydra_mdp_turn_step349_cam_f0.png",
-        "frames/hydra_mdp_turn_step349_cam_l0.png",
-        "frames/hydra_mdp_turn_step349_cam_r0.png",
+        "frames/hydra_mdp_turn_step307_cam_f0.png",
+        "frames/hydra_mdp_turn_step307_cam_l0.png",
+        "frames/hydra_mdp_turn_step307_cam_r0.png",
         "frames/hydra_mdp_turn_step64_cam_f0.png",
         "frames/hydra_mdp_turn_step64_cam_l0.png",
         "frames/hydra_mdp_turn_step64_cam_r0.png"
@@ -2368,36 +2364,6 @@
           0.0,
           1.0,
           0.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
           0.0
         ],
         [
