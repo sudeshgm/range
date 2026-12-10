@@ -296,6 +296,36 @@ the repo's standalone "Diffusion Policy" step keeps `proposals[0]` (README: "one
 reproducible, but each call is a fresh sample. Expect a jittery policy: the log carries the 100-proposal end-point std and mean. In the
 full GTRS pipeline a scorer (GTRS-Aug / Dense) ranks the proposals; that combination is not built here.
 
+## LAW (BraveGroup/LAW, nuScenes, perception-free latent world model) - ready for GPU sanity
+
+```bash
+ROVER=law bash gpu_jobs/mars-three/download_weights.sh   # Google Drive LAW.pth, exactly 475,149,415 B; the script prints its sha256 (no published digest)
+MODE=sanity ROVER=law python3 gpu_jobs/mars-three/infer.py   # strict 368/368 match, size check, sha256 logged; any missing / unexpected / wrong-shape key aborts
+ROUTE_CMD=turn MODE=mars STEPS=finish SAME_START=1 ROVER=law python3 gpu_jobs/mars-three/infer.py
+```
+
+LAW.pth was NOT downloaded here (475 MB, ~2.3 GB free). The Drive `drive.usercontent.google.com/download?id=...&confirm=t` URL answers
+HTTP Range (206), so the checkpoint's tensor index was read with `ckpt_shapes/remote_ckpt.py` (about 0.3 MB transferred):
+`ckpt_shapes/law.json` = 368 tensors (`img_backbone` 183 + `pts_bbox_head` 183 + `swin_img_mlp` 2), the pickle references only
+`OrderedDict` / `FloatStorage` / `LongStorage` / `_rebuild_tensor_v2` (so `torch.load(weights_only=True)` is safe), and the recorded
+training config equals `projects/configs/law/default.py` (Swin-T, num_traj_modal 3, dropout 0.1). The model built from LAW's own
+`swin_3d.py` + `waypoint_query_decoder.py` has exactly those 368 names and shapes (test_law.py). On the GPU the adapter additionally
+(1) stops unless `LAW.pth` is exactly 475,149,415 B (a Drive quota page or a partial gdown has another size), (2) prints the file's
+sha256 (record it from the first run; none is published), (3) matches the real checkpoint against the model AND against the committed
+index and raises with the names on any missing, unexpected or wrong-shape tensor (also in MODE=sanity, which opens the adapter).
+
+Fairness, from the code: `WaypointHead.forward(img_feat, img_metas, ego_info=None)` reads the six image features, the metas'
+`lidar2img`, `pad_shape` and `ego_fut_cmd` (the 3-way command, which picks 1 of 3 output modes). `ego_info` (his trajs, lcf feat,
+command) is built in `LAW.simple_test_pts` but never passed to the head, and is unused inside it. So only the 6 cameras, the camera
+calibration and the command reach the network: no ego status, no CAN bus (`ego_can_bus=False`), no target point, no route or
+centreline value. test_law.py asserts it three ways: AST of `preprocess` (reads `ego["command"]` only), a spy on the metas dict
+(only `lidar2img`, `pad_shape`, `ego_fut_cmd`), and a bit-identical plan when speed / acceleration / history / a target / a CAN bus
+are poisoned. Single frame at test time (earlier queue frames are encoded by the official loop but cannot influence the head).
+Rig: the six nuScenes cameras at the real poses, rendered at 640x360 (K x 0.4, padded to 640x384). Output: 6 x 0.5 s offsets ->
+cumsum, LiDAR frame (x right, y forward) -> NAVSIM ego with the VAD lever-arm conversion; no heading from the model:
+`heading_source="derived_tangent"`. The mmcv / mmengine / mmdet names LAW's files import are aliased onto the Bench2DriveZoo merged
+mmcv (the VAD / UniAD checkout `cache/bench2drivezoo-vad`, no compiled op needed); needs cv2 (adapters/tcp.ensure_deps) and einops.
+
 ## EgoStatusMLP (NAVSIM blind baseline)
 
 ```bash

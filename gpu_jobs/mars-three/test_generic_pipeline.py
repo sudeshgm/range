@@ -94,10 +94,10 @@ def FROZEN_command(trajectory):
 FROZEN_SPAWN_BACK = {"djepa": 16.0, "ipad": 16.0, "sgdrive": 16.0, "ltf": 16.0, "recogdrive": 16.0,
                      "hydra_mdp": 16.0, "diffusiondrive": 16.0, "tcp": 16.0, "vad": 16.0, "uniad": 16.0,
                      "gtrs_dense": 16.0, "ego_mlp": 16.0, "prix": 16.0, "drivor": 16.0,
-                     "gtrs_aug": 16.0, "gtrs_dp": 16.0}  # plant.ts spawnCars since 57d4cb9
+                     "gtrs_aug": 16.0, "gtrs_dp": 16.0, "law": 16.0}  # plant.ts spawnCars since 57d4cb9
 FROZEN_HISTORY_FRAMES = {"djepa": 2, "ipad": 1, "sgdrive": 4, "ltf": 1, "recogdrive": 1, "hydra_mdp": 1,
                          "diffusiondrive": 1, "tcp": 1, "vad": 4, "uniad": 3, "gtrs_dense": 1, "ego_mlp": 1, "prix": 1, "drivor": 1,
-                         "gtrs_aug": 1, "gtrs_dp": 1}
+                         "gtrs_aug": 1, "gtrs_dp": 1, "law": 1}
 FROZEN_SHAS = {"djepa": "548bb8215e3aae18e162a0f12f1ba83b4d3eb57e", "ipad": "78f990a20cf07d4eebe301399c1161ce7fdb4b59",
                "sgdrive": "d25cdce3f12e2dc8828d5db6a6add2f5dcad87f8", "ltf": "0811876c274e8b058ab2be9b3dcd4d37bd23f177",
                "recogdrive": "cdf669afb02f0e04dd9c089f4ef5cf4c8d572842",
@@ -111,10 +111,11 @@ FROZEN_SHAS = {"djepa": "548bb8215e3aae18e162a0f12f1ba83b4d3eb57e", "ipad": "78f
                "prix": "7e715459277549049714da999759107a680e066e",
                "drivor": "fc6e5aa144bbcb5a046e22c18f1bd5cf3af8634a",
                "gtrs_aug": "92a740def80610e4096962d25cc837b21e72ef78",
-               "gtrs_dp": "92a740def80610e4096962d25cc837b21e72ef78"}
+               "gtrs_dp": "92a740def80610e4096962d25cc837b21e72ef78",
+               "law": "b2f6a784247072923c477ab92324d3aa5a9759bf"}
 FROZEN_LIDAR = {"diffusiondrive": "navsim_merged"}  # every other rover: cameras only
-FROZEN_PLANS = {"hydra_mdp": (40, 0.1), "gtrs_dense": (40, 0.1), "gtrs_aug": (40, 0.1), "tcp": (4, 0.5), "vad": (6, 0.5), "uniad": (6, 0.5)}  # (poses, dt); every other rover (8, 0.5)
-FROZEN_FIELDS = {"tcp": "xy", "vad": "xy", "uniad": "xy"}  # every other rover "xyh"
+FROZEN_PLANS = {"hydra_mdp": (40, 0.1), "gtrs_dense": (40, 0.1), "gtrs_aug": (40, 0.1), "tcp": (4, 0.5), "vad": (6, 0.5), "uniad": (6, 0.5), "law": (6, 0.5)}  # (poses, dt); every other rover (8, 0.5)
+FROZEN_FIELDS = {"tcp": "xy", "vad": "xy", "uniad": "xy", "law": "xy"}  # every other rover "xyh"
 FROZEN_ROUTE_TARGET = {"tcp": "carla"}  # every other rover ""
 FROZEN_DIGESTS = {
     "ipad/navsim.ckpt": "aa0c6eb493c9641070829732df51da0ecfc7ace0b0dc974682f241d2594db82d",
@@ -161,6 +162,15 @@ def FROZEN_rover_cams(rover):
                     ("cam_r2", 1.0149, -0.4806, 1.5624, -110.789, 0.932, 1259.514, 807.253, 501.196))]
     if rover == "uniad":  # the same nuScenes rig at native 1600x900 (no resize in UniAD's test pipeline), K unscaled
         return [ms.Cam(n, 1600, 900, fx, fx, cx, cy, y, f, u, p, lt)
+                for n, f, lt, u, y, p, fx, cx, cy in (
+                    ("cam_f0", 1.7008, 0.0159, 1.5110, 0.325, 0.323, 1266.417, 816.267, 491.507),
+                    ("cam_r0", 1.5508, -0.4934, 1.4957, -56.397, 0.782, 1260.847, 807.968, 495.334),
+                    ("cam_l0", 1.5239, 0.4946, 1.5093, 55.161, -0.140, 1272.598, 826.615, 479.752),
+                    ("cam_b0", 0.0283, 0.0035, 1.5791, 179.857, -0.959, 809.221, 829.220, 481.778),
+                    ("cam_l2", 1.0357, 0.4848, 1.5910, 108.597, 0.917, 1256.741, 792.113, 492.776),
+                    ("cam_r2", 1.0149, -0.4806, 1.5624, -110.789, 0.932, 1259.514, 807.253, 501.196))]
+    if rover == "law":  # the same nuScenes rig at LAW's RandomScale 0.4: 640x360, K x 0.4, VAD's camera order
+        return [ms.Cam(n, 640, 360, fx * 0.4, fx * 0.4, cx * 0.4, cy * 0.4, y, f, u, p, lt)
                 for n, f, lt, u, y, p, fx, cx, cy in (
                     ("cam_f0", 1.7008, 0.0159, 1.5110, 0.325, 0.323, 1266.417, 816.267, 491.507),
                     ("cam_r0", 1.5508, -0.4934, 1.4957, -56.397, 0.782, 1260.847, 807.968, 495.334),
@@ -473,9 +483,9 @@ def check_spawn_slots_vs_plant_ts():
 
 def test_registry_matches_old():
     assert registry.names() == ["djepa", "ipad", "sgdrive", "ltf", "recogdrive", "hydra_mdp", "diffusiondrive", "tcp",
-                                "vad", "uniad", "gtrs_dense", "ego_mlp", "prix", "drivor", "gtrs_aug", "gtrs_dp"]
+                                "vad", "uniad", "gtrs_dense", "ego_mlp", "prix", "drivor", "gtrs_aug", "gtrs_dp", "law"]
     assert list(infer.DEFAULT_ROVERS) == ["djepa", "ipad", "sgdrive", "ltf", "recogdrive", "hydra_mdp", "diffusiondrive",
-                                          "tcp", "vad", "uniad", "gtrs_dense", "ego_mlp", "prix", "drivor", "gtrs_aug", "gtrs_dp"]
+                                          "tcp", "vad", "uniad", "gtrs_dense", "ego_mlp", "prix", "drivor", "gtrs_aug", "gtrs_dp", "law"]
     assert ms.SPAWN_BACK == FROZEN_SPAWN_BACK
     check_spawn_slots_vs_plant_ts()
     assert infer.HISTORY_FRAMES == FROZEN_HISTORY_FRAMES
@@ -712,7 +722,7 @@ def test_single_dispatch():
                                       ("hydra_mdp", "HydraMdpAdapter"), ("diffusiondrive", "DiffusiondriveAdapter"),
                                       ("tcp", "TcpAdapter"), ("vad", "VadAdapter"), ("uniad", "UniadAdapter"), ("gtrs_dense", "GtrsDenseAdapter"),
                                       ("ego_mlp", "EgoMlpAdapter"), ("prix", "PrixAdapter"), ("drivor", "DrivorAdapter"),
-                                      ("gtrs_aug", "GtrsAugAdapter"), ("gtrs_dp", "GtrsDpAdapter")]
+                                      ("gtrs_aug", "GtrsAugAdapter"), ("gtrs_dp", "GtrsDpAdapter"), ("law", "LawAdapter")]
     assert all(c[2] == "cache" for c in calls)
 
 
@@ -878,7 +888,7 @@ def straight_plan(rover: str) -> torch.Tensor:
     """4 m/s straight ahead in the rover's own raw layout (8 x 0.5 s, hydra_mdp's 40 x 0.1 s, tcp's 4 x 0.5 s x, y;
     vad's 6 x 0.5 s in the LiDAR frame: x right, y forward)."""
     p = registry.get(rover).plan
-    if rover in ("vad", "uniad"):
+    if rover in ("vad", "uniad", "law"):
         return torch.tensor([[[0.0, 4.0 * p.dt * (k + 1)] for k in range(p.poses)]], dtype=torch.float32)
     return torch.tensor([[[4.0 * p.dt * (k + 1), 0.0, 0.0][:len(p.fields)] for k in range(p.poses)]],
                         dtype=torch.float32)
@@ -894,7 +904,8 @@ def tcp_command_as_navsim(inputs) -> list[float]:
 
 def vad_command_as_navsim(inputs) -> list[float]:
     """vad's (Right, Left, Straight) index read back as NAVSIM: Right -> right, Left -> left, Straight -> straight."""
-    key = "vad_command" if "vad_command" in inputs else "uniad_command"  # uniad: (Right 0, Left 1, Forward 2)
+    # uniad: (Right 0, Left 1, Forward 2); law: "command" (the same VAD index)
+    key = next(k for k in ("vad_command", "uniad_command", "command") if k in inputs)
     return {0: [0.0, 0.0, 1.0, 0.0], 1: [1.0, 0.0, 0.0, 0.0], 2: [0.0, 1.0, 0.0, 0.0]}[int(inputs[key][0])]
 
 
@@ -921,7 +932,7 @@ def test_route_cmd_straight_flag():
             return list(inputs["ego"]["command"])
         if rover == "tcp":
             return tcp_command_as_navsim(inputs)
-        if rover in ("vad", "uniad"):
+        if rover in ("vad", "uniad", "law"):
             return vad_command_as_navsim(inputs)
         raise AssertionError(rover)
 
@@ -1053,7 +1064,7 @@ def test_route_cmd_turn_profile():
                         seen.append(inputs["ego_status"][0, 0, 7:11].tolist())
                     elif rover == "tcp":
                         seen.append(tcp_command_as_navsim(inputs))
-                    elif rover in ("vad", "uniad"):
+                    elif rover in ("vad", "uniad", "law"):
                         seen.append(vad_command_as_navsim(inputs))
                     else:
                         seen.append(list(inputs["ego"]["command"]))

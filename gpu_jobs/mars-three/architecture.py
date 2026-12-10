@@ -121,11 +121,12 @@ ARCH: dict[str, Arch] = {
     "uniad": Arch("nuscenes", "modular perception + planning", "ResNet-101-DCN", "yes", "yes",
                   detail="tracking + mapping + motion + occupancy queries feeding a planner; stage-2 clip of 3 keyframes",
                   source="UniAD arXiv 2212.10156; OpenDriveLab/UniAD @532fc33 (code)"),
-    "law": Arch("nuscenes", "world model", "Swin-T (800x320)", "no", "no", state="queued",
-                detail="latent world model: predicts the next frame's scene latent from the current latent + plan, as an "
-                       "auxiliary loss; the released checkpoint is the perception-free (perspective-view) variant",
-                unverified=("temporal",),
-                source="LAW arXiv 2406.08481; BraveGroup/LAW README (checkpoint variant per README)"),
+    "law": Arch("nuscenes", "world model", "Swin-T (Video Swin 3D, 640x384)", "no", "no",
+                detail="perception-free: 6 camera Swin-T features (stride 32) + a 3D position embedding from the camera "
+                       "calibration -> 6 view decoders -> a waypoint query decoder -> 3 command modes x 6 offsets; the "
+                       "latent world model (next-frame latent from the current latent + plan) is a training loss only; "
+                       "test time is single frame (earlier frames are encoded but never reach the head), no ego status",
+                source="LAW arXiv 2406.08481; BraveGroup/LAW @b2f6a78 projects/configs/law/default.py (code)"),
     "sparsedrive": Arch("nuscenes", "sparse scene", "ResNet-50", "no", "yes", state="queued",
                         detail="sparse detection / map / tracking instance bank + parallel motion planner",
                         source="SparseDrive arXiv 2405.19620; swc-17/SparseDrive (paper)"),

@@ -43,6 +43,7 @@ Compare rows inside one group only: they were trained on the same data. Architec
 |---|---|---|---|---|---|
 | uniad | modular perception + planning | ResNet-101-DCN | yes | yes (3 frames) | 28 |
 | vad | modular perception + planning | ResNet-50 | yes | yes (4 frames) | 22 |
+| law | world model (perception-free) | Swin-T | no | no | ready for GPU sanity (adapter built; not run; inputs: 6 cameras + calibration + command only) |
 
 ### training_data = bench2drive
 | rover | arch_family | backbone | bev | temporal | turn-lap progress_m |
@@ -51,4 +52,4 @@ Compare rows inside one group only: they were trained on the same data. Architec
 
 Viewer: all 12 turn laps above are in `public/traces/hellas-laps.json` (keys `<rover>_turn`); screenshot `/workspace/range-plans/viewer/turn-laps-next10-legend.png`.
 
-Ready for GPU sanity, not run: gtrs_aug, gtrs_dp (navsim_navtrain; commands in JOB.md). Queued, not built: law, sparsedrive, momad, ssr (nuscenes). See NEXT10.md.
+Ready for GPU sanity, not run: gtrs_aug, gtrs_dp (navsim_navtrain), law (nuscenes); commands in JOB.md. Queued, not built: sparsedrive, momad, ssr (nuscenes). See NEXT10.md.

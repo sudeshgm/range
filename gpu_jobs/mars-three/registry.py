@@ -557,6 +557,29 @@ ROVERS: dict[str, RoverSpec] = {
         spawn_back=16.0,
         plan=PlanSpec(poses=8, dt=0.5),
     ),
+    # LAW (Enhancing End-to-End Autonomous Driving with Latent World Model, Li et al., ICLR 2025), the official nuScenes
+    # checkpoint: BraveGroup/LAW (Apache-2.0) @b2f6a784, projects/configs/law/default.py (Swin-T, one-layer decoder),
+    # LAW.pth from the README's Google Drive link (475,149,415 bytes; no published digest: the adapter checks the exact
+    # size and logs the sha256 on the GPU). 368 tensors = SwinTransformer3D (183) + swin_img_mlp (2) + WaypointHead (183).
+    # The head reads only the six camera features, lidar2img, pad_shape and the 3-way command; the ego history, the CAN-bus
+    # state and every target point stay out (adapters/law.py). Single frame, no temporal state at test time.
+    "law": RoverSpec(
+        name="law",
+        adapter="adapters.law:LawAdapter",
+        repo="https://github.com/BraveGroup/LAW.git",
+        repo_sha="b2f6a784247072923c477ab92324d3aa5a9759bf",
+        weights=(WeightSource(kind="gdrive_file", subdir="law", files=("LAW.pth",),
+                              url="https://drive.google.com/uc?id=1lpSDtBv79SeDOOK2xwZ7vNeWXGyhcwqA"),),
+        # the six nuScenes cameras in VAD's order at the real nuScenes poses (NUSCENES_RIG), rendered at LAW's
+        # RandomScaleImageMultiViewImage 0.4: 640x360, K x 0.4 (padded to 640x384 in the adapter)
+        cams=tuple(nuscenes_rig_cam(ch, 0.4) for ch in NUSCENES_RIG),
+        history_frames=1,
+        spawn_back=16.0,
+        route="navsim4",  # adapters/law.py maps the NAVSIM one-hot onto the VAD (Right, Left, Straight) command
+        # cur_waypoint: 6 offsets 0.5 s apart (3 s), x right / y forward in the LiDAR frame, no heading
+        plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
+        ego_can_bus=False,
+    ),
 }
 
 
