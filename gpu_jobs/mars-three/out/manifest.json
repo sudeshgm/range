@@ -1174,10 +1174,10 @@
       ],
       "input": "rendered Hellas frames (cam_f0 512x256), ego status from the simulated plant, route command",
       "control": "hold the model's 4 s plan, track it per 0.5 s row through the inverted plant, call again every 8 rows",
-      "steps": 91,
+      "steps": 114,
       "dt": 0.5,
       "plan_hold_rows": 8,
-      "model_calls": 12,
+      "model_calls": 15,
       "model_call_steps": [
         0,
         8,
@@ -1190,9 +1190,12 @@
         64,
         72,
         80,
-        88
+        88,
+        96,
+        104,
+        112
       ],
-      "world_json": "dd18519d21f65f9a",
+      "world_json": "0520e917eb305d8b",
       "port_check": {
         "height_max_err": 1.9539925233402755e-13,
         "index_mismatch": 0,
@@ -1201,16 +1204,16 @@
       "renderer": "torch ray-march on cuda",
       "look": "nasa",
       "seconds": {
-        "load": 21.4,
-        "render": 68.1,
-        "forward": 7.0
+        "load": 19.6,
+        "render": 70.9,
+        "forward": 6.7
       },
-      "distance_m": 31.2,
-      "final_v": 0.0,
+      "distance_m": 27.23,
+      "final_v": 2.771,
       "on_road": false,
       "tracking_error_m": {
-        "mean": 1.801,
-        "max": 9.619
+        "mean": 1.373,
+        "max": 14.188
       },
       "plan_end_first_call": [
         6.7683,
@@ -1222,21 +1225,42 @@
         0.0,
         0.0018
       ],
-      "commands": 91,
+      "commands": 114,
       "finished": false,
-      "stop_reason": "off_road",
+      "stop_reason": "out_of_bounds",
+      "off_road_s": 28.5,
+      "max_dist_from_centreline_m": 25.19,
+      "solid_contact_rows": 0,
       "route_length_m": 930.364,
       "need_m": 946.364,
-      "progress_m": 30.0,
+      "progress_m": -56.0,
       "lap_time_s": null,
       "frames": [
         "frames/djepa_turn_step00_cam_f0.png",
-        "frames/djepa_turn_step64_cam_f0.png",
-        "frames/djepa_turn_step90_cam_f0.png"
+        "frames/djepa_turn_step113_cam_f0.png",
+        "frames/djepa_turn_step64_cam_f0.png"
       ],
       "route_cmd_mode": "turn",
       "output_tag": "djepa_turn",
       "commands_fed": [
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
         [
           0.0,
           0.0,
