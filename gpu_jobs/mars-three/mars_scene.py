@@ -5,11 +5,12 @@ The world is the viewer's own: scripts/mars-world/export.ts runs src/range/world
 the track samples, hazards, spawn poses and dressing props into mars/hellas.json. This file ports, line for line,
 worlds.ts heightAt/projectGeom and plant.ts stepCar/resolveSolids/updateProgress (checked against reference values stored in that
 JSON), and renders camera frames by ray-marching the same height function, with exp2 fog and ACES tone mapping.
-Two looks, as in view.ts (MARS_LOOK env, default "nasa"):
+Looks (MARS_LOOK env, default "nasa"; nasa and classic as in view.ts, lines_v2 is renderer-only):
   nasa    - Perseverance-derived ground (public/assets/ground/mars_{rocky,bedrock}_{diff,nor,rough}: map, normal
             map, roughness; no tint) shaded with the viewer's measured MeshStandardMaterial response
             (mars/viewer_shading.json) + GGX sun specular, and the Navcam sky equirect + horizon band
             (public/assets/sky/) for rays that miss the world, sampled in the viewer's order (sky, then band over it).
+  lines_v2 - nasa, with only the two road edge lines changed (wider, kept visible at range); see LINES_V2.
   classic - public/assets/ground/slabs_diff.jpg + its Mars "rust" shader tint and the gradient sky dome with sun.
 Rendering is plain torch (CUDA if present, else CPU): no OpenGL, EGL or OSMesa needed on Kaggle.
 
@@ -43,7 +44,14 @@ SKY_DIR = ROOT / "public" / "assets" / "sky"
 SHADING_JSON = JOB / "mars" / "viewer_shading.json"
 # view.ts MARS_LOOK_DEFAULT / ?marslook=: "nasa" = Perseverance-derived ground, sky and horizon band (default);
 # "classic" = slabs + rust tint + gradient dome with the procedural sun. MARS_LOOK=classic switches the port back.
+# "lines_v2" = the nasa look with only the road edge lines changed (see LINES_V2); selected like the others: MARS_LOOK=lines_v2.
 LOOK = os.environ.get("MARS_LOOK", "nasa")
+LOOKS = ("nasa", "classic", "lines_v2")
+NASA_LOOKS = ("nasa", "lines_v2")
+# lines_v2 edge lines: 0.30 m wide (real road edge lines are 0.10-0.30 m; nasa/classic are 0.16 m), at least
+# `min_px` rendered pixels wide so a line stays continuous and bright far away instead of thinning below a pixel.
+# Both lines stay at |lateral| = halfWidth - 0.55, the same place as before, plain painted lines, nothing else.
+LINES_V2 = {"width_m": 0.3, "min_px": 2.0}
 # view.ts MARS_NASA, number for number.
 NASA = {
     "terrain": "mars_rocky",  # terrain mesh, tile 7 m
@@ -738,8 +746,9 @@ class Renderer:
         self.torch = torch
         self.world = world
         self.look = look or LOOK
-        if self.look not in ("nasa", "classic"):
-            raise ValueError(f"MARS_LOOK must be nasa or classic, not {self.look!r}")
+        if self.look not in LOOKS:
+            raise ValueError(f"MARS_LOOK must be one of {LOOKS}, not {self.look!r}")
+        self.nasa = self.look in NASA_LOOKS  # lines_v2 is the nasa look with different edge-line paint only
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
         spec = world.spec
         self.horizon = hex_linear(spec["horizon"])
@@ -750,7 +759,7 @@ class Renderer:
         self.fog = spec["fog"]
         self.exposure = spec["exposure"]
         # view.ts setWorld(): scene.fog colour. Classic = world.horizon (linear THREE.Color), nasa = raw display values.
-        self.fog_color = np.asarray(NASA["fog"]) if self.look == "nasa" else self.horizon
+        self.fog_color = np.asarray(NASA["fog"]) if self.nasa else self.horizon
         # view.ts skyAzOffset(): photo azimuth = world atan2(z, x) + offset, so the photo sun sits over world.sun
         self.az_off = NASA["sun_az_photo"] - math.degrees(math.atan2(self.sun_dir[2], self.sun_dir[0]))
         self.res = res
@@ -814,7 +823,7 @@ class Renderer:
         return [self.torch.from_numpy(np.ascontiguousarray(t)).to(self.device) for t in levels]
 
     def _texture(self) -> None:
-        if self.look == "nasa":
+        if self.nasa:
             self._texture_nasa()
             return
         torch = self.torch
@@ -964,7 +973,7 @@ class Renderer:
         sund = torch.tensor(self.sun_dir, device=self.device, dtype=torch.float32)
         sunc = torch.tensor(self.sun_color, device=self.device, dtype=torch.float32)
         sky = ~hit
-        if sky.any() and self.look == "nasa":
+        if sky.any() and self.nasa:
             color[sky] = self._sky_nasa(d[sky]).clamp(0, 1)
         elif sky.any():
             ds = d[sky]
@@ -993,7 +1002,8 @@ class Renderer:
                 lat = self._bilinear(self.L, x, z)
                 shade = self._bilinear(self.S, x, z)
                 footprint = th[terr] / min(cam.fx, cam.fy) / (dh[terr] * nrm).sum(1).abs().clamp(min=0.12)
-                if self.look == "nasa":
+                cos_geo = (dh[terr] * nrm).sum(1).abs()  # geometric normal; lines_v2 footprint (no 0.12 clamp)
+                if self.nasa:
                     alb, nrm, rgh = self._ground_nasa(x, z, lat, footprint, nrm)
                     alb = alb * shade[:, None]
                     rough[terr] = rgh
@@ -1004,7 +1014,28 @@ class Renderer:
                 # view.ts offsetStrip: painted edge lines at |lat| = halfWidth - 0.55, 0.16 m wide, colour 0xe6e0d6
                 paint = torch.tensor(hex_linear("#e6e0d6"), device=self.device, dtype=torch.float32)
                 edge = (lat.abs() - (self.world.half - 0.55)).abs()
-                cover = ((0.08 + footprint * 0.5 - edge) / footprint.clamp(min=1e-3)).clamp(0, 1)
+                if self.look == "lines_v2":
+                    # Box-filtered coverage of the pixel footprint across the line. The footprint is an ellipse on the
+                    # ground: minor axis = ray length / focal length, major axis = minor / cos(grazing angle) along
+                    # the ray's ground direction (unclamped). Its extent along the lateral direction (gradient of
+                    # the lateral field) is what the line is sampled over. A minimum apparent width keeps the line
+                    # >= 2 px wide at range (also where it runs across the image).
+                    ddl = 0.5
+                    glx = self._bilinear(self.L, x + ddl, z) - self._bilinear(self.L, x - ddl, z)
+                    glz = self._bilinear(self.L, x, z + ddl) - self._bilinear(self.L, x, z - ddl)
+                    gln = torch.sqrt(glx * glx + glz * glz).clamp(min=1e-6)
+                    rh = dh[terr][:, [0, 2]]
+                    rh = rh / rh.norm(dim=1, keepdim=True).clamp(min=1e-6)
+                    c = ((glx * rh[:, 0] + glz * rh[:, 1]) / gln).abs().clamp(0, 1)
+                    minor = (th[terr] / min(cam.fx, cam.fy)).clamp(min=1e-4)
+                    major = minor / cos_geo.clamp(min=0.01)
+                    fpl = torch.sqrt((major * c) ** 2 + (minor * torch.sqrt(1 - c * c)) ** 2).clamp(min=1e-4)
+                    half_w = 0.5 * torch.maximum(torch.full_like(fpl, LINES_V2["width_m"]), LINES_V2["min_px"] * fpl)
+                    lo = torch.maximum(edge - 0.5 * fpl, -half_w)
+                    hi = torch.minimum(edge + 0.5 * fpl, half_w)
+                    cover = ((hi - lo) / fpl).clamp(0, 1)
+                else:
+                    cover = ((0.08 + footprint * 0.5 - edge) / footprint.clamp(min=1e-3)).clamp(0, 1)
                 alb = alb * (1 - cover[:, None]) + paint * cover[:, None]
                 albedo[terr] = alb
                 normal[terr] = nrm
@@ -1017,7 +1048,7 @@ class Renderer:
             hemi_gnd = torch.tensor(hex_linear("#9a4528"), device=self.device, dtype=torch.float32)
             wsky = (0.5 * normal[:, 1] + 0.5)[:, None]
             hemi = (hemi_gnd * (1 - wsky) + hemi_sky * wsky) * 0.55
-            if self.look == "nasa":
+            if self.nasa:
                 radiance = self._shade_nasa(albedo, normal, rough, -dh, sund, sunc, hemi)
             else:  # classic: unchanged legacy approximation, so classic frames match main bit for bit
                 irr = sunc * (5.2 * ndl)[:, None] + hemi + 0.45 * math.pi  # room environment as a flat ambient
