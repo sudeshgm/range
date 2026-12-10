@@ -3862,6 +3862,233 @@
           0.0
         ]
       ]
+    },
+    "law_turn": {
+      "state": "loaded",
+      "mode": "mars",
+      "weights_matched": "368/368",
+      "checkpoint_bytes": 475149415,
+      "checkpoint_sha256": "7fa120f10368ad239b17942595d2da410e3928c164c497b3c8a481c6a953a35c",
+      "params": 38332728,
+      "config": "projects/configs/law/default.py",
+      "ckpt_epoch": 12,
+      "ckpt_iter": 42204,
+      "ckpt_exp": "default_one_layer_dropout_0.1.py",
+      "stubbed_modules": [
+        "casadi",
+        "lyft_dataset_sdk",
+        "mmcv.ops.iou3d_det.iou3d_cuda",
+        "mmcv.ops.roiaware_pool3d.roiaware_pool3d_ext",
+        "nuscenes",
+        "terminaltables",
+        "trimesh",
+        "turbojpeg",
+        "yapf"
+      ],
+      "aliases": [
+        "mmcv.cnn",
+        "mmcv.runner",
+        "mmengine.*",
+        "mmdet.*",
+        "mmdet3d.*"
+      ],
+      "checkpoint": "LAW.pth",
+      "repo_sha": "b2f6a784247072923c477ab92324d3aa5a9759bf",
+      "lib_repo": "https://github.com/Thinklab-SJTU/Bench2DriveZoo.git",
+      "lib_sha": "498c1f799dd90faf840dedb3f0d3234ec2e567db",
+      "device": "cuda fp32",
+      "queue": 1,
+      "inputs": "6 cameras + camera calibration + 3-way command (no ego status, no target point)",
+      "plan": "cur_waypoint[command].cumsum (planning head only); heading derived_tangent",
+      "command_map": "navsim right->Right, left->Left, straight/unknown->Straight",
+      "same_start": true,
+      "spawn": {
+        "x": 178.474026533677,
+        "z": 31.3546775166942,
+        "yaw": 2.79277915718687,
+        "h": 0.205683066444481,
+        "s": 32.0
+      },
+      "call0_command": [
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "input": "rendered Hellas frames (cam_f0 640x360, cam_r0 640x360, cam_l0 640x360, cam_b0 640x360, cam_l2 640x360, cam_r2 640x360), ego status from the simulated plant, route command",
+      "control": "hold the model's 3 s plan, track it per 0.5 s row through the inverted plant, call again every 6 rows",
+      "steps": 88,
+      "dt": 0.5,
+      "plan_hold_rows": 6,
+      "model_calls": 15,
+      "model_call_steps": [
+        0,
+        6,
+        12,
+        18,
+        24,
+        30,
+        36,
+        42,
+        48,
+        54,
+        60,
+        66,
+        72,
+        78,
+        84
+      ],
+      "world_json": "5c38ca0ee783666b",
+      "port_check": {
+        "height_max_err": 1.9539925233402755e-13,
+        "index_mismatch": 0,
+        "plant_max_err": 2.842170943040401e-14
+      },
+      "renderer": "torch ray-march on cuda",
+      "look": "nasa",
+      "seconds": {
+        "load": 16.4,
+        "render": 193.2,
+        "forward": 3.8
+      },
+      "distance_m": 15.44,
+      "final_v": 0.0,
+      "on_road": false,
+      "tracking_error_m": {
+        "mean": 2.797,
+        "max": 7.09
+      },
+      "plan_end_first_call": [
+        6.6644,
+        -1.9795,
+        -0.5859
+      ],
+      "command": [
+        1.0,
+        1.0,
+        0.0
+      ],
+      "commands": 88,
+      "finished": false,
+      "stop_reason": "off_road",
+      "route_length_m": 930.364,
+      "need_m": 946.364,
+      "progress_m": 14.0,
+      "lap_time_s": null,
+      "frames": [
+        "frames/law_turn_step00_cam_b0.png",
+        "frames/law_turn_step00_cam_f0.png",
+        "frames/law_turn_step00_cam_l0.png",
+        "frames/law_turn_step00_cam_l2.png",
+        "frames/law_turn_step00_cam_r0.png",
+        "frames/law_turn_step00_cam_r2.png",
+        "frames/law_turn_step48_cam_b0.png",
+        "frames/law_turn_step48_cam_f0.png",
+        "frames/law_turn_step48_cam_l0.png",
+        "frames/law_turn_step48_cam_l2.png",
+        "frames/law_turn_step48_cam_r0.png",
+        "frames/law_turn_step48_cam_r2.png",
+        "frames/law_turn_step87_cam_b0.png",
+        "frames/law_turn_step87_cam_f0.png",
+        "frames/law_turn_step87_cam_l0.png",
+        "frames/law_turn_step87_cam_l2.png",
+        "frames/law_turn_step87_cam_r0.png",
+        "frames/law_turn_step87_cam_r2.png"
+      ],
+      "route_cmd_mode": "turn",
+      "output_tag": "law_turn",
+      "commands_fed": [
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ]
+      ]
     }
   },
   "rover": "ltf",
