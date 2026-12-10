@@ -2891,10 +2891,10 @@
       ],
       "input": "rendered Hellas frames (cam_l0 544x512, cam_f0 960x512, cam_r0 544x512), ego status from the simulated plant, route command",
       "control": "hold the model's 4 s plan, track it per 0.5 s row through the inverted plant, call again every 8 rows",
-      "steps": 119,
+      "steps": 72,
       "dt": 0.5,
       "plan_hold_rows": 8,
-      "model_calls": 15,
+      "model_calls": 9,
       "model_call_steps": [
         0,
         8,
@@ -2904,15 +2904,9 @@
         40,
         48,
         56,
-        64,
-        72,
-        80,
-        88,
-        96,
-        104,
-        112
+        64
       ],
-      "world_json": "5c38ca0ee783666b",
+      "world_json": "0520e917eb305d8b",
       "port_check": {
         "height_max_err": 1.9539925233402755e-13,
         "index_mismatch": 0,
@@ -2921,16 +2915,16 @@
       "renderer": "torch ray-march on cuda",
       "look": "nasa",
       "seconds": {
-        "load": 3.6,
-        "render": 111.5,
-        "forward": 19.0
+        "load": 11.9,
+        "render": 68.8,
+        "forward": 16.0
       },
-      "distance_m": 71.49,
-      "final_v": 0.0,
+      "distance_m": 72.05,
+      "final_v": 2.834,
       "on_road": false,
       "tracking_error_m": {
-        "mean": 2.048,
-        "max": 8.396
+        "mean": 1.813,
+        "max": 7.509
       },
       "plan_end_first_call": [
         7.583,
@@ -2942,9 +2936,12 @@
         0.3115,
         0.0
       ],
-      "commands": 119,
+      "commands": 72,
       "finished": false,
-      "stop_reason": "off_road",
+      "stop_reason": "out_of_bounds",
+      "off_road_s": 6.5,
+      "max_dist_from_centreline_m": 26.17,
+      "solid_contact_rows": 0,
       "route_length_m": 930.364,
       "need_m": 946.364,
       "progress_m": 76.0,
@@ -2953,52 +2950,16 @@
         "frames/gtrs_dense_turn_step00_cam_f0.png",
         "frames/gtrs_dense_turn_step00_cam_l0.png",
         "frames/gtrs_dense_turn_step00_cam_r0.png",
-        "frames/gtrs_dense_turn_step118_cam_f0.png",
-        "frames/gtrs_dense_turn_step118_cam_l0.png",
-        "frames/gtrs_dense_turn_step118_cam_r0.png",
         "frames/gtrs_dense_turn_step64_cam_f0.png",
         "frames/gtrs_dense_turn_step64_cam_l0.png",
-        "frames/gtrs_dense_turn_step64_cam_r0.png"
+        "frames/gtrs_dense_turn_step64_cam_r0.png",
+        "frames/gtrs_dense_turn_step71_cam_f0.png",
+        "frames/gtrs_dense_turn_step71_cam_l0.png",
+        "frames/gtrs_dense_turn_step71_cam_r0.png"
       ],
       "route_cmd_mode": "turn",
       "output_tag": "gtrs_dense_turn",
       "commands_fed": [
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
         [
           0.0,
           0.0,
