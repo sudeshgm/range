@@ -38,7 +38,7 @@ async function ready(timeoutMs = 60000) {
   const t0 = performance.now();
   while (performance.now() - t0 < timeoutMs) {
     const assets = (window as unknown as { __assets?: { rock: boolean } }).__assets;
-    if (view.isDressed() && assets?.rock) return true;
+    if (view.isDressed() && assets?.rock && v.pebbleGeo && v.hillGeo) return true;
     await new Promise((r) => setTimeout(r, 200));
   }
   return false;
@@ -74,7 +74,25 @@ function shoot(c: Case) {
   return view.renderer.domElement.toDataURL("image/png");
 }
 
-Object.assign(window, { parity: { ready, shoot, look: view.marsLook } });
+/** World positions + scales of the instanced far hills ("photo-hill"), for aiming cameras at them. */
+function hills() {
+  const out: number[][] = [];
+  v.stage.traverse((o: any) => {
+    if (o.name !== "photo-hill" || !o.isInstancedMesh) return;
+    const m = new THREE.Matrix4();
+    const p = new THREE.Vector3();
+    const sc = new THREE.Vector3();
+    const q = new THREE.Quaternion();
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, m);
+      m.decompose(p, q, sc);
+      out.push([p.x, p.y, p.z, sc.x, sc.y, sc.z]);
+    }
+  });
+  return out;
+}
+
+Object.assign(window, { parity: { ready, shoot, hills, look: view.marsLook } });
 
 /**
  * Lighting probe: a flat white MeshStandardMaterial plane under exactly one of the Hellas lights (env / hemi / sun),

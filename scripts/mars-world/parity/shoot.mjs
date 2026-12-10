@@ -24,6 +24,7 @@ try {
   await page.waitForFunction(() => window.parity, null, { timeout: 120000 });
   const ok = await page.evaluate(() => window.parity.ready());
   console.log("dressed", ok, "look", await page.evaluate(() => window.parity.look));
+  writeFileSync(`${out}/hills.json`, JSON.stringify(await page.evaluate(() => window.parity.hills())));
   for (const c of cases) {
     const url = await page.evaluate((cc) => window.parity.shoot(cc), c);
     writeFileSync(`${out}/view_${c.name}.png`, Buffer.from(url.split(",")[1], "base64"));

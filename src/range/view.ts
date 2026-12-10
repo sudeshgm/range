@@ -43,6 +43,96 @@ function readMarsLook(): MarsLook {
   return MARS_LOOK_DEFAULT;
 }
 
+/**
+ * The horizon band photo (mars_horizon.jpg) is a stitch of Navcam frames. Below the skyline each frame keeps its own
+ * exposure and vignette, so the hill face shows hard vertical seams and flat dark steps (worst where the terrain edge
+ * sits below the horizon: chase and overview cameras). Viewer only: under the skyline (from 10 px below the crest, full
+ * strength from 60 px) the colour is replaced by a wide horizontal blur of itself, so the seams become soft gradients;
+ * the skyline and the first rows under it are untouched. The headless renderer (mars_scene.py) keeps the raw photo.
+ * Returns null (caller keeps the raw texture) if the pixels cannot be read.
+ */
+function softenBandSeams(color: THREE.Texture, alpha: THREE.Texture): THREE.Texture | null {
+  try {
+    const ci = color.image as CanvasImageSource & { width: number; height: number };
+    const ai = alpha.image as CanvasImageSource & { width: number; height: number };
+    const W = ci.width;
+    const H = ci.height;
+    if (!W || !H || ai.width !== W || ai.height !== H) return null;
+    const read = (img: CanvasImageSource) => {
+      const c = document.createElement("canvas");
+      c.width = W;
+      c.height = H;
+      const g = c.getContext("2d", { willReadFrequently: true })!;
+      g.drawImage(img, 0, 0);
+      return { c, g, d: g.getImageData(0, 0, W, H) };
+    };
+    const col = read(ci);
+    const alp = read(ai).d.data;
+    // alpha-weighted horizontal box blur, circular in x, two passes of radius R (separable sliding sums)
+    const R = 48;
+    const rgb = new Float32Array(W * H * 3);
+    const wgt = new Float32Array(W * H);
+    for (let i = 0; i < W * H; i++) {
+      const a = alp[i * 4]! / 255;
+      wgt[i] = a;
+      rgb[i * 3] = col.d.data[i * 4]! * a;
+      rgb[i * 3 + 1] = col.d.data[i * 4 + 1]! * a;
+      rgb[i * 3 + 2] = col.d.data[i * 4 + 2]! * a;
+    }
+    const pass = (src: Float32Array, n: number) => {
+      const dst = new Float32Array(src.length);
+      const k = 1 / (2 * R + 1);
+      for (let y = 0; y < H; y++) {
+        for (let ch = 0; ch < n; ch++) {
+          let sum = 0;
+          for (let x = -R; x <= R; x++) sum += src[(y * W + ((x + W) % W)) * n + ch]!;
+          for (let x = 0; x < W; x++) {
+            dst[(y * W + x) * n + ch] = sum * k;
+            sum += src[(y * W + ((x + R + 1) % W)) * n + ch]! - src[(y * W + ((x - R + W) % W)) * n + ch]!;
+          }
+        }
+      }
+      return dst;
+    };
+    const brgb = pass(pass(rgb, 3), 3);
+    const bw = pass(pass(wgt, 1), 1);
+    const out = col.d;
+    for (let x = 0; x < W; x++) {
+      let crest = -1;
+      for (let y = 0; y < H; y++) {
+        if (alp[(y * W + x) * 4]! > 128) {
+          crest = y;
+          break;
+        }
+      }
+      if (crest < 0) continue;
+      for (let y = crest + 10; y < H; y++) {
+        const i = y * W + x;
+        const t = Math.min(1, (y - crest - 10) / 50);
+        const w = t * t * (3 - 2 * t);
+        const b = bw[i]!;
+        if (b < 0.05) continue;
+        for (let ch = 0; ch < 3; ch++) {
+          const blurred = brgb[i * 3 + ch]! / b;
+          out.data[i * 4 + ch] = out.data[i * 4 + ch]! * (1 - w) + blurred * w;
+        }
+      }
+    }
+    col.g.putImageData(out, 0, 0);
+    const tex = new THREE.CanvasTexture(col.c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    return tex;
+  } catch (err) {
+    console.warn("mars horizon seam softening skipped", err);
+    return null;
+  }
+}
+
 /** Photo azimuth = world atan2(z, x) + this offset (degrees), so the sky photo's sun sits over world.sun. */
 function skyAzOffset(world: World) {
   return MARS_NASA.sunAzPhoto - (Math.atan2(world.sun[2], world.sun[0]) * 180) / Math.PI;
@@ -1137,7 +1227,7 @@ export class CourseView {
         if (this.dome !== dome) return;
         domeMat.uniforms.skyMap.value = sky;
         domeMat.uniforms.useSky.value = 1;
-        mat.uniforms.bandMap.value = hills;
+        mat.uniforms.bandMap.value = softenBandSeams(hills, hillsA) ?? hills;
         mat.uniforms.bandAlpha.value = hillsA;
         mat.uniforms.ready.value = 1;
         this.skyReady = true;
