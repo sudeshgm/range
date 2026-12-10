@@ -1740,24 +1740,19 @@
       ],
       "input": "rendered Hellas frames (cam_l0 272x256, cam_f0 480x256, cam_r0 272x256), ego status from the simulated plant, route command",
       "control": "hold the model's 4 s plan, track it per 0.5 s row through the inverted plant, call again every 8 rows",
-      "steps": 87,
+      "steps": 42,
       "dt": 0.5,
       "plan_hold_rows": 8,
-      "model_calls": 11,
+      "model_calls": 6,
       "model_call_steps": [
         0,
         8,
         16,
         24,
         32,
-        40,
-        48,
-        56,
-        64,
-        72,
-        80
+        40
       ],
-      "world_json": "dd18519d21f65f9a",
+      "world_json": "0520e917eb305d8b",
       "port_check": {
         "height_max_err": 1.9539925233402755e-13,
         "index_mismatch": 0,
@@ -1766,15 +1761,15 @@
       "renderer": "torch ray-march on cuda",
       "look": "nasa",
       "seconds": {
-        "load": 13.4,
-        "render": 78.0,
-        "forward": 8.3
+        "load": 11.3,
+        "render": 47.3,
+        "forward": 4.9
       },
-      "distance_m": 30.97,
-      "final_v": 0.0,
+      "distance_m": 42.37,
+      "final_v": 2.656,
       "on_road": false,
       "tracking_error_m": {
-        "mean": 1.387,
+        "mean": 0.941,
         "max": 5.504
       },
       "plan_end_first_call": [
@@ -1787,57 +1782,27 @@
         0.0,
         0.0909
       ],
-      "commands": 87,
+      "commands": 42,
       "finished": false,
-      "stop_reason": "off_road",
+      "stop_reason": "out_of_bounds",
+      "off_road_s": 7.5,
+      "max_dist_from_centreline_m": 26.22,
+      "solid_contact_rows": 0,
       "route_length_m": 930.364,
       "need_m": 946.364,
-      "progress_m": 30.0,
+      "progress_m": 32.0,
       "lap_time_s": null,
       "frames": [
         "frames/ltf_turn_step00_cam_f0.png",
         "frames/ltf_turn_step00_cam_l0.png",
         "frames/ltf_turn_step00_cam_r0.png",
-        "frames/ltf_turn_step64_cam_f0.png",
-        "frames/ltf_turn_step64_cam_l0.png",
-        "frames/ltf_turn_step64_cam_r0.png",
-        "frames/ltf_turn_step86_cam_f0.png",
-        "frames/ltf_turn_step86_cam_l0.png",
-        "frames/ltf_turn_step86_cam_r0.png"
+        "frames/ltf_turn_step41_cam_f0.png",
+        "frames/ltf_turn_step41_cam_l0.png",
+        "frames/ltf_turn_step41_cam_r0.png"
       ],
       "route_cmd_mode": "turn",
       "output_tag": "ltf_turn",
       "commands_fed": [
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
         [
           0.0,
           0.0,
