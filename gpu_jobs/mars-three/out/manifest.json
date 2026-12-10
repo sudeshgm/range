@@ -2980,10 +2980,10 @@
       ],
       "input": "rendered Hellas frames (cam_f0 1600x900, cam_r0 1600x900, cam_l0 1600x900, cam_b0 1600x900, cam_l2 1600x900, cam_r2 1600x900), ego status from the simulated plant, route command",
       "control": "hold the model's 3 s plan, track it per 0.5 s row through the inverted plant, call again every 6 rows",
-      "steps": 81,
+      "steps": 48,
       "dt": 0.5,
       "plan_hold_rows": 6,
-      "model_calls": 14,
+      "model_calls": 8,
       "model_call_steps": [
         0,
         6,
@@ -2992,15 +2992,9 @@
         24,
         30,
         36,
-        42,
-        48,
-        54,
-        60,
-        66,
-        72,
-        78
+        42
       ],
-      "world_json": "5c38ca0ee783666b",
+      "world_json": "0520e917eb305d8b",
       "port_check": {
         "height_max_err": 1.9539925233402755e-13,
         "index_mismatch": 0,
@@ -3009,16 +3003,16 @@
       "renderer": "torch ray-march on cuda",
       "look": "nasa",
       "seconds": {
-        "load": 45.8,
-        "render": 573.7,
-        "forward": 172.0
+        "load": 52.4,
+        "render": 329.5,
+        "forward": 108.0
       },
-      "distance_m": 28.74,
-      "final_v": 0.0,
+      "distance_m": 66.33,
+      "final_v": 3.647,
       "on_road": false,
       "tracking_error_m": {
-        "mean": 3.555,
-        "max": 13.924
+        "mean": 5.988,
+        "max": 13.711
       },
       "plan_end_first_call": [
         5.613,
@@ -3030,12 +3024,15 @@
         1.0,
         0.0
       ],
-      "commands": 81,
+      "commands": 48,
       "finished": false,
-      "stop_reason": "off_road",
+      "stop_reason": "out_of_bounds",
+      "off_road_s": 13.5,
+      "max_dist_from_centreline_m": 25.75,
+      "solid_contact_rows": 0,
       "route_length_m": 930.364,
       "need_m": 946.364,
-      "progress_m": 28.0,
+      "progress_m": 36.0,
       "lap_time_s": null,
       "frames": [
         "frames/uniad_turn_step00_cam_b0.png",
@@ -3044,58 +3041,16 @@
         "frames/uniad_turn_step00_cam_l2.png",
         "frames/uniad_turn_step00_cam_r0.png",
         "frames/uniad_turn_step00_cam_r2.png",
-        "frames/uniad_turn_step48_cam_b0.png",
-        "frames/uniad_turn_step48_cam_f0.png",
-        "frames/uniad_turn_step48_cam_l0.png",
-        "frames/uniad_turn_step48_cam_l2.png",
-        "frames/uniad_turn_step48_cam_r0.png",
-        "frames/uniad_turn_step48_cam_r2.png",
-        "frames/uniad_turn_step80_cam_b0.png",
-        "frames/uniad_turn_step80_cam_f0.png",
-        "frames/uniad_turn_step80_cam_l0.png",
-        "frames/uniad_turn_step80_cam_l2.png",
-        "frames/uniad_turn_step80_cam_r0.png",
-        "frames/uniad_turn_step80_cam_r2.png"
+        "frames/uniad_turn_step47_cam_b0.png",
+        "frames/uniad_turn_step47_cam_f0.png",
+        "frames/uniad_turn_step47_cam_l0.png",
+        "frames/uniad_turn_step47_cam_l2.png",
+        "frames/uniad_turn_step47_cam_r0.png",
+        "frames/uniad_turn_step47_cam_r2.png"
       ],
       "route_cmd_mode": "turn",
       "output_tag": "uniad_turn",
       "commands_fed": [
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
         [
           0.0,
           0.0,
