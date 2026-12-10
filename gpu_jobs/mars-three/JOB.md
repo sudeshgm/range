@@ -249,6 +249,53 @@ vocabulary is the repo's `traj_final/16384.npy` (digest checked), and the adapte
 different checkpoint. CPU: real checkpoint loads, deterministic forward on a rendered RIGHT-command spawn (test_gtrs_dense.py,
 GTRS_DENSE_CPU_FORWARD=1, 76 s, ~9 GB RAM). No GPU run yet.
 
+## GTRS-Aug (NVlabs GTRS, camera only) - ready for GPU sanity
+
+```bash
+ROVER=gtrs_aug bash gpu_jobs/mars-three/download_weights.sh   # Zzxxxxxxxx/gtrs gtrs_aug_vov.ckpt (692,722,574 B), sha256 c1c433be... checked
+MODE=sanity ROVER=gtrs_aug python3 gpu_jobs/mars-three/infer.py
+ROUTE_CMD=turn MODE=mars STEPS=finish SAME_START=1 ROVER=gtrs_aug python3 gpu_jobs/mars-three/infer.py
+# optional, after the first run: the other half / the refined plan
+GTRS_AUG_WEIGHTS=student MODE=sanity ROVER=gtrs_aug python3 gpu_jobs/mars-three/infer.py
+GTRS_AUG_PLAN=final MODE=sanity ROVER=gtrs_aug python3 gpu_jobs/mars-three/infer.py
+```
+
+Same NVlabs/GTRS commit (92a740de) as hydra_mdp / gtrs_dense. Not downloaded on the CPU box: the checkpoint's zip index was
+read over HTTP Range (`ckpt_shapes/remote_ckpt.py`, committed index `ckpt_shapes/gtrs_aug_vov.json`): 1692 tensors =
+`agent.model.student.model.*` (846) + `agent.model.teacher.model.*` (846), identical names and shapes; the model built from the
+repo code (`HydraModel`, 8192-vocabulary, refinement decoder on) has exactly those 846 names and shapes (test_gtrs_aug.py).
+Student or teacher? "Student only" does not match the code: the official inference config is `agent.config.inference.model=teacher`
+(docs/gtrs_inference.md, `AugMetaArch.forward` runs `self.teacher.model` outside training) and both halves are fed the same clean
+`ori_teacher` image. Default here = teacher; `GTRS_AUG_WEIGHTS=student` loads the student. One half (846) is loaded strictly,
+the other is ignored. The adapter checks size (692,722,574 B) and sha256 before loading and logs both.
+Inputs: the 3-camera 2048x512 stitch (n_camera=3, ToTensor only) = hydra_mdp's, and status = command(4) + velocity(2) +
+acceleration(2). No LiDAR, no target / goal / route point, nothing from the centreline. Plan = first-stage vocabulary argmax (40 x
+0.1 s; the repo's documented navhard setting `use_first_stage_traj_in_infer=true`), `GTRS_AUG_PLAN=final` = refined `final_traj`;
+both computed every call, their end-point gap is logged. Not used: the diffusion-policy candidates (`combined_inference`, which the
+published GTRS-Aug numbers use); `DP_PREDS` is removed from the environment so the vocabulary alone is scored (the repo's documented
+no-DP variant). Python 3.13: the repo's config dataclasses use a mutable default that 3.11+ rejects; imported with
+`unsafe_hash=True` for that module only (values unchanged). scikit-learn is stubbed if missing (KMeans, unused).
+
+## GTRS-DP (NVlabs GTRS diffusion policy, camera only) - ready for GPU sanity
+
+```bash
+ROVER=gtrs_dp bash gpu_jobs/mars-three/download_weights.sh   # Zzxxxxxxxx/gtrs gtrs_dp.ckpt (1,390,685,430 B, incl. optimizer state), sha256 c24aadb0... checked
+MODE=sanity ROVER=gtrs_dp python3 gpu_jobs/mars-three/infer.py
+ROUTE_CMD=turn MODE=mars STEPS=finish SAME_START=1 ROVER=gtrs_dp python3 gpu_jobs/mars-three/infer.py
+GTRS_DP_SELECT=medoid ROUTE_CMD=turn MODE=mars STEPS=finish SAME_START=1 ROVER=gtrs_dp python3 gpu_jobs/mars-three/infer.py   # optional, not official
+```
+
+Needs `diffusers` (DDPMScheduler); the adapter installs `diffusers==0.35.2 --no-deps` into `cache/dpdeps` if it is missing. Index
+read over HTTP Range (`ckpt_shapes/gtrs_dp.json`): 777 tensors, all `agent.model.*`; the repo-built `DPModel` matches 777/777 names and
+shapes (test_gtrs_dp.py). Fairness check on the code: `get_sensor_config` has `lidar_pc=[]`; the model reads `camera_feature`,
+`camera_feature_back` and `status_feature` only; no target / goal / route point, no LiDAR. NOTE it uses the REAR cameras too
+(`use_back_view: True`, stitch l2 | b0 | r2): the rig gains `cam_l2` / `cam_r2` (private_test_e2e medians, mini agrees to <= 3 mm /
+0.13 deg), so this rover renders six cameras per step (front 2048x512 + rear 2048x512). Output: 100 DDPM proposals x 8 poses x 0.5 s;
+the repo's standalone "Diffusion Policy" step keeps `proposals[0]` (README: "one is randomly selected", navhard EPDMS 25.6) = default
+`GTRS_DP_SELECT=first`. Noise is seeded (`GTRS_DP_SEED`, default 0, + the call index; `GTRS_DP_SEED_FIXED=1` = one fixed draw) so a lap is
+reproducible, but each call is a fresh sample. Expect a jittery policy: the log carries the 100-proposal end-point std and mean. In the
+full GTRS pipeline a scorer (GTRS-Aug / Dense) ranks the proposals; that combination is not built here.
+
 ## EgoStatusMLP (NAVSIM blind baseline)
 
 ```bash
@@ -496,7 +543,7 @@ at 1600x900 per call. Like ltf, uniad has no baked hellas.json slot and starts 1
 
 ## Turn-lap results (ROUTE_CMD=turn, same start, Mars finish; as of 2026-12-10; `public/traces/hellas-laps.json`)
 
-Along-route progress in metres (need_m 946.364). All stopped off_road (ipad_turn: off_road).
+Along-route progress in metres (need_m 946.364). All stopped off_road unless marked stuck.
 
 | rover | turn-lap progress_m |
 |---|---|
@@ -508,5 +555,9 @@ Along-route progress in metres (need_m 946.364). All stopped off_road (ipad_turn
 | uniad | 28 |
 | ipad | 26 |
 | vad | 22 |
+| gtrs_dense (camera only) | 76 (off_road) |
+| drivor | 44 (stuck) |
+| ego_mlp (blind) | 22 (stuck) |
+| prix | 22 (off_road) |
 
 Skipped: DiffusionDrive and GoalFlow (need LiDAR), TCP (CARLA target point, unfair), WoTE (needs LiDAR, not attempted).

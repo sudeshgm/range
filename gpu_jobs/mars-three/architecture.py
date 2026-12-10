@@ -102,17 +102,18 @@ ARCH: dict[str, Arch] = {
                           "PDM sub-score head; ego_status[:, -1] only, current frame only (code); the checkpoint here is "
                           "the navtrain-only one",
                    source="DrivoR arXiv 2601.05083; valeoai/DrivoR @fc6e5aa (code)"),
-    "gtrs_aug": Arch("navsim_navtrain", "vocabulary scoring", "V2-99 VoVNet (student; the checkpoint also holds a teacher)",
-                     "no", "no", state="queued",
-                     detail="GTRS-Aug: vocabulary scoring trained with sensor-rotation augmentation and a teacher; "
-                            "inference = student only",
-                     unverified=("bev", "temporal"),
-                     source="GTRS arXiv 2506.06664 (paper); checkpoint tensor names read over HTTP Range"),
-    "gtrs_dp": Arch("navsim_navtrain", "diffusion", "V2-99 VoVNet + BEV queries", "yes", "no", state="queued",
-                    detail="GTRS-DP: diffusion policy with BEV queries and a fusion encoder (`_backbone.bev_queries` in "
-                           "the checkpoint)",
-                    unverified=("temporal",),
-                    source="GTRS arXiv 2506.06664 (paper); checkpoint tensor names read over HTTP Range"),
+    "gtrs_aug": Arch("navsim_navtrain", "vocabulary scoring", "V2-99 VoVNet (DD3D-pretrained init)", "no", "no",
+                     detail="GTRS-Aug: Hydra-style 8192-trajectory vocabulary scoring trained as a DINO student / EMA "
+                            "teacher with rotated and photometrically augmented views, plus a top-256 offset-refinement "
+                            "decoder; the checkpoint holds both halves (846 tensors each); official inference uses the "
+                            "teacher and the first-stage trajectory (docs/gtrs_inference.md); camera tokens "
+                            "average-pooled (no BEV grid), current frame",
+                     source="GTRS arXiv 2506.06664; NVlabs/GTRS @92a740de navsim/agents/gtrs_aug (code)"),
+    "gtrs_dp": Arch("navsim_navtrain", "diffusion", "V2-99 VoVNet (DD3D-pretrained init)", "yes", "no",
+                    detail="GTRS-DP: front + rear (l2|b0|r2) 16x64 image tokens + 8x8 learned BEV queries -> 3-layer "
+                           "fusion encoder -> 64 BEV tokens + status; 5-layer DDPM decoder samples 100 proposals "
+                           "(8 x 0.5 s); standalone pick = proposals[0]; single frame (use_temporal_bev_kv false)",
+                    source="GTRS arXiv 2506.06664; NVlabs/GTRS @92a740de navsim/agents/dp (code)"),
     # ---------------------------------------------------------------- nuScenes
     "vad": Arch("nuscenes", "modular perception + planning", "ResNet-50", "yes", "yes",
                 detail="vectorized map + agent queries over a BEV, plans one trajectory per command; 4 keyframes",

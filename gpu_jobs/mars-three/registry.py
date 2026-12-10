@@ -6,7 +6,7 @@ Every per-rover fact the job used to hard-code in several files lives here:
   route-command kind and plan layout, and the MODE=single input text.
 infer.py, mars_scene.py, adapters/ and download_weights.sh read it. A new model is a new entry plus an adapter.
 
-  python3 gpu_jobs/mars-three/registry.py names              # djepa ipad sgdrive ltf recogdrive hydra_mdp diffusiondrive tcp vad uniad gtrs_dense ego_mlp prix drivor
+  python3 gpu_jobs/mars-three/registry.py names              # djepa ipad sgdrive ltf recogdrive hydra_mdp diffusiondrive tcp vad uniad gtrs_dense ego_mlp prix drivor gtrs_aug gtrs_dp
   python3 gpu_jobs/mars-three/registry.py expect ROVER|all    # weight paths that must exist (relative to cache/weights)
   python3 gpu_jobs/mars-three/registry.py known               # path<TAB>sha256 of every pinned digest
   python3 gpu_jobs/mars-three/registry.py fetch ROVER|all     # one download line per weight source (see download_weights.sh)
@@ -62,6 +62,10 @@ NAVSIM_RIG = {
     "cam_l0": (1.641, 0.146, 1.521, 54.90, 0.84),
     "cam_r0": (1.626, -0.162, 1.525, -55.46, 0.41),
     "cam_b0": (-0.487, 0.012, 1.478, 179.79, 0.04),
+    # Back-left / back-right (GTRS-DP's rear stitch l2 | b0 | r2). Same private_test_e2e medians over the 8000 frames
+    # (mini, 64 logs, agrees to <=3 mm and <=0.1 deg on position/yaw, 0.13 deg on pitch); intrinsics identical to the rest.
+    "cam_l2": (-0.486, 0.543, 1.387, 140.86, 0.87),
+    "cam_r2": (-0.497, -0.514, 1.391, -141.31, 0.93),
 }
 # Height of the ego origin (rear-axle centre) above the ground. Not in the metadata directly: estimated as minus the
 # median bottom z of annotated vehicle boxes within 20 m (gt_boxes z - h/2, mini split, n=29425): -0.348 m
@@ -506,6 +510,52 @@ ROVERS: dict[str, RoverSpec] = {
         cams=tuple(navsim_rig_cam(n, 1148, 672) for n in ("cam_f0", "cam_b0", "cam_l0", "cam_r0")),
         history_frames=1,  # ego_status[:, -1] and cameras[-1] only (full_history_status false)
         spawn_back=16.0,
+    ),
+    # GTRS-Aug (NVlabs/GTRS, the same pinned commit as hydra_mdp / gtrs_dense; arXiv 2506.06659 DriveSuprim family): the
+    # same `HydraModel` family but the DINO-style student / EMA-teacher release gtrs_aug_vov.ckpt (HF Zzxxxxxxxx/gtrs
+    # revision ee629749, 692,722,574 B). 8192-trajectory vocabulary, V2-99 backbone, plus the offset-refinement decoder.
+    # Inputs: the 3-camera 2048x512 stitch (n_camera=3, ToTensor only) and status_feature = command + velocity +
+    # acceleration. No LiDAR, no target point. Output: 40 poses, 0.1 s. Weights are NOT downloaded by the build.
+    "gtrs_aug": RoverSpec(
+        name="gtrs_aug",
+        adapter="adapters.gtrs_aug:GtrsAugAdapter",
+        repo="https://github.com/NVlabs/GTRS.git",
+        repo_sha="92a740def80610e4096962d25cc837b21e72ef78",
+        weights=(WeightSource(kind="hf", subdir="gtrs_aug", repo="Zzxxxxxxxx/gtrs",
+                              files=("gtrs_aug_vov.ckpt",),
+                              # LFS sha256 from the HF API (revision ee629749)
+                              known_sha256=(("gtrs_aug_vov.ckpt",
+                                             "c1c433be768781f98b16d946b41fae4c4cc31d7b1715ee6b8b683dcf637ddd26"),)),),
+        cams=(navsim_rig_cam("cam_l0", 544, 512, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 960, 512, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 544, 512, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        spawn_back=16.0,
+        plan=PlanSpec(poses=40, dt=0.1),
+    ),
+    # GTRS-DP (NVlabs/GTRS navsim/agents/dp, gtrs_diffusion_policy.yaml): a camera-conditioned diffusion policy that
+    # samples N=100 trajectory proposals (100 DDPM steps, 8 poses x 0.5 s). Conditioned on the 3-camera front stitch AND
+    # the 3-camera rear stitch (use_back_view: l2 | b0 | r2) plus status_feature; no LiDAR, no target point. gtrs_dp.ckpt,
+    # 1,390,685,430 B. Standalone (the repo's "Diffusion Policy" step) the plan is proposals[0], one i.i.d. sample.
+    "gtrs_dp": RoverSpec(
+        name="gtrs_dp",
+        adapter="adapters.gtrs_dp:GtrsDpAdapter",
+        repo="https://github.com/NVlabs/GTRS.git",
+        repo_sha="92a740def80610e4096962d25cc837b21e72ef78",
+        weights=(WeightSource(kind="hf", subdir="gtrs_dp", repo="Zzxxxxxxxx/gtrs",
+                              files=("gtrs_dp.ckpt",),
+                              # LFS sha256 from the HF API (revision ee629749)
+                              known_sha256=(("gtrs_dp.ckpt",
+                                             "c24aadb0341d8f45ce24b237c5468acac6aa80e5a9e01b09c0e8f66aa7cc05e9"),)),),
+        cams=(navsim_rig_cam("cam_l0", 544, 512, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 960, 512, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 544, 512, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_l2", 544, 512, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_b0", 960, 512, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r2", 544, 512, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,  # DPModel.forward reads camera_feature[-1] / camera_feature_back[-1] and status_feature[0]
+        spawn_back=16.0,
+        plan=PlanSpec(poses=8, dt=0.5),
     ),
 }
 

@@ -16,7 +16,7 @@ if str(JOB) not in sys.path:
 import architecture as ar  # noqa: E402
 import registry  # noqa: E402
 
-QUEUED = {"gtrs_aug", "gtrs_dp", "law", "sparsedrive", "momad", "ssr"}
+QUEUED = {"law", "sparsedrive", "momad", "ssr"}
 
 
 def test_every_rover_has_metadata():
@@ -33,7 +33,7 @@ def test_known_facts():
     # the NAVSIM navtrain group is the like-for-like comparison set
     group = {n for n, x in a.items() if x.training_data == "navsim_navtrain" and x.state == "built"}
     assert {"hydra_mdp", "gtrs_dense", "ltf", "diffusiondrive", "prix", "ego_mlp", "ipad", "djepa", "sgdrive", "recogdrive",
-            "drivor"} == group
+            "drivor", "gtrs_aug", "gtrs_dp"} == group
     assert {n for n, x in a.items() if x.training_data == "nuscenes" and x.state == "built"} == {"vad", "uniad"}
     assert a["tcp"].training_data == "bench2drive"
     # history frames in the registry agree with the temporal flag (a model reading more than one frame says yes);
