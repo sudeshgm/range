@@ -1,0 +1,36 @@
+{
+ "checkpoint": "gtrs_aug_vov.ckpt",
+ "revision": "ee629749ab8d6f2e3fdc10c17eff6df897de373d",
+ "bytes": 692722574,
+ "read_with": "HTTP Range on the HF resolve URL: zip central directory -> data.pkl -> the two vocab storages (3,932,160 B each); 2026-12-10 IST; /workspace/range-plans/gtrs-aug-vocab/read_vocab.py",
+ "file": "traj_final/8192.npy @ NVlabs/GTRS 92a740de",
+ "file_sha256_float32": "f47c6383650c752be003f091510cbf8558deeebff08cb05a9c7f41e5679ddf77",
+ "teacher": {
+  "key": "agent.model.teacher.model._trajectory_head.vocab",
+  "storage": "FloatStorage",
+  "shape": [
+   8192,
+   40,
+   3
+  ],
+  "sha256_float32": "18a101fb60587aa7de811c71e4652f4009e3ddd4a9323148e505c744cfc5f78e",
+  "equal_to_file": false,
+  "max_abs_diff_vs_file_m": 0.00070953369140625,
+  "max_rel_diff_vs_file": 1.2991e-05,
+  "mean_diff": 7.084e-06,
+  "frac_elements_changed": 0.5455
+ },
+ "student": {
+  "key": "agent.model.student.model._trajectory_head.vocab",
+  "storage": "FloatStorage",
+  "shape": [
+   8192,
+   40,
+   3
+  ],
+  "sha256_float32": "f47c6383650c752be003f091510cbf8558deeebff08cb05a9c7f41e5679ddf77",
+  "equal_to_file": true,
+  "max_abs_diff_vs_file_m": 0.0
+ },
+ "why": "the vocab is an nn.Parameter(requires_grad=False) built from traj_final/8192.npy; the student's stays bit-equal to the file, but AugMetaArch.update_teacher applies tea.mul_(m).add_(stu, alpha=1-m) to EVERY teacher parameter, vocab included, so the teacher's copy of the constant picks up float32 EMA rounding drift (<= 7.1e-4 m, 1.3e-5 relative). The official agent (GTRSAugAgent.initialize: load_state_dict of the checkpoint) runs the teacher with the checkpoint's drifted vocab."
+}

@@ -10,11 +10,17 @@ HTTP Range from the HF file) has 846 tensors per half. With a GTRS checkout (GTR
 cache): the model built from the repo code has exactly those 846 names and shapes (strict), both halves load strictly
 from an in-memory 1692-tensor checkpoint, the teacher is the default, student is an env switch, an extra / missing /
 wrong-shape tensor or a different vocabulary is rejected, and DP_PREDS cannot leak in.
+Vocabulary (the GPU stop at 83f89f6): the teacher's vocab is the EMA of a constant, so it drifts by float32 rounding;
+the loader accepts exactly that (student == file bit for bit, teacher within EMA rounding, loaded half's sha256 == the
+HTTP-Range read of the real checkpoint, ckpt_shapes/gtrs_aug_vocab.json) and the real Range-read tensors pass when present
+(GTRS_AUG_VOCAB_DIR, default /workspace/range-plans/gtrs-aug-vocab).
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -45,6 +51,62 @@ DIGEST = "c1c433be768781f98b16d946b41fae4c4cc31d7b1715ee6b8b683dcf637ddd26"
 
 def have_repo() -> bool:
     return (REPO / ga.MODEL_FILE).exists()
+
+
+def ema_of_constant(v: torch.Tensor, steps: int = 300, m: float = 0.99) -> torch.Tensor:
+    """AugMetaArch.update_teacher on a parameter the student never changes: tea.mul_(m).add_(stu, alpha=1 - m)."""
+    tea = v.clone()
+    for _ in range(steps):
+        tea.mul_(m).add_(v, alpha=1 - m)
+    return tea
+
+
+class vocab_digests:
+    """Point ga.VOCAB_JSON at a temp file holding the digests of in-memory fake vocabularies."""
+
+    def __init__(self, teacher: torch.Tensor, student: torch.Tensor):
+        self.d = {"teacher": {"sha256_float32": ga.vocab_sha256(teacher)},
+                  "student": {"sha256_float32": ga.vocab_sha256(student)}}
+
+    def __enter__(self):
+        self.real = ga.VOCAB_JSON
+        self.tmp = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+        json.dump(self.d, self.tmp)
+        self.tmp.close()
+        ga.VOCAB_JSON = Path(self.tmp.name)
+
+    def __exit__(self, *a):
+        ga.VOCAB_JSON = self.real
+        os.unlink(self.tmp.name)
+
+
+def test_vocab_check():
+    """The 83f89f6 GPU stop: the real teacher vocab is not bit-equal to traj_final/8192.npy (EMA drift)."""
+    ref = json.load(open(ga.VOCAB_JSON))
+    assert ref["student"]["sha256_float32"] == ref["file_sha256_float32"] and ref["student"]["equal_to_file"]
+    assert not ref["teacher"]["equal_to_file"] and ref["teacher"]["max_abs_diff_vs_file_m"] < 1e-3
+    assert ref["bytes"] == ga.CKPT_BYTES and ref["revision"].startswith("ee629749")
+    if not have_repo():
+        print("  SKIP vocab mechanics: no GTRS checkout")
+        return
+    f = torch.from_numpy(np.load(REPO / ga.VOCAB_FILE))
+    assert ga.vocab_sha256(f) == ref["file_sha256_float32"], "the pinned traj_final/8192.npy is the file the student carries"
+    # the mechanism: EMA of a constant in float32 is not the constant
+    tea = ema_of_constant(f)
+    d = float((tea - f).abs().max())
+    assert 0 < d < 1e-3, d
+    # the real tensors read over HTTP Range from the published checkpoint
+    vdir = Path(os.environ.get("GTRS_AUG_VOCAB_DIR", "/workspace/range-plans/gtrs-aug-vocab"))
+    real = ""
+    if (vdir / "ckpt_vocab_teacher.npy").exists():
+        raw = {f"agent.model.{h}.model._trajectory_head.vocab": torch.from_numpy(np.load(vdir / f"ckpt_vocab_{h}.npy"))
+               for h in ga.HALVES}
+        for half in ga.HALVES:
+            info = ga.check_vocab(raw, half, f.numpy())
+            assert info["sha256"] == ref[half]["sha256_float32"]
+        assert abs(info["teacher_max_abs_drift_m"] - ref["teacher"]["max_abs_diff_vs_file_m"]) < 1e-6
+        real = f"; the real Range-read halves pass (teacher drift {info['teacher_max_abs_drift_m']} m)"
+    print(f"  vocab: student == 8192.npy bit for bit, teacher = EMA of it (simulated drift {d:.1e} m, real 7.1e-4 m){real}")
 
 
 def test_registry_entry():
@@ -120,7 +182,11 @@ def test_loader_halves_and_rejections():
         for p in m.parameters():
             p.data = torch.randn_like(p)
         m.state_dict()["_trajectory_head.vocab"].copy_(torch.from_numpy(np.load(REPO / ga.VOCAB_FILE)))
+    file_vocab = torch.from_numpy(np.load(REPO / ga.VOCAB_FILE))
+    mt.state_dict()["_trajectory_head.vocab"].copy_(ema_of_constant(file_vocab))  # as in the real teacher
     ckpt = fake_checkpoint(mt, ms_)
+    digests = vocab_digests(mt.state_dict()["_trajectory_head.vocab"], file_vocab)
+    digests.__enter__()
     real_load = torch.load
     path = Path("/tmp/not-read.ckpt")
 
@@ -146,8 +212,12 @@ def test_loader_halves_and_rejections():
         "extra": {"state_dict": {**sd, "agent.model.teacher.model.extra": torch.zeros(1)}},
         "stray": {"state_dict": {**sd, "agent.other": torch.zeros(1)}},
         "shape": {"state_dict": {**sd, first: torch.zeros(1)}},
-        "vocab": {"state_dict": {**sd, "agent.model.teacher.model._trajectory_head.vocab":
-                                 sd["agent.model.teacher.model._trajectory_head.vocab"] + 1e-3}},
+        "teacher vocab beyond EMA rounding": {"state_dict": {**sd, "agent.model.teacher.model._trajectory_head.vocab":
+                                                             sd["agent.model.teacher.model._trajectory_head.vocab"] + 1e-2}},
+        "teacher vocab digest": {"state_dict": {**sd, "agent.model.teacher.model._trajectory_head.vocab":
+                                                ema_of_constant(file_vocab, steps=7)}},
+        "student vocab": {"state_dict": {**sd, "agent.model.student.model._trajectory_head.vocab": file_vocab + 1e-6}},
+        "vocab shape": {"state_dict": {**sd, "agent.model.student.model._trajectory_head.vocab": file_vocab[:4096]}},
     }
     for name, blob in bad_cases.items():
         try:
@@ -155,6 +225,10 @@ def test_loader_halves_and_rejections():
         except RuntimeError:
             continue
         raise AssertionError(f"{name} checkpoint accepted")
+    m, info = load_with(ckpt, "teacher")
+    assert torch.equal(m._trajectory_head.vocab.data, mt.state_dict()["_trajectory_head.vocab"])  # the checkpoint's own
+    assert info["vocab"]["student_equals_file"] and info["vocab"]["teacher_max_abs_drift_m"] > 0
+    digests.__exit__()
     with env(GTRS_AUG_WEIGHTS=None):
         assert ga.weights_half() == "teacher"
     with env(GTRS_AUG_WEIGHTS="student"):
@@ -170,7 +244,7 @@ def test_loader_halves_and_rejections():
         assert ga.plan_source() == "first_stage"
     with env(GTRS_AUG_PLAN="final"):
         assert ga.plan_source() == "final"
-    print("  loader: teacher default / student switch, exactly one half strict, missing / extra / stray / shape / vocab rejected")
+    print("  loader: teacher default / student switch, exactly one half strict, missing / extra / stray / shape / vocab (beyond EMA drift, digest, student, shape) rejected; the teacher runs its own EMA-drifted vocab")
 
 
 def test_cpu_forward_random_weights():
@@ -194,7 +268,7 @@ def test_cpu_forward_random_weights():
 
 
 def main() -> None:
-    tests = [test_registry_entry, test_preprocess_is_hydras_and_blind_to_targets, test_remote_index_fixture,
+    tests = [test_registry_entry, test_preprocess_is_hydras_and_blind_to_targets, test_remote_index_fixture, test_vocab_check,
              test_model_matches_checkpoint_index_strictly, test_loader_halves_and_rejections,
              test_cpu_forward_random_weights]
     for t in tests:

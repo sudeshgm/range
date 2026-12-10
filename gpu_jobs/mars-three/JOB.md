@@ -275,6 +275,13 @@ both computed every call, their end-point gap is logged. Not used: the diffusion
 published GTRS-Aug numbers use); `DP_PREDS` is removed from the environment so the vocabulary alone is scored (the repo's documented
 no-DP variant). Python 3.13: the repo's config dataclasses use a mutable default that 3.11+ rejects; imported with
 `unsafe_hash=True` for that module only (values unchanged). scikit-learn is stubbed if missing (KMeans, unused).
+Vocabulary (fixes the 83f89f6 GPU stop "checkpoint vocabulary differs from traj_final/8192.npy"): both halves' `_trajectory_head.vocab`
+were read over HTTP Range (3.9 MB each, the checkpoint itself not downloaded; `ckpt_shapes/gtrs_aug_vocab.json`). The student's is
+bit-equal to traj_final/8192.npy; the teacher's differs by at most 7.1e-4 m (1.3e-5 relative, 55% of the elements) because
+`AugMetaArch.update_teacher` EMA-updates every teacher parameter, the frozen vocab included, and float32 `mul_(m).add_(x, 1-m)` of
+a constant is not the constant. The official agent (`initialize` -> `load_state_dict`) runs the teacher with that drifted vocab, so
+the adapter now does the same: it checks the student's vocab == the file bit for bit, the teacher's within EMA rounding
+(1e-4 x max(|v|, 1 m)), and the loaded half's sha256 == the Range-read digest, then loads the half's own vocab strictly.
 
 ## GTRS-DP (NVlabs GTRS diffusion policy, camera only) - ready for GPU sanity
 

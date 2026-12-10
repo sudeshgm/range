@@ -26,6 +26,12 @@ vocabulary (`+combined_inference=true`, env DP_PREDS=<pickle>). This adapter run
 vocabulary alone, `combined_inference=false`, the documented Hydra-MDP command); DP_PREDS is removed from the
 environment before the model is built because HydraTrajHead would otherwise try to open it.
 
+Vocabulary (the GPU stop at 83f89f6, "checkpoint vocabulary differs from traj_final/8192.npy"): read over HTTP Range,
+the STUDENT's `_trajectory_head.vocab` is bit-equal to traj_final/8192.npy, the TEACHER's is not (max 7.1e-4 m, 1.3e-5
+relative): update_teacher's EMA runs over every teacher parameter, the requires_grad=False vocab included, so the constant
+picks up float32 rounding. The official agent loads the checkpoint as-is and runs the teacher with that vocab; so does
+this adapter (check_vocab: student == file exactly, teacher within EMA rounding, sha256 == ckpt_shapes/gtrs_aug_vocab.json).
+
 Deviations (none changes weights or what the model sees):
   - The repo's config module declares `x: RotationConfig = RotationConfig()` style dataclass defaults, which Python 3.11+
     rejects ("mutable default ... use default_factory"). It is imported with dataclasses' hash check relaxed
@@ -40,6 +46,7 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import hashlib
 import json
 import os
 import sys
@@ -60,6 +67,8 @@ HALF_TENSORS = 846
 HALVES = ("teacher", "student")
 VOCAB_FILE = Path("traj_final") / "8192.npy"
 VOCAB_SHAPE = (8192, 40, 3)
+VOCAB_JSON = Path(__file__).resolve().parent.parent / "ckpt_shapes" / "gtrs_aug_vocab.json"  # both halves' vocab digests
+EMA_DRIFT_REL = 1e-4  # teacher vocab vs the file: float32 EMA rounding only (measured 1.3e-5 relative)
 NUM_POSES, DT = SPEC.plan.poses, SPEC.plan.dt  # 40, 0.1
 SHAPES_JSON = Path(__file__).resolve().parent.parent / "ckpt_shapes" / "gtrs_aug_vov.json"
 AUG_DIR = Path("navsim") / "agents" / "gtrs_aug"
@@ -152,6 +161,47 @@ def match_report(own: dict[str, tuple], other: dict[str, tuple]) -> dict:
             "wrong_shape": [k for k in own if k in other and tuple(own[k]) != tuple(other[k])]}
 
 
+def vocab_sha256(t) -> str:
+    a = t.detach().cpu().numpy() if isinstance(t, torch.Tensor) else np.asarray(t)
+    return hashlib.sha256(np.ascontiguousarray(a, dtype=np.float32).tobytes()).hexdigest()
+
+
+def check_vocab(raw: dict, half: str, file_vocab: np.ndarray) -> dict:
+    """The vocabulary each half really carries, checked the way the official agent uses it.
+
+    `_trajectory_head.vocab` is an nn.Parameter(requires_grad=False) built from traj_final/8192.npy. The student's copy
+    stays bit-equal to the file. AugMetaArch.update_teacher runs `tea.mul_(m).add_(stu, alpha=1 - m)` over EVERY teacher
+    parameter, the vocab included, so the teacher's copy of that constant carries float32 EMA rounding drift (read over
+    HTTP Range: max 7.1e-4 m, 1.3e-5 relative; ckpt_shapes/gtrs_aug_vocab.json). GTRSAugAgent.initialize loads the
+    checkpoint as-is, so the official teacher scores and returns the checkpoint's drifted vocab, and so does this adapter.
+    Checks: (1) both halves (8192, 40, 3); (2) the student's vocab == the file bit for bit (the checkpoint was trained on
+    this vocabulary); (3) the teacher's differs from it only by EMA rounding (|d| <= 1e-4 * max(|v|, 1 m)); (4) the
+    loaded half's vocab has the sha256 read over HTTP Range from the published checkpoint."""
+    ref = json.load(open(VOCAB_JSON))
+    keys = {h: f"agent.model.{h}.model._trajectory_head.vocab" for h in HALVES}
+    v = {h: raw[k] for h, k in keys.items() if k in raw}
+    if set(v) != set(HALVES) or any(tuple(t.shape) != VOCAB_SHAPE for t in v.values()):
+        raise RuntimeError(f"GTRS-Aug vocab: expected both halves {VOCAB_SHAPE}, got "
+                           f"{ {h: tuple(t.shape) for h, t in v.items()} }")
+    f = torch.from_numpy(np.asarray(file_vocab, dtype=np.float32))
+    stu, tea = v["student"].float(), v["teacher"].float()
+    if not torch.equal(stu, f):
+        raise RuntimeError(f"checkpoint student vocabulary differs from {VOCAB_FILE} (max {float((stu - f).abs().max()):.3g} m): "
+                           "not trained on this vocabulary")
+    drift = (tea - f).abs()
+    bound = EMA_DRIFT_REL * f.abs().clamp_min(1.0)
+    if not torch.isfinite(tea).all() or bool((drift > bound).any()):
+        raise RuntimeError(f"checkpoint teacher vocabulary differs from {VOCAB_FILE} by more than EMA rounding "
+                           f"(max {float(drift.max()):.3g} m, {float((drift / bound).max()):.3g} x the bound)")
+    sha = vocab_sha256(v[half])
+    if sha != ref[half]["sha256_float32"]:
+        raise RuntimeError(f"GTRS-Aug {half} vocab sha256 {sha} != {ref[half]['sha256_float32']} (HTTP-Range read of "
+                           "the published checkpoint)")
+    return {"source": f"checkpoint {half} half (official: loaded as-is)", "sha256": sha,
+            "student_equals_file": True, "teacher_max_abs_drift_m": round(float(drift.max()), 7),
+            "file": f"{VOCAB_FILE} {VOCAB_SHAPE}"}
+
+
 def load_model(repo: Path, ckpt_path: Path, half: str) -> tuple[torch.nn.Module, dict]:
     vocab_path = repo / VOCAB_FILE
     model, config = build_model(repo, half)
@@ -167,13 +217,11 @@ def load_model(repo: Path, ckpt_path: Path, half: str) -> tuple[torch.nn.Module,
     if rep["missing"] or rep["unexpected"] or rep["wrong_shape"] or stray or len(state) != HALF_TENSORS:
         raise RuntimeError(f"GTRS-Aug {half} half matched badly: {len(state)} tensors, missing {rep['missing'][:6]}, "
                            f"unexpected {rep['unexpected'][:6]}, wrong shape {rep['wrong_shape'][:6]}, stray {stray[:6]}")
-    vkey = "_trajectory_head.vocab"
-    if tuple(state[vkey].shape) != VOCAB_SHAPE or not np.array_equal(state[vkey].numpy(), np.load(vocab_path)):
-        raise RuntimeError(f"checkpoint vocabulary differs from {VOCAB_FILE}")
-    model.load_state_dict(state, strict=True)
+    vocab_info = check_vocab(raw, half, np.load(vocab_path))
+    model.load_state_dict(state, strict=True)  # the half's own vocab, as the official agent loads it
     model.float().eval()
     info = {"weights_half": half, "weights_matched": f"{len(state)}/{len(own)}", "other_half_ignored": len(ignored),
-            "checkpoint_tensors": len(raw), "vocab": f"{VOCAB_FILE} {VOCAB_SHAPE} == checkpoint",
+            "checkpoint_tensors": len(raw), "vocab": vocab_info,
             "params": int(sum(p.numel() for p in model.parameters())), "backbone": "vov V-99-eSE",
             "use_back_view": bool(config.use_back_view), "n_camera": int(config.n_camera),
             "num_poses": int(config.trajectory_sampling.num_poses),
