@@ -17,3 +17,11 @@ Ground source frames. Albedo comes from the frame itself. Normal and roughness c
 - `mars_rocky`: FLF_2057_0849551464_020ECM_N0930000FHAZ02008_04_090J (Front Hazcam, sol 2057).
 - `mars_bedrock`: FLF_0721_0730952813_309ECM_N0345120FHAZ02008_04_095J (Front Hazcam, sol 721).
 - `mars_sand`: NLF_2057_0849551359_488ECM_N0930000NCAM00709_02_090J (Navcam, sol 2057).
+
+## Underwood "woods_v2" look (woods/*)
+
+`?woodslook=woods_v2` uses the CC0 Poly Haven sets in `woods/` (forest_leaves_04, brown_mud_leaves_01, muddy_tracks,
+rocky_trail, river_small_rocks, fir_sapling_medium as baked impostors, dead_tree_trunk, dead_tree_trunk_02,
+tree_stump_01, rock_moss_set_01, dry_branches_medium_01, and the niederwihl_forest HDRI). Per-file sources, authors and
+how each was processed are in `woods/ASSETS.md`. The default Underwood look is unchanged.
+

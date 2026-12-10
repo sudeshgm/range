@@ -6,6 +6,7 @@ import type { CameraMode, DriverId } from "./types";
 import { DRIVERS } from "./drivers";
 import { basis, type Car } from "./plant";
 import { heightAt, projectGeom, type World } from "./worlds";
+import { readWoodsLook, WoodsV2, type WoodsLook } from "./woods";
 
 export type ViewCar = Pick<Car, "id" | "x" | "z" | "yaw" | "h" | "pitch" | "roll" | "v" | "wheel" | "brake">;
 
@@ -344,6 +345,9 @@ export class CourseView {
   private skyReady = false;
   private readonly texCache = new Map<string, THREE.Texture>();
   readonly marsLook: MarsLook = readMarsLook();
+  /** Underwood look: "default" (original) or "woods_v2" (src/range/woods.ts); `?woodslook=` overrides. */
+  readonly woodsLook: WoodsLook = readWoodsLook();
+  private woods: WoodsV2 | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({
@@ -392,6 +396,12 @@ export class CourseView {
 
   setWorld(world: World) {
     this.clearStage();
+    this.woods?.dispose();
+    this.woods = null;
+    const woodsV2 = this.woodsV2(world);
+    // woods_v2 swaps the light probe and dims the sun; every other look uses the constructor values
+    this.scene.environment = this.envTex;
+    this.sun.intensity = 5.2;
     const nasa = this.nasaLook(world);
     const fogColor = new THREE.Color(world.horizon);
     // nasa: fog fades to the photo horizon colour. fog_fragment mixes after the colour-space conversion, so store the
@@ -469,7 +479,8 @@ export class CourseView {
 
     const paint = new THREE.MeshStandardMaterial({ color: 0xe6e0d6, roughness: 0.55 });
     const edge = 0.16;
-    for (const side of [-1, 1]) {
+    // woods_v2: an unpaved forest track has no painted edge lines (the verge carries the edge)
+    for (const side of woodsV2 ? [] : [-1, 1]) {
       const g = this.offsetStrip(world, side * (world.halfWidth - 0.55), edge, 0.06);
       const m = new THREE.Mesh(g, paint);
       m.receiveShadow = true;
@@ -478,10 +489,14 @@ export class CourseView {
 
     this.addHazards(world);
     if (world.id === "hellas") this.addRegolith(world);
-    if (world.trees) this.addTrees(world);
-    this.addFords(world);
+    if (world.trees && !woodsV2) this.addTrees(world);
+    if (!woodsV2) this.addFords(world);
     if (world.wall != null && world.id === "circuit") this.addBarriers(world);
     this.addFinish(world);
+    if (woodsV2) {
+      this.woods = new WoodsV2(this, world);
+      this.woods.build();
+    }
 
     this.cars.clear();
     this.spin.clear();
@@ -745,6 +760,7 @@ export class CourseView {
   }
 
   private addProps(world: World) {
+    if (this.woodsV2(world)) return; // woods_v2 draws the physics logs with the scanned trunk (woods.ts placeModels)
     const bark = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 });
     void this.tex("/assets/ground/bark_diff.jpg", true).then((t) => {
       bark.map = t;
@@ -1142,6 +1158,10 @@ export class CourseView {
     return world.id === "hellas" && this.marsLook === "nasa";
   }
 
+  private woodsV2(world: World) {
+    return world.id === "underwood" && this.woodsLook === "woods_v2";
+  }
+
   /** Sky photo + horizon band textures: raw display values (no colour-space decode), bilinear, no mips. */
   private async skyTex(url: string) {
     const hit = this.texCache.get(url);
@@ -1320,6 +1340,7 @@ export class CourseView {
   isDressed() {
     const world = this.world;
     if (!world) return false;
+    if (this.woodsV2(world)) return this.groundReady && Boolean(this.woods?.ready());
     if (!this.nasaLook(world)) return this.groundReady;
     return this.groundReady && this.skyReady;
   }
@@ -1332,6 +1353,14 @@ export class CourseView {
         await this.dressNasa(world, gen);
       } catch (err) {
         console.warn("mars ground textures", err);
+      }
+      return;
+    }
+    if (this.woodsV2(world)) {
+      try {
+        await this.woods?.dress(gen);
+      } catch (err) {
+        console.warn("woods ground textures", err);
       }
       return;
     }
@@ -1872,7 +1901,8 @@ export class CourseView {
       }
       this.scatter("photo-stone", stoneGeo, stoneMat, places);
     }
-    if (world.trees && ((this.bushGeo && this.bushMat) || (this.shrubGeo && this.shrubMat))) {
+    if (this.woodsV2(world)) this.woods?.addPlants();
+    else if (world.trees && ((this.bushGeo && this.bushMat) || (this.shrubGeo && this.shrubMat))) {
       const geo = this.bushGeo ?? this.shrubGeo!;
       const mat = this.bushMat ?? this.shrubMat!;
       const rng = mulberry32(5);
