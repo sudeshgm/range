@@ -34,7 +34,7 @@ Compare rows inside one group only: they were trained on the same data. Architec
 | ego_mlp (blind control) | single regression | none | no | no | 22 stuck (GPU Bot, 3bc9dce; sanity pass 8/8) |
 | prix | diffusion | ResNet-34 + CaRT | no | no | 22 off_road (GPU Bot, 78670a0; sanity 6/6; 11 model calls) |
 | drivor | proposal scoring | ViT-S DINOv2 + LoRA | no | no | 44 stuck (GPU Bot, 8cd537c, code a66050a; sanity 4 pass + 2 warn: mirror, command_flip; 15 model calls) |
-| gtrs_aug | vocabulary scoring | V2-99 | no | no | not run: GPU sanity at 83f89f6 stopped at load (teacher vocab = EMA-drifted copy of 8192.npy, max 7.1e-4 m); loader fixed to the official behaviour, re-run pending |
+| gtrs_aug | vocabulary scoring | V2-99 | no | no | 56 off_road (GPU Bot, 0d1a632, code 312a235; teacher 846/846 after the vocab fix; sanity 5 pass + 1 warn (mirror); 13 model calls) |
 | gtrs_dp | diffusion | V2-99 + BEV queries | yes | no | 34 off_road (GPU Bot, ee97265, code 83f89f6; strict 777/777; sanity 3 pass + 2 warn (mirror, command_flip) + 1 fail: determinism only, fresh diffusion noise per call; 13 model calls) |
 | diffusiondrive | diffusion | ResNet-34 + LiDAR | yes | no | skipped (needs LiDAR) |
 
@@ -45,13 +45,13 @@ Compare rows inside one group only: they were trained on the same data. Architec
 | vad | modular perception + planning | ResNet-50 | yes | yes (4 frames) | 22 |
 | law | world model (perception-free) | Swin-T | no | no | 14 off_road (GPU Bot, 178d72d, code 9dc808b; strict 368/368; sanity 5 pass + 1 warn (straight_road); 15 model calls; inputs: 6 cameras + calibration + command only) |
 | ssr | sparse scene | ResNet-50 | yes | yes (3 frames) | 16 off_road (GPU Bot, 92263f9, code 53060ce; strict 583/583; sanity 5 pass + 1 warn (mirror); 13 model calls) |
-| sparsedrive | sparse scene | ResNet-50 | no | yes (4 keyframes, replayed per call) | ready for GPU sanity (adapter built; not run; inputs: 6 cameras + calibration + own pose + command) |
+| sparsedrive | sparse scene | ResNet-50 | no | yes (4 keyframes, replayed per call) | 12 stuck (GPU Bot, 24b9409, code 312a235; strict 1324/1324; sanity 6/6 pass; 1.63 GiB; 13 model calls; inputs: 6 cameras + calibration + own pose + command) |
 
 ### training_data = bench2drive
 | rover | arch_family | backbone | bev | temporal | turn-lap progress_m |
 |---|---|---|---|---|---|
 | tcp | waypoints + control | ResNet-34 | no | no | skipped (needs a target point) |
 
-Viewer: every turn lap above is in `public/traces/hellas-laps.json` (keys `<rover>_turn`); screenshot `/workspace/range-plans/viewer/turn-laps-next10-legend.png`.
+Viewer: every turn lap above is in `public/traces/hellas-laps.json` (keys `<rover>_turn`); screenshot `/workspace/range-plans/viewer/turn-laps-sparsedrive-legend.png`.
 
-Ready for GPU sanity, not run: gtrs_aug (re-run after the vocab fix), sparsedrive (nuscenes); commands in JOB.md. Queued, not built: momad (skipped: random NextTokenPredictor, see NEXT10.md). See NEXT10.md.
+Ready for GPU sanity, not run: none (gtrs_aug and sparsedrive ran on the GPU). Queued, not built: momad (skipped: random NextTokenPredictor, see NEXT10.md). See NEXT10.md.
