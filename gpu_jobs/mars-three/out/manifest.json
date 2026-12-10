@@ -5430,6 +5430,349 @@
           0.0
         ]
       ]
+    },
+    "hydra_mdp_turn_la15": {
+      "state": "loaded",
+      "mode": "mars",
+      "weights_matched": "797/797",
+      "checkpoint_tensors": 797,
+      "vocab_from": "checkpoint",
+      "params": 82951502,
+      "vocab": "traj_final/16384.npy (16384, 40, 3) == checkpoint",
+      "backbone": "vov V-99-eSE",
+      "use_back_view": false,
+      "num_poses": 40,
+      "interval_length": 0.1,
+      "ckpt_epoch": 19,
+      "ckpt_global_step": 3920,
+      "pytorch_lightning_version": "2.2.1",
+      "torch": "2.11.0+cu130",
+      "einops": "0.8.2",
+      "timm": "1.0.30",
+      "checkpoint": "hydra_mdp_vov.ckpt",
+      "repo_sha": "92a740def80610e4096962d25cc837b21e72ef78",
+      "device": "cuda fp32",
+      "sdpa_backends_enabled": {
+        "flash": false,
+        "mem_efficient": true,
+        "math": true
+      },
+      "same_start": true,
+      "spawn": {
+        "x": 178.474026533677,
+        "z": 31.3546775166942,
+        "yaw": 2.79277915718687,
+        "h": 0.205683066444481,
+        "s": 32.0
+      },
+      "call0_command": [
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "input": "rendered Hellas frames (cam_l0 544x512, cam_f0 960x512, cam_r0 544x512), ego status from the simulated plant, route command",
+      "control": "hold the model's 4 s plan, track it per 0.5 s row through the inverted plant, call again every 8 rows",
+      "steps": 257,
+      "dt": 0.5,
+      "plan_hold_rows": 8,
+      "model_calls": 33,
+      "model_call_steps": [
+        0,
+        8,
+        16,
+        24,
+        32,
+        40,
+        48,
+        56,
+        64,
+        72,
+        80,
+        88,
+        96,
+        104,
+        112,
+        120,
+        128,
+        136,
+        144,
+        152,
+        160,
+        168,
+        176,
+        184,
+        192,
+        200,
+        208,
+        216,
+        224,
+        232,
+        240,
+        248,
+        256
+      ],
+      "world_json": "0520e917eb305d8b",
+      "port_check": {
+        "height_max_err": 1.9539925233402755e-13,
+        "index_mismatch": 0,
+        "plant_max_err": 2.842170943040401e-14
+      },
+      "renderer": "torch ray-march on cuda",
+      "look": "nasa",
+      "seconds": {
+        "load": 11.7,
+        "render": 224.6,
+        "forward": 46.9
+      },
+      "distance_m": 284.6,
+      "final_v": 1.414,
+      "on_road": false,
+      "tracking_error_m": {
+        "mean": 0.465,
+        "max": 6.549
+      },
+      "plan_end_first_call": [
+        5.597,
+        -1.7784,
+        -0.6712
+      ],
+      "command": [
+        0.0,
+        0.2984,
+        0.0
+      ],
+      "commands": 257,
+      "finished": false,
+      "stop_reason": "out_of_bounds",
+      "off_road_s": 11.5,
+      "max_dist_from_centreline_m": 25.21,
+      "solid_contact_rows": 0,
+      "route_length_m": 930.364,
+      "need_m": 946.364,
+      "progress_m": 330.0,
+      "lap_time_s": null,
+      "frames": [
+        "frames/hydra_mdp_turn_la15_step00_cam_f0.png",
+        "frames/hydra_mdp_turn_la15_step00_cam_l0.png",
+        "frames/hydra_mdp_turn_la15_step00_cam_r0.png",
+        "frames/hydra_mdp_turn_la15_step128_cam_f0.png",
+        "frames/hydra_mdp_turn_la15_step128_cam_l0.png",
+        "frames/hydra_mdp_turn_la15_step128_cam_r0.png",
+        "frames/hydra_mdp_turn_la15_step192_cam_f0.png",
+        "frames/hydra_mdp_turn_la15_step192_cam_l0.png",
+        "frames/hydra_mdp_turn_la15_step192_cam_r0.png",
+        "frames/hydra_mdp_turn_la15_step256_cam_f0.png",
+        "frames/hydra_mdp_turn_la15_step256_cam_l0.png",
+        "frames/hydra_mdp_turn_la15_step256_cam_r0.png",
+        "frames/hydra_mdp_turn_la15_step64_cam_f0.png",
+        "frames/hydra_mdp_turn_la15_step64_cam_l0.png",
+        "frames/hydra_mdp_turn_la15_step64_cam_r0.png"
+      ],
+      "route_cmd_mode": "turn",
+      "output_tag": "hydra_mdp_turn_la15",
+      "commands_fed": [
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ]
+      ],
+      "turn_lookahead_m": 15.0,
+      "turn_threshold_deg": 8.0
     }
   },
   "rover": "ltf",
