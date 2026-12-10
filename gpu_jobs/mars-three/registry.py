@@ -6,7 +6,7 @@ Every per-rover fact the job used to hard-code in several files lives here:
   route-command kind and plan layout, and the MODE=single input text.
 infer.py, mars_scene.py, adapters/ and download_weights.sh read it. A new model is a new entry plus an adapter.
 
-  python3 gpu_jobs/mars-three/registry.py names              # djepa ipad sgdrive ltf recogdrive hydra_mdp diffusiondrive tcp vad uniad gtrs_dense
+  python3 gpu_jobs/mars-three/registry.py names              # djepa ipad sgdrive ltf recogdrive hydra_mdp diffusiondrive tcp vad uniad gtrs_dense ego_mlp
   python3 gpu_jobs/mars-three/registry.py expect ROVER|all    # weight paths that must exist (relative to cache/weights)
   python3 gpu_jobs/mars-three/registry.py known               # path<TAB>sha256 of every pinned digest
   python3 gpu_jobs/mars-three/registry.py fetch ROVER|all     # one download line per weight source (see download_weights.sh)
@@ -440,6 +440,25 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         spawn_back=16.0,
         plan=PlanSpec(poses=40, dt=0.1),
+    ),
+    # NAVSIM EgoStatusMLP, the official blind baseline (navsim devkit-v1.1 0811876c, MIT; weights autonomousvision/
+    # navsim_baselines, Apache-2.0, revision a0680685): a 4-layer MLP (8 -> 512 -> 512 -> 512 -> 24) on velocity (2),
+    # acceleration (2) and the driving command (4). NO sensor at all (SensorConfig.build_no_sensors), so cams=(): it
+    # is the control that shows what the ego status + turn command alone score. ego_status_mlp_seed_0.ckpt, 6,518,594 B,
+    # epoch 49, step 133000, trained on navtrain. Output 8 poses x 0.5 s (x, y, heading), NAVSIM ego frame.
+    "ego_mlp": RoverSpec(
+        name="ego_mlp",
+        adapter="adapters.ego_mlp:EgoMlpAdapter",
+        repo="https://github.com/autonomousvision/navsim.git",
+        repo_sha="0811876c274e8b058ab2be9b3dcd4d37bd23f177",
+        weights=(WeightSource(kind="hf", subdir="ego_mlp", repo="autonomousvision/navsim_baselines",
+                              files=("ego_status_mlp/ego_status_mlp_seed_0.ckpt",),
+                              # LFS sha256 from the Hugging Face API (main a0680685)
+                              known_sha256=(("ego_status_mlp/ego_status_mlp_seed_0.ckpt",
+                                             "87d75b0f43d077ac3531370d7cccac98656d4e9b5ce5fa6618e28b7358b3a86b"),)),),
+        cams=(),
+        history_frames=1,
+        spawn_back=16.0,
     ),
 }
 

@@ -17,6 +17,7 @@ CPU Bot does not run this. GPU Bot does. Free only: Kaggle first, then Modal, th
 | `vad` | Vectorized scene (agents + map) then a plan per command | VAD-Base (hustvl, ICCV 2023, nuScenes), ResNet-50 BEVFormer-style BEV, 6 nuScenes cams 1280x720, 4-keyframe temporal BEV, CAN bus + 3-way command | any T4, alone (0.7 GB weights, ~3.4 GB CPU RSS) |
 | `uniad` | Tracking + map + motion + occupancy, then a plan from the ego query + command | UniAD-B stage 2 (OpenDriveLab, CVPR 2023, nuScenes), R101-DCN BEVFormer-style BEV, 6 nuScenes cams 1600x900, 3-keyframe temporal clip, CAN bus + 3-way command | any T4, alone (1.0 GB weights, ~4.1 GB CPU RSS; 3 forwards per call) |
 | `gtrs_dense` | Score a fixed path vocabulary, pick one | GTRS-Dense (img only, NVlabs GTRS), same V2-99 model as hydra_mdp, l0+f0+r0 stitch 2048x512 | T4, alone (same as hydra_mdp) |
+| `ego_mlp` | Blind MLP on ego status + command (control) | NAVSIM EgoStatusMLP (devkit-v1.1), 1.6M params, no sensor at all | CPU, 6.5 MB weights |
 
 A T4 is 16 GB, FP16 and INT8, and it has no BF16. Cast any BF16 checkpoint to FP16. Do not use FlashAttention. Do not put all three forwards on one card.
 
@@ -245,6 +246,23 @@ vocabulary is the repo's `traj_final/16384.npy` (digest checked), and the adapte
 (40 x 0.1 s) and the camera + status-only fairness statement are hydra_mdp's; `adapters/gtrs_dense.py` is a subclass with a
 different checkpoint. CPU: real checkpoint loads, deterministic forward on a rendered RIGHT-command spawn (test_gtrs_dense.py,
 GTRS_DENSE_CPU_FORWARD=1, 76 s, ~9 GB RAM). No GPU run yet.
+
+## EgoStatusMLP (NAVSIM blind baseline)
+
+```bash
+ROVER=ego_mlp bash gpu_jobs/mars-three/download_weights.sh   # autonomousvision/navsim_baselines ego_status_mlp_seed_0.ckpt (6,518,594 B), sha256 checked
+MODE=sanity ROVER=ego_mlp python3 gpu_jobs/mars-three/infer.py
+ROUTE_CMD=turn MODE=mars STEPS=finish SAME_START=1 ROVER=ego_mlp python3 gpu_jobs/mars-three/infer.py
+```
+
+A control, not a camera model: `EgoStatusMLPAgent` asks for no sensors (`SensorConfig.build_no_sensors`) and applies
+8-512-512-512-24 ReLU MLP to velocity(2), acceleration(2), driving command(4) (that order). `RoverSpec.cams` is `()`,
+so nothing is rendered for it; the sanity `blank_camera` and `markers` tests report "info (no cameras)". Weights: HF
+`autonomousvision/navsim_baselines` (Apache-2.0, revision a0680685), seed 0, epoch 49, step 133000, 8 tensors loaded
+strictly. Output 8 x 0.5 s (x, y, heading), NAVSIM ego frame. Runs on CPU in about 1 s per lap (it is tiny, so the GPU adds
+nothing; `EGO_MLP_DEVICE=cuda` forces it). Anything a camera model scores above this number is not coming from the ego
+status and the turn command alone. CPU results on this box (not committed, out/): sanity pass (determinism, mirror, command
+order left > straight > right); turn lap stuck at 22.0 m of 946.4 m.
 
 ## DiffusionDrive (hustvl, NAVSIM)
 

@@ -547,13 +547,19 @@ def run_sanity(rover: str, cache: Path, out: Path, *, adapter: Adapter | None = 
         guarded(tests["command_flip"], sname, lambda: t_command_flip(run, frames, infer_mod, world, st, ego, base))
     if "straight" in by_name:
         st, frames, ego, base, prov = by_name["straight"]
-        guarded(tests, "blank_camera", lambda: t_blank(run, frames, ego, base))
+        if spec.cams:
+            guarded(tests, "blank_camera", lambda: t_blank(run, frames, ego, base))
+        else:  # a blind model (ego_mlp): there is no image to blank; the plan depends on the ego status + command only
+            tests["blank_camera"] = {"status": "info", "note": "no cameras (RoverSpec.cams is empty)"}
         guarded(tests, "straight_road", lambda: t_straight(base, st))
         if spec.lidar:
             guarded(tests, "lidar_zero", lambda: t_lidar_zero(run, frames, ego, base))
         if rover == "ipad" and not standin:
             guarded(tests, "rig_sensitivity", lambda: t_rig_sensitivity(run, adapter, frames, ego, base))
-    guarded(tests, "markers", lambda: t_markers(rover, renderer, world, adapter))
+    if spec.cams:
+        guarded(tests, "markers", lambda: t_markers(rover, renderer, world, adapter))
+    else:
+        tests["markers"] = {"status": "info", "note": "no cameras (RoverSpec.cams is empty)"}
     for name in ("determinism", "mirror", "command_flip"):
         sub = tests[name]
         sub["status"] = worst_status(v.get("status") for v in sub.values() if isinstance(v, dict))
