@@ -3305,24 +3305,19 @@
       ],
       "input": "rendered Hellas frames (cam_l0 272x256, cam_f0 480x256, cam_r0 272x256), ego status from the simulated plant, route command",
       "control": "hold the model's 4 s plan, track it per 0.5 s row through the inverted plant, call again every 8 rows",
-      "steps": 86,
+      "steps": 41,
       "dt": 0.5,
       "plan_hold_rows": 8,
-      "model_calls": 11,
+      "model_calls": 6,
       "model_call_steps": [
         0,
         8,
         16,
         24,
         32,
-        40,
-        48,
-        56,
-        64,
-        72,
-        80
+        40
       ],
-      "world_json": "5c38ca0ee783666b",
+      "world_json": "0520e917eb305d8b",
       "port_check": {
         "height_max_err": 1.9539925233402755e-13,
         "index_mismatch": 0,
@@ -3331,16 +3326,16 @@
       "renderer": "torch ray-march on cuda",
       "look": "nasa",
       "seconds": {
-        "load": 2.9,
-        "render": 77.3,
-        "forward": 1.2
+        "load": 15.2,
+        "render": 46.2,
+        "forward": 4.0
       },
-      "distance_m": 23.27,
-      "final_v": 0.0,
+      "distance_m": 30.77,
+      "final_v": 2.784,
       "on_road": false,
       "tracking_error_m": {
-        "mean": 1.624,
-        "max": 6.849
+        "mean": 1.166,
+        "max": 5.3
       },
       "plan_end_first_call": [
         6.7737,
@@ -3352,9 +3347,12 @@
         0.0,
         0.0332
       ],
-      "commands": 86,
+      "commands": 41,
       "finished": false,
-      "stop_reason": "off_road",
+      "stop_reason": "out_of_bounds",
+      "off_road_s": 7.5,
+      "max_dist_from_centreline_m": 25.46,
+      "solid_contact_rows": 0,
       "route_length_m": 930.364,
       "need_m": 946.364,
       "progress_m": 22.0,
@@ -3363,46 +3361,13 @@
         "frames/prix_turn_step00_cam_f0.png",
         "frames/prix_turn_step00_cam_l0.png",
         "frames/prix_turn_step00_cam_r0.png",
-        "frames/prix_turn_step64_cam_f0.png",
-        "frames/prix_turn_step64_cam_l0.png",
-        "frames/prix_turn_step64_cam_r0.png",
-        "frames/prix_turn_step85_cam_f0.png",
-        "frames/prix_turn_step85_cam_l0.png",
-        "frames/prix_turn_step85_cam_r0.png"
+        "frames/prix_turn_step40_cam_f0.png",
+        "frames/prix_turn_step40_cam_l0.png",
+        "frames/prix_turn_step40_cam_r0.png"
       ],
       "route_cmd_mode": "turn",
       "output_tag": "prix_turn",
       "commands_fed": [
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
         [
           0.0,
           0.0,
