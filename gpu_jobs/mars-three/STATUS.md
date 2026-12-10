@@ -33,7 +33,7 @@ Compare rows inside one group only: they were trained on the same data. Architec
 | ipad | proposal scoring | ResNet-34 | no (sparse proposal queries) | no | 26 |
 | ego_mlp (blind control) | single regression | none | no | no | 22 stuck (GPU Bot, 3bc9dce; sanity pass 8/8) |
 | prix | diffusion | ResNet-34 + CaRT | no | no | 22 off_road (GPU Bot, 78670a0; sanity 6/6; 11 model calls) |
-| drivor | proposal scoring | ViT-S DINOv2 + LoRA | no | no | queued with GPU Bot (adapter ready, CPU sanity 4 pass / 2 warn) |
+| drivor | proposal scoring | ViT-S DINOv2 + LoRA | no | no | 44 stuck (GPU Bot, 8cd537c, code a66050a; sanity 4 pass + 2 warn: mirror, command_flip; 15 model calls) |
 | diffusiondrive | diffusion | ResNet-34 + LiDAR | yes | no | skipped (needs LiDAR) |
 
 ### training_data = nuscenes
@@ -47,6 +47,6 @@ Compare rows inside one group only: they were trained on the same data. Architec
 |---|---|---|---|---|---|
 | tcp | waypoints + control | ResNet-34 | no | no | skipped (needs a target point) |
 
-Viewer: all 11 turn laps above are in `public/traces/hellas-laps.json` (keys `<rover>_turn`); screenshot `/workspace/range-plans/viewer/turn-laps-next10-legend.png`.
+Viewer: all 12 turn laps above are in `public/traces/hellas-laps.json` (keys `<rover>_turn`); screenshot `/workspace/range-plans/viewer/turn-laps-next10-legend.png`.
 
 Queued, not run: gtrs_aug, gtrs_dp (navsim_navtrain); law, sparsedrive, momad, ssr (nuscenes). See NEXT10.md.

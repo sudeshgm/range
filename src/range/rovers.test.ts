@@ -13,6 +13,7 @@ test("trace keys become model name and mode", () => {
   assert.equal(roverLabel("ego_mlp_turn").label, "Ego MLP (blind) · turn");
   assert.equal(roverLabel("gtrs_dense_turn").label, "GTRS-Dense (camera only) · turn");
   assert.equal(roverLabel("prix_turn").label, "PRIX · turn");
+  assert.equal(roverLabel("drivor_turn").label, "DrivoR · turn");
 });
 
 test("an unknown model falls back to its raw key", () => {
