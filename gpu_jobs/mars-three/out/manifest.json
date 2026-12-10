@@ -6051,6 +6051,146 @@
       ],
       "turn_lookahead_m": 15.0,
       "turn_threshold_deg": 8.0
+    },
+    "ltf_turn_la15": {
+      "state": "loaded",
+      "mode": "mars",
+      "weights_matched": "669/669",
+      "checkpoint_tensors": 669,
+      "latent": true,
+      "image_architecture": "resnet34",
+      "num_poses": 8,
+      "ckpt_epoch": 99,
+      "ckpt_global_step": 88700,
+      "pytorch_lightning_version": "2.2.1",
+      "checkpoint": "ltf/ltf_seed_0.ckpt",
+      "repo_sha": "0811876c274e8b058ab2be9b3dcd4d37bd23f177",
+      "device": "cuda fp32",
+      "same_start": true,
+      "spawn": {
+        "x": 178.474026533677,
+        "z": 31.3546775166942,
+        "yaw": 2.79277915718687,
+        "h": 0.205683066444481,
+        "s": 32.0
+      },
+      "call0_command": [
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "input": "rendered Hellas frames (cam_l0 272x256, cam_f0 480x256, cam_r0 272x256), ego status from the simulated plant, route command",
+      "control": "hold the model's 4 s plan, track it per 0.5 s row through the inverted plant, call again every 8 rows",
+      "steps": 49,
+      "dt": 0.5,
+      "plan_hold_rows": 8,
+      "model_calls": 7,
+      "model_call_steps": [
+        0,
+        8,
+        16,
+        24,
+        32,
+        40,
+        48
+      ],
+      "world_json": "0520e917eb305d8b",
+      "port_check": {
+        "height_max_err": 1.9539925233402755e-13,
+        "index_mismatch": 0,
+        "plant_max_err": 2.842170943040401e-14
+      },
+      "renderer": "torch ray-march on cuda",
+      "look": "nasa",
+      "seconds": {
+        "load": 12.3,
+        "render": 53.1,
+        "forward": 5.4
+      },
+      "distance_m": 55.54,
+      "final_v": 2.564,
+      "on_road": false,
+      "tracking_error_m": {
+        "mean": 0.969,
+        "max": 5.504
+      },
+      "plan_end_first_call": [
+        4.7456,
+        -0.1297,
+        -0.0858
+      ],
+      "command": [
+        0.0,
+        0.0,
+        0.0909
+      ],
+      "commands": 49,
+      "finished": false,
+      "stop_reason": "out_of_bounds",
+      "off_road_s": 11.0,
+      "max_dist_from_centreline_m": 25.21,
+      "solid_contact_rows": 0,
+      "route_length_m": 930.364,
+      "need_m": 946.364,
+      "progress_m": 32.0,
+      "lap_time_s": null,
+      "frames": [
+        "frames/ltf_turn_la15_step00_cam_f0.png",
+        "frames/ltf_turn_la15_step00_cam_l0.png",
+        "frames/ltf_turn_la15_step00_cam_r0.png",
+        "frames/ltf_turn_la15_step48_cam_f0.png",
+        "frames/ltf_turn_la15_step48_cam_l0.png",
+        "frames/ltf_turn_la15_step48_cam_r0.png"
+      ],
+      "route_cmd_mode": "turn",
+      "output_tag": "ltf_turn_la15",
+      "commands_fed": [
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "turn_lookahead_m": 15.0,
+      "turn_threshold_deg": 8.0
     }
   },
   "rover": "ltf",
