@@ -6,7 +6,7 @@ Every per-rover fact the job used to hard-code in several files lives here:
   route-command kind and plan layout, and the MODE=single input text.
 infer.py, mars_scene.py, adapters/ and download_weights.sh read it. A new model is a new entry plus an adapter.
 
-  python3 gpu_jobs/mars-three/registry.py names              # djepa ipad sgdrive ltf recogdrive hydra_mdp diffusiondrive tcp vad uniad gtrs_dense ego_mlp prix
+  python3 gpu_jobs/mars-three/registry.py names              # djepa ipad sgdrive ltf recogdrive hydra_mdp diffusiondrive tcp vad uniad gtrs_dense ego_mlp prix drivor
   python3 gpu_jobs/mars-three/registry.py expect ROVER|all    # weight paths that must exist (relative to cache/weights)
   python3 gpu_jobs/mars-three/registry.py known               # path<TAB>sha256 of every pinned digest
   python3 gpu_jobs/mars-three/registry.py fetch ROVER|all     # one download line per weight source (see download_weights.sh)
@@ -481,6 +481,30 @@ ROVERS: dict[str, RoverSpec] = {
               navsim_rig_cam("cam_f0", 480, 256, crop_top=28, crop_bottom=28),
               navsim_rig_cam("cam_r0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
         history_frames=1,
+        spawn_back=16.0,
+    ),
+    # DrivoR (valeoai/DrivoR @fc6e5aa, Apache-2.0; Kirby, Vu, Gidaris et al., "Driving on Registers", 2026): a DINOv2
+    # ViT-S/14-reg4 + LoRA (rank 32) per camera compresses each image into 16 learned register tokens, a transformer
+    # decoder turns 64 learned queries into 64 trajectory proposals (8 poses, 0.5 s apart) and a scorer head picks the
+    # best by predicted PDM sub-scores. Camera-only config (drivoR.yaml: lidar_pc: []), no BEV. Checkpoint
+    # drivor_Nav1_train_only_85k_25epochs.ckpt = NAVSIM v1, trained on the 85k navtrain samples only, 25 epochs (README
+    # PDMS 93.1); the same navtrain split as every other navtrain rover here. 467 tensors, 305,525,829 B. Cameras in the
+    # builder's order cam_f0, cam_b0, cam_l0, cam_r0, each the whole 1920x1080 frame resized to 1148x672 (the config's
+    # image_size [1148, 672]; non-uniform resize, no crop). The status vector is the last frame's ego_pose (0 in its own
+    # frame), velocity, acceleration, command (11 values).
+    "drivor": RoverSpec(
+        name="drivor",
+        adapter="adapters.drivor:DrivorAdapter",
+        repo="https://github.com/valeoai/DrivoR.git",
+        repo_sha="fc6e5aa144bbcb5a046e22c18f1bd5cf3af8634a",
+        weights=(WeightSource(kind="url_file", subdir="drivor", files=("drivor_Nav1_train_only_85k_25epochs.ckpt",),
+                              url="https://github.com/valeoai/DrivoR/releases/download/model_weights/"
+                                  "drivor_Nav1_train_only_85k_25epochs.ckpt",
+                              # GitHub release asset digest (API), checked against the bytes by download_weights.sh
+                              known_sha256=(("drivor_Nav1_train_only_85k_25epochs.ckpt",
+                                             "0c4d66b0022826972571ab5c7519c6b1b6f49d3257accd7f66bb119d14b3f89d"),)),),
+        cams=tuple(navsim_rig_cam(n, 1148, 672) for n in ("cam_f0", "cam_b0", "cam_l0", "cam_r0")),
+        history_frames=1,  # ego_status[:, -1] and cameras[-1] only (full_history_status false)
         spawn_back=16.0,
     ),
 }

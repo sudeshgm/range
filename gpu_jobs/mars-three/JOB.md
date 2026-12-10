@@ -19,6 +19,7 @@ CPU Bot does not run this. GPU Bot does. Free only: Kaggle first, then Modal, th
 | `gtrs_dense` | Score a fixed path vocabulary, pick one | GTRS-Dense (img only, NVlabs GTRS), same V2-99 model as hydra_mdp, l0+f0+r0 stitch 2048x512 | T4, alone (same as hydra_mdp) |
 | `ego_mlp` | Blind MLP on ego status + command (control) | NAVSIM EgoStatusMLP (devkit-v1.1), 1.6M params, no sensor at all | CPU, 6.5 MB weights |
 | `prix` | Truncated diffusion over 20 anchor paths, camera only | PRIX (KTH-RPL, RA-L 2026, MIT), ResNet-34 + shared CaRT, l0+f0+r0 stitch 1024x256, shared512.ckpt (448 MB) | any T4, alone (~0.5 GB FP32) |
+| `drivor` | Learned register tokens -> 64 proposals, scored by predicted PDM sub-scores | DrivoR (valeoai, Apache-2.0), DINOv2 ViT-S/14-reg4 + LoRA, f0+b0+l0+r0 at 1148x672, navtrain-only checkpoint (305 MB) | any T4, alone (~1 GB peak RSS on CPU; GPU memory not measured yet) |
 
 A T4 is 16 GB, FP16 and INT8, and it has no BF16. Cast any BF16 checkpoint to FP16. Do not use FlashAttention. Do not put all three forwards on one card.
 
@@ -285,6 +286,46 @@ LiDAR: the official feature builder computes a `lidar_feature` and the model pas
 `test_prix.py` shows the plan is bit-identical when it is replaced by random numbers. diffusers 0.30.3 comes from
 `cache/dddeps` (shared with DiffusionDrive). NAVSIM-v1 PDMS 87.8 (README). CPU on this box (not committed, out/): sanity
 pass 6/6 (65 s), turn lap off_road at 20.0 m of 946.4 m (108 s). RAM about 2 GB.
+
+## DrivoR (valeoai, camera only)
+
+```bash
+ROVER=drivor bash gpu_jobs/mars-three/download_weights.sh   # GitHub release model_weights, drivor_Nav1_train_only_85k_25epochs.ckpt (305,525,829 B), sha256 checked
+MODE=sanity ROVER=drivor python3 gpu_jobs/mars-three/infer.py
+ROUTE_CMD=turn MODE=mars STEPS=finish SAME_START=1 ROVER=drivor python3 gpu_jobs/mars-three/infer.py
+python3 gpu_jobs/mars-three/test_drivor.py    # strict 467/467 load + deterministic forward on CPU (about 1.5 GB RAM)
+```
+
+Code: valeoai/DrivoR @fc6e5aa1 (Apache-2.0; sparse clone of `navsim/` into `cache/DrivoR`, 58 MB). Needs timm, einops, safetensors
+and PyYAML (all on Kaggle); pytorch_lightning is stubbed (the repo's logger only wants `rank_zero_only`). No timm download:
+the checkpoint holds the whole DINOv2 ViT-S (`lora_vit.*`, including the 1 x 3936 x 384 position embedding) next to the LoRA
+matrices, so `pretrained=False` and 467/467 tensors load strictly. timm >= 1.0.2x rejects the repo's bare `timm/<arch>` model
+name (the repo pins 1.0.15); the adapter strips the prefix.
+
+Checkpoint choice. The release `model_weights` has three NAVSIM files with identical tensor names and shapes (467 each):
+`drivor_Nav1_train_only_85k_25epochs.ckpt` (NAVSIM v1, the 85k navtrain samples only, 25 epochs, README PDMS 93.1;
+used), `drivor_Nav1_25epochs.pth` (the README's evaluation file; its training split is not stated) and
+`drivor_Nav2_10epochs.pth` (NAVSIM v2 target, navtrain 85k, 10 epochs, README EPDMS 48.3, 305,522,875 B, sha 6d909158...).
+Used the first one because it is explicitly navtrain-only, so it is trained on the same data as the other navtrain rovers
+(the architecture comparison needs that), the repo's own evaluation path is NAVSIM v1, and the 4-way command interface is
+unchanged between the two. The Nav2 file is a valid like-for-like alternative (also navtrain-only): swap the file name and
+sha in `registry.py`. The `scaling` files add synthetic SimScale data and are not comparable.
+
+Inputs (the official feature builder `drivor_features.py`), all camera + own status + command:
+  image   (1, 4, 3, 672, 1148)  cam_f0, cam_b0, cam_l0, cam_r0 (the builder's order), each whole 1920x1080 frame resized to
+                                 1148x672 and ImageNet-normalised. Rendered here directly at 1148x672 (NAVSIM rig).
+  status  (1, 1, 11)             ego_pose (0, 0, 0 in its own frame), velocity(2), acceleration(2), command(4). The model reads
+                                 `ego_status[:, -1]` only (`full_history_status: false`), so no history.
+No LiDAR (`lidar_pc: []`, no LiDAR tensor in the checkpoint), no target / goal / route point, nothing from the centreline.
+The feature builder also returns `cam_K` and `world_2_cam`; the model never reads them (test_drivor.py checks the source).
+Output: 64 proposals x 8 poses (x, y, heading), 0.5 s apart, NAVSIM ego frame; the plan is the proposal with the highest
+combined predicted PDM score. Deterministic (eval mode, no sampling). 40.8M parameters, epoch 23 (25-epoch run), PL 2.5.4.
+Licence: code Apache-2.0; the release assets carry no separate licence; trained on NAVSIM (nuPlan / OpenScene data terms).
+
+CPU on this box (not committed, out/): `MODE=sanity` determinism pass, blank_camera pass, straight_road pass (end
+x 14.7, y +1.0 m), markers pass (4 cameras), mirror warn (the plan is not left-right symmetric: straight 2.1 m, bend 5.0 m end
+error), command_flip warn at rest only (left - right 0.22 m while parked; straight and bend pass with 1.4 m and 2.6 m).
+16 forwards in 48 s (about 3 s each on 8 cores), peak RSS about 1 GB. The turn lap was not run here.
 
 ## DiffusionDrive (hustvl, NAVSIM)
 
