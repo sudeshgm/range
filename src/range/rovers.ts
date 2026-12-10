@@ -16,6 +16,7 @@ export const ROVER_NAMES: Record<string, string> = {
   uniad: "UniAD",
   gtrs_dense: "GTRS-Dense (camera only)",
   ego_mlp: "Ego-status MLP (blind)",
+  prix: "PRIX",
 };
 
 /** Suffix on the trace key -> what the UI prints. An unsuffixed key is the route-rule lap. */

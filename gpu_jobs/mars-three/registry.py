@@ -6,7 +6,7 @@ Every per-rover fact the job used to hard-code in several files lives here:
   route-command kind and plan layout, and the MODE=single input text.
 infer.py, mars_scene.py, adapters/ and download_weights.sh read it. A new model is a new entry plus an adapter.
 
-  python3 gpu_jobs/mars-three/registry.py names              # djepa ipad sgdrive ltf recogdrive hydra_mdp diffusiondrive tcp vad uniad gtrs_dense ego_mlp
+  python3 gpu_jobs/mars-three/registry.py names              # djepa ipad sgdrive ltf recogdrive hydra_mdp diffusiondrive tcp vad uniad gtrs_dense ego_mlp prix
   python3 gpu_jobs/mars-three/registry.py expect ROVER|all    # weight paths that must exist (relative to cache/weights)
   python3 gpu_jobs/mars-three/registry.py known               # path<TAB>sha256 of every pinned digest
   python3 gpu_jobs/mars-three/registry.py fetch ROVER|all     # one download line per weight source (see download_weights.sh)
@@ -457,6 +457,29 @@ ROVERS: dict[str, RoverSpec] = {
                               known_sha256=(("ego_status_mlp/ego_status_mlp_seed_0.ckpt",
                                              "87d75b0f43d077ac3531370d7cccac98656d4e9b5ce5fa6618e28b7358b3a86b"),)),),
         cams=(),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
+    # PRIX (KTH-RPL/prix branch `prix`, MIT; "Plan from Raw pIXels", RA-L 2026): camera-only DiffusionDrive-style planner,
+    # ResNet-34 + shared CaRT transformer backbone, truncated-diffusion head (20 anchors, 2 DDIM steps), NAVSIM-v1 PDMS 87.8
+    # (README). The code's TransfuserFeatureBuilder still lists a lidar_feature, but TransfuserBackboneShared.forward(img, *_)
+    # discards it (the checkpoint has no LiDAR tensor), so no LiDAR is built or faked. shared512.ckpt from HF
+    # maciejw94/prix512 (revision 4adf1dc7, MIT card, 448,338,133 B): 442 tensors that match the repo's default model
+    # (CaRT dim 512) one for one; the shared256.ckpt (384,932,053 B) needs shared_cart_dim=256 and is not used.
+    "prix": RoverSpec(
+        name="prix",
+        adapter="adapters.prix:PrixAdapter",
+        repo="https://github.com/KTH-RPL/prix.git",
+        repo_sha="7e715459277549049714da999759107a680e066e",
+        weights=(WeightSource(kind="hf", subdir="prix", repo="maciejw94/prix512",
+                              files=("shared512.ckpt",),
+                              # LFS sha256 from the HF API (revision 4adf1dc7)
+                              known_sha256=(("shared512.ckpt",
+                                             "658e9067d387f7223f1fdd936ef17e9fa99f2049d4abc5fcb84ad976d245b928"),)),),
+        # TransfuserFeatureBuilder._get_camera_feature: the LTF stitch (1024x256, each camera 4x down), NAVSIM rig.
+        cams=(navsim_rig_cam("cam_l0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 480, 256, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
         history_frames=1,
         spawn_back=16.0,
     ),

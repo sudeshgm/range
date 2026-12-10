@@ -18,6 +18,7 @@ CPU Bot does not run this. GPU Bot does. Free only: Kaggle first, then Modal, th
 | `uniad` | Tracking + map + motion + occupancy, then a plan from the ego query + command | UniAD-B stage 2 (OpenDriveLab, CVPR 2023, nuScenes), R101-DCN BEVFormer-style BEV, 6 nuScenes cams 1600x900, 3-keyframe temporal clip, CAN bus + 3-way command | any T4, alone (1.0 GB weights, ~4.1 GB CPU RSS; 3 forwards per call) |
 | `gtrs_dense` | Score a fixed path vocabulary, pick one | GTRS-Dense (img only, NVlabs GTRS), same V2-99 model as hydra_mdp, l0+f0+r0 stitch 2048x512 | T4, alone (same as hydra_mdp) |
 | `ego_mlp` | Blind MLP on ego status + command (control) | NAVSIM EgoStatusMLP (devkit-v1.1), 1.6M params, no sensor at all | CPU, 6.5 MB weights |
+| `prix` | Truncated diffusion over 20 anchor paths, camera only | PRIX (KTH-RPL, RA-L 2026, MIT), ResNet-34 + shared CaRT, l0+f0+r0 stitch 1024x256, shared512.ckpt (448 MB) | any T4, alone (~0.5 GB FP32) |
 
 A T4 is 16 GB, FP16 and INT8, and it has no BF16. Cast any BF16 checkpoint to FP16. Do not use FlashAttention. Do not put all three forwards on one card.
 
@@ -263,6 +264,27 @@ strictly. Output 8 x 0.5 s (x, y, heading), NAVSIM ego frame. Runs on CPU in abo
 nothing; `EGO_MLP_DEVICE=cuda` forces it). Anything a camera model scores above this number is not coming from the ego
 status and the turn command alone. CPU results on this box (not committed, out/): sanity pass (determinism, mirror, command
 order left > straight > right); turn lap stuck at 22.0 m of 946.4 m.
+
+## PRIX (KTH-RPL, camera only)
+
+```bash
+ROVER=prix bash gpu_jobs/mars-three/download_weights.sh   # maciejw94/prix512 shared512.ckpt (448,338,133 B), sha256 checked
+MODE=sanity ROVER=prix python3 gpu_jobs/mars-three/infer.py
+ROUTE_CMD=turn MODE=mars STEPS=finish SAME_START=1 ROVER=prix python3 gpu_jobs/mars-three/infer.py
+```
+
+Code: KTH-RPL/prix branch `prix` @7e71545 (MIT, sparse clone of `navsim/` into `cache/prix`; the default branch only has a
+README). Weights: HF `maciejw94/prix512` (revision 4adf1dc7, MIT card). `shared512.ckpt` is the checkpoint whose 442
+tensors match the repo's default model (CaRT dim 512) name for name and shape for shape (strict load); `shared256.ckpt`
+(384,932,053 B) would need `TransfuserBackboneShared(shared_cart_dim=256)` and is not used. ResNet-34 image encoder, a
+shared CaRT transformer over four feature levels, then the DiffusionDrive truncated-diffusion head (20 anchors, 2 DDIM steps).
+Same camera feature as LTF / DiffusionDrive (l0 | f0 | r0 stitched to 1024x256), status = command(4), velocity(2),
+acceleration(2); output 8 x 0.5 s (x, y, heading), NAVSIM ego frame; `torch.manual_seed(0)` per call (the diffusion noise).
+LiDAR: the official feature builder computes a `lidar_feature` and the model passes it on, but `TransfuserBackboneShared
+.forward(self, img, *_)` discards it and the checkpoint has no LiDAR tensor. The adapter feeds a zero placeholder and
+`test_prix.py` shows the plan is bit-identical when it is replaced by random numbers. diffusers 0.30.3 comes from
+`cache/dddeps` (shared with DiffusionDrive). NAVSIM-v1 PDMS 87.8 (README). CPU on this box (not committed, out/): sanity
+pass 6/6 (65 s), turn lap off_road at 20.0 m of 946.4 m (108 s). RAM about 2 GB.
 
 ## DiffusionDrive (hustvl, NAVSIM)
 

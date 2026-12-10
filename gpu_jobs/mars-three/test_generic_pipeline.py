@@ -93,9 +93,9 @@ def FROZEN_command(trajectory):
 
 FROZEN_SPAWN_BACK = {"djepa": 16.0, "ipad": 16.0, "sgdrive": 16.0, "ltf": 16.0, "recogdrive": 16.0,
                      "hydra_mdp": 16.0, "diffusiondrive": 16.0, "tcp": 16.0, "vad": 16.0, "uniad": 16.0,
-                     "gtrs_dense": 16.0, "ego_mlp": 16.0}  # plant.ts spawnCars since 57d4cb9
+                     "gtrs_dense": 16.0, "ego_mlp": 16.0, "prix": 16.0}  # plant.ts spawnCars since 57d4cb9
 FROZEN_HISTORY_FRAMES = {"djepa": 2, "ipad": 1, "sgdrive": 4, "ltf": 1, "recogdrive": 1, "hydra_mdp": 1,
-                         "diffusiondrive": 1, "tcp": 1, "vad": 4, "uniad": 3, "gtrs_dense": 1, "ego_mlp": 1}
+                         "diffusiondrive": 1, "tcp": 1, "vad": 4, "uniad": 3, "gtrs_dense": 1, "ego_mlp": 1, "prix": 1}
 FROZEN_SHAS = {"djepa": "548bb8215e3aae18e162a0f12f1ba83b4d3eb57e", "ipad": "78f990a20cf07d4eebe301399c1161ce7fdb4b59",
                "sgdrive": "d25cdce3f12e2dc8828d5db6a6add2f5dcad87f8", "ltf": "0811876c274e8b058ab2be9b3dcd4d37bd23f177",
                "recogdrive": "cdf669afb02f0e04dd9c089f4ef5cf4c8d572842",
@@ -105,7 +105,8 @@ FROZEN_SHAS = {"djepa": "548bb8215e3aae18e162a0f12f1ba83b4d3eb57e", "ipad": "78f
                "vad": "1688c4b1c3a9e2e7873ca9700ff8058170c0e3c8",
                "uniad": "532fc330151758c5e345aef74d2a1bf1042e50ab",
                "gtrs_dense": "92a740def80610e4096962d25cc837b21e72ef78",
-               "ego_mlp": "0811876c274e8b058ab2be9b3dcd4d37bd23f177"}
+               "ego_mlp": "0811876c274e8b058ab2be9b3dcd4d37bd23f177",
+               "prix": "7e715459277549049714da999759107a680e066e"}
 FROZEN_LIDAR = {"diffusiondrive": "navsim_merged"}  # every other rover: cameras only
 FROZEN_PLANS = {"hydra_mdp": (40, 0.1), "gtrs_dense": (40, 0.1), "tcp": (4, 0.5), "vad": (6, 0.5), "uniad": (6, 0.5)}  # (poses, dt); every other rover (8, 0.5)
 FROZEN_FIELDS = {"tcp": "xy", "vad": "xy", "uniad": "xy"}  # every other rover "xyh"
@@ -162,6 +163,8 @@ def FROZEN_rover_cams(rover):
                     ("cam_b0", 0.0283, 0.0035, 1.5791, 179.857, -0.959, 809.221, 829.220, 481.778),
                     ("cam_l2", 1.0357, 0.4848, 1.5910, 108.597, 0.917, 1256.741, 792.113, 492.776),
                     ("cam_r2", 1.0149, -0.4806, 1.5624, -110.789, 0.932, 1259.514, 807.253, 501.196))]
+    if rover == "prix":  # the ltf / diffusiondrive stitch at 1024x256, same NAVSIM rig
+        return FROZEN_rover_cams("diffusiondrive")
     if rover == "recogdrive":  # NAVSIM rig cam_f0, native 1920x1080 (the InternVL tiles keep up to 1792 px)
         return [nc("cam_f0", 1920, 1080, yaw_deg=-0.02, forward=1.656, left=-0.012, up=1.523 + 0.35, pitch_deg=1.45)]
     if rover in ("hydra_mdp", "gtrs_dense"):  # NAVSIM rig; the ltf stitch at 2048x512, each camera 2x down
@@ -451,9 +454,9 @@ def check_spawn_slots_vs_plant_ts():
 
 def test_registry_matches_old():
     assert registry.names() == ["djepa", "ipad", "sgdrive", "ltf", "recogdrive", "hydra_mdp", "diffusiondrive", "tcp",
-                                "vad", "uniad", "gtrs_dense", "ego_mlp"]
+                                "vad", "uniad", "gtrs_dense", "ego_mlp", "prix"]
     assert list(infer.DEFAULT_ROVERS) == ["djepa", "ipad", "sgdrive", "ltf", "recogdrive", "hydra_mdp", "diffusiondrive",
-                                          "tcp", "vad", "uniad", "gtrs_dense", "ego_mlp"]
+                                          "tcp", "vad", "uniad", "gtrs_dense", "ego_mlp", "prix"]
     assert ms.SPAWN_BACK == FROZEN_SPAWN_BACK
     check_spawn_slots_vs_plant_ts()
     assert infer.HISTORY_FRAMES == FROZEN_HISTORY_FRAMES
@@ -469,7 +472,7 @@ def test_registry_matches_old():
         assert adapter_class(r).single is not Adapter.single, r  # MODE=single kept for every rover
     known = registry.known_digests()  # recogdrive's 14 digests are checked in test_recogdrive.py
     assert {k: v for k, v in known.items()
-            if not k.startswith(("recogdrive/", "hydra_mdp/", "diffusiondrive/", "tcp/", "vad/", "uniad/", "gtrs_dense/", "ego_mlp/"))} == FROZEN_DIGESTS
+            if not k.startswith(("recogdrive/", "hydra_mdp/", "diffusiondrive/", "tcp/", "vad/", "uniad/", "gtrs_dense/", "ego_mlp/", "prix/"))} == FROZEN_DIGESTS
     assert sum(k.startswith("recogdrive/") for k in known) == 14
     assert {k: v for k, v in known.items() if k.startswith("hydra_mdp/")} == {
         "hydra_mdp/hydra_mdp_vov.ckpt": "118a158bd5831b482e72591664021b3961362d240c4081583240888833473e1e"}
@@ -478,6 +481,8 @@ def test_registry_matches_old():
     assert {k: v for k, v in known.items() if k.startswith("ego_mlp/")} == {
         "ego_mlp/ego_status_mlp/ego_status_mlp_seed_0.ckpt":
             "87d75b0f43d077ac3531370d7cccac98656d4e9b5ce5fa6618e28b7358b3a86b"}
+    assert {k: v for k, v in known.items() if k.startswith("prix/")} == {
+        "prix/shared512.ckpt": "658e9067d387f7223f1fdd936ef17e9fa99f2049d4abc5fcb84ad976d245b928"}
     assert {k: v for k, v in known.items() if k.startswith("tcp/")} == {
         "tcp/tcp_b2d.ckpt": "e6573ff1f8ea910b9a53eddfb68f69cac469bf5bfa253a516578f6126110b4fe"}
     assert {k: v for k, v in known.items() if k.startswith("vad/")} == {
@@ -680,7 +685,7 @@ def test_single_dispatch():
                                       ("ltf", "LtfAdapter"), ("recogdrive", "RecogdriveAdapter"),
                                       ("hydra_mdp", "HydraMdpAdapter"), ("diffusiondrive", "DiffusiondriveAdapter"),
                                       ("tcp", "TcpAdapter"), ("vad", "VadAdapter"), ("uniad", "UniadAdapter"), ("gtrs_dense", "GtrsDenseAdapter"),
-                                      ("ego_mlp", "EgoMlpAdapter")]
+                                      ("ego_mlp", "EgoMlpAdapter"), ("prix", "PrixAdapter")]
     assert all(c[2] == "cache" for c in calls)
 
 
@@ -879,7 +884,7 @@ def test_route_cmd_straight_flag():
     def command_in_inputs(rover, inputs):
         if rover == "djepa":
             return inputs["status"][0, :4].tolist()
-        if rover in ("ltf", "recogdrive", "hydra_mdp", "diffusiondrive", "gtrs_dense"):
+        if rover in ("ltf", "recogdrive", "hydra_mdp", "diffusiondrive", "gtrs_dense", "prix"):
             return inputs["status_feature"][0, :4].tolist()
         if rover == "ego_mlp":  # velocity (2), acceleration (2), command (4)
             return inputs["ego_status"][0, 4:8].tolist()
@@ -1013,7 +1018,7 @@ def test_route_cmd_turn_profile():
                     inputs = real(frames, ego)
                     if rover == "djepa":
                         seen.append(inputs["status"][0, :4].tolist())
-                    elif rover in ("ltf", "recogdrive", "hydra_mdp", "diffusiondrive", "gtrs_dense"):
+                    elif rover in ("ltf", "recogdrive", "hydra_mdp", "diffusiondrive", "gtrs_dense", "prix"):
                         seen.append(inputs["status_feature"][0, :4].tolist())
                     elif rover == "ego_mlp":
                         seen.append(inputs["ego_status"][0, 4:8].tolist())
