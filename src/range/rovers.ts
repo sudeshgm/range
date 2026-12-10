@@ -9,7 +9,7 @@ export const ROVER_NAMES: Record<string, string> = {
   sgdrive: "SGDrive",
   ltf: "LTF",
   recogdrive: "ReCogDrive",
-  hydra_mdp: "Hydra-MDP",
+  hydra_mdp: "Hydra-MDP (camera only)",
   diffusiondrive: "DiffusionDrive",
   tcp: "TCP",
   vad: "VAD",

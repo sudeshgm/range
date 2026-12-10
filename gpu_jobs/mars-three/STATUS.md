@@ -13,3 +13,7 @@ rovers:
 trace: out/trace.json holds the commands from the real forwards on Hellas (4 s plan hold, NAVSIM style) for all three rovers. Mars closed-loop complete for djepa (NASA look, same-start, off_road at 32 m), ipad (NASA look, same-start, off_road at 40 m), and sgdrive (off_road at 356 m).
 note: manifest matches SHA 1ae4b90ec0d6f11aa008d9a9138400b0ef21f422. Every rover loaded. Mars closed-loop for all three (STEPS=finish, plan hold) complete; none finished the route (all stopped off_road).
 cpu-bot checked: manifest matches, every rover loaded. 2026-12-07
+
+## Turn-lap table (2026-12-10, ROUTE_CMD=turn, same start; progress_m of need_m 946.364)
+hydra_mdp (camera only) 398 | sgdrive 84 | djepa 30 | ltf 30 | recogdrive 30 | uniad 28 | ipad 26 | vad 22 (all off_road)
+skipped: DiffusionDrive, GoalFlow (LiDAR); TCP (target point); WoTE (LiDAR, not attempted)

@@ -5,7 +5,7 @@ import { layoutLabels } from "./labels.ts";
 import { lapColor, outcomeText, parseRoverKey, roverLabel, ROVER_NAMES } from "./rovers.ts";
 
 test("trace keys become model name and mode", () => {
-  assert.equal(roverLabel("hydra_mdp_turn").label, "Hydra-MDP · turn");
+  assert.equal(roverLabel("hydra_mdp_turn").label, "Hydra-MDP (camera only) · turn");
   assert.equal(roverLabel("sgdrive").label, "SGDrive · route-rule");
   assert.equal(roverLabel("djepa_straight").label, "Drive-JEPA · straight");
   assert.equal(roverLabel("recogdrive_turn").label, "ReCogDrive · turn");

@@ -394,3 +394,20 @@ collision post-process; the shift it made is logged), converted like vad (lever 
 `derived_tangent` heading). Replan interval = min(4 s, 3 s) = 6 rows. Not modelled: the nuScenes car's body in the cameras.
 Cost: a 3-frame call took 178 s on 8 CPU threads (random weights, plumbing check only), 4.1 GB peak RSS; render 18 images
 at 1600x900 per call. Like ltf, uniad has no baked hellas.json slot and starts 16 m before the finish posts.
+
+## Turn-lap results (ROUTE_CMD=turn, same start, Mars finish; as of 2026-12-10; `public/traces/hellas-laps.json`)
+
+Along-route progress in metres (need_m 946.364). All stopped off_road (ipad_turn: off_road).
+
+| rover | turn-lap progress_m |
+|---|---|
+| hydra_mdp (camera only, GTRS img-only checkpoint) | 398 |
+| sgdrive | 84 |
+| djepa | 30 |
+| ltf | 30 |
+| recogdrive | 30 |
+| uniad | 28 |
+| ipad | 26 |
+| vad | 22 |
+
+Skipped: DiffusionDrive and GoalFlow (need LiDAR), TCP (CARLA target point, unfair), WoTE (needs LiDAR, not attempted).
