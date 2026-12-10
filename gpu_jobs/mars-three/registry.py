@@ -113,6 +113,14 @@ def nuscenes_rig_cam(channel: str, scale: float) -> CamSpec:
                    intrinsics=(fx * scale, fy * scale, cx * scale, cy * scale))
 
 
+def nuscenes_rig_crop_cam(channel: str, scale: float, width: int, height: int, crop_top: int) -> CamSpec:
+    """CamSpec at the real nuScenes pose of `channel`, rendered as the PIL resize (x scale) + crop of a 1600x900 image:
+    K x scale, then the principal point moved up by the crop (SparseDrive's test ResizeCropFlipImage on lidar2img)."""
+    name, fwd, left, up, yaw, pitch, fx, fy, cx, cy = NUSCENES_RIG[channel]
+    return CamSpec(name, width, height, yaw_deg=yaw, forward=fwd, up=up, pitch_deg=pitch, left=left,
+                   intrinsics=(fx * scale, fy * scale, cx * scale, cy * scale - crop_top))
+
+
 @dataclass(frozen=True)
 class WeightSource:
     """kind 'hf': `hf download repo files --repo-type repo_type --local-dir cache/weights/<subdir>`.
@@ -602,6 +610,29 @@ ROVERS: dict[str, RoverSpec] = {
         route="navsim4",  # adapters/ssr.py maps the NAVSIM one-hot onto the VAD (Right, Left, Straight) command
         plan=PlanSpec(poses=6, dt=0.5, fields="xy"),  # ego_fut_preds: 6 offsets, LiDAR frame (x right / y forward)
         ego_can_bus=True,
+    ),
+    # SparseDrive (Sun et al., arXiv 2405.19620): the official nuScenes stage-2 checkpoint. swc-17/SparseDrive (MIT)
+    # @fbadea69, projects/configs/sparsedrive_small_stage2.py; GitHub release v1.0 sparsedrive_stage2.pth (1,033,678,905
+    # bytes, 1324 tensors + optimizer state; no published digest: the adapter checks the exact size and logs the sha256).
+    # ResNet-50 + FPN (4 levels) on six cameras at 704x256, sparse instance banks for 900 boxes and 100 map polylines
+    # (deformable aggregation, temporal instances), a motion / planning head with an ego instance (3 commands x 6 modes
+    # x 6 waypoints, collision rescoring against the model's own detections + motion). Inputs: six cameras, calibration,
+    # the rover's own pose (T_global) + timestamps for the temporal banks, and the 3-way command (adapters/sparsedrive.py).
+    "sparsedrive": RoverSpec(
+        name="sparsedrive",
+        adapter="adapters.sparsedrive:SparseDriveAdapter",
+        repo="https://github.com/swc-17/SparseDrive.git",
+        repo_sha="fbadea693cbef3f3daea7705e521c0dd3321605c",
+        weights=(WeightSource(kind="url_file", subdir="sparsedrive", files=("sparsedrive_stage2.pth",),
+                              url="https://github.com/swc-17/SparseDrive/releases/download/v1.0/sparsedrive_stage2.pth"),),
+        # the six nuScenes cameras in VAD's order at the real poses; the test pipeline resizes 1600x900 by 0.44 (704x396)
+        # and keeps the bottom 256 rows (crop top 140): rendered directly at 704x256 with K x 0.44, cy - 140
+        cams=tuple(nuscenes_rig_crop_cam(ch, 0.44, 704, 256, 140) for ch in NUSCENES_RIG),
+        history_frames=4,  # queue_length 4: one call replays 3 previous keyframes + the current one, 0.5 s apart
+        spawn_back=16.0,
+        route="navsim4",  # adapters/sparsedrive.py maps the NAVSIM one-hot onto (Right, Left, Straight)
+        plan=PlanSpec(poses=6, dt=0.5, fields="xy"),  # final_planning: 6 positions, LiDAR frame (x right / y forward)
+        ego_can_bus=True,  # only the pose fields (pos / yaw / pitch / roll) of the snapshots are read, for T_global
     ),
 }
 

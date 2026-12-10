@@ -63,7 +63,24 @@ def test_matches_scalar_kernel():
         want = O.scalar_reference(feat, spatial, ssi, torch.nan_to_num(loc, nan=-1.0), wts).float()  # NaN -> outside
         err = float((got - want).abs().max())
         assert got.shape == (2, 5, c) and torch.isfinite(got).all() and err < 1e-5, err
-    print(f"  pure-torch DeformableAggregation == scalar port of the CUDA kernel (max abs err {err:.1e}, edges / half pixels / NaN)")
+    # cameras with different spatial shapes (the per-shape batching path), built by hand
+    gen = torch.Generator().manual_seed(11)
+    per_cam = (((6, 8), (3, 4)), ((5, 7), (2, 3)), ((6, 8), (3, 4)))
+    c, g, bs = 8, 2, 2
+    feat = torch.cat([torch.randn(bs, h * w, c, generator=gen) for cam in per_cam for h, w in cam], dim=1)
+    spatial = torch.tensor([list(cam) for cam in per_cam], dtype=torch.int64)
+    ssi, off = torch.zeros(3, 2, dtype=torch.int64), 0
+    for i, cam in enumerate(per_cam):
+        for j, (h, w) in enumerate(cam):
+            ssi[i, j], off = off, off + h * w
+    loc = torch.rand(bs, 4, 3, 3, 2, generator=gen) * 1.4 - 0.2
+    wts = torch.rand(bs, 4, 3, 3, 2, g, generator=gen)
+    got = O.deformable_aggregation(feat, spatial, ssi, loc, wts)
+    mixed = float((got - O.scalar_reference(feat, spatial, ssi, loc, wts).float()).abs().max())
+    assert mixed < 1e-5, mixed
+    err = max(err, mixed)
+    print(f"  pure-torch DeformableAggregation == scalar port of the CUDA kernel (max abs err {err:.1e}, edges / half pixels / NaN, "
+          "mixed per-camera shapes)")
 
 
 def test_border_rule():

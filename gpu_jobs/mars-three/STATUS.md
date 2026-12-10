@@ -45,6 +45,7 @@ Compare rows inside one group only: they were trained on the same data. Architec
 | vad | modular perception + planning | ResNet-50 | yes | yes (4 frames) | 22 |
 | law | world model (perception-free) | Swin-T | no | no | 14 off_road (GPU Bot, 178d72d, code 9dc808b; strict 368/368; sanity 5 pass + 1 warn (straight_road); 15 model calls; inputs: 6 cameras + calibration + command only) |
 | ssr | sparse scene | ResNet-50 | yes | yes (3 frames) | 16 off_road (GPU Bot, 92263f9, code 53060ce; strict 583/583; sanity 5 pass + 1 warn (mirror); 13 model calls) |
+| sparsedrive | sparse scene | ResNet-50 | no | yes (4 keyframes, replayed per call) | ready for GPU sanity (adapter built; not run; inputs: 6 cameras + calibration + own pose + command) |
 
 ### training_data = bench2drive
 | rover | arch_family | backbone | bev | temporal | turn-lap progress_m |
@@ -53,4 +54,4 @@ Compare rows inside one group only: they were trained on the same data. Architec
 
 Viewer: every turn lap above is in `public/traces/hellas-laps.json` (keys `<rover>_turn`); screenshot `/workspace/range-plans/viewer/turn-laps-next10-legend.png`.
 
-Ready for GPU sanity, not run: gtrs_aug (re-run after the vocab fix); commands in JOB.md. In progress: sparsedrive. Queued, not built: momad (skipped: random NextTokenPredictor, see NEXT10.md). See NEXT10.md.
+Ready for GPU sanity, not run: gtrs_aug (re-run after the vocab fix), sparsedrive (nuscenes); commands in JOB.md. Queued, not built: momad (skipped: random NextTokenPredictor, see NEXT10.md). See NEXT10.md.

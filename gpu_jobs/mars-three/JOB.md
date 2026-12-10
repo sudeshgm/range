@@ -368,6 +368,37 @@ lever arm); `heading_source="derived_tangent"`. A random-weight CPU forward take
 branches stay in the checkpoint (loaded, strict) but the test-time plan does not use their outputs. Open the SSR adapter in its own
 process (LAW and SSR both install mmdet / mmcv alias modules).
 
+## SparseDrive (swc-17/SparseDrive, nuScenes, sparse instance banks + motion planner) - ready for GPU sanity
+
+```bash
+ROVER=sparsedrive bash gpu_jobs/mars-three/download_weights.sh   # GitHub release sparsedrive_stage2.pth, exactly 1,033,678,905 B; the script prints its sha256 (no published digest)
+MODE=sanity ROVER=sparsedrive python3 gpu_jobs/mars-three/infer.py   # strict 1324/1324 match, size check, sha256 logged, anchor placeholders asserted overwritten
+ROUTE_CMD=turn MODE=mars STEPS=finish SAME_START=1 ROVER=sparsedrive python3 gpu_jobs/mars-three/infer.py
+```
+
+sparsedrive_stage2.pth was NOT downloaded here. Its size answers a HEAD request (1,033,678,905 B) and the release asset honours HTTP Range,
+so `ckpt_shapes/sparsedrive.json` holds the 1324 tensor names / shapes (`img_backbone` 318, `img_neck` 16, `depth_branch` 6, `head` 984),
+the pickle globals (safe for `weights_only=True`; the file also carries `optimizer`, dropped after the load) and the meta. The model is built
+from the official `SparseDrive` detector and heads of the pinned checkout (sparsedrive_small_stage2.py) with every loss / sampler cfg set to
+None; 86.1 M parameters. The k-means anchors (`data/kmeans/*.npy` are not released) are built as NaN placeholders; the load asserts they
+were NaN, that the checkpoint holds every one, and that after the strict load each is finite and equal to the checkpoint tensor.
+`flash_attn` is not installed: `adapters/sparsedrive_ops.py` provides the three functions SparseDrive imports (plain fp32 softmax
+attention per varlen segment; equals torch MultiheadAttention to 1.8e-7 with and without a key-padding mask). The CUDA
+`DeformableAggregation` is replaced by a pure-torch op (grid_sample, with the kernel's border rule; matches a scalar port of the kernel to
+5e-7). Both run on CUDA as plain torch.
+
+Fairness, from the code and the tests: the model receives the six cameras, `projection_mat`, `image_wh`, the timestamps, `T_global` /
+`T_global_inv` (from the rover's own pose: pos / yaw / pitch / roll only) and `gt_ego_fut_cmd` (the 3-way command; `argmax` picks the plan
+branch). `ego_status` is a loss target and is never built. The ego anchor's velocity is the model's own previous `plan_status[..., 6]`
+(test_sparsedrive.py hooks `prepare_planning` / `cache_planning` and checks it frame by frame), never the rover's velocity. POISON TEST:
+the ego dict and every pose snapshot hold garbage target / route / centreline / velocity / acceleration / yaw rate and raise on any read
+outside `command` / `can_bus_frames` and pos / yaw / pitch / roll; the plan is bit-identical. Temporal: VAD-style replay, every call resets
+the instance banks and runs the last 4 keyframes 0.5 s apart (the official run carries the banks across the scene; this is the logged
+approximation). Output: `final_planning` 6 x 0.5 s (collision-rescored mode of the commanded branch), LiDAR frame -> NAVSIM ego (VAD lever
+arm), `heading_source="derived_tangent"`; extras log the mode scores, each branch's best end point and the model's own velocity estimate.
+A random-weight CPU forward takes about 12 s per call (4 frames, 8 cores). Open the SparseDrive adapter in its own process (it installs
+mmcv / mmdet / flash_attn alias modules).
+
 ## EgoStatusMLP (NAVSIM blind baseline)
 
 ```bash

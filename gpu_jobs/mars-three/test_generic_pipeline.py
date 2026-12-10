@@ -94,10 +94,10 @@ def FROZEN_command(trajectory):
 FROZEN_SPAWN_BACK = {"djepa": 16.0, "ipad": 16.0, "sgdrive": 16.0, "ltf": 16.0, "recogdrive": 16.0,
                      "hydra_mdp": 16.0, "diffusiondrive": 16.0, "tcp": 16.0, "vad": 16.0, "uniad": 16.0,
                      "gtrs_dense": 16.0, "ego_mlp": 16.0, "prix": 16.0, "drivor": 16.0,
-                     "gtrs_aug": 16.0, "gtrs_dp": 16.0, "law": 16.0, "ssr": 16.0}  # plant.ts spawnCars since 57d4cb9
+                     "gtrs_aug": 16.0, "gtrs_dp": 16.0, "law": 16.0, "ssr": 16.0, "sparsedrive": 16.0}  # plant.ts spawnCars since 57d4cb9
 FROZEN_HISTORY_FRAMES = {"djepa": 2, "ipad": 1, "sgdrive": 4, "ltf": 1, "recogdrive": 1, "hydra_mdp": 1,
                          "diffusiondrive": 1, "tcp": 1, "vad": 4, "uniad": 3, "gtrs_dense": 1, "ego_mlp": 1, "prix": 1, "drivor": 1,
-                         "gtrs_aug": 1, "gtrs_dp": 1, "law": 1, "ssr": 3}
+                         "gtrs_aug": 1, "gtrs_dp": 1, "law": 1, "ssr": 3, "sparsedrive": 4}
 FROZEN_SHAS = {"djepa": "548bb8215e3aae18e162a0f12f1ba83b4d3eb57e", "ipad": "78f990a20cf07d4eebe301399c1161ce7fdb4b59",
                "sgdrive": "d25cdce3f12e2dc8828d5db6a6add2f5dcad87f8", "ltf": "0811876c274e8b058ab2be9b3dcd4d37bd23f177",
                "recogdrive": "cdf669afb02f0e04dd9c089f4ef5cf4c8d572842",
@@ -113,10 +113,11 @@ FROZEN_SHAS = {"djepa": "548bb8215e3aae18e162a0f12f1ba83b4d3eb57e", "ipad": "78f
                "gtrs_aug": "92a740def80610e4096962d25cc837b21e72ef78",
                "gtrs_dp": "92a740def80610e4096962d25cc837b21e72ef78",
                "law": "b2f6a784247072923c477ab92324d3aa5a9759bf",
-               "ssr": "9b17910e1f86c6f324583efd71045b3b8eb1819e"}
+               "ssr": "9b17910e1f86c6f324583efd71045b3b8eb1819e",
+               "sparsedrive": "fbadea693cbef3f3daea7705e521c0dd3321605c"}
 FROZEN_LIDAR = {"diffusiondrive": "navsim_merged"}  # every other rover: cameras only
-FROZEN_PLANS = {"hydra_mdp": (40, 0.1), "gtrs_dense": (40, 0.1), "gtrs_aug": (40, 0.1), "tcp": (4, 0.5), "vad": (6, 0.5), "uniad": (6, 0.5), "law": (6, 0.5), "ssr": (6, 0.5)}  # (poses, dt); every other rover (8, 0.5)
-FROZEN_FIELDS = {"tcp": "xy", "vad": "xy", "uniad": "xy", "law": "xy", "ssr": "xy"}  # every other rover "xyh"
+FROZEN_PLANS = {"hydra_mdp": (40, 0.1), "gtrs_dense": (40, 0.1), "gtrs_aug": (40, 0.1), "tcp": (4, 0.5), "vad": (6, 0.5), "uniad": (6, 0.5), "law": (6, 0.5), "ssr": (6, 0.5), "sparsedrive": (6, 0.5)}  # (poses, dt); every other rover (8, 0.5)
+FROZEN_FIELDS = {"tcp": "xy", "vad": "xy", "uniad": "xy", "law": "xy", "ssr": "xy", "sparsedrive": "xy"}  # every other rover "xyh"
 FROZEN_ROUTE_TARGET = {"tcp": "carla"}  # every other rover ""
 FROZEN_DIGESTS = {
     "ipad/navsim.ckpt": "aa0c6eb493c9641070829732df51da0ecfc7ace0b0dc974682f241d2594db82d",
@@ -172,6 +173,15 @@ def FROZEN_rover_cams(rover):
                     ("cam_r2", 1.0149, -0.4806, 1.5624, -110.789, 0.932, 1259.514, 807.253, 501.196))]
     if rover in ("law", "ssr"):  # the same nuScenes rig at LAW's / SSR's RandomScale 0.4: 640x360, K x 0.4, VAD's camera order
         return [ms.Cam(n, 640, 360, fx * 0.4, fx * 0.4, cx * 0.4, cy * 0.4, y, f, u, p, lt)
+                for n, f, lt, u, y, p, fx, cx, cy in (
+                    ("cam_f0", 1.7008, 0.0159, 1.5110, 0.325, 0.323, 1266.417, 816.267, 491.507),
+                    ("cam_r0", 1.5508, -0.4934, 1.4957, -56.397, 0.782, 1260.847, 807.968, 495.334),
+                    ("cam_l0", 1.5239, 0.4946, 1.5093, 55.161, -0.140, 1272.598, 826.615, 479.752),
+                    ("cam_b0", 0.0283, 0.0035, 1.5791, 179.857, -0.959, 809.221, 829.220, 481.778),
+                    ("cam_l2", 1.0357, 0.4848, 1.5910, 108.597, 0.917, 1256.741, 792.113, 492.776),
+                    ("cam_r2", 1.0149, -0.4806, 1.5624, -110.789, 0.932, 1259.514, 807.253, 501.196))]
+    if rover == "sparsedrive":  # the nuScenes rig at SparseDrive's test aug: resize 0.44 (1600x900 -> 704x396), crop the top 140 rows
+        return [ms.Cam(n, 704, 256, fx * 0.44, fx * 0.44, cx * 0.44, cy * 0.44 - 140, y, f, u, p, lt)
                 for n, f, lt, u, y, p, fx, cx, cy in (
                     ("cam_f0", 1.7008, 0.0159, 1.5110, 0.325, 0.323, 1266.417, 816.267, 491.507),
                     ("cam_r0", 1.5508, -0.4934, 1.4957, -56.397, 0.782, 1260.847, 807.968, 495.334),
@@ -484,9 +494,9 @@ def check_spawn_slots_vs_plant_ts():
 
 def test_registry_matches_old():
     assert registry.names() == ["djepa", "ipad", "sgdrive", "ltf", "recogdrive", "hydra_mdp", "diffusiondrive", "tcp",
-                                "vad", "uniad", "gtrs_dense", "ego_mlp", "prix", "drivor", "gtrs_aug", "gtrs_dp", "law", "ssr"]
+                                "vad", "uniad", "gtrs_dense", "ego_mlp", "prix", "drivor", "gtrs_aug", "gtrs_dp", "law", "ssr", "sparsedrive"]
     assert list(infer.DEFAULT_ROVERS) == ["djepa", "ipad", "sgdrive", "ltf", "recogdrive", "hydra_mdp", "diffusiondrive",
-                                          "tcp", "vad", "uniad", "gtrs_dense", "ego_mlp", "prix", "drivor", "gtrs_aug", "gtrs_dp", "law", "ssr"]
+                                          "tcp", "vad", "uniad", "gtrs_dense", "ego_mlp", "prix", "drivor", "gtrs_aug", "gtrs_dp", "law", "ssr", "sparsedrive"]
     assert ms.SPAWN_BACK == FROZEN_SPAWN_BACK
     check_spawn_slots_vs_plant_ts()
     assert infer.HISTORY_FRAMES == FROZEN_HISTORY_FRAMES
@@ -723,7 +733,8 @@ def test_single_dispatch():
                                       ("hydra_mdp", "HydraMdpAdapter"), ("diffusiondrive", "DiffusiondriveAdapter"),
                                       ("tcp", "TcpAdapter"), ("vad", "VadAdapter"), ("uniad", "UniadAdapter"), ("gtrs_dense", "GtrsDenseAdapter"),
                                       ("ego_mlp", "EgoMlpAdapter"), ("prix", "PrixAdapter"), ("drivor", "DrivorAdapter"),
-                                      ("gtrs_aug", "GtrsAugAdapter"), ("gtrs_dp", "GtrsDpAdapter"), ("law", "LawAdapter"), ("ssr", "SsrAdapter")]
+                                      ("gtrs_aug", "GtrsAugAdapter"), ("gtrs_dp", "GtrsDpAdapter"), ("law", "LawAdapter"), ("ssr", "SsrAdapter"),
+                                      ("sparsedrive", "SparseDriveAdapter")]
     assert all(c[2] == "cache" for c in calls)
 
 
@@ -889,7 +900,7 @@ def straight_plan(rover: str) -> torch.Tensor:
     """4 m/s straight ahead in the rover's own raw layout (8 x 0.5 s, hydra_mdp's 40 x 0.1 s, tcp's 4 x 0.5 s x, y;
     vad's 6 x 0.5 s in the LiDAR frame: x right, y forward)."""
     p = registry.get(rover).plan
-    if rover in ("vad", "uniad", "law", "ssr"):
+    if rover in ("vad", "uniad", "law", "ssr", "sparsedrive"):
         return torch.tensor([[[0.0, 4.0 * p.dt * (k + 1)] for k in range(p.poses)]], dtype=torch.float32)
     return torch.tensor([[[4.0 * p.dt * (k + 1), 0.0, 0.0][:len(p.fields)] for k in range(p.poses)]],
                         dtype=torch.float32)
@@ -933,7 +944,7 @@ def test_route_cmd_straight_flag():
             return list(inputs["ego"]["command"])
         if rover == "tcp":
             return tcp_command_as_navsim(inputs)
-        if rover in ("vad", "uniad", "law", "ssr"):
+        if rover in ("vad", "uniad", "law", "ssr", "sparsedrive"):
             return vad_command_as_navsim(inputs)
         raise AssertionError(rover)
 
@@ -1002,7 +1013,7 @@ def test_route_cmd_straight_flag():
         assert [c["command_fed"] for c in slog["calls"]] == [straight] * n_calls
         assert all(c["ego"]["command"] == straight for c in slog["calls"])
         assert all(("target_point" in c["ego"]) == (rover == "tcp") for c in slog["calls"]), rover
-        assert all(("can_bus_frames" in c["ego"]) == (rover in ("vad", "uniad", "ssr")) for c in slog["calls"]), rover
+        assert all(("can_bus_frames" in c["ego"]) == (rover in ("vad", "uniad", "ssr", "sparsedrive")) for c in slog["calls"]), rover
         assert slog["call0_command"] == straight
     print("  route_cmd: straight flag feeds STRAIGHT to all adapters; default unchanged; separate output names")
 
@@ -1065,7 +1076,7 @@ def test_route_cmd_turn_profile():
                         seen.append(inputs["ego_status"][0, 0, 7:11].tolist())
                     elif rover == "tcp":
                         seen.append(tcp_command_as_navsim(inputs))
-                    elif rover in ("vad", "uniad", "law", "ssr"):
+                    elif rover in ("vad", "uniad", "law", "ssr", "sparsedrive"):
                         seen.append(vad_command_as_navsim(inputs))
                     else:
                         seen.append(list(inputs["ego"]["command"]))

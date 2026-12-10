@@ -22,6 +22,7 @@ export const ROVER_NAMES: Record<string, string> = {
   gtrs_dp: "GTRS-DP (camera only)",
   law: "LAW",
   ssr: "SSR",
+  sparsedrive: "SparseDrive",
 };
 
 /** Suffix on the trace key -> what the UI prints. An unsuffixed key is the route-rule lap. */

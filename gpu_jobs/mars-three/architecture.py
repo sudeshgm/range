@@ -127,9 +127,15 @@ ARCH: dict[str, Arch] = {
                        "latent world model (next-frame latent from the current latent + plan) is a training loss only; "
                        "test time is single frame (earlier frames are encoded but never reach the head), no ego status",
                 source="LAW arXiv 2406.08481; BraveGroup/LAW @b2f6a78 projects/configs/law/default.py (code)"),
-    "sparsedrive": Arch("nuscenes", "sparse scene", "ResNet-50", "no", "yes", state="queued",
-                        detail="sparse detection / map / tracking instance bank + parallel motion planner",
-                        source="SparseDrive arXiv 2405.19620; swc-17/SparseDrive (paper)"),
+    "sparsedrive": Arch("nuscenes", "sparse scene", "ResNet-50 (4 FPN levels, 704x256)", "no", "yes",
+                        detail="no BEV grid: 900 detection + 100 map instances in recurrent instance banks, sampled from "
+                               "the 6 camera feature maps with deformable aggregation; motion / planning queries (6 modes x "
+                               "3 commands x 6 x 0.5 s) attend to the agents, map and a 4-instance temporal queue; the ego "
+                               "anchor's velocity is the model's own previous estimate; collision-aware rescoring picks the "
+                               "plan; no ego-status input at test time (ego_status is a training target); Range replays a "
+                               "4-keyframe clip per call",
+                        source="SparseDrive arXiv 2405.19620; swc-17/SparseDrive @fbadea6 "
+                               "projects/configs/sparsedrive_small_stage2.py (code)"),
     "momad": Arch("nuscenes", "sparse scene", "ResNet-50", "no", "yes", state="queued",
                   detail="SparseDrive + momentum-aware planning (reuses its own previous plans)",
                   source="MomAD arXiv 2503.03125; adept-thu/MomAD (paper)"),
