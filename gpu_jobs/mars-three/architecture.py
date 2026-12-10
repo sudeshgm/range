@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""What each rover IS, for the long-term question "which planner architecture generalises to unseen wild scenes when the
+models were trained on the same data?". Data only (no torch); registry.py says how to RUN a rover, this says what it is.
+
+Every entry comes from the model's paper or code (`source`). A field the paper / code did not confirm is listed in
+`unverified` and must be read as a guess. Rovers still in the queue (not in registry.py) are included, so the table
+covers every model run or planned.
+
+Fields
+  training_data  the data the checkpoint was trained on: navsim_navtrain (nuPlan / OpenScene navtrain split, 85k
+                 samples) | nuscenes | bench2drive | other. Pretraining of a frozen encoder on other data is `extra_data`.
+  family         vocabulary scoring (scores a fixed trajectory vocabulary) | proposal scoring (learned proposals + a
+                 scorer) | single regression | diffusion | VLM + diffusion | world model | modular perception + planning
+                 | sparse scene | waypoints + control
+  backbone       the image encoder
+  bev            "yes" = a dense BEV grid feature map is built; "no" = none (a sparse / proposal-anchored query set is "no")
+  temporal       "yes" = the model reads earlier camera frames or earlier ego poses; "no" = current frame + current ego
+                 status only
+  state          built (registry.py has an adapter) | queued (not built)
+
+  python3 gpu_jobs/mars-three/architecture.py table      # the markdown in NEXT10.md (a test keeps the two equal)
+  python3 gpu_jobs/mars-three/architecture.py check
+"""
+
+from __future__ import annotations
+
+import sys
+from dataclasses import dataclass, fields
+
+TRAINING_DATA = ("navsim_navtrain", "nuscenes", "bench2drive", "other")
+FAMILIES = ("vocabulary scoring", "proposal scoring", "single regression", "diffusion", "VLM + diffusion", "world model",
+            "modular perception + planning", "sparse scene", "waypoints + control")
+
+
+@dataclass(frozen=True)
+class Arch:
+    training_data: str
+    family: str
+    backbone: str
+    bev: str                    # "yes" | "no"
+    temporal: str               # "yes" | "no"
+    state: str = "built"        # built | queued
+    detail: str = ""            # one line on what makes the head / pipeline what it is
+    extra_data: str = ""        # other data the model saw (encoder pretraining, VLM pretraining)
+    unverified: tuple[str, ...] = ()  # field names the paper / code did not confirm
+    source: str = ""
+
+
+NAVSIM_LTF = "TransFuser arXiv 2205.15997; NAVSIM devkit-v1.1 navsim/agents/transfuser"
+
+ARCH: dict[str, Arch] = {
+    # ---------------------------------------------------------------- NAVSIM navtrain
+    "hydra_mdp": Arch("navsim_navtrain", "vocabulary scoring", "V2-99 VoVNet (DD3D-pretrained init)", "no", "no",
+                      detail="scores a fixed 16384-trajectory vocabulary with PDM sub-score heads, camera tokens "
+                             "average-pooled (no BEV grid), current frame, num_ego_status=1",
+                      source="Hydra-MDP arXiv 2406.06978; NVlabs/GTRS navsim/agents/hydra (code)"),
+    "gtrs_dense": Arch("navsim_navtrain", "vocabulary scoring", "V2-99 VoVNet (DD3D-pretrained init)", "no", "no",
+                       detail="Hydra model + 16384-trajectory vocabulary, trained with the GTRS-Dense recipe "
+                              "(denser vocabulary supervision); 796 tensors, vocabulary read from traj_final/16384.npy",
+                       source="GTRS arXiv 2506.06664; NVlabs/GTRS @92a740de (code)"),
+    "ltf": Arch("navsim_navtrain", "single regression", "ResNet-34 (TransFuser image branch)", "yes", "no",
+                detail="TransFuser with a learned latent in place of the LiDAR BEV; transformer decoder regresses 8 "
+                       "poses; auxiliary BEV semantic and detection heads",
+                source=NAVSIM_LTF),
+    "diffusiondrive": Arch("navsim_navtrain", "diffusion", "ResNet-34 (TransFuser camera + LiDAR)", "yes", "no",
+                           detail="truncated diffusion from 20 anchors; the checkpoint reads LiDAR (our rover feeds a "
+                                  "ray-cast LiDAR, so it is NOT a camera-only entry)",
+                           source="DiffusionDrive arXiv 2411.15139; hustvl/DiffusionDrive (code)"),
+    "prix": Arch("navsim_navtrain", "diffusion", "ResNet-34 + shared CaRT transformer (dim 512)", "no", "no",
+                 detail="camera-only DiffusionDrive-style head (20 anchors, 2 DDIM steps); auxiliary BEV semantic head "
+                        "on image FPN features, no BEV grid in the planning path; the LiDAR argument is discarded",
+                 source="PRIX arXiv 2507.17596; KTH-RPL/prix @7e71545 (code)"),
+    "ego_mlp": Arch("navsim_navtrain", "single regression", "none (MLP on ego status)", "no", "no",
+                    detail="blind control: velocity + acceleration + command -> 8 poses, no camera",
+                    source="NAVSIM devkit-v1.1 navsim/agents/ego_status_mlp_agent.py (code)"),
+    "ipad": Arch("navsim_navtrain", "proposal scoring", "ResNet-34", "no", "no",
+                 detail="iteratively refines sparse proposal-anchored BEV queries (ProFormer; paper: no dense BEV "
+                        "grid), scores proposals; single frame",
+                 source="iPad arXiv 2505.15111; Kguo-cs/iPad @78f990a (paper + bev_feature_build)"),
+    "djepa": Arch("navsim_navtrain", "single regression", "ViT-L V-JEPA 2 encoder (driving-video pretrained)", "no", "yes",
+                  detail="perception-free agent: image tokens avg-pooled to a grid + nn.Transformer decoder + MLP head "
+                         "(the proposal-centric planner of the paper is the perception_based agent, not this "
+                         "checkpoint); double_image=True: current + previous frame",
+                  extra_data="V-JEPA 2 encoder further pretrained on driving videos (vitl_merge_3dataset: three video "
+                             "sets, named in the paper as CoVLA, DrivingDojo and OpenScene)",
+                  source="Drive-JEPA arXiv 2601.22032; linhanwang/Drive-JEPA drive_jepa_perception_free (code)"),
+    "sgdrive": Arch("navsim_navtrain", "VLM + diffusion", "InternVL3-2B", "no", "yes",
+                    detail="VLM with scene-to-goal world-knowledge heads feeds a diffusion planner (RL stage 3); 4 frames "
+                           "and 4 ego poses",
+                    extra_data="stage-1 VLM world-cognition data: not recorded here",
+                    unverified=("extra_data",),
+                    source="SGDrive arXiv 2601.05640; LogosIntelligenceLab/SGDrive (code)"),
+    "recogdrive": Arch("navsim_navtrain", "VLM + diffusion", "InternVL3-2B", "no", "yes",
+                       detail="driving-pretrained VLM hidden state conditions a DiT diffusion planner (DiffGRPO); images "
+                              "are the current front frame only; the prompt carries 4 past ego poses (so temporal = ego "
+                              "poses only)",
+                       extra_data="VLM pretrained on a driving visual-QA dataset (paper); size not recorded here",
+                       unverified=("extra_data",),
+                       source="ReCogDrive arXiv 2506.08052; xiaomi-research/recogdrive (code)"),
+    "drivor": Arch("navsim_navtrain", "proposal scoring", "ViT-S DINOv2-reg4 + LoRA (rank 32)", "no", "no",
+                   detail="16 learned register tokens per camera (4 cameras, 1148x672) -> 64 trajectory proposals + a "
+                          "PDM sub-score head; ego_status[:, -1] only, current frame only (code); the checkpoint here is "
+                          "the navtrain-only one",
+                   source="DrivoR arXiv 2601.05083; valeoai/DrivoR @fc6e5aa (code)"),
+    "gtrs_aug": Arch("navsim_navtrain", "vocabulary scoring", "V2-99 VoVNet (student; the checkpoint also holds a teacher)",
+                     "no", "no", state="queued",
+                     detail="GTRS-Aug: vocabulary scoring trained with sensor-rotation augmentation and a teacher; "
+                            "inference = student only",
+                     unverified=("bev", "temporal"),
+                     source="GTRS arXiv 2506.06664 (paper); checkpoint tensor names read over HTTP Range"),
+    "gtrs_dp": Arch("navsim_navtrain", "diffusion", "V2-99 VoVNet + BEV queries", "yes", "no", state="queued",
+                    detail="GTRS-DP: diffusion policy with BEV queries and a fusion encoder (`_backbone.bev_queries` in "
+                           "the checkpoint)",
+                    unverified=("temporal",),
+                    source="GTRS arXiv 2506.06664 (paper); checkpoint tensor names read over HTTP Range"),
+    # ---------------------------------------------------------------- nuScenes
+    "vad": Arch("nuscenes", "modular perception + planning", "ResNet-50", "yes", "yes",
+                detail="vectorized map + agent queries over a BEV, plans one trajectory per command; 4 keyframes",
+                source="VAD arXiv 2303.12077; hustvl/VAD @1688c4b (code)"),
+    "uniad": Arch("nuscenes", "modular perception + planning", "ResNet-101-DCN", "yes", "yes",
+                  detail="tracking + mapping + motion + occupancy queries feeding a planner; stage-2 clip of 3 keyframes",
+                  source="UniAD arXiv 2212.10156; OpenDriveLab/UniAD @532fc33 (code)"),
+    "law": Arch("nuscenes", "world model", "Swin-T (800x320)", "no", "no", state="queued",
+                detail="latent world model: predicts the next frame's scene latent from the current latent + plan, as an "
+                       "auxiliary loss; the released checkpoint is the perception-free (perspective-view) variant",
+                unverified=("temporal",),
+                source="LAW arXiv 2406.08481; BraveGroup/LAW README (checkpoint variant per README)"),
+    "sparsedrive": Arch("nuscenes", "sparse scene", "ResNet-50", "no", "yes", state="queued",
+                        detail="sparse detection / map / tracking instance bank + parallel motion planner",
+                        source="SparseDrive arXiv 2405.19620; swc-17/SparseDrive (paper)"),
+    "momad": Arch("nuscenes", "sparse scene", "ResNet-50", "no", "yes", state="queued",
+                  detail="SparseDrive + momentum-aware planning (reuses its own previous plans)",
+                  source="MomAD arXiv 2503.03125; adept-thu/MomAD (paper)"),
+    "ssr": Arch("nuscenes", "sparse scene", "ResNet-50 (VAD-Tiny base)", "yes", "yes", state="queued",
+                detail="a BEV compressed to 16 navigation-guided scene tokens instead of dense queries",
+                source="SSR arXiv 2409.18341; PeidongLi/SSR (paper)"),
+    # ---------------------------------------------------------------- Bench2Drive
+    "tcp": Arch("bench2drive", "waypoints + control", "ResNet-34", "no", "no",
+                detail="trajectory branch + control branch, conditioned on a target point (so NOT a fair entry; kept "
+                       "for the record, skipped in every lap)",
+                source="TCP arXiv 2206.08129; Thinklab-SJTU/Bench2DriveZoo tcp/admlp (code)"),
+}
+
+
+def problems() -> list[str]:
+    out = []
+    names = {f.name for f in fields(Arch)}
+    for name, a in ARCH.items():
+        if a.training_data not in TRAINING_DATA:
+            out.append(f"{name}: training_data {a.training_data!r}")
+        if a.family not in FAMILIES:
+            out.append(f"{name}: family {a.family!r}")
+        for f in ("bev", "temporal"):
+            if getattr(a, f) not in ("yes", "no"):
+                out.append(f"{name}: {f} {getattr(a, f)!r}")
+        if a.state not in ("built", "queued"):
+            out.append(f"{name}: state {a.state!r}")
+        if not a.backbone or not a.source:
+            out.append(f"{name}: backbone and source are required")
+        for u in a.unverified:
+            if u not in names:
+                out.append(f"{name}: unverified names unknown field {u!r}")
+    return out
+
+
+def table() -> str:
+    """Markdown, grouped by training data (NAVSIM navtrain first); inside a group, built rovers then queued ones."""
+    lines = []
+    for data in TRAINING_DATA:
+        rows = [(n, a) for n, a in ARCH.items() if a.training_data == data]
+        if not rows:
+            continue
+        rows.sort(key=lambda r: (r[1].state != "built", r[1].family))
+        lines += [f"### training_data = {data}", "",
+                  "| rover | state | arch_family | backbone | bev | uses_temporal_history | extra data (not in the split) "
+                  "| unverified | source |", "|---|---|---|---|---|---|---|---|---|"]
+        for name, a in rows:
+            lines.append(f"| `{name}` | {a.state} | {a.family}: {a.detail} | {a.backbone} | {a.bev} | {a.temporal} | "
+                         f"{a.extra_data or '-'} | {', '.join(a.unverified) or '-'} | {a.source} |")
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def main(argv: list[str]) -> int:
+    cmd = argv[0] if argv else "table"
+    if cmd == "table":
+        print(table(), end="")
+    elif cmd == "check":
+        bad = problems()
+        print("\n".join(bad) or f"OK {len(ARCH)} rovers")
+        return 1 if bad else 0
+    else:
+        print(__doc__)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

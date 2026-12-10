@@ -17,3 +17,34 @@ cpu-bot checked: manifest matches, every rover loaded. 2026-12-07
 ## Turn-lap table (2026-12-10, ROUTE_CMD=turn, same start; progress_m of need_m 946.364)
 hydra_mdp (camera only) 398 | sgdrive 84 | djepa 30 | ltf 30 | recogdrive 30 | uniad 28 | ipad 26 | vad 22 (all off_road)
 skipped: DiffusionDrive, GoalFlow (LiDAR); TCP (target point); WoTE (LiDAR, not attempted)
+
+## Turn-lap table grouped by training data (2026-12-10, ROUTE_CMD=turn, same start; progress_m of need_m 946.364)
+Compare rows inside one group only: they were trained on the same data. Architecture columns come from `architecture.py` (paper or code; the full table with sources and the unverified marks is in NEXT10.md). All laps ended off_road unless noted.
+
+### training_data = navsim_navtrain
+| rover | arch_family | backbone | bev | temporal | turn-lap progress_m |
+|---|---|---|---|---|---|
+| hydra_mdp (camera only) | vocabulary scoring | V2-99 | no | no | 398 |
+| gtrs_dense | vocabulary scoring | V2-99 | no | no | 76 (GPU Bot, Kaggle T4, 06c9327) |
+| sgdrive | VLM + diffusion | InternVL3-2B | no | yes (4 frames) | 84 |
+| djepa | single regression (perception-free) | ViT-L V-JEPA 2 | no | yes (2 frames) | 30 |
+| ltf | single regression | ResNet-34 | yes | no | 30 |
+| recogdrive | VLM + diffusion | InternVL3-2B | no | yes (4 ego poses; 1 image) | 30 |
+| ipad | proposal scoring | ResNet-34 | no (sparse proposal queries) | no | 26 |
+| ego_mlp (blind control) | single regression | none | no | no | 22 (GPU Bot, 3bc9dce; stuck) |
+| prix | diffusion | ResNet-34 + CaRT | no | no | pending (GPU Bot running); CPU here 20 |
+| drivor | proposal scoring | ViT-S DINOv2 + LoRA | no | no | not run yet (adapter ready, CPU sanity 4 pass / 2 warn) |
+| diffusiondrive | diffusion | ResNet-34 + LiDAR | yes | no | skipped (needs LiDAR) |
+
+### training_data = nuscenes
+| rover | arch_family | backbone | bev | temporal | turn-lap progress_m |
+|---|---|---|---|---|---|
+| uniad | modular perception + planning | ResNet-101-DCN | yes | yes (3 frames) | 28 |
+| vad | modular perception + planning | ResNet-50 | yes | yes (4 frames) | 22 |
+
+### training_data = bench2drive
+| rover | arch_family | backbone | bev | temporal | turn-lap progress_m |
+|---|---|---|---|---|---|
+| tcp | waypoints + control | ResNet-34 | no | no | skipped (needs a target point) |
+
+Queued, not run: gtrs_aug, gtrs_dp (navsim_navtrain); law, sparsedrive, momad, ssr (nuscenes). See NEXT10.md.

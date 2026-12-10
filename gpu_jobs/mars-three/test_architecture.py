@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""architecture.py: every registry rover has architecture metadata, the queued ones are not in the registry, the field
+values are in the allowed sets, and the generated table in NEXT10.md is current.
+
+  python3 gpu_jobs/mars-three/test_architecture.py
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+JOB = Path(__file__).resolve().parent
+if str(JOB) not in sys.path:
+    sys.path.insert(0, str(JOB))
+
+import architecture as ar  # noqa: E402
+import registry  # noqa: E402
+
+QUEUED = {"gtrs_aug", "gtrs_dp", "law", "sparsedrive", "momad", "ssr"}
+
+
+def test_every_rover_has_metadata():
+    assert not ar.problems(), ar.problems()
+    built = {n for n, a in ar.ARCH.items() if a.state == "built"}
+    assert built == set(registry.names()), (built ^ set(registry.names()))
+    queued = {n for n, a in ar.ARCH.items() if a.state == "queued"}
+    assert queued == QUEUED and not queued & set(registry.names())
+    print(f"  {len(built)} built + {len(queued)} queued rovers, all fields in the allowed sets")
+
+
+def test_known_facts():
+    a = ar.ARCH
+    # the NAVSIM navtrain group is the like-for-like comparison set
+    group = {n for n, x in a.items() if x.training_data == "navsim_navtrain" and x.state == "built"}
+    assert {"hydra_mdp", "gtrs_dense", "ltf", "diffusiondrive", "prix", "ego_mlp", "ipad", "djepa", "sgdrive", "recogdrive",
+            "drivor"} == group
+    assert {n for n, x in a.items() if x.training_data == "nuscenes" and x.state == "built"} == {"vad", "uniad"}
+    assert a["tcp"].training_data == "bench2drive"
+    # history frames in the registry agree with the temporal flag (a model reading more than one frame says yes);
+    # recogdrive reads past ego poses only (4 poses in the prompt), vad / uniad / djepa / sgdrive read past camera frames
+    for n in registry.names():
+        frames = registry.get(n).history_frames
+        if n in ("recogdrive",):
+            assert frames == 1 and a[n].temporal == "yes"
+        else:
+            assert (frames > 1) == (a[n].temporal == "yes"), (n, frames, a[n].temporal)
+    assert a["ego_mlp"].backbone.startswith("none") and not registry.get("ego_mlp").cams
+    assert all(registry.get(n).lidar == "" or n == "diffusiondrive" for n in registry.names())
+    print("  groups, camera-less ego_mlp and the temporal flags agree with registry.py")
+
+
+def test_next10_table_is_current():
+    text = (JOB / "NEXT10.md").read_text()
+    block = text.split("<!-- arch-table:start -->\n", 1)[1].split("<!-- arch-table:end -->", 1)[0]
+    assert block == ar.table(), "NEXT10.md architecture block is stale: python3 gpu_jobs/mars-three/architecture.py table"
+    for data in ("navsim_navtrain", "nuscenes", "bench2drive"):
+        assert f"### training_data = {data}" in block
+    print("  NEXT10.md table equals architecture.table()")
+
+
+def main() -> None:
+    tests = [test_every_rover_has_metadata, test_known_facts, test_next10_table_is_current]
+    for t in tests:
+        t()
+        print(f"OK {t.__name__}")
+    print(f"OK {len(tests)} tests")
+
+
+if __name__ == "__main__":
+    main()
