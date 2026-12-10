@@ -1485,7 +1485,7 @@
       },
       "device": "cuda float32, sdpa (flash off)",
       "deps": {
-        "torch": "2.5.1+cu124",
+        "torch": "2.11.0+cu130",
         "transformers": "4.37.2",
         "peft": "0.10.0",
         "timm": "0.9.12",
@@ -1516,10 +1516,10 @@
       ],
       "input": "rendered Hellas frames (cam_f0 960x540), ego status from the simulated plant, route command",
       "control": "hold the model's 4 s plan, track it per 0.5 s row through the inverted plant, call again every 8 rows",
-      "steps": 117,
+      "steps": 344,
       "dt": 0.5,
       "plan_hold_rows": 8,
-      "model_calls": 15,
+      "model_calls": 43,
       "model_call_steps": [
         0,
         8,
@@ -1535,9 +1535,37 @@
         88,
         96,
         104,
-        112
+        112,
+        120,
+        128,
+        136,
+        144,
+        152,
+        160,
+        168,
+        176,
+        184,
+        192,
+        200,
+        208,
+        216,
+        224,
+        232,
+        240,
+        248,
+        256,
+        264,
+        272,
+        280,
+        288,
+        296,
+        304,
+        312,
+        320,
+        328,
+        336
       ],
-      "world_json": "dd18519d21f65f9a",
+      "world_json": "0520e917eb305d8b",
       "port_check": {
         "height_max_err": 1.9539925233402755e-13,
         "index_mismatch": 0,
@@ -1546,19 +1574,19 @@
       "renderer": "torch ray-march on cuda",
       "look": "nasa",
       "seconds": {
-        "load": 22.9,
-        "render": 141.3,
-        "forward": 157.4
+        "load": 40.5,
+        "render": 424.8,
+        "forward": 587.7
       },
-      "distance_m": 78.57,
-      "final_v": 0.0,
+      "distance_m": 182.19,
+      "final_v": 1.576,
       "on_road": false,
       "tracking_error_m": {
-        "mean": 2.181,
-        "max": 11.145
+        "mean": 2.498,
+        "max": 11.493
       },
       "plan_end_first_call": [
-        7.857,
+        7.8569,
         -0.2225,
         -0.097
       ],
@@ -1567,16 +1595,23 @@
         1.0,
         0.0
       ],
-      "commands": 117,
+      "commands": 344,
       "finished": false,
-      "stop_reason": "off_road",
+      "stop_reason": "out_of_bounds",
+      "off_road_s": 141.5,
+      "max_dist_from_centreline_m": 25.24,
+      "solid_contact_rows": 5,
       "route_length_m": 930.364,
       "need_m": 946.364,
-      "progress_m": 84.0,
+      "progress_m": 122.0,
       "lap_time_s": null,
       "frames": [
         "frames/sgdrive_turn_step00_cam_f0.png",
-        "frames/sgdrive_turn_step116_cam_f0.png",
+        "frames/sgdrive_turn_step128_cam_f0.png",
+        "frames/sgdrive_turn_step192_cam_f0.png",
+        "frames/sgdrive_turn_step256_cam_f0.png",
+        "frames/sgdrive_turn_step320_cam_f0.png",
+        "frames/sgdrive_turn_step343_cam_f0.png",
         "frames/sgdrive_turn_step64_cam_f0.png"
       ],
       "route_cmd_mode": "turn",
@@ -1638,38 +1673,206 @@
         ],
         [
           0.0,
-          0.0,
           1.0,
+          0.0,
           0.0
         ],
         [
           0.0,
-          0.0,
           1.0,
+          0.0,
           0.0
         ],
         [
           0.0,
-          0.0,
           1.0,
+          0.0,
           0.0
         ],
         [
           0.0,
-          0.0,
           1.0,
+          0.0,
           0.0
         ],
         [
           0.0,
-          0.0,
           1.0,
+          0.0,
           0.0
         ],
         [
           0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
           0.0,
           1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
           0.0
         ]
       ]
