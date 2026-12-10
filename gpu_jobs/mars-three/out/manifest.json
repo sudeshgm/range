@@ -1887,10 +1887,10 @@
       ],
       "input": "rendered Hellas frames (cam_f0 1920x1080), ego status from the simulated plant, route command",
       "control": "hold the model's 4 s plan, track it per 0.5 s row through the inverted plant, call again every 8 rows",
-      "steps": 97,
+      "steps": 245,
       "dt": 0.5,
       "plan_hold_rows": 8,
-      "model_calls": 13,
+      "model_calls": 31,
       "model_call_steps": [
         0,
         8,
@@ -1904,9 +1904,27 @@
         72,
         80,
         88,
-        96
+        96,
+        104,
+        112,
+        120,
+        128,
+        136,
+        144,
+        152,
+        160,
+        168,
+        176,
+        184,
+        192,
+        200,
+        208,
+        216,
+        224,
+        232,
+        240
       ],
-      "world_json": "dd18519d21f65f9a",
+      "world_json": "0520e917eb305d8b",
       "port_check": {
         "height_max_err": 1.9539925233402755e-13,
         "index_mismatch": 0,
@@ -1915,16 +1933,16 @@
       "renderer": "torch ray-march on cuda",
       "look": "nasa",
       "seconds": {
-        "load": 41.2,
-        "render": 41.0,
-        "forward": 87.4
+        "load": 39.9,
+        "render": 94.7,
+        "forward": 202.3
       },
-      "distance_m": 30.01,
-      "final_v": 0.0,
+      "distance_m": 43.14,
+      "final_v": 0.8,
       "on_road": false,
       "tracking_error_m": {
-        "mean": 2.186,
-        "max": 9.787
+        "mean": 2.68,
+        "max": 12.085
       },
       "plan_end_first_call": [
         6.209,
@@ -1936,21 +1954,134 @@
         1.0,
         0.0
       ],
-      "commands": 97,
+      "commands": 245,
       "finished": false,
-      "stop_reason": "off_road",
+      "stop_reason": "out_of_bounds",
+      "off_road_s": 104.0,
+      "max_dist_from_centreline_m": 25.02,
+      "solid_contact_rows": 0,
       "route_length_m": 930.364,
       "need_m": 946.364,
-      "progress_m": 30.0,
+      "progress_m": 36.0,
       "lap_time_s": null,
       "frames": [
         "frames/recogdrive_turn_step00_cam_f0.png",
-        "frames/recogdrive_turn_step64_cam_f0.png",
-        "frames/recogdrive_turn_step96_cam_f0.png"
+        "frames/recogdrive_turn_step128_cam_f0.png",
+        "frames/recogdrive_turn_step192_cam_f0.png",
+        "frames/recogdrive_turn_step244_cam_f0.png",
+        "frames/recogdrive_turn_step64_cam_f0.png"
       ],
       "route_cmd_mode": "turn",
       "output_tag": "recogdrive_turn",
       "commands_fed": [
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
         [
           0.0,
           0.0,
