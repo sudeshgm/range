@@ -6,7 +6,7 @@ Every per-rover fact the job used to hard-code in several files lives here:
   route-command kind and plan layout, and the MODE=single input text.
 infer.py, mars_scene.py, adapters/ and download_weights.sh read it. A new model is a new entry plus an adapter.
 
-  python3 gpu_jobs/mars-three/registry.py names              # djepa ipad sgdrive ltf recogdrive hydra_mdp diffusiondrive tcp vad uniad
+  python3 gpu_jobs/mars-three/registry.py names              # djepa ipad sgdrive ltf recogdrive hydra_mdp diffusiondrive tcp vad uniad gtrs_dense
   python3 gpu_jobs/mars-three/registry.py expect ROVER|all    # weight paths that must exist (relative to cache/weights)
   python3 gpu_jobs/mars-three/registry.py known               # path<TAB>sha256 of every pinned digest
   python3 gpu_jobs/mars-three/registry.py fetch ROVER|all     # one download line per weight source (see download_weights.sh)
@@ -418,6 +418,28 @@ ROVERS: dict[str, RoverSpec] = {
         # sdc_traj: 6 absolute positions 0.5 s apart (3 s), x right / y forward in the current LiDAR frame, no heading
         plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
         ego_can_bus=True,
+    ),
+    # GTRS-Dense (NVlabs/GTRS, "Generalized Trajectory Scoring"; Apache-2.0 code), the same V2-99 HydraModel and 16384
+    # vocabulary as hydra_mdp, trained with the GTRS-Dense recipe (README EPDMS 41.7 on navhard vs 37.5 for Hydra-MDP img only).
+    # gtrs_dense_vov.ckpt from HF Zzxxxxxxxx/gtrs (revision ee629749, 945,297,414 bytes, no licence on the HF card):
+    # 796 tensors = hydra_mdp's 797 minus the stored vocabulary buffer (read from traj_final/16384.npy, as the official
+    # GTRSAgent.initialize does). Camera only (lidar_pc=[]); same inputs, plan and rig as hydra_mdp.
+    "gtrs_dense": RoverSpec(
+        name="gtrs_dense",
+        adapter="adapters.gtrs_dense:GtrsDenseAdapter",
+        repo="https://github.com/NVlabs/GTRS.git",
+        repo_sha="92a740def80610e4096962d25cc837b21e72ef78",
+        weights=(WeightSource(kind="hf", subdir="gtrs_dense", repo="Zzxxxxxxxx/gtrs",
+                              files=("gtrs_dense_vov.ckpt",),
+                              # LFS sha256 from the HF API (revision ee629749)
+                              known_sha256=(("gtrs_dense_vov.ckpt",
+                                             "8bab5fb86fe9071365e53a18328d5fa1c91000515f9446bcb05eadc34ae5b95d"),)),),
+        cams=(navsim_rig_cam("cam_l0", 544, 512, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 960, 512, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 544, 512, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        spawn_back=16.0,
+        plan=PlanSpec(poses=40, dt=0.1),
     ),
 }
 

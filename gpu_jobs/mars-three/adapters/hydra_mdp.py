@@ -159,7 +159,10 @@ def import_official(repo: Path):
     return HydraConfig, HydraModel
 
 
-def load_model(repo: Path, ckpt_path: Path) -> tuple[torch.nn.Module, dict]:
+def load_model(repo: Path, ckpt_path: Path, expected: int = WEIGHTS_EXPECTED,
+               vocab_in_ckpt: bool = True) -> tuple[torch.nn.Module, dict]:
+    """`vocab_in_ckpt=False` (gtrs_dense_vov.ckpt): the checkpoint has no vocabulary buffer; it is the repo's
+    traj_final/16384.npy (the official GTRSAgent.initialize also drops that key), so `expected` is 796."""
     vocab_path = repo / VOCAB_FILE
     if sha256_file(vocab_path) != VOCAB_SHA256:
         raise RuntimeError(f"{vocab_path} sha256 is not {VOCAB_SHA256}")
@@ -171,10 +174,13 @@ def load_model(repo: Path, ckpt_path: Path) -> tuple[torch.nn.Module, dict]:
     raw = blob["state_dict"] if isinstance(blob, dict) and "state_dict" in blob else blob
     state = {k[len(CKPT_PREFIX):]: v for k, v in raw.items() if k.startswith(CKPT_PREFIX)}
     own = model.state_dict()
+    if not vocab_in_ckpt:
+        state["_trajectory_head.vocab"] = own["_trajectory_head.vocab"]
+        expected += 1
     missing = [k for k in own if k not in state]
     unexpected = [k for k in raw if not k.startswith(CKPT_PREFIX)] + [k for k in state if k not in own]
     wrong = [k for k in state if k in own and tuple(own[k].shape) != tuple(state[k].shape)]
-    if missing or unexpected or wrong or len(state) != WEIGHTS_EXPECTED:
+    if missing or unexpected or wrong or len(state) != expected:
         raise RuntimeError(f"Hydra-MDP checkpoint matched badly: {len(state)} tensors, missing {len(missing)} "
                            f"{missing[:6]}, unexpected {len(unexpected)} {unexpected[:6]}, wrong shape {len(wrong)} "
                            f"{wrong[:6]}")
@@ -183,7 +189,7 @@ def load_model(repo: Path, ckpt_path: Path) -> tuple[torch.nn.Module, dict]:
         raise RuntimeError("checkpoint vocabulary differs from traj_final/16384.npy")
     model.load_state_dict(state, strict=True)
     model.float().eval()
-    info = {"weights_matched": f"{len(state)}/{len(own)}", "checkpoint_tensors": len(raw),
+    info = {"weights_matched": f"{len(state)}/{len(own)}", "checkpoint_tensors": len(raw), "vocab_from": "checkpoint" if vocab_in_ckpt else "repo file (not in the checkpoint)",
             "params": int(sum(p.numel() for p in model.parameters())),
             "vocab": f"{VOCAB_FILE} {tuple(model._trajectory_head.vocab.shape)} == checkpoint",
             "backbone": "vov V-99-eSE", "use_back_view": bool(config.use_back_view),

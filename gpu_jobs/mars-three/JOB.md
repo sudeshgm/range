@@ -16,6 +16,7 @@ CPU Bot does not run this. GPU Bot does. Free only: Kaggle first, then Modal, th
 | `tcp` | Waypoints + direct control (CARLA) | TCP (Bench2Drive release, Thinklab), ResNet-34, 3 CARLA cams stitched to 900x256, speed + target point + 6-way command; waypoint branch only | any T4, alone (~0.1 GB weights, ~1 GB) |
 | `vad` | Vectorized scene (agents + map) then a plan per command | VAD-Base (hustvl, ICCV 2023, nuScenes), ResNet-50 BEVFormer-style BEV, 6 nuScenes cams 1280x720, 4-keyframe temporal BEV, CAN bus + 3-way command | any T4, alone (0.7 GB weights, ~3.4 GB CPU RSS) |
 | `uniad` | Tracking + map + motion + occupancy, then a plan from the ego query + command | UniAD-B stage 2 (OpenDriveLab, CVPR 2023, nuScenes), R101-DCN BEVFormer-style BEV, 6 nuScenes cams 1600x900, 3-keyframe temporal clip, CAN bus + 3-way command | any T4, alone (1.0 GB weights, ~4.1 GB CPU RSS; 3 forwards per call) |
+| `gtrs_dense` | Score a fixed path vocabulary, pick one | GTRS-Dense (img only, NVlabs GTRS), same V2-99 model as hydra_mdp, l0+f0+r0 stitch 2048x512 | T4, alone (same as hydra_mdp) |
 
 A T4 is 16 GB, FP16 and INT8, and it has no BF16. Cast any BF16 checkpoint to FP16. Do not use FlashAttention. Do not put all three forwards on one card.
 
@@ -227,6 +228,23 @@ path uses fused SDPA (memory-efficient kernel in FP32, O(N)), so about 2-3 GB wi
 the math kernel the 8 x 16384^2 FP32 scores are 8 GiB, about 10 GB total (CPU peak RSS 9.0 GB): still inside a T4.
 Flash SDPA is disabled (FP16/BF16 only, unused in FP32). Each call logs `cuda_max_mem_gib`. Like ltf, hydra_mdp has
 no baked hellas.json slot and starts on the centreline 16 m before the finish posts (= `SAME_START=1`).
+
+## GTRS-Dense (img only, NVlabs GTRS)
+
+```bash
+ROVER=gtrs_dense bash gpu_jobs/mars-three/download_weights.sh   # Zzxxxxxxxx/gtrs gtrs_dense_vov.ckpt (945,297,414 B), sha256 checked
+MODE=sanity ROVER=gtrs_dense python3 gpu_jobs/mars-three/infer.py
+ROUTE_CMD=turn MODE=mars STEPS=finish SAME_START=1 ROVER=gtrs_dense python3 gpu_jobs/mars-three/infer.py
+```
+
+The same NVlabs/GTRS commit (92a740de, Apache-2.0) and the same `HydraModel` as hydra_mdp; `gtrs_dense_vov.yaml` differs from
+`hydra_mdp_vov.yaml` in one line, `vocab_dropout` (a training augmentation). Checkpoint `gtrs_dense_vov.ckpt` (HF
+`Zzxxxxxxxx/gtrs` revision ee629749, no licence on the HF card, README EPDMS 41.7 on navhard vs 37.5 for Hydra-MDP): 796
+tensors, the same names and shapes as hydra_mdp's 797 minus `_trajectory_head.vocab`; like the official `GTRSAgent`, the
+vocabulary is the repo's `traj_final/16384.npy` (digest checked), and the adapter loads strictly. Inputs, rig, plan
+(40 x 0.1 s) and the camera + status-only fairness statement are hydra_mdp's; `adapters/gtrs_dense.py` is a subclass with a
+different checkpoint. CPU: real checkpoint loads, deterministic forward on a rendered RIGHT-command spawn (test_gtrs_dense.py,
+GTRS_DENSE_CPU_FORWARD=1, 76 s, ~9 GB RAM). No GPU run yet.
 
 ## DiffusionDrive (hustvl, NAVSIM)
 
