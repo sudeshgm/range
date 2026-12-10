@@ -580,6 +580,29 @@ ROVERS: dict[str, RoverSpec] = {
         plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
         ego_can_bus=False,
     ),
+    # SSR (Navigation-Guided Sparse Scene Representation for End-to-End Autonomous Driving, Li et al., ICLR 2025): the
+    # official nuScenes checkpoint. PeidongLi/SSR (Apache-2.0) @9b17910e, projects/configs/SSR/SSR_e2e.py; ssr.pth from
+    # the README's Google Drive folder (401,048,428 bytes, 583 tensors; no published digest: the adapter checks the exact
+    # size and logs the sha256 on the GPU). ResNet-50 + FPN on six cameras, a BEVFormer-style 100x100 BEV (temporal self
+    # attention on the previous BEV + spatial cross attention, the VAD CAN-bus shift and can_bus_mlp), the navigation
+    # command embedding, a 16-token TokenLearner, a latent decoder and a waypoint decoder (3 command modes x 6 offsets).
+    # The test path never decodes agents or map vectors. Inputs: six cameras, calibration, the 18-value CAN bus
+    # (the rover's own pose / motion, exactly as vad) and the 3-way command (adapters/ssr.py).
+    "ssr": RoverSpec(
+        name="ssr",
+        adapter="adapters.ssr:SsrAdapter",
+        repo="https://github.com/PeidongLi/SSR.git",
+        repo_sha="9b17910e1f86c6f324583efd71045b3b8eb1819e",
+        weights=(WeightSource(kind="gdrive_file", subdir="ssr", files=("ssr.pth",),
+                              url="https://drive.google.com/uc?id=190YmrH4A8EpJphTTgOkj718Hw9lcxR2-"),),
+        # the six nuScenes cameras in VAD's order at the real poses, rendered at SSR's RandomScale 0.4: 640x360, K x 0.4
+        cams=tuple(nuscenes_rig_cam(ch, 0.4) for ch in NUSCENES_RIG),
+        history_frames=3,  # queue_length 3: 2 previous keyframes + the current one, 0.5 s apart (see adapters/ssr.py)
+        spawn_back=16.0,
+        route="navsim4",  # adapters/ssr.py maps the NAVSIM one-hot onto the VAD (Right, Left, Straight) command
+        plan=PlanSpec(poses=6, dt=0.5, fields="xy"),  # ego_fut_preds: 6 offsets, LiDAR frame (x right / y forward)
+        ego_can_bus=True,
+    ),
 }
 
 

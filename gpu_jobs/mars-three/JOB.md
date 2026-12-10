@@ -326,6 +326,41 @@ cumsum, LiDAR frame (x right, y forward) -> NAVSIM ego with the VAD lever-arm co
 `heading_source="derived_tangent"`. The mmcv / mmengine / mmdet names LAW's files import are aliased onto the Bench2DriveZoo merged
 mmcv (the VAD / UniAD checkout `cache/bench2drivezoo-vad`, no compiled op needed); needs cv2 (adapters/tcp.ensure_deps) and einops.
 
+## SSR (PeidongLi/SSR, nuScenes, navigation-guided sparse scene tokens) - ready for GPU sanity
+
+```bash
+ROVER=ssr bash gpu_jobs/mars-three/download_weights.sh   # Google Drive ssr.pth, exactly 401,048,428 B; the script prints its sha256 (no published digest)
+MODE=sanity ROVER=ssr python3 gpu_jobs/mars-three/infer.py   # strict 583/583 match, size check, sha256 logged; any missing / unexpected / wrong-shape key aborts
+ROUTE_CMD=turn MODE=mars STEPS=finish SAME_START=1 ROVER=ssr python3 gpu_jobs/mars-three/infer.py
+```
+
+ssr.pth was NOT downloaded here (401 MB, ~2.3 GB free). Same method as LAW: the Drive usercontent URL answers HTTP Range (206), so
+`ckpt_shapes/ssr.json` holds the 583 tensor names / shapes (`img_backbone` 318, `img_neck` 4, `pts_bbox_head` 225, `latent_world_model`
+24, `tokenfuser` 12), the pickle globals (safe for `weights_only=True`) and the checkpoint meta (SSR_e2e.py, epoch 12, iter 42204). The model
+built from SSR's own `SSR_head.py` / `SSR_transformer.py` / `tokenlearner.py` / `modules/*` (loaded unmodified from the pinned checkout) has
+exactly those 583 names and shapes (test_ssr.py). `SSRHead.__init__` is a DETRHead constructor (losses, assigners); the adapter does not run
+it: `HeadShell` holds the head's tensors under the head's names via `SSRHead._init_layers` and calls `SSRHead.forward` unbound. SSR's
+registries are shadow registries swapped into the merged builders only while the model is built. On the GPU the adapter (1) stops unless
+the file is exactly 401,048,428 B, (2) prints the sha256 (record it from the first run), (3) matches the checkpoint against the model AND the
+committed index and raises with the names on any mismatch (also in MODE=sanity). `MultiScaleDeformableAttnFunction` is replaced by the merged
+mmcv's pure-torch MSDA (chunked) in SSR's modules, so no compiled op is needed (CUDA is used if available).
+
+Fairness, from the code: `SSRHead.forward(mlvl_feats, img_metas, prev_bev, only_bev, ego_his_trajs, ego_lcf_feat, cmd)` never reads
+`ego_his_trajs` / `ego_lcf_feat` (`ego_his_encoder=None`, `ego_lcf_feat_idx=None` in this checkpoint's config; the ego decoder input is
+`embed_dims` only). The vehicle-state input is the 18-value `can_bus` in the metas (BEV shift of the previous BEV and `can_bus_mlp`),
+which is the rover's own simulated pose / motion, the same as `vad`. Everything else is the six cameras, the camera calibration and the
+3-way command (`cmd` picks 1 of 3 output modes and the navigation embedding). No target point, route or centreline value exists in
+`SsrNet.forward`, `preprocess` or the metas. test_ssr.py: AST of `preprocess` (reads `ego["command"]`, `["can_bus_frames"]`, `["gravity"]`
+only), a spy on the metas dict (the head reads `can_bus`, `lidar2img`, `img_shape`), and the POISON TEST: the ego dict handed to the adapter
+holds garbage `target_point`, `route`, `centreline_offset`, `lateral_error`, `goal`, `velocity`, `acceleration`, `history`, `lidar` and raises
+on any read outside the three allowed keys; the plan is bit-identical to the clean one. (Moving the CAN bus or the images changes the plan,
+as it should.) Temporal: one call replays a fresh 3-keyframe queue (2 previous + current, 0.5 s apart, VAD's way, state reset per call): the
+previous frames only build the BEV (`only_bev=True`), the CAN-bus translation / angle deltas follow `SSR.forward_test`. Rig: six nuScenes
+cameras at 640x360 (K x 0.4, padded to 640x384). Output: 6 x 0.5 s offsets for the commanded mode -> cumsum, LiDAR frame -> NAVSIM ego (VAD
+lever arm); `heading_source="derived_tangent"`. A random-weight CPU forward takes about 6 s (8 cores). The detection / map / action-MLN
+branches stay in the checkpoint (loaded, strict) but the test-time plan does not use their outputs. Open the SSR adapter in its own
+process (LAW and SSR both install mmdet / mmcv alias modules).
+
 ## EgoStatusMLP (NAVSIM blind baseline)
 
 ```bash

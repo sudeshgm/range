@@ -52,4 +52,4 @@ Compare rows inside one group only: they were trained on the same data. Architec
 
 Viewer: all 12 turn laps above are in `public/traces/hellas-laps.json` (keys `<rover>_turn`); screenshot `/workspace/range-plans/viewer/turn-laps-next10-legend.png`.
 
-Ready for GPU sanity, not run: gtrs_aug, gtrs_dp (navsim_navtrain), law (nuscenes); commands in JOB.md. Queued, not built: sparsedrive, momad, ssr (nuscenes). See NEXT10.md.
+Ready for GPU sanity, not run: gtrs_aug, gtrs_dp (navsim_navtrain), law, ssr (nuscenes); commands in JOB.md. Queued, not built: sparsedrive (in progress), momad (skipped: random NextTokenPredictor, see NEXT10.md). See NEXT10.md.

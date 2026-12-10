@@ -120,11 +120,11 @@ def match_report(own: dict, ckpt: dict) -> dict:
             "wrong_shape": sorted(k for k in ckpt if k in own and tuple(own[k]) != tuple(ckpt[k]))}
 
 
-def check_strict(own: dict, ckpt: dict, what: str = "LAW checkpoint") -> None:
+def check_strict(own: dict, ckpt: dict, what: str = "LAW checkpoint", expected: int = WEIGHTS_EXPECTED) -> None:
     """Loud: any missing, unexpected or wrong-shape tensor (or a count other than 368) raises, listing the names."""
     rep = match_report(own, ckpt)
-    if any(rep.values()) or len(ckpt) != WEIGHTS_EXPECTED:
-        raise RuntimeError(f"{what} matched badly: {len(ckpt)} tensors (expected {WEIGHTS_EXPECTED}), model has {len(own)}; "
+    if any(rep.values()) or len(ckpt) != expected:
+        raise RuntimeError(f"{what} matched badly: {len(ckpt)} tensors (expected {expected}), model has {len(own)}; "
                            f"missing {len(rep['missing'])} {rep['missing'][:8]}, unexpected {len(rep['unexpected'])} "
                            f"{rep['unexpected'][:8]}, wrong shape {len(rep['wrong_shape'])} {rep['wrong_shape'][:8]}")
 

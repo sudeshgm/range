@@ -133,9 +133,13 @@ ARCH: dict[str, Arch] = {
     "momad": Arch("nuscenes", "sparse scene", "ResNet-50", "no", "yes", state="queued",
                   detail="SparseDrive + momentum-aware planning (reuses its own previous plans)",
                   source="MomAD arXiv 2503.03125; adept-thu/MomAD (paper)"),
-    "ssr": Arch("nuscenes", "sparse scene", "ResNet-50 (VAD-Tiny base)", "yes", "yes", state="queued",
-                detail="a BEV compressed to 16 navigation-guided scene tokens instead of dense queries",
-                source="SSR arXiv 2409.18341; PeidongLi/SSR (paper)"),
+    "ssr": Arch("nuscenes", "sparse scene", "ResNet-50 (stride 32, one FPN level)", "yes", "yes",
+                detail="VAD-style BEVFormer 100x100 BEV (temporal self-attention on the previous BEV, queue of 3 keyframes, "
+                       "spatial cross-attention over 6 cameras, CAN-bus shift) -> navigation-command gate -> TokenLearner "
+                       "compresses the BEV to 16 scene tokens -> latent + waypoint decoders -> 3 command modes x 6 offsets; "
+                       "no detection / map / motion head at test time and no ego-history or target-point input; the latent "
+                       "world model (next-BEV loss) is a training loss only",
+                source="SSR arXiv 2409.18341; PeidongLi/SSR @9b17910 projects/configs/SSR/SSR_e2e.py (code)"),
     # ---------------------------------------------------------------- Bench2Drive
     "tcp": Arch("bench2drive", "waypoints + control", "ResNet-34", "no", "no",
                 detail="trajectory branch + control branch, conditioned on a target point (so NOT a fair entry; kept "
