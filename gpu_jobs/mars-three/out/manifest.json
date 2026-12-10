@@ -3269,6 +3269,184 @@
           0.0
         ]
       ]
+    },
+    "prix_turn": {
+      "state": "loaded",
+      "mode": "mars",
+      "weights_matched": "442/442",
+      "checkpoint_tensors": 442,
+      "params": 37521231,
+      "cart_dim": 512,
+      "num_poses": 8,
+      "anchors": [
+        20,
+        8,
+        2
+      ],
+      "lidar_input": "none (backbone.forward(img, *_) discards lidar_feature; a zero placeholder is passed)",
+      "ckpt_epoch": 99,
+      "ckpt_global_step": 33300,
+      "pytorch_lightning_version": "2.2.1",
+      "seed_per_call": 0,
+      "torch": "2.11.0+cu130",
+      "diffusers": "0.30.3",
+      "einops": "0.8.2",
+      "timm": "1.0.30",
+      "checkpoint": "shared512.ckpt",
+      "checkpoint_bytes": 448338133,
+      "repo_sha": "7e715459277549049714da999759107a680e066e",
+      "device": "cuda fp32",
+      "same_start": true,
+      "spawn": {
+        "x": 178.474026533677,
+        "z": 31.3546775166942,
+        "yaw": 2.79277915718687,
+        "h": 0.205683066444481,
+        "s": 32.0
+      },
+      "call0_command": [
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "input": "rendered Hellas frames (cam_l0 272x256, cam_f0 480x256, cam_r0 272x256), ego status from the simulated plant, route command",
+      "control": "hold the model's 4 s plan, track it per 0.5 s row through the inverted plant, call again every 8 rows",
+      "steps": 86,
+      "dt": 0.5,
+      "plan_hold_rows": 8,
+      "model_calls": 11,
+      "model_call_steps": [
+        0,
+        8,
+        16,
+        24,
+        32,
+        40,
+        48,
+        56,
+        64,
+        72,
+        80
+      ],
+      "world_json": "5c38ca0ee783666b",
+      "port_check": {
+        "height_max_err": 1.9539925233402755e-13,
+        "index_mismatch": 0,
+        "plant_max_err": 2.842170943040401e-14
+      },
+      "renderer": "torch ray-march on cuda",
+      "look": "nasa",
+      "seconds": {
+        "load": 2.9,
+        "render": 77.3,
+        "forward": 1.2
+      },
+      "distance_m": 23.27,
+      "final_v": 0.0,
+      "on_road": false,
+      "tracking_error_m": {
+        "mean": 1.624,
+        "max": 6.849
+      },
+      "plan_end_first_call": [
+        6.7737,
+        -0.4295,
+        -0.2602
+      ],
+      "command": [
+        0.0,
+        0.0,
+        0.0332
+      ],
+      "commands": 86,
+      "finished": false,
+      "stop_reason": "off_road",
+      "route_length_m": 930.364,
+      "need_m": 946.364,
+      "progress_m": 22.0,
+      "lap_time_s": null,
+      "frames": [
+        "frames/prix_turn_step00_cam_f0.png",
+        "frames/prix_turn_step00_cam_l0.png",
+        "frames/prix_turn_step00_cam_r0.png",
+        "frames/prix_turn_step64_cam_f0.png",
+        "frames/prix_turn_step64_cam_l0.png",
+        "frames/prix_turn_step64_cam_r0.png",
+        "frames/prix_turn_step85_cam_f0.png",
+        "frames/prix_turn_step85_cam_l0.png",
+        "frames/prix_turn_step85_cam_r0.png"
+      ],
+      "route_cmd_mode": "turn",
+      "output_tag": "prix_turn",
+      "commands_fed": [
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ]
+      ]
     }
   },
   "rover": "ltf",
