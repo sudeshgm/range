@@ -10,6 +10,7 @@ of differing pixels per pose, plus the LiDAR point count of the same frame (mars
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -31,7 +32,10 @@ def main() -> None:
     r = ms.Renderer(world, ms.JOB / "cache" / "mars")
     cam = ms.navsim_cam("cam_f0", 512, 288)
     rep = {"world": wid, "poses": {}}
+    keep = os.environ.get("PARITY_POSES")  # e.g. "40,330": a subset of the viewer poses
     for s, p in poses.items():
+        if keep and s not in keep.split(","):
+            continue
         car = ms.Car(p["id"], p["x"], p["z"], p["yaw"], v=p["v"], pitch=p["pitch"], roll=p["roll"], h=p["h"])
         ref = np.asarray(Image.open(viewer / f"{wid}_eye_s{s}.png").convert("RGB"))
         t0 = time.time()
