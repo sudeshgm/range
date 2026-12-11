@@ -69,3 +69,7 @@ Evaluated and not used (so nothing from them is in the repo):
 - **Marigold normals v1-1** (CreativeML Open RAIL++-M weights, use-based restrictions; Apache-2.0 code), **DSINE** (Imperial College
   licence: non-commercial / academic research only: excluded) and **StableNormal** (Apache-2.0 code; weights built on Stable Diffusion
   family models, licence not verified here): not needed, because every material map comes from the scans.
+
+## suv_v4 off-roader (preview)
+`public/assets/cars/offroader_v4.glb` (660 KB) = OpenGameArt "soviet military off-road vehicle" by artie31, CC0 (page states CC0; download
+`soviet_military_off-road_vehicle_0.zip`, 100 KB FBX), converted with `scripts/woods/offroader_v4_convert.mjs`. No logos or brand names in the model.
