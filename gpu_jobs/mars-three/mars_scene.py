@@ -125,6 +125,17 @@ def spawn_fields(world: "World", rover: str) -> dict:
         "pitch": 0.0, "roll": 0.0, "s": float(world.s["s"][k]), "back": back,
     }
 
+def centreline_spawn_fields(world: "World", back: float) -> dict:
+    """Pose on the centreline `back` metres before the finish posts, heading along the road (the SAME_START slot
+    with a different distance). SETUP=v2 warm start: back = the usual 16 m + the warm-up distance."""
+    target = (FINISH_S - back) % world.length
+    k = _sample_closest_to_s(world, target)
+    x, z = float(world.s["x"][k]), float(world.s["z"][k])
+    yaw = math.atan2(-float(world.s["tx"][k]), -float(world.s["tz"][k]))
+    return {"x": x, "z": z, "yaw": yaw, "h": world.height(x, z), "pitch": 0.0, "roll": 0.0,
+            "s": float(world.s["s"][k]), "back": back}
+
+
 # ---------------------------------------------------------------- noise (worlds.ts hash2/noise/fbm, uint32 exact)
 
 M32 = 0xFFFFFFFF
@@ -675,7 +686,7 @@ def intrinsics_cam(c) -> Cam:
     return Cam(c.name, c.width, c.height, fx, fy, cx, cy, c.yaw_deg, c.forward, c.up, c.pitch_deg, c.left)
 
 
-def rover_cams(rover: str) -> list[Cam]:
+def rover_cams(rover: str, v2: bool | None = None) -> list[Cam]:
     """The rover's cameras from registry.py (RoverSpec.cams), built with navsim_cam:
     djepa   drive_jepa_features: cam_f0.image[28:-28] -> cv2.resize (512, 256); current and previous frame
     ipad    pad bev_feature_build: cam_b0, cam_f0, cam_l0, cam_r0 at 1920x1080, RandomScale 0.4 -> 768x432 (pad 448)
@@ -687,13 +698,19 @@ def rover_cams(rover: str) -> list[Cam]:
     diffusiondrive  same cameras as ltf; the LiDAR (RoverSpec.lidar) is lidar.py's ray-cast, see render_frame.
     tcp     three CARLA cameras (1600x900, fov 70; Bench2Drive TCP agent rig), built with carla_cam.
     vad     the six nuScenes cameras at the real nuScenes rig, 1280x720 (RandomScale 0.8), built with intrinsics_cam.
-    uniad   the same six cameras at native 1600x900 (no resize), K unscaled."""
+    uniad   the same six cameras at native 1600x900 (no resize), K unscaled.
+    v2 (default: SETUP=v2, setup_v2.py): RoverSpec.cams_v2 when the rover has them (djepa, sgdrive: NAVSIM rig)."""
     if rover not in registry.ROVERS:
         raise ValueError(rover)
+    if v2 is None:
+        import setup_v2
+
+        v2 = setup_v2.is_v2()
+    specs = registry.get(rover).cams_v2 if v2 and registry.get(rover).cams_v2 else registry.get(rover).cams
     return [intrinsics_cam(c) if c.intrinsics else carla_cam(c) if c.fov_deg > 0 else navsim_cam(c.name, c.width, c.height, crop_top=c.crop_top, crop_bottom=c.crop_bottom, yaw_deg=c.yaw_deg,
                        forward=c.forward, up=c.up, pitch_deg=c.pitch_deg, left=c.left,
                        crop_left=c.crop_left, crop_right=c.crop_right)
-            for c in registry.get(rover).cams]
+            for c in specs]
 
 
 def cam_frame(car: Car, cam: Cam):

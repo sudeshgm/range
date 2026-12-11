@@ -165,6 +165,10 @@ class RoverSpec:
     lidar: str = ""                  # "" = cameras only; "navsim_merged" = lidar.py's ray-cast NAVSIM merged LiDAR
     route_target: str = ""           # "" = none; "carla" = the model reads ego["target_point"] (route.carla_target_point)
     ego_can_bus: bool = False        # True = ego["can_bus_frames"]: pose + motion per history frame (vad's nuScenes CAN bus)
+    # SETUP=v2 only (setup_v2.py, fix 3): cameras that replace `cams` under v2; () = the same cams in v1 and v2.
+    # djepa and sgdrive: cam_f0 at the real NAVSIM rig (navsim_rig_cam) like every other NAVSIM rover, instead of the
+    # legacy forward 1.05 / up 1.45 / pitch 0 pose. Same size and crops, so the adapters see the same image layout.
+    cams_v2: tuple[CamSpec, ...] = ()
 
 
 ROVERS: dict[str, RoverSpec] = {
@@ -177,6 +181,7 @@ ROVERS: dict[str, RoverSpec] = {
                               files=("drive_jepa_perception_free_agent_vitl.ckpt", "vitl_merge_3dataset_e50.pt")),),
         # drive_jepa_features: cam_f0.image[28:-28] -> cv2.resize (512, 256); current and previous frame
         cams=(CamSpec("cam_f0", 512, 256, crop_top=28, crop_bottom=28, forward=1.05),),
+        cams_v2=(navsim_rig_cam("cam_f0", 512, 256, crop_top=28, crop_bottom=28),),
         history_frames=2,
         spawn_back=16.0,
     ),
@@ -218,6 +223,7 @@ ROVERS: dict[str, RoverSpec] = {
         # sgdrive_features: cam_f0 1920x1080 file per history frame -> internvl load_image. Rendered at half size and
         # upsampled to 1920x1080 (InternVL tiles at 448 px, so detail above 960x540 never reaches the model).
         cams=(CamSpec("cam_f0", 960, 540, forward=1.05),),
+        cams_v2=(navsim_rig_cam("cam_f0", 960, 540),),
         history_frames=4,
         spawn_back=16.0,
     ),

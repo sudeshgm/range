@@ -18,6 +18,10 @@ STEPS, 8 for STEPS=finish) and the last pose. SAME_START=1 starts every rover on
 finish posts (SGDrive's slot), same heading and need; unset keeps today's per-rover slots. The manifest and
 mars_<rover>.json record same_start, the spawn pose and s, and the call-0 route command. The manifest also
 records matched weight tensors; under 100% the run fails.
+SETUP=v2 (opt-in, setup_v2.py): OpenScene / nuScenes command rule per rover (ROUTE_CMD=auto), replanning every 0.5 s
+with 10 Hz path tracking (tracking.py), the NAVSIM camera rig for djepa / sgdrive, and a warm start at START_V with an
+unscored WARMUP_S warm-up. Outputs "<rover>_<rule>_v2" (mars_<tag>.json, frames, out/trace_v2.json); unset = all of
+the above exactly as before.
 """
 
 from __future__ import annotations
@@ -41,6 +45,8 @@ import navsim_path  # noqa: E402,F401  (kept importable from infer for older cal
 import lap_policy  # noqa: E402
 import registry  # noqa: E402
 import route  # noqa: E402
+import setup_v2  # noqa: E402
+import tracking  # noqa: E402
 from adapters.base import Adapter, make_adapter  # noqa: E402
 from plan import NAVSIM_DT, Plan, basis as _basis, ego_to_world, pose_at, world_to_ego  # noqa: E402,F401
 from route import NAVSIM_COMMAND_AHEAD_SAMPLES, NAVSIM_COMMAND_LATERAL_M  # noqa: E402,F401
@@ -96,6 +102,18 @@ class EgoTrack:
         self.yaw_rate = 0.0
         if can_bus:
             self.can = [self.can_frame(car, (0.0, 0.0), (0.0, 0.0), 0.0)] * 4
+        # the run's resolved ROUTE_CMD mode (run_mars sets it; None = route.command reads ROUTE_CMD itself)
+        self.rc_mode: str | None = None
+
+    def warm_start(self, past_cars: list, v0: float) -> None:
+        """SETUP=v2: history before t = 0 is the initial state at constant velocity (oldest first, current last):
+        those poses, body velocity (v0, 0), acceleration 0, yaw rate 0. Ego state only, no route information."""
+        self.poses = [(c.x, c.z, c.yaw) for c in past_cars[-4:]]
+        self.vel = self.vel_prev_step = (v0, 0.0)
+        self.yaw_rate = 0.0
+        self.acc = (0.0, 0.0)
+        if self.can_bus:
+            self.can = [self.can_frame(c, (v0, 0.0), (0.0, 0.0), 0.0) for c in past_cars[-4:]]
 
     @staticmethod
     def can_frame(car, vel, acc, yaw_rate: float) -> dict:
@@ -127,7 +145,9 @@ class EgoTrack:
             dx, dz = x - car.x, z - car.z
             hist.append([dx * fx + dz * fz, dx * lx + dz * lz, math.remainder(yaw - car.yaw, 2 * math.pi)])
         acc = getattr(self, "acc", (0.0, 0.0))
-        ego = {"command": route.command(self.route_kind, world, car), "velocity": [self.vel[0], self.vel[1]],
+        cmd = (route.command(self.route_kind, world, car) if self.rc_mode is None
+               else route.command_for_mode(self.rc_mode, self.route_kind, world, car))
+        ego = {"command": cmd, "velocity": [self.vel[0], self.vel[1]],
                "acceleration": [acc[0], acc[1]], "history": hist}
         if self.route_target == "carla":
             # the CARLA route target (route.carla_target_point; ego frame, x forward, y left, origin at the CARLA GNSS
@@ -278,6 +298,71 @@ def plan_hold_rows(dt: float, horizon_s: float = 8 * NAVSIM_DT) -> int:
     return rows
 
 
+def _v2_row(k, dt, plan, car, world, ms, track, monitor, ctrl_ticks, rows, log, calls, errors, rover, limit,
+            until_finish, sim_time):
+    """One 0.5 s row under SETUP=v2: the latest plan's path is followed, the control re-evaluated every ctrl_ticks
+    plant ticks (10 Hz, tracking.path_action). The tick loop is v1's (simulate.ts tick on the accumulated 1/60 clock)."""
+    start = (car.x, car.z, car.yaw, car.v)
+    ticks, contact, controls = 0, False, []
+    steer = throttle = brake = 0.0
+    while math.floor(sim_time / dt) <= k:
+        if ticks % ctrl_ticks == 0:
+            act = tracking.path_action(plan["path"], world, car)
+            steer, throttle, brake = act["applied"]
+            controls.append({**act, "tick": ticks, "v": round(car.v, 3)})
+        before = (car.x, car.z, car.yaw)
+        ms.step_car(car, world, steer, throttle, brake, ms.TICK)
+        at = (car.x, car.z)
+        ms.resolve_solids(car, world)
+        contact = contact or (car.x, car.z) != at
+        ms.update_progress(car, world, sim_time)
+        track.tick(before, car, ms.TICK)
+        sim_time += ms.TICK
+        ticks += 1
+    track.end_step(car, dt)
+    for c_i, c in enumerate(controls):
+        n = (controls[c_i + 1]["tick"] if c_i + 1 < len(controls) else ticks) - c["tick"]
+        rows.append([round(v, 4) for v in c["applied"]] + [n])
+    err = tracking.project(plan["path"], car.x, car.z)["dist"]  # cross-track distance to the plan path
+    errors.append(err)
+    a_need = max(c["a_need"] for c in controls)
+    calls[plan["call"]]["rows"].append(k)
+    log.append({
+        "step": k, "t": round(k * dt, 3), "call": plan["call"], "plan_index": k - plan["step"],
+        "pose": [round(v, 3) for v in start[:3]], "v": round(start[3], 3),
+        "controls": [{"tick": c["tick"], "v": c["v"], "raw": [round(v, 4) for v in c["raw"]],
+                      "applied": [round(v, 4) for v in c["applied"]], "saturated": c["saturated"],
+                      "plan_t": c["plan_t"], "cross_track_m": c["cross_track_m"], "lookahead_m": c["lookahead_m"],
+                      "lookahead_target": c["lookahead_target"], "speed_target": c["speed_target"],
+                      "a_need": c["a_need"], "steer_from": c["steer_from"]} for c in controls],
+        "a_need": a_need, "ticks": ticks,
+        "after": {"x": round(car.x, 3), "z": round(car.z, 3), "yaw": round(car.yaw, 4), "v": round(car.v, 3),
+                  "on_road": car.onRoad, "traveled": round(car.traveled, 3),
+                  "finished": None if car.finished is None else round(car.finished, 3)},
+        "tracking_error_m": round(err, 3),
+    })
+    cap_note = f"finish cap {limit}" if until_finish else str(limit)
+    print(f"[mars v2] {rover} step {k + 1}/{cap_note} call {plan['call']} pose ({car.x:.2f}, {car.z:.2f}) "
+          f"v {car.v:.2f} m/s traveled {car.traveled:.2f}/{car.need:.1f} m cross-track {err:.2f} m "
+          f"cmd {controls[0]['applied']}", flush=True)
+    verdict = monitor.update(k, car, world.project(car.x, car.z), a_need, contact)
+    return k, {"verdict": verdict, "sim_time": sim_time}
+
+
+def _v2_summary(scored: dict | None, car, world, warm_rows: int) -> dict:
+    """SETUP=v2 result keys: setup parameters, the scored start and the progress made from it."""
+    out = {**setup_v2.params(), "warmup_rows": warm_rows}
+    if scored is None:  # the lap stopped inside the unscored warm-up
+        out.update({"scored_start": None, "stopped_in_warmup": True, "scored_progress_m": 0.0,
+                    "scored_need_m": None})
+        return out
+    out.update({"scored_start": {k: v for k, v in scored.items() if k not in ("traveled", "need")},
+                "stopped_in_warmup": False, "warmup_traveled_m": round(scored["traveled"], 3),
+                "scored_progress_m": round(car.traveled - scored["traveled"], 3),
+                "scored_need_m": round(scored["need"], 3)})
+    return out
+
+
 def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
              route_cmd_mode: str | None = None) -> dict:
     """Option A (NAVSIM style): the model is called at rows 0, H, 2H ... from the simulated state at that moment; its
@@ -297,6 +382,10 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     rc_mode = route.route_cmd_mode() if route_cmd_mode is None else route_cmd_mode
     if rc_mode not in route.ROUTE_CMD_MODES:
         raise SystemExit(f"unknown route_cmd_mode={rc_mode!r}")
+    rc_mode = route.resolve_mode(rc_mode, rover)  # "auto" (SETUP=v2 default) -> openscene | nusc3s
+    # SETUP=v2 (setup_v2.py): command rule, 0.5 s replanning + 10 Hz path tracking, NAVSIM rig for djepa / sgdrive,
+    # warm start + unscored warm-up. Off (v1) = every line below behaves exactly as before.
+    v2 = setup_v2.is_v2()
     # TURN_LOOKAHEAD_M / TURN_THRESHOLD_DEG non-default (ROUTE_CMD=turn): "_la15" / "_th6" is appended to the tag.
     tag = route.output_tag(rover, rc_mode)
     turn_params = ({"turn_lookahead_m": route.turn_lookahead_m(), "turn_threshold_deg": route.turn_threshold_deg()}
@@ -306,7 +395,14 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
         raise SystemExit(f"out/trace.json is for world {trace.get('world')!r}, not hellas")
     dt = float(trace.get("dt", 0.5))
     spec = registry.get(rover)
-    hold = plan_hold_rows(dt, spec.plan.poses * spec.plan.dt)
+    if v2:
+        if os.environ.get("PLAN_HOLD", "").strip() not in ("", "1"):
+            raise SystemExit("SETUP=v2 replans every 0.5 s: leave PLAN_HOLD unset (or 1)")
+        hold = int(round(setup_v2.REPLAN_S / dt))
+        if hold < 1 or abs(hold * dt - setup_v2.REPLAN_S) > 1e-6:
+            raise SystemExit(f"SETUP=v2: dt={dt} does not divide the 0.5 s replan interval")
+    else:
+        hold = plan_hold_rows(dt, spec.plan.poses * spec.plan.dt)
     world = ms.World()
     limit, until_finish = mars_step_limit(world.length, dt)
     every = frame_every(until_finish)
@@ -314,13 +410,32 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     port = ms.check_port(world)
     if renderer is None:
         renderer = ms.Renderer(world, cache / "mars")
-    cams = ms.rover_cams(rover)
+    cams = ms.rover_cams(rover, v2)
     car = ms.Car.spawn(world, rover)
     same_start = ms.same_start()
+    pre_roll: dict[int, object] = {}
+    if v2:
+        # warm start: on the centreline warmup_s x start_v before the usual start, moving at start_v; the model drives
+        # from row 0 and rows < warm_rows are unscored. Wheel / throttle / brake stay 0 (nothing is invented).
+        v0, warm_rows = setup_v2.start_v(), int(round(setup_v2.warmup_s() / dt))
+        if warm_rows < spec.history_frames - 1:
+            raise SystemExit(f"SETUP=v2: warm-up {warm_rows} rows < {spec.history_frames - 1} history frames")
+        f = ms.centreline_spawn_fields(world, ms.spawn_back(rover) + v0 * setup_v2.warmup_s())
+        car = ms.Car(id=rover, x=f["x"], z=f["z"], yaw=f["yaw"], v=v0, h=f["h"], prevH=f["h"], pitch=f["pitch"],
+                     roll=f["roll"], prevS=f["s"], need=f["back"] + world.length)
+        fx0, fz0, _, _ = _basis(car.yaw)
+        for back_k in range(1, max(4, spec.history_frames)):
+            past = copy.copy(car)
+            past.x, past.z = car.x - fx0 * v0 * NAVSIM_DT * back_k, car.z - fz0 * v0 * NAVSIM_DT * back_k
+            past.h = past.prevH = world.height(past.x, past.z)
+            pre_roll[-back_k] = past
     spawn = {"x": car.x, "z": car.z, "yaw": car.yaw, "h": car.h, "s": car.prevS}
     call0_command = route.command_for_mode(rc_mode, spec.route, world, car)
     start_x, start_z = car.x, car.z
     track = EgoTrack(car, spec.route, spec.route_target, spec.ego_can_bus)
+    track.rc_mode = rc_mode
+    if v2:
+        track.warm_start([pre_roll[-3], pre_roll[-2], pre_roll[-1], car], v0)
     t0 = time.time()
     if planner is None:
         model = MarsRover(rover, cache)
@@ -348,7 +463,10 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
         old.unlink()
     need = spec.history_frames
     poses = spec.plan.poses
-    snaps: dict[int, object] = {}   # car state at the start of each row = the NAVSIM frame of that row
+    snaps: dict[int, object] = dict(pre_roll)  # car state at the start of each row = the NAVSIM frame of that row
+    # (v2: rows -1, -2 .. are the constant-velocity pre-roll, read only by warm-up calls)
+    scored: dict | None = None      # v2: state at the scored start (row warm_rows)
+    ctrl_ticks = int(round(setup_v2.CONTROL_DT / ms.TICK))  # v2: 6 plant ticks per 10 Hz control update
     frame_cache: dict[int, dict] = {}
     rows, log, calls = [], [], []
     plan = None                     # the held plan of the latest call
@@ -360,11 +478,16 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     k = 0
     while k < limit:
         snaps[k] = copy.copy(car)
+        if v2 and k == warm_rows:
+            scored = {"step": k, "t": round(k * dt, 3), "pose": [round(v, 3) for v in (car.x, car.z, car.yaw)],
+                      "s": round(float(world.project(car.x, car.z)["s"]), 3), "v": round(car.v, 3),
+                      "traveled": car.traveled, "need": car.need - car.traveled}
         if k % hold == 0:           # model call from the simulated state now
             t1 = time.time()
             history = []
             for j in range(k - need + 1, k + 1):
-                j = max(j, 0)       # before t = 0 the rover was parked at its spawn
+                if not v2:
+                    j = max(j, 0)   # before t = 0 the rover was parked at its spawn (v2: the pre-roll snaps)
                 if j not in frame_cache:
                     frame_cache[j] = ms.render_frame(renderer, snaps[j], cams, spec.lidar)
                 history.append(frame_cache[j])
@@ -382,10 +505,12 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
                 raise RuntimeError(f"{rover} trajectory {tuple(trajectory.shape)} is not finite (B, {poses}, 3)")
             anchor = (car.x, car.z, car.yaw)
             plan = {"call": len(calls), "step": k, "trajectory": trajectory, "dt": plan_dt, "anchor": anchor}
+            if v2:
+                plan["path"] = tracking.plan_polyline(anchor, trajectory, plan_dt)
             calls.append({
                 "call": len(calls), "step": k, "t": round(k * dt, 3),
                 "pose": [round(v, 3) for v in anchor], "v": round(car.v, 3),
-                **({"command_fed": [float(v) for v in ego["command"]]} if rc_mode != "route" else {}),
+                **({"command_fed": [float(v) for v in ego["command"]]} if rc_mode != "route" or v2 else {}),
                 "ego": {"command": ego["command"], "velocity": [round(v, 3) for v in ego["velocity"]],
                             "acceleration": [round(v, 3) for v in ego["acceleration"]],
                             **({"target_point": [round(v, 3) for v in ego["target_point"]]}
@@ -401,6 +526,15 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
             })
         m = k - plan["step"]       # row inside the held plan
         t_plan = (m + 1) * dt      # the plan pose this row must reach by its end
+        if v2:
+            k, stop = _v2_row(k, dt, plan, car, world, ms, track, monitor, ctrl_ticks, rows, log, calls, errors,
+                              rover, limit, until_finish, sim_time)
+            sim_time = stop["sim_time"]
+            if stop["verdict"] is not None:
+                stop_reason = stop["verdict"]
+                break
+            k += 1
+            continue
         target_ego_call = pose_at(plan["trajectory"], t_plan, plan["dt"])
         target_world = ego_to_world(plan["anchor"], target_ego_call)
         target_now = world_to_ego(car, target_world)   # re-anchored to where the rover actually is
@@ -461,28 +595,45 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
         ms.save_frame_images(last_frames, frames_dir, f"{tag}_step{last_k:02d}")
         saved_steps.add(last_k)
 
-    straight_extra = {} if rc_mode == "route" else {
+    straight_extra = {} if rc_mode == "route" and not v2 else {
         "route_cmd_mode": rc_mode, "output_tag": tag,
         "commands_fed": [c.get("command_fed") for c in calls],  # ego command handed to the adapter at each call
         **turn_params}  # ROUTE_CMD=turn: look-ahead window (m) and threshold (deg) used
+    if v2:
+        straight_extra.update(_v2_summary(scored, car, world, warm_rows))
     (out / f"mars_{tag}.json").write_text(json.dumps({
         "rover": rover, **straight_extra, "same_start": same_start, "spawn": spawn, "call0_command": call0_command,
         "dt": dt, "plan_hold_rows": hold, "model_call_steps": [c["step"] for c in calls],
         "finished": car.finished is not None, "stop_reason": stop_reason, "lap_events": monitor.summary(),
         "route_length_m": world.length, "need_m": car.need, "progress_m": car.traveled,
         "lap_time_s": car.finished, "calls": calls, "steps": log}, indent=1) + "\n")
-    trace = read_json(out / "trace.json", {"world": "hellas", "dt": dt, "cars": {}})  # re-read: keep other rovers
-    trace.setdefault("cars", {})[tag] = rows
-    trace["world"], trace["dt"] = "hellas", dt
-    (out / "trace.json").write_text(json.dumps(trace, indent=2) + "\n")
+    if v2:
+        # 10 Hz controls + the warm initial state: not replayable by the viewer's 0.5 s cold-start trace, so a
+        # separate file; out/trace.json is never touched by a v2 lap
+        trace_v2 = read_json(out / "trace_v2.json", {"world": "hellas", "setup": "v2", "cars": {}})
+        trace_v2.setdefault("cars", {})[tag] = {
+            "row_dt": dt, "control_dt": setup_v2.CONTROL_DT, "tick": ms.TICK,
+            "start": {"x": spawn["x"], "z": spawn["z"], "yaw": spawn["yaw"], "h": spawn["h"], "s": spawn["s"],
+                      "v": setup_v2.start_v()},
+            "controls": rows}  # [steer, throttle, brake, ticks] per control update, in order
+        (out / "trace_v2.json").write_text(json.dumps(trace_v2, indent=1) + "\n")
+    else:
+        trace = read_json(out / "trace.json", {"world": "hellas", "dt": dt, "cars": {}})  # re-read: keep other rovers
+        trace.setdefault("cars", {})[tag] = rows
+        trace["world"], trace["dt"] = "hellas", dt
+        (out / "trace.json").write_text(json.dumps(trace, indent=2) + "\n")
     cam_text = ", ".join(f"{c.name} {c.width}x{c.height}" for c in cams)
     moved = math.hypot(car.x - start_x, car.z - start_z)
     return {
         "state": "loaded", "mode": "mars", **model_info,
         "same_start": same_start, "spawn": spawn, "call0_command": call0_command,
         "input": f"rendered Hellas frames ({cam_text}), ego status from the simulated plant, route command",
-        "control": f"hold the model's {hold * dt:g} s plan, track it per {dt} s row through the inverted plant, "
-                   f"call again every {hold} rows",
+        "control": (f"replan every {hold * dt:g} s; follow the latest plan's path at "
+                    f"{1 / setup_v2.CONTROL_DT:g} Hz (pure pursuit max({setup_v2.LOOKAHEAD_MIN_M:g} m, "
+                    f"{setup_v2.LOOKAHEAD_S:g} s x v) for steer, plan time + {setup_v2.TRACK_HORIZON_S:g} s for speed) "
+                    f"through the inverted plant" if v2 else
+                    f"hold the model's {hold * dt:g} s plan, track it per {dt} s row through the inverted plant, "
+                    f"call again every {hold} rows"),
         "steps": len(rows), "dt": dt, "plan_hold_rows": hold, "model_calls": len(calls),
         "model_call_steps": [c["step"] for c in calls], "world_json": world.digest, "port_check": port,
         "renderer": f"torch ray-march on {getattr(renderer, 'device', 'cpu')}",
@@ -532,19 +683,24 @@ def main() -> None:
         return
     # ROUTE_CMD=straight only applies to the MODE=mars lap; its results go under a separate "<rover>_straight" key and
     # run_meta_<rover>_straight.txt, so the earlier route-rule laps stay as they are.
+    v2 = setup_v2.is_v2()
+    if v2 and mode != "mars":
+        raise SystemExit(f"SETUP=v2 is only for MODE=mars (got MODE={mode})")
     rc_mode = route.route_cmd_mode()
     if rc_mode != "route" and mode != "mars":
         raise SystemExit(f"ROUTE_CMD={rc_mode} is only for MODE=mars (got MODE={mode})")
+    rc_mode = route.resolve_mode(rc_mode, rover)  # "auto" -> openscene | nusc3s
     tag = route.output_tag(rover, rc_mode)
+    legacy = rc_mode == "route" and not v2  # the original outputs: manifest rovers.<rover>, run_meta.txt
     turn_params = ({"turn_lookahead_m": route.turn_lookahead_m(), "turn_threshold_deg": route.turn_threshold_deg()}
                    if rc_mode == "turn" else {})
     # Keep the other rovers' results; only this rover's entry is rewritten.
     manifest = read_json(out / "manifest.json", {})
-    if rc_mode == "route":
+    if legacy:
         manifest.setdefault("input", "gradient 512x256, two identical frames, straight command, zero speed")
         manifest.update({"paid": 0, "smoke": False, "rover": rover, "mode": mode})
     rovers = manifest.setdefault("rovers", {})
-    if rc_mode == "route":
+    if legacy:
         for name, entry in DEFAULT_ROVERS.items():
             rovers.setdefault(name, dict(entry))
     sha = registry.get(rover).repo_sha
@@ -561,10 +717,12 @@ def main() -> None:
         trace.setdefault("cars", {})[rover] = [rovers[rover]["command"]]
         (out / "trace.json").write_text(json.dumps(trace, indent=2) + "\n")
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    meta_path = out / "run_meta.txt" if rc_mode == "route" else out / f"run_meta_{tag}.txt"
-    meta_extra = "" if rc_mode == "route" else (f"route_cmd_mode={rc_mode}\ncommands_fed="
+    meta_path = out / "run_meta.txt" if legacy else out / f"run_meta_{tag}.txt"
+    meta_extra = "" if legacy else (f"route_cmd_mode={rc_mode}\ncommands_fed="
                                                  + json.dumps(rovers[tag].get("commands_fed")) + "\n")
     meta_extra += "".join(f"{k}={v:g}\n" for k, v in turn_params.items())
+    if v2:
+        meta_extra += "".join(f"{k}={v}\n" for k, v in setup_v2.params().items())
     meta_path.write_text(f"paid=0\nrover={rover}\nmode={mode}\n{meta_extra}sha={sha}\n\n{gpu_text()}\n")
     print(json.dumps({tag: rovers[tag]}, indent=2))
     if rovers[tag].get("state") != "loaded":

@@ -120,6 +120,24 @@ MODE=mars STEPS=finish ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # or R
   Profile at 15 m / 8 deg: RIGHT 0-26 m, STRAIGHT 28-302 m, RIGHT 304-364 m, STRAIGHT 366-484 m, RIGHT 486-546 m,
   STRAIGHT 548-822 m, RIGHT 824-930 m (the later RIGHT segments start 40 m and 86 m later than at 30 m).
   `TURN_LOOKAHEAD_M=15 ROUTE_CMD=turn MODE=mars STEPS=finish SAME_START=1 ROVER=<rover> python3 gpu_jobs/mars-three/infer.py`
+- Setup v2 (2026-12-11, opt-in `SETUP=v2`, MODE=mars only; from Idea Creator's closed-loop design report, details in
+  `setup_v2.py`). Four fixes together, for every rover; Mars physics and the gravity fed to the CAN-bus input unchanged:
+  1. Command: `ROUTE_CMD` unset = `auto`: `openscene` (OpenScene get_driving_command: centreline point 20 m further
+     along the route, in the centreline frame at the ego's projection, LEFT >= +2 m / RIGHT <= -2 m) for every rover not
+     trained on nuScenes; `nusc3s` (VAD/UniAD label rule, 3 s x ego speed ahead, same frame, +-2 m) for vad, uniad, ssr,
+     law, sparsedrive. Never UNKNOWN. Profile from s=32: RIGHT 0-26, STRAIGHT 28-304, RIGHT 306-366, STRAIGHT 368-486,
+     RIGHT 488-548, STRAIGHT 550-824, RIGHT 826-930 (27.6 % RIGHT); nusc3s is STRAIGHT everywhere at <= 5 m/s.
+     `ROUTE_CMD=openscene|nusc3s python3 gpu_jobs/mars-three/route.py` prints the profile.
+  2. Replanning every 0.5 s; the latest plan's path is followed at 10 Hz (`tracking.py`: pure pursuit
+     max(4 m, 1 s x v) for steer, the plan point 0.5 s past the projected plan time for speed, same plant inversion).
+  3. djepa / sgdrive render cam_f0 at the NAVSIM rig (`RoverSpec.cams_v2`) like every other NAVSIM rover.
+  4. Warm start: centreline 2 s x 6 m/s before the usual start, moving at 6 m/s (`START_V` 5..8); constant-velocity
+     pre-roll history for the first warm-up calls only; 2 s (`WARMUP_S`) unscored warm-up driven by the model;
+     `scored_progress_m` counts from the scored start.
+  Outputs: `<rover>_openscene_v2` / `<rover>_nusc3s_v2` (ablations `<rover>_turn_v2` ...; `_sv8` / `_wu3` for
+  non-default START_V / WARMUP_S) in `out/mars_<tag>.json`, `frames/<tag>_step*.png`, `manifest.json` `rovers.<tag>`,
+  `out/run_meta_<tag>.txt`, and the 10 Hz controls in `out/trace_v2.json` (`out/trace.json` is never written by v2).
+  `SETUP=v2 MODE=mars STEPS=finish SAME_START=1 ROVER=<rover> python3 gpu_jobs/mars-three/infer.py`
 - Weights: manifest `weights_matched` is `n/total` tensors (djepa 396/396, ipad 423/423, sgdrive vlm + planner).
   Anything under 100%, or extra checkpoint tensors, fails the run.
 - `scripts/mars-world/replay.ts out/trace.json` replays a trace through the viewer's own simulate.ts.

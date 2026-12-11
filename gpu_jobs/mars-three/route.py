@@ -126,9 +126,17 @@ def turn_param_suffix() -> str:
 
 
 def output_tag(rover: str, mode: str) -> str:
-    """Output key: <rover> (route), <rover>_straight, <rover>_turn, <rover>_turn_la15 (non-default turn window)."""
-    tag = rover if mode == "route" else f"{rover}_{mode}"
-    return tag + turn_param_suffix() if mode == "turn" else tag
+    """Output key: <rover> (route), <rover>_straight, <rover>_turn, <rover>_turn_la15 (non-default turn window),
+    <rover>_openscene, <rover>_nusc3s; SETUP=v2 always names the rule and appends "_v2" (setup_v2.suffix):
+    <rover>_openscene_v2, <rover>_nusc3s_v2, <rover>_turn_v2, <rover>_route_v2 ... ("auto" is resolved first)."""
+    import setup_v2
+
+    mode = resolve_mode(mode, rover)
+    v2 = setup_v2.suffix()
+    tag = rover if mode == "route" and not v2 else f"{rover}_{mode}"
+    if mode == "turn":
+        tag += turn_param_suffix()
+    return tag + v2
 
 
 def _centreline_headings(world):
@@ -160,15 +168,115 @@ def turn_command(world, car) -> list[float]:
     return list(STRAIGHT)
 
 
-ROUTE_CMD_MODES = ("route", "straight", "turn")
+# ---------------------------------------------------------------- ROUTE_CMD=openscene / nusc3s (SETUP=v2 "auto")
+# openscene: a literal port of OpenScene DriveEngine/process_data/helpers/driving_command.py get_driving_command
+# (OpenDriveLab/OpenScene @72860746, L40-L100; what NAVSIM's navtrain/navtest pickles store, default distance=20,
+# lateral_offset=2):
+#     current_progress = centerline.project(Point(ego))       # continuous projection onto the route centreline
+#     target_progress = current_progress + distance           # 20 m of arc length further along
+#     current_pose, target_pose = centerline.interpolate([current_progress, target_progress])
+#     target = convert_absolute_to_relative_se2_array(current_pose, target_pose)   # CENTRELINE frame at the projection
+#     LEFT if target.y >= 2; RIGHT if target.y <= -2; else STRAIGHT    (UNKNOWN only if the route map is broken)
+# Here the centreline is the Hellas loop polyline (2 m samples); the projection is onto its segments, the pose at the
+# projection interpolates the samples' tangent headings (PDMPath interpolates the discrete headings the same way).
+# The ego position is used only for its progress along the route, so the command depends on the route's shape alone:
+# no lateral offset, no heading error, no lane-keeping hint. UNKNOWN is never produced (recogdrive crashes on it).
+# nusc3s: the nuScenes label rule of VAD (tools/data_converter/vad_nuscenes_converter.py @1688c4b1 L431-L457,
+# fut_ts=6) and UniAD (trajectory_api.py @609ee083 L271-L279, planning_steps=6): the ego's own position 6 keyframes
+# (3 s) later, in the current LiDAR frame, Right if x >= 2 m, Left if <= -2 m, else Straight. That future position is
+# an oracle of where the human drove, so its fair, ego-offset-free equivalent here is the centreline point 3 s x the
+# ego's current speed further along the route, in the same centreline frame as openscene, +-2 m.
+OPENSCENE_DISTANCE_M = 20.0
+OPENSCENE_LATERAL_M = 2.0
+NUSC_HORIZON_S = 3.0
+NUSC_LATERAL_M = 2.0
+
+
+def _vertex_headings(world) -> list[float]:
+    cached = getattr(world, "_route_vertex_headings", None)
+    if cached is None:
+        cached = [math.atan2(-float(tx), -float(tz)) for tx, tz in zip(world.s["tx"], world.s["tz"])]
+        world._route_vertex_headings = cached
+    return cached
+
+
+def centreline_projection(world, x: float, z: float) -> tuple[float, float, float, float]:
+    """(s, x, z, heading) of the continuous projection of (x, z) onto the closed centreline polyline."""
+    n = world.n
+    sv, xs, zs = world.s["s"], world.s["x"], world.s["z"]
+    i = world.project_index(x, z)
+    best = None
+    for a in ((i - 1) % n, i):
+        b = (a + 1) % n
+        ax, az = float(xs[a]), float(zs[a])
+        ex, ez = float(xs[b]) - ax, float(zs[b]) - az
+        seg2 = ex * ex + ez * ez
+        u = 0.0 if seg2 <= 0 else min(1.0, max(0.0, ((x - ax) * ex + (z - az) * ez) / seg2))
+        px, pz = ax + ex * u, az + ez * u
+        d2 = (x - px) ** 2 + (z - pz) ** 2
+        if best is None or d2 < best[0]:
+            best = (d2, a, b, u, px, pz)
+    _, a, b, u, px, pz = best
+    s0 = float(sv[a])
+    s1 = float(sv[b]) if b > a else float(world.length)
+    h = _vertex_headings(world)
+    h0 = h[a]
+    h1 = h0 + math.remainder(h[b] - h0, 2 * math.pi)
+    return (s0 + (s1 - s0) * u) % world.length, px, pz, h0 + (h1 - h0) * u
+
+
+def centreline_frame_lateral(world, x: float, z: float, ahead_m: float) -> float:
+    """Lateral (left +) of the centreline point ahead_m further along the route, in the centreline frame at the
+    projection of (x, z): OpenScene's target_pose_array[SE2Index.Y]."""
+    s, px, pz, heading = centreline_projection(world, x, z)
+    tx, tz = centreline_point(world, s + ahead_m)
+    lx, lz = -math.cos(heading), math.sin(heading)  # left of the centreline heading (plant yaw convention)
+    return (tx - px) * lx + (tz - pz) * lz
+
+
+def _lateral_command(lateral: float, threshold: float) -> list[float]:
+    if lateral >= threshold:
+        return list(LEFT)
+    if lateral <= -threshold:
+        return list(RIGHT)
+    return list(STRAIGHT)
+
+
+def openscene_command(world, car) -> list[float]:
+    return _lateral_command(centreline_frame_lateral(world, car.x, car.z, OPENSCENE_DISTANCE_M), OPENSCENE_LATERAL_M)
+
+
+def nusc3s_command(world, car, speed: float | None = None) -> list[float]:
+    """speed: the ego's forward speed (m/s); default car.v (the plant speed the ego status velocity is built from)."""
+    v = car.v if speed is None else speed
+    ahead = NUSC_HORIZON_S * max(0.0, float(v))
+    if ahead <= 1e-6:
+        return list(STRAIGHT)  # standing still: the 3 s future position is the current one
+    return _lateral_command(centreline_frame_lateral(world, car.x, car.z, ahead), NUSC_LATERAL_M)
+
+
+ROUTE_CMD_MODES = ("route", "straight", "turn", "openscene", "nusc3s", "auto")
 
 
 def route_cmd_mode() -> str:
-    """ROUTE_CMD env: unset / "" / "route" -> "route"; "straight" -> "straight"; "turn" -> "turn"; else stop."""
-    mode = os.environ.get("ROUTE_CMD", "").strip().lower() or "route"
+    """ROUTE_CMD env: unset / "" -> "route" ("auto" under SETUP=v2); "route" | "straight" | "turn" | "openscene" |
+    "nusc3s" | "auto" (openscene for every rover not trained on nuScenes, nusc3s for nuScenes rovers); else stop."""
+    import setup_v2
+
+    mode = os.environ.get("ROUTE_CMD", "").strip().lower() or ("auto" if setup_v2.is_v2() else "route")
     if mode not in ROUTE_CMD_MODES:
         raise SystemExit(f"unknown ROUTE_CMD={mode!r} ({'|'.join(ROUTE_CMD_MODES)})")
     return mode
+
+
+def resolve_mode(mode: str, rover: str) -> str:
+    """"auto" -> "nusc3s" for rovers trained on nuScenes (architecture.py training_data), else "openscene"."""
+    if mode != "auto":
+        return mode
+    import architecture
+
+    arch = architecture.ARCH.get(rover)
+    return "nusc3s" if arch is not None and arch.training_data == "nuscenes" else "openscene"
 
 
 def command_for_mode(mode: str, kind: str, world, car) -> list[float]:
@@ -178,6 +286,12 @@ def command_for_mode(mode: str, kind: str, world, car) -> list[float]:
         return list(STRAIGHT)
     if mode == "turn":
         return turn_command(world, car)
+    if mode == "openscene":
+        return openscene_command(world, car)
+    if mode == "nusc3s":
+        return nusc3s_command(world, car)
+    if mode == "auto":
+        raise SystemExit("ROUTE_CMD=auto must be resolved per rover (route.resolve_mode) before use")
     return COMMANDS[kind](world, car)
 
 
@@ -185,11 +299,12 @@ def command(kind: str, world, car) -> list[float]:
     return command_for_mode(route_cmd_mode(), kind, world, car)
 
 
-def turn_profile(world, start_index: int) -> list[dict]:
+def turn_profile(world, start_index: int, command_fn=None) -> list[dict]:
     """ROUTE_CMD=turn command along the centreline from start_index, in the direction of travel, using the current
     TURN_LOOKAHEAD_M / TURN_THRESHOLD_DEG. Distances are measured from start_index along the centreline (the lap's
     progress from the same-start spawn). Returns segments [{"command", "from_m", "to_m"}]; the last one wraps to the end
-    of the loop. Segments are split where the command changes between consecutive samples (2 m apart on Hellas)."""
+    of the loop. Segments are split where the command changes between consecutive samples (2 m apart on Hellas).
+    command_fn(world, car) replaces the turn rule (command_profile: openscene / nusc3s); car is on the centreline."""
     import types
 
     sv, _ = _centreline_headings(world)
@@ -198,10 +313,11 @@ def turn_profile(world, start_index: int) -> list[dict]:
     if abs(sv[0]) > 1e-9 or max(steps) - min(steps) > 1e-6:
         raise SystemExit("turn_profile expects centreline samples evenly spaced from s = 0")
     names = []
+    fn = turn_command if command_fn is None else command_fn
     for k in range(n):
         i = (start_index + k) % n
-        car = types.SimpleNamespace(x=float(world.s["x"][i]), z=float(world.s["z"][i]), yaw=0.0)
-        names.append(navsim4_name(turn_command(world, car)))
+        car = types.SimpleNamespace(x=float(world.s["x"][i]), z=float(world.s["z"][i]), yaw=0.0, v=0.0)
+        names.append(navsim4_name(fn(world, car)))
     segs = []
     for k, name in enumerate(names):
         if not segs or segs[-1]["command"] != name:
@@ -222,6 +338,32 @@ def format_turn_profile(world, start_index: int) -> str:
                      f"{(g['to_m'] if k == len(segs) - 1 else g['to_m'] - step):.0f}" for k, g in enumerate(segs))
     return (f"ROUTE_CMD=turn profile (look-ahead {turn_lookahead_m():g} m, threshold {turn_threshold_deg():g} deg, "
             f"centreline {world.length:.1f} m): {body}")
+
+
+def command_profile(world, start_index: int, mode: str, speed: float | None = None) -> list[dict]:
+    """Profile segments like turn_profile for mode "turn" | "openscene" | "nusc3s" (nusc3s at a fixed ego speed)."""
+    if mode == "turn":
+        return turn_profile(world, start_index)
+    if mode == "openscene":
+        return turn_profile(world, start_index, openscene_command)
+    if mode == "nusc3s":
+        if speed is None:
+            raise SystemExit("command_profile nusc3s needs a speed")
+        return turn_profile(world, start_index, lambda w, c: nusc3s_command(w, c, speed))
+    raise SystemExit(f"command_profile: no profile for mode {mode!r}")
+
+
+def format_command_profile(world, start_index: int, mode: str, speed: float | None = None) -> str:
+    segs = command_profile(world, start_index, mode, speed)
+    step = float(world.s["s"][1]) - float(world.s["s"][0])
+    body = ", ".join(f"{g['command'].upper()} {g['from_m']:.0f}-"
+                     f"{(g['to_m'] if k == len(segs) - 1 else g['to_m'] - step):.0f}" for k, g in enumerate(segs))
+    right = sum(g["to_m"] - g["from_m"] for g in segs if g["command"] == "right") / world.length
+    what = {"turn": f"look-ahead {turn_lookahead_m():g} m, threshold {turn_threshold_deg():g} deg",
+            "openscene": f"{OPENSCENE_DISTANCE_M:g} m ahead, +-{OPENSCENE_LATERAL_M:g} m, centreline frame",
+            "nusc3s": f"{NUSC_HORIZON_S:g} s x {speed:g} m/s ahead, +-{NUSC_LATERAL_M:g} m, centreline frame"
+            if speed is not None else ""}[mode]
+    return (f"ROUTE_CMD={mode} profile ({what}, centreline {world.length:.1f} m): {body}; RIGHT {100 * right:.1f}%")
 
 
 # ---------------------------------------------------------------- CARLA target point (TCP / Bench2Drive)
@@ -308,4 +450,10 @@ if __name__ == "__main__":
 
     world = ms.World()
     start = ms.Car.spawn(world, "ltf")
-    print(format_turn_profile(world, world.project_index(start.x, start.z)))
+    i0 = world.project_index(start.x, start.z)
+    print(format_turn_profile(world, i0))
+    # e.g.  ROUTE_CMD=openscene python3 route.py   /   ROUTE_CMD=nusc3s NUSC_SPEED=6 python3 route.py
+    extra = os.environ.get("ROUTE_CMD", "").strip().lower()
+    if extra in ("openscene", "nusc3s"):
+        print(format_command_profile(world, i0, extra, float(os.environ.get("NUSC_SPEED", "6"))
+                                     if extra == "nusc3s" else None))
