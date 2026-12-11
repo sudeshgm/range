@@ -19,6 +19,13 @@ npm install
 npm run dev
 ```
 
+To run the viewer on another machine (for example an Azure VM), use the launcher: it gets Node >= 22.12, installs,
+builds and serves on `0.0.0.0`. See [docs/VIEWER.md](docs/VIEWER.md).
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sudeshgm/range/generic-adapters/scripts/launch-viewer.sh | bash
+```
+
 Ground, rocks, and plants are [Poly Haven](https://polyhaven.com/) scans (CC0). See [public/assets/CREDITS.md](public/assets/CREDITS.md). On Mars the car is NASA/JPL's Curiosity rover. The forest truck and the circuit car are Kenney CC0 models.
 
 Retrain the camera net with:
