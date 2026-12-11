@@ -38,3 +38,10 @@ brown_mud_leaves_01, muddy_tracks, rocky_trail, river_small_rocks; models dead_t
 rock_moss_set_01, dry_branches_medium_01) and the 1k HDR of the CC0 HDRI niederwihl_forest (Adrian Kubasa) as light probe. Per-file
 sources, authors and processing: `woods/ASSETS.md`. No AI model output is used. `?suvlook=suv_v3` is the procedural SUV of suv_v2
 with a procedural mud shader (no assets). The default looks and woods_v2 / suv_v2 are unchanged.
+
+## "suv_v4" off-roader (preview, not default)
+
+`?suvlook=suv_v4` draws `cars/offroader_v4.glb`, converted by `scripts/woods/offroader_v4_convert.mjs` from the CC0 OpenGameArt model
+"soviet military off-road vehicle" by artie31 (https://opengameart.org/content/soviet-military-off-road-vehicle, CC0, 5.7k triangles,
+flat-colour materials, four separate wheels). The converter only scales it to the plant's 2.8 m wheelbase, turns the nose to -z,
+squeezes the body to 0.85 x 0.87 (wheels untouched) and swaps the material types; paint, glass and chrome are set in code (`suv.ts` makeSuvV4).
