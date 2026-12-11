@@ -739,3 +739,26 @@ Wall time is dominated by the ray-march render and the forward (seconds per call
 djepa 6, hydra_mdp 7, prix 7, ltf 8, gtrs_aug 8, gtrs_dense 9, drivor 10, recogdrive 10, ipad 12, law 13, gtrs_dp 14,
 sgdrive 20, ssr 39, sparsedrive 52, uniad 53, vad 69); the sim itself is ~14 ms per 0.5 s row on CPU. A lap that finishes at an
 average 3.5 m/s is 541 rows = 68 calls; the `MAX_STEPS` cap is 2481 rows = 311 calls.
+
+## Woods lap (RANGE_WORLD=underwood), hydra_mdp, SETUP=v2
+
+The second scene. `RANGE_WORLD=underwood` selects `mars/underwood.json` (778.2 m loop, finish posts at s = 48, start 16 m
+before them on the centreline, g = 9.81, half-width 4.5 m) and the woods camera renderer (woods_scene.py). Everything that
+reads the course (route commands, warm start, progress, finish, lap policy, MAX_STEPS = 2 x length / 1.5 m/s = 2076 rows)
+already follows the world; only the output names were Hellas-only. A woods run adds `_underwood` to every key and file:
+`hydra_mdp_openscene_v2_underwood` in `mars_<tag>.json`, `frames/<tag>_step*.png`, `manifest.rovers.<tag>`,
+`run_meta_<tag>.txt`, and the traces go to `out/trace_v2_underwood.json` (v1: `trace_underwood.json`). Hellas names and files
+are unchanged and a woods lap never reads or writes the Hellas traces. Commands (openscene 20 m / 2 m, centreline frame) from
+the same start: RIGHT 0-26, STRAIGHT 28-232, RIGHT 234-296, STRAIGHT 298-376, RIGHT 378-444, STRAIGHT 446-656, RIGHT 658-778
+(RIGHT 36 %, no LEFT). Camera frames come from headless Chrome (woods_three.py); WOODS_RENDERER=torch is the fallback.
+
+```bash
+cd /kaggle/working && rm -rf range && git clone https://github.com/sudeshgm/range.git
+cd range && git checkout generic-adapters && git log -1 --format=%H > /kaggle/working/commit.txt
+pip install -q playwright && python3 -m playwright install --with-deps chromium
+ROVER=hydra_mdp bash gpu_jobs/mars-three/download_weights.sh 2>&1 | tee /kaggle/working/gpu_job.log
+cd gpu_jobs/mars-three && RANGE_WORLD=underwood python3 woods_three_timing.py 12 2>&1 | tee -a /kaggle/working/gpu_job.log
+cd ../.. && SETUP=v2 RANGE_WORLD=underwood MODE=mars STEPS=finish SAME_START=1 ROVER=hydra_mdp \
+  python3 gpu_jobs/mars-three/infer.py 2>&1 | tee -a /kaggle/working/gpu_job.log
+echo "rc=${PIPESTATUS[0]} paid=0" > /kaggle/working/run_meta.txt
+```

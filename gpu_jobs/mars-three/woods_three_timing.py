@@ -5,7 +5,7 @@
   RANGE_WORLD=underwood python woods_three_timing.py [frames=12]
 
 Prints the WebGL backend Chrome got (RANGE_CHROME_GL=auto tries the GPU first) and the median seconds per frame for the
-djepa (512x256), sgdrive (960x540) and recogdrive (1920x1080) cam_f0 and the ipad four-camera rig, along the lap, then
+djepa (512x256), hydra_mdp (three cameras, 544+960+544 x 512), sgdrive (960x540) and recogdrive (1920x1080) cam_f0 and the ipad four-camera rig, along the lap, then
 the same with RANGE_CHROME_GL=swiftshader (CPU) for comparison, and the torch port (WOODS_RENDERER=torch) at 512x256."""
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ def main() -> None:
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 12
     world = ms.World()
     cars = lap_cars(world, n)
-    rigs = {name: ms.rover_cams(name) for name in ("djepa", "sgdrive", "recogdrive", "ipad")}
+    rigs = {name: ms.rover_cams(name) for name in ("djepa", "sgdrive", "recogdrive", "ipad", "hydra_mdp")}
     rep = {"auto": run(os.environ.get("RANGE_CHROME_GL", "auto"), cars, rigs)}
     print(json.dumps(rep["auto"]), flush=True)
     if "--no-cpu" not in sys.argv:
@@ -72,6 +72,14 @@ def main() -> None:
             ts.append(time.time() - t1)
         rep["torch_djepa"] = {"device": str(r.device), "s": round(statistics.median(ts), 3)}
         print(json.dumps(rep["torch_djepa"]), flush=True)
+        ts = []  # hydra_mdp's three-camera stitch rig (l0 + f0 + r0), the whole call
+        for car in cars[:3]:
+            t1 = time.time()
+            for cam in rigs["hydra_mdp"]:
+                r.render_torch(car, cam)
+            ts.append(time.time() - t1)
+        rep["torch_hydra_mdp"] = {"device": str(r.device), "s": round(statistics.median(ts), 3)}
+        print(json.dumps(rep["torch_hydra_mdp"]), flush=True)
     print("TIMING", json.dumps(rep))
 
 
