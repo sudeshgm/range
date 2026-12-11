@@ -1,4 +1,7 @@
-export type WorldId = "hellas" | "underwood" | "circuit";
+export type WorldId = "hellas" | "underwood" | "circuit" | "moon" | "europa";
+
+/** Airless worlds (docs/WORLDS_MOON_EUROPA.md): own gravity, vehicle limits and sky; built by worlds.ts buildSpace. */
+export const SPACE_WORLDS: readonly WorldId[] = ["moon", "europa"];
 
 /** The seven built-in drivers, plus any rover key a trace brings (e.g. "hydra_mdp_turn"). */
 export type DriverId = string;

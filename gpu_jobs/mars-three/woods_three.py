@@ -100,7 +100,8 @@ def eye_intrinsics(cam: "ms.Cam") -> tuple[float, float, float, float]:
 
 class ThreeWoods:
     def __init__(self, suv_look: str | None = None, gl: str | None = None, cam_f0: str | None = None,
-                 executable: str | None = None, timeout_s: float = 240.0, woods_look: str | None = None) -> None:
+                 executable: str | None = None, timeout_s: float = 240.0, woods_look: str | None = None,
+                 world: str = "underwood") -> None:
         from playwright.sync_api import sync_playwright
 
         self.manifest = check_bundle()
@@ -113,12 +114,16 @@ class ThreeWoods:
         self.cam_f0 = cam_f0 or os.environ.get("WOODS_CAM_F0", "eye")
         if self.cam_f0 not in ("eye", "navsim"):
             raise ValueError(f"WOODS_CAM_F0 must be eye or navsim, not {self.cam_f0!r}")
+        if world not in ("underwood", "moon", "europa"):
+            raise ValueError(f"woods_cam draws underwood, moon or europa, not {world!r}")
+        self.world = world  # moon / europa: space_scene.SpaceRenderer (src/range/space.ts scene, same page, ?world=)
         handler = functools.partial(_Handler, directory=str(BUNDLE))
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = (f"http://127.0.0.1:{self.server.server_address[1]}/cam.html"
                     f"?woodslook={self.woods_look}&suvlook={self.suv_look}"
-                    + ("&cull=0" if os.environ.get("WOODS_CAM_CULL", "1") == "0" else ""))
+                    + ("&cull=0" if os.environ.get("WOODS_CAM_CULL", "1") == "0" else "")
+                    + (f"&world={world}" if world != "underwood" else ""))
         self.pw = sync_playwright().start()
         exe = executable or os.environ.get("RANGE_CHROME") or None
         mode = (gl or os.environ.get("RANGE_CHROME_GL", "auto")).strip()
@@ -146,8 +151,10 @@ class ThreeWoods:
                 break
             self.browser.close()
         if not self.page.evaluate(f"() => window.rangeCam.ready({int(timeout_s * 1000)})"):
-            raise RuntimeError("woods_cam: the woods scene did not finish loading its assets")
-        if self.info["look"] != self.woods_look or self.info["suv"] != self.suv_look:
+            raise RuntimeError(f"woods_cam: the {world} scene did not finish loading its assets")
+        if self.info.get("world", "underwood") != world:
+            raise RuntimeError(f"woods_cam: page world {self.info} != {world}")
+        if world == "underwood" and (self.info["look"] != self.woods_look or self.info["suv"] != self.suv_look):
             raise RuntimeError(f"woods_cam: page look {self.info} != {self.woods_look} / {self.suv_look}")
 
     def describe(self) -> str:

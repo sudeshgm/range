@@ -3,6 +3,8 @@
 // so every mesh, texture, material, the fog, sky dome, tone mapping, water and the visible bonnet are the viewer's.
 // Built by scripts/woods/build_cam.mjs into gpu_jobs/mars-three/woods_cam/; not part of the app bundle.
 // ?woodslook=woods_v2 (only look ported to the cameras) and ?suvlook=default|suv_v2 pick the looks like the app.
+// ?world=moon|europa draws the airless worlds instead (src/range/space.ts; gpu_jobs/mars-three/space_scene.py); absent =
+// underwood, exactly as before.
 //
 // window.rangeCam.frame(req) -> PNG data URLs, one per camera:
 //   req.car   physics state of the rover (x, z, yaw, h, pitch, roll, v, wheel, brake), read only
@@ -22,7 +24,9 @@ const eyeCanvas = document.getElementById("eye") as HTMLCanvasElement;
 const view = new CourseView(canvas);
 view.attachEye(eyeCanvas);
 const v = view as any;
-const race = createRace("underwood");
+const WORLD = (new URLSearchParams(location.search).get("world") ?? "underwood") as "underwood" | "moon" | "europa";
+const SPACE = WORLD === "moon" || WORLD === "europa";
+const race = createRace(WORLD);
 view.setWorld(race.world);
 // the viewer's own focus car stands in for the rover body (same car whatever model drives: no per-model cue)
 const EGO = DRIVERS[0]!.id;
@@ -32,7 +36,10 @@ async function ready(timeoutMs = 180000) {
   const t0 = performance.now();
   while (performance.now() - t0 < timeoutMs) {
     const a = (window as unknown as { __assets?: { rock: boolean; shrub: boolean; fern: boolean } }).__assets;
-    if (view.isDressed() && a?.rock && a.shrub && a.fern && v.bushGeo && v.pebbleGeo && v.vehicleTemplates.has("truck") && (v.suvLook !== "suv_v4" || v.vehicleTemplates.has("suv_v4"))) {
+    const ok = SPACE
+      ? view.isDressed() && a?.rock
+      : view.isDressed() && a?.rock && a.shrub && a.fern && v.bushGeo && v.pebbleGeo && v.vehicleTemplates.has("truck") && (v.suvLook !== "suv_v4" || v.vehicleTemplates.has("suv_v4"));
+    if (ok) {
       await new Promise((r) => setTimeout(r, 500));
       return true;
     }
@@ -44,7 +51,7 @@ async function ready(timeoutMs = 180000) {
 function info() {
   const gl = (v.eyeRenderer as THREE.WebGLRenderer).getContext();
   const ext = gl.getExtension("WEBGL_debug_renderer_info");
-  return { look: v.woodsLook, suv: v.suvLook, gl: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) };
+  return { world: WORLD, look: v.woodsLook, suv: v.suvLook, gl: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) };
 }
 
 type CamReq = { w: number; h: number; fx: number; fy: number; cx: number; cy: number; mode: "eye" | "rig"; origin?: number[]; cf?: number[]; cl?: number[]; up?: number[] };
@@ -102,7 +109,7 @@ function cull(camera: THREE.Camera) {
   // woods_v3 has sun shadows on the eye camera: an instance outside the view frustum can still throw its shadow into it,
   // so it is kept when the sphere swept along the light direction (down to the ground, 50 m of fall at most) meets the
   // frustum. Conservative (keeps extra instances, never drops one whose shadow shows), so the frame is unchanged.
-  const shadows = v.woodsLook === "woods_v3";
+  const shadows = v.woodsLook === "woods_v3" || Boolean(v.eyeShadows);
   let reach = 0;
   if (shadows) {
     sunV.copy(v.sun.position).sub(v.sun.target.position).normalize();
@@ -161,6 +168,7 @@ function frame(req: Req): string[] {
       cam.quaternion.setFromRotationMatrix(m4.makeBasis(right, up, back));
     }
     cam.updateMatrixWorld();
+    cam.far = v.eyeCam.far; // 800 (view.ts eyeCam) everywhere but the airless worlds (3200: ground to the horizon)
     const n = cam.near;
     cam.projectionMatrix.makePerspective((-c.cx * n) / c.fx, ((c.w - c.cx) * n) / c.fx, (c.cy * n) / c.fy, (-(c.h - c.cy) * n) / c.fy, n, cam.far);
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();

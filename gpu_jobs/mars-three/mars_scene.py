@@ -39,11 +39,14 @@ import numpy as np
 
 JOB = Path(__file__).resolve().parent
 ROOT = JOB.parents[1]
-# RANGE_WORLD selects the baked world: "hellas" (default, Mars) or "underwood" (the woods; woods_scene.py renders it
-# with the woods_v2 look, WOODS_LOOK env). Unset = Hellas, byte for byte as before.
+# RANGE_WORLD selects the baked world: "hellas" (default, Mars), "underwood" (the woods; woods_scene.py renders it
+# with the woods_v2 look, WOODS_LOOK env), or the airless worlds "moon" / "europa" (space_scene.py: cameras from the
+# viewer's three.js scene, docs/WORLDS_MOON_EUROPA.md). Unset = Hellas, byte for byte as before.
 WORLD_ID = os.environ.get("RANGE_WORLD", "hellas").strip() or "hellas"
-if WORLD_ID not in ("hellas", "underwood"):
-    raise SystemExit(f"RANGE_WORLD must be hellas or underwood, not {WORLD_ID!r}")
+WORLD_IDS = ("hellas", "underwood", "moon", "europa")
+if WORLD_ID not in WORLD_IDS:
+    raise SystemExit(f"RANGE_WORLD must be one of {', '.join(WORLD_IDS)}, not {WORLD_ID!r}")
+RELIEF_CELL = 16  # worlds.ts RELIEF_CELL
 WORLD_JSON = JOB / "mars" / f"{WORLD_ID}.json"
 TEXTURE = ROOT / "public" / "assets" / "ground" / "slabs_diff.jpg"  # view.ts dress(), classic look: ground = road = "slabs"
 GROUND_DIR = ROOT / "public" / "assets" / "ground"
@@ -301,6 +304,32 @@ class World:
         self.ford_b_v = np.asarray(self.ford_b)
         self.ford_wrap_v = np.asarray(self.ford_wrap, dtype=bool)
         self.props = data["props"]
+        # airless worlds (worlds.ts Vehicle / Relief); absent = the plant.ts literals, so the arithmetic is unchanged
+        veh = spec.get("vehicle") or {}
+        self.vehicle = veh
+        self.air_drag = veh.get("airDrag", 0.011)
+        self.rolling = veh.get("rolling", 0.05)
+        self.a_floor = veh.get("aFloor", 0.45)
+        self.off_c0 = veh.get("offC0", OFF_ROAD_DRAG_C0)
+        self.off_c1 = veh.get("offC1", OFF_ROAD_DRAG_C1)
+        self.v_top = veh.get("vTop")
+        self.wheelbase = veh.get("wheelbase", WHEELBASE)
+        self.track = veh.get("track", TRACK)
+        self.probe = (veh["wheelbase"] / 2 if "wheelbase" in veh else 1.35,
+                      veh["track"] / 2 if "track" in veh else 0.75,
+                      veh["track"] / 2 if "track" in veh else 0.78)
+        self.relief = data.get("relief") or []
+        self.relief_hash: dict[int, list[int]] = {}
+        for i, f in enumerate(self.relief):  # worlds.ts hashRelief, same cells and order
+            if f["kind"] == "crater":
+                hx = hz = f["r"] * 2.2
+            else:
+                ext = f["w"] * 1.6
+                hx = abs(f["dx"]) * f["len"] + abs(f["dz"]) * ext
+                hz = abs(f["dz"]) * f["len"] + abs(f["dx"]) * ext
+            for ix in range(math.floor((f["x"] - hx) / RELIEF_CELL), math.floor((f["x"] + hx) / RELIEF_CELL) + 1):
+                for iz in range(math.floor((f["z"] - hz) / RELIEF_CELL), math.floor((f["z"] + hz) / RELIEF_CELL) + 1):
+                    self.relief_hash.setdefault(ix * 8192 + iz, []).append(i)
 
     # worlds.ts projectGeom (exact, scalar)
     def project_index(self, x: float, z: float) -> int:
@@ -404,6 +433,9 @@ class World:
             rim = math.exp(-((u - 0.84) * (u - 0.84)) / 0.0075) * 0.22
             bowl = math.cos((u / 0.93) * math.pi * 0.5) ** 1.25 if u < 0.93 else 0.0
             h += rim + hz["depth"] * bowl
+        if self.relief:
+            for i in self.relief_hash.get(math.floor(x / RELIEF_CELL) * 8192 + math.floor(z / RELIEF_CELL), ()):
+                h += relief_one(self.relief[i], x, z)
         return h
 
     # Vectorised heightAt for the render grid. Nearest sample by exact nearest neighbour (the TS hash search finds
@@ -455,7 +487,77 @@ class World:
             rim = np.exp(-((u - 0.84) ** 2) / 0.0075) * 0.22
             bowl = np.where(u < 0.93, np.cos(np.minimum(u, 0.93) / 0.93 * np.pi * 0.5).clip(0) ** 1.25, 0.0)
             h[m] += rim + hz["depth"] * bowl
+        if self.relief:
+            # a meshgrid block (Renderer._grid): each feature touches only the sub-block of its support (same values
+            # and the same per-cell summation order as the masked path)
+            grid = x.ndim == 2 and x.shape[0] > 1 and bool(np.all(x == x[:1])) and bool(np.all(z == z[:, :1]))
+            if grid:
+                xs, zs = x[0], z[:, 0]
+            for f in self.relief:
+                if not grid:
+                    relief_add_v(f, x, z, h)
+                    continue
+                ex, ez = relief_extent(f)
+                i0, i1 = np.searchsorted(xs, f["x"] - ex, "left"), np.searchsorted(xs, f["x"] + ex, "right")
+                j0, j1 = np.searchsorted(zs, f["z"] - ez, "left"), np.searchsorted(zs, f["z"] + ez, "right")
+                if i0 < i1 and j0 < j1:
+                    relief_add_v(f, x[j0:j1, i0:i1], z[j0:j1, i0:i1], h[j0:j1, i0:i1])
         return {"h": h, "lateral": lateral, "roadH": road_h, "ground": ground}
+
+
+def relief_one(f: dict, x: float, z: float) -> float:
+    """worlds.ts reliefOne (exact, scalar)."""
+    dx = x - f["x"]
+    dz = z - f["z"]
+    if f["kind"] == "crater":
+        u = math.sqrt(dx * dx + dz * dz) / f["r"]
+        if u >= 2.2:
+            return 0.0
+        if u < 1:
+            return -f["d"] + (f["d"] + f["rim"]) * u * u
+        k = 1 / (2.2 * 2.2 * 2.2)
+        return (f["rim"] * (1 / (u * u * u) - k)) / (1 - k)
+    a = dx * f["dx"] + dz * f["dz"]
+    t = abs(dx * f["dz"] - dz * f["dx"]) / f["w"]
+    if t >= 1.6 or abs(a) >= f["len"]:
+        return 0.0
+    e = abs(a) / f["len"]
+    taper = 1.0 if e < 0.75 else 1 - ((e - 0.75) / 0.25) * ((e - 0.75) / 0.25)
+    g = lambda v: math.exp(-(v * v))  # noqa: E731
+    crest = (g((t - 0.45) / 0.28) + g((t + 0.45) / 0.28) - 0.1 * g(t / 0.2)) if f["dbl"] else g(t / 0.55)
+    return f["h"] * taper * crest * (1 - t / 1.6)
+
+
+def relief_extent(f: dict) -> tuple[float, float]:
+    """Half extents (x, z) of a relief feature's support box."""
+    if f["kind"] == "crater":
+        return f["r"] * 2.2, f["r"] * 2.2
+    ext = f["w"] * 1.6
+    return abs(f["dx"]) * f["len"] + abs(f["dz"]) * ext, abs(f["dz"]) * f["len"] + abs(f["dx"]) * ext
+
+
+def relief_add_v(f: dict, x: np.ndarray, z: np.ndarray, h: np.ndarray) -> None:
+    """worlds.ts reliefOne over a grid, added into h in place (only cells inside the feature's support)."""
+    ext_x, ext_z = relief_extent(f)
+    m = (np.abs(x - f["x"]) <= ext_x) & (np.abs(z - f["z"]) <= ext_z)
+    if not m.any():
+        return
+    dx = x[m] - f["x"]
+    dz = z[m] - f["z"]
+    if f["kind"] == "crater":
+        u = np.sqrt(dx * dx + dz * dz) / f["r"]
+        k = 1 / (2.2 * 2.2 * 2.2)
+        us = np.maximum(u, 1e-9)
+        out = np.where(u < 1, -f["d"] + (f["d"] + f["rim"]) * u * u, (f["rim"] * (1 / (us * us * us) - k)) / (1 - k))
+        h[m] += np.where(u >= 2.2, 0.0, out)
+        return
+    a = dx * f["dx"] + dz * f["dz"]
+    t = np.abs(dx * f["dz"] - dz * f["dx"]) / f["w"]
+    e = np.abs(a) / f["len"]
+    taper = np.where(e < 0.75, 1.0, 1 - ((e - 0.75) / 0.25) ** 2)
+    g = lambda v: np.exp(-(v * v))  # noqa: E731
+    crest = (g((t - 0.45) / 0.28) + g((t + 0.45) / 0.28) - 0.1 * g(t / 0.2)) if f["dbl"] else g(t / 0.55)
+    h[m] += np.where((t >= 1.6) | (np.abs(a) >= f["len"]), 0.0, f["h"] * taper * crest * (1 - t / 1.6))
 
 
 def _nearest(ref: np.ndarray, pts: np.ndarray) -> np.ndarray:
@@ -543,19 +645,20 @@ def slope_along(world: World, x: float, z: float, yaw: float) -> float:
 def pitch_at(world: World, x: float, z: float, yaw: float) -> tuple[float, float]:
     fx, fz, lx, lz = basis(yaw)
     H = world.height
-    hf = (H(x + fx * 1.35 + lx * 0.75, z + fz * 1.35 + lz * 0.75) + H(x + fx * 1.35 - lx * 0.75, z + fz * 1.35 - lz * 0.75)) * 0.5
-    hr = (H(x - fx * 1.35 + lx * 0.75, z - fz * 1.35 + lz * 0.75) + H(x - fx * 1.35 - lx * 0.75, z - fz * 1.35 - lz * 0.75)) * 0.5
-    hl = (H(x + lx * 0.78, z + lz * 0.78) + H(x + fx * 0.2 + lx * 0.78, z + fz * 0.2 + lz * 0.78)) * 0.5
-    hrr = (H(x - lx * 0.78, z - lz * 0.78) + H(x + fx * 0.2 - lx * 0.78, z + fz * 0.2 - lz * 0.78)) * 0.5
-    return clamp(math.atan2(hf - hr, WHEELBASE), -0.55, 0.55), clamp(math.atan2(hl - hrr, TRACK), -0.5, 0.5)
+    px, py, pr = world.probe  # 1.35 / 0.75 / 0.78 (plant.ts literals) unless the world has its own vehicle
+    hf = (H(x + fx * px + lx * py, z + fz * px + lz * py) + H(x + fx * px - lx * py, z + fz * px - lz * py)) * 0.5
+    hr = (H(x - fx * px + lx * py, z - fz * px + lz * py) + H(x - fx * px - lx * py, z - fz * px - lz * py)) * 0.5
+    hl = (H(x + lx * pr, z + lz * pr) + H(x + fx * 0.2 + lx * pr, z + fz * 0.2 + lz * pr)) * 0.5
+    hrr = (H(x - lx * pr, z - lz * pr) + H(x + fx * 0.2 - lx * pr, z + fz * 0.2 - lz * pr)) * 0.5
+    return clamp(math.atan2(hf - hr, world.wheelbase), -0.55, 0.55), clamp(math.atan2(hl - hrr, world.track), -0.5, 0.5)
 
 
 def max_wheel(v: float) -> float:
     return min(0.5, 0.2 + 0.45 / (1 + v * 0.12))
 
 
-def grip_accel(throttle: float, brake: float, mu: float, g: float) -> tuple[float, float]:
-    a_max = max(0.45, mu * g)
+def grip_accel(throttle: float, brake: float, mu: float, g: float, floor: float = 0.45) -> tuple[float, float]:
+    a_max = max(floor, mu * g)
     return clamp(throttle * a_max * 0.45 - brake * a_max * 1.2, -a_max, a_max * 0.55), a_max
 
 
@@ -584,11 +687,17 @@ OFF_ROAD_DRAG_C0 = 0.2
 OFF_ROAD_DRAG_C1 = 0.033
 
 
-def off_road_drag(v: float, dist: float, half_width: float, shoulder: float) -> float:
+def off_road_drag(v: float, dist: float, half_width: float, shoulder: float, c0: float = OFF_ROAD_DRAG_C0,
+                  c1: float = OFF_ROAD_DRAG_C1) -> float:
     if dist < half_width:
         return 0.0
     t = min(1.0, (dist - half_width) / max(shoulder, 1e-6))
-    return t * (OFF_ROAD_DRAG_C0 + OFF_ROAD_DRAG_C1 * abs(v))
+    return t * (c0 + c1 * abs(v))
+
+
+def motor(world: World, throttle: float, v: float) -> float:
+    """plant.ts motor: moon / europa motor limit, throttle * max(0, 1 - v / vTop); other worlds pass throttle."""
+    return throttle if world.v_top is None else throttle * max(0.0, 1 - v / world.v_top)
 
 
 def lerp_exp(cur: float, target: float, dt: float, tau: float) -> float:
@@ -607,12 +716,12 @@ def step_car(car: Car, world: World, steer: float, throttle: float, brake: float
     h0 = world.height(car.x, car.z)
     mu, _on_road = mu_here(world, q["dist"], h0, q["roadH"], q["ground"])
     slope = slope_along(world, car.x, car.z, car.yaw)
-    ax, a_max = grip_accel(car.throttle, car.brake, mu, world.g)
-    a = ax + slope - 0.011 * car.v * abs(car.v) - 0.05
-    a -= off_road_drag(car.v, q["dist"], world.half, world.shoulder)
+    ax, a_max = grip_accel(motor(world, car.throttle, car.v), car.brake, mu, world.g, world.a_floor)
+    a = ax + slope - world.air_drag * car.v * abs(car.v) - world.rolling
+    a -= off_road_drag(car.v, q["dist"], world.half, world.shoulder, world.off_c0, world.off_c1)
     car.v = max(0.0, car.v + a * dt)
 
-    yaw_cmd = (car.v * math.tan(car.wheel)) / WHEELBASE
+    yaw_cmd = (car.v * math.tan(car.wheel)) / world.wheelbase
     a_lat = car.v * yaw_cmd
     lat_max = math.sqrt(max(0.0, a_max * a_max - min(a_max, abs(ax)) ** 2))
     yaw_rate = yaw_cmd
@@ -852,6 +961,10 @@ class Renderer:
             import woods_scene
 
             return super().__new__(woods_scene.WoodsRenderer)
+        if cls is Renderer and world.spec.get("id") in ("moon", "europa"):
+            import space_scene
+
+            return super().__new__(space_scene.SpaceRenderer)
         return super().__new__(cls)
 
     def __init__(self, world: World, cache: Path, device: str | None = None, res: float = 0.25,

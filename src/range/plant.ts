@@ -56,8 +56,8 @@ function lerpExp(cur: number, target: number, dt: number, tau: number) {
   return cur + (target - cur) * (1 - Math.exp(-dt / tau));
 }
 
-export function gripAccel(throttle: number, brake: number, mu: number, g: number) {
-  const aMax = Math.max(0.45, mu * g);
+export function gripAccel(throttle: number, brake: number, mu: number, g: number, floor = 0.45) {
+  const aMax = Math.max(floor, mu * g);
   const ax = clamp(throttle * aMax * 0.45 - brake * aMax * 1.2, -aMax, aMax * 0.55);
   return { ax, aMax };
 }
@@ -76,10 +76,22 @@ export function gripAccel(throttle: number, brake: number, mu: number, g: number
 export const OFF_ROAD_DRAG_C0 = 0.2;
 export const OFF_ROAD_DRAG_C1 = 0.033;
 
-export function offRoadDrag(v: number, dist: number, halfWidth: number, shoulder: number) {
+export function offRoadDrag(v: number, dist: number, halfWidth: number, shoulder: number, c0 = OFF_ROAD_DRAG_C0, c1 = OFF_ROAD_DRAG_C1) {
   if (dist < halfWidth) return 0;
   const t = Math.min(1, (dist - halfWidth) / Math.max(shoulder, 1e-6));
-  return t * (OFF_ROAD_DRAG_C0 + OFF_ROAD_DRAG_C1 * Math.abs(v));
+  return t * (c0 + c1 * Math.abs(v));
+}
+
+// Per-world vehicle constants (worlds.ts Vehicle; moon / europa only). Every getter returns the old literal when the
+// world has no `vehicle`, so hellas / underwood / circuit run the same arithmetic as before, bit for bit.
+const airDrag = (w: World) => w.vehicle?.airDrag ?? 0.011;
+const rolling = (w: World) => w.vehicle?.rolling ?? 0.05;
+const aFloor = (w: World) => w.vehicle?.aFloor ?? 0.45;
+export const wheelbaseOf = (w: World) => w.vehicle?.wheelbase ?? WHEELBASE;
+/** Motor limit (moon / europa): throttle authority fades as (1 - v / vTop); worlds without vTop pass throttle through. */
+function motor(w: World, throttle: number, v: number) {
+  const top = w.vehicle?.vTop;
+  return top == null ? throttle : throttle * Math.max(0, 1 - v / top);
 }
 
 export function muHere(world: World, dist: number, h: number, roadH: number, ground = 0) {
@@ -102,25 +114,30 @@ export function slopeAlong(world: World, x: number, z: number, yaw: number) {
 
 export function pitchAt(world: World, x: number, z: number, yaw: number) {
   const { fx, fz, lx, lz } = basis(yaw);
+  const veh = world.vehicle;
+  // probe offsets: the literals for the plant's own car; half the wheelbase / track for a world vehicle (moon LRV)
+  const ax = veh?.wheelbase != null ? veh.wheelbase / 2 : 1.35;
+  const ay = veh?.track != null ? veh.track / 2 : 0.75;
+  const ar = veh?.track != null ? veh.track / 2 : 0.78;
   const hf =
-    (heightAt(world, x + fx * 1.35 + lx * 0.75, z + fz * 1.35 + lz * 0.75) +
-      heightAt(world, x + fx * 1.35 - lx * 0.75, z + fz * 1.35 - lz * 0.75)) *
+    (heightAt(world, x + fx * ax + lx * ay, z + fz * ax + lz * ay) +
+      heightAt(world, x + fx * ax - lx * ay, z + fz * ax - lz * ay)) *
     0.5;
   const hr =
-    (heightAt(world, x - fx * 1.35 + lx * 0.75, z - fz * 1.35 + lz * 0.75) +
-      heightAt(world, x - fx * 1.35 - lx * 0.75, z - fz * 1.35 - lz * 0.75)) *
+    (heightAt(world, x - fx * ax + lx * ay, z - fz * ax + lz * ay) +
+      heightAt(world, x - fx * ax - lx * ay, z - fz * ax - lz * ay)) *
     0.5;
   const hl =
-    (heightAt(world, x + lx * 0.78, z + lz * 0.78) +
-      heightAt(world, x + fx * 0.2 + lx * 0.78, z + fz * 0.2 + lz * 0.78)) *
+    (heightAt(world, x + lx * ar, z + lz * ar) +
+      heightAt(world, x + fx * 0.2 + lx * ar, z + fz * 0.2 + lz * ar)) *
     0.5;
   const hrr =
-    (heightAt(world, x - lx * 0.78, z - lz * 0.78) +
-      heightAt(world, x + fx * 0.2 - lx * 0.78, z + fz * 0.2 - lz * 0.78)) *
+    (heightAt(world, x - lx * ar, z - lz * ar) +
+      heightAt(world, x + fx * 0.2 - lx * ar, z + fz * 0.2 - lz * ar)) *
     0.5;
   return {
-    pitch: clamp(Math.atan2(hf - hr, WHEELBASE), -0.55, 0.55),
-    roll: clamp(Math.atan2(hl - hrr, TRACK), -0.5, 0.5),
+    pitch: clamp(Math.atan2(hf - hr, wheelbaseOf(world)), -0.55, 0.55),
+    roll: clamp(Math.atan2(hl - hrr, veh?.track ?? TRACK), -0.5, 0.5),
   };
 }
 
@@ -145,12 +162,12 @@ export function stepCar(car: Car, world: World, cmd: Command, dt: number, manual
   const h0 = heightAt(world, car.x, car.z);
   const grip = muHere(world, q.dist, h0, q.roadH, q.ground);
   const slope = slopeAlong(world, car.x, car.z, car.yaw);
-  const { ax, aMax } = gripAccel(car.throttle, car.brake, grip.mu, world.g);
-  let a = ax + slope - 0.011 * car.v * Math.abs(car.v) - 0.05;
-  a -= offRoadDrag(car.v, q.dist, world.halfWidth, world.shoulder);
+  const { ax, aMax } = gripAccel(motor(world, car.throttle, car.v), car.brake, grip.mu, world.g, aFloor(world));
+  let a = ax + slope - airDrag(world) * car.v * Math.abs(car.v) - rolling(world);
+  a -= offRoadDrag(car.v, q.dist, world.halfWidth, world.shoulder, world.vehicle?.offC0 ?? OFF_ROAD_DRAG_C0, world.vehicle?.offC1 ?? OFF_ROAD_DRAG_C1);
   car.v = Math.max(0, car.v + a * dt);
 
-  const yawCmd = (car.v * Math.tan(car.wheel)) / WHEELBASE;
+  const yawCmd = (car.v * Math.tan(car.wheel)) / wheelbaseOf(world);
   const aLat = car.v * yawCmd;
   const latMax = Math.sqrt(Math.max(0, aMax * aMax - Math.min(aMax, Math.abs(ax)) ** 2));
   let yawRate = yawCmd;
@@ -304,8 +321,8 @@ export function forecast(car: Car, world: World, cmd: Command, knowGround: boole
   const mu = knowGround ? actual.mu : beliefMu;
   const g = knowGround ? world.g : beliefG;
   const slope = knowGround ? slopeAlong(world, car.x, car.z, car.yaw) : 0;
-  const { ax } = gripAccel(throttle, brake, mu, g);
-  const a = ax + slope - 0.011 * car.v * Math.abs(car.v) - 0.05;
+  const { ax } = gripAccel(motor(world, throttle, car.v), brake, mu, g, aFloor(world));
+  const a = ax + slope - airDrag(world) * car.v * Math.abs(car.v) - rolling(world);
   const v = Math.max(0, car.v + a * 0.4);
   const b = basis(car.yaw);
   const nx = car.x + b.fx * car.v * 0.4;

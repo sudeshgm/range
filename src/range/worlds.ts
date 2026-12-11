@@ -30,6 +30,39 @@ export type Hazard = {
   span?: number;
 };
 
+/**
+ * Airless-world relief (moon, europa only; docs/WORLDS_MOON_EUROPA.md). heightAt adds every feature whose support
+ * covers (x, z), found through `reliefHash` (RELIEF_CELL m cells). Absent on hellas / underwood / circuit.
+ *   crater: simple bowl, depth d below the pre-impact surface at the centre, raised rim `rim` at r = R, ejecta
+ *           blanket falling off as (R / r)^3 to zero at 2.2 R.
+ *   ridge:  linear feature from (x, z) along (dx, dz) for +-len metres; cross-section half-width w, crest height h;
+ *           dbl = 1 is a Europa double ridge (two crests at +-0.45 w with a central trough), 0 a single crest.
+ */
+export type Relief =
+  | { kind: "crater"; x: number; z: number; r: number; d: number; rim: number }
+  | { kind: "ridge"; x: number; z: number; dx: number; dz: number; len: number; w: number; h: number; dbl: number };
+
+/** Sky body (Earth from the Moon, Jupiter from Europa). dir = unit vector from the observer, world axes. */
+export type SkyBody = { name: string; dir: [number, number, number]; diameterDeg: number; albedo: number };
+
+/** Per-world vehicle and terrain constants. Every field is optional; absent = the plant.ts literal (bit-identical). */
+export type Vehicle = {
+  /** v|v| drag coefficient, m^-1 (plant.ts literal 0.011). 0 = no atmosphere. */
+  airDrag?: number;
+  /** Constant rolling resistance, m/s^2 (plant.ts literal 0.05). */
+  rolling?: number;
+  /** Floor on the traction limit, m/s^2 (plant.ts literal 0.45). */
+  aFloor?: number;
+  /** Off-road drag terms (plant.ts OFF_ROAD_DRAG_C0 / _C1). */
+  offC0?: number;
+  offC1?: number;
+  /** Motor speed limit, m/s: full-throttle traction fades as (1 - v / vTop). Absent = no motor limit. */
+  vTop?: number;
+  /** Wheelbase / track, m (plant.ts WHEELBASE 2.8 / TRACK 1.6 with its 1.35 / 0.75 / 0.78 probe offsets). */
+  wheelbase?: number;
+  track?: number;
+};
+
 export type Crosser = {
   kind: "alien" | "animal";
   index: number;
@@ -68,7 +101,14 @@ export type World = {
   soilA: [number, number, number];
   soilB: [number, number, number];
   hash: Map<number, number[]>;
+  /** Airless worlds only (moon, europa): relief features, their cell hash, vehicle constants, sky body. */
+  relief?: Relief[];
+  reliefHash?: Map<number, number[]>;
+  vehicle?: Vehicle;
+  sky?: SkyBody;
 };
+
+export const RELIEF_CELL = 16;
 
 const CELL = 28;
 
@@ -128,6 +168,18 @@ function curve(id: WorldId, t: number) {
     return {
       x: 145 * Math.cos(u) + 16 * Math.cos(2 * u + 0.4),
       z: 95 * Math.sin(u) + 8 * Math.sin(3 * u),
+    };
+  }
+  if (id === "moon") {
+    return {
+      x: 150 * Math.cos(u) + 18 * Math.cos(2 * u + 0.6),
+      z: 105 * Math.sin(u) + 10 * Math.sin(3 * u),
+    };
+  }
+  if (id === "europa") {
+    return {
+      x: 160 * Math.cos(u) + 14 * Math.sin(2 * u + 0.3),
+      z: 100 * Math.sin(u) + 9 * Math.cos(3 * u + 0.5),
     };
   }
   const c = Math.cos(u);
@@ -262,6 +314,62 @@ const SPECS: Record<
     soilA: [0.22, 0.26, 0.18],
     soilB: [0.34, 0.32, 0.26],
   },
+  // Airless worlds: every constant and its source is in docs/WORLDS_MOON_EUROPA.md. Site frame: +x east, +y up,
+  // +z south. sun / sky.dir are computed for the named site and time (scripts/space/sky_geometry.py).
+  moon: {
+    id: "moon",
+    name: "Mare Undarum",
+    place: "Moon",
+    g: 1.62,
+    muRoad: 0.55,
+    muOff: 0.45,
+    halfWidth: 3.5,
+    shoulder: 2.5,
+    horizon: "#000000",
+    zenith: "#000000",
+    sun: [0.9122, 0.4067, 0.0499],
+    sunColor: "#fff6ee",
+    fog: 0,
+    exposure: 1,
+    berm: false,
+    curbs: false,
+    trees: false,
+    wall: null,
+    grade: 3,
+    detail: 0.35,
+    road: [0.1, 0.095, 0.088],
+    soilA: [0.115, 0.109, 0.1],
+    soilB: [0.13, 0.123, 0.112],
+    vehicle: { airDrag: 0, rolling: 0.05, aFloor: 0, offC0: 0.06, offC1: 0.01, vTop: 4.2, wheelbase: 2.29, track: 1.83 },
+    sky: { name: "Earth", dir: [-0.9332, 0.3566, 0.0443], diameterDeg: 1.9, albedo: 0.3 },
+  },
+  europa: {
+    id: "europa",
+    name: "Ridged plains",
+    place: "Europa",
+    g: 1.315,
+    muRoad: 0.35,
+    muOff: 0.3,
+    halfWidth: 4,
+    shoulder: 3,
+    horizon: "#000000",
+    zenith: "#000000",
+    sun: [0.8632, 0.5, 0.0703],
+    sunColor: "#fff6ee",
+    fog: 0,
+    exposure: 1,
+    berm: false,
+    curbs: false,
+    trees: false,
+    wall: null,
+    grade: 4,
+    detail: 0.5,
+    road: [0.6, 0.6, 0.6],
+    soilA: [0.66, 0.65, 0.64],
+    soilB: [0.5, 0.41, 0.34],
+    vehicle: { airDrag: 0, rolling: 0.026, aFloor: 0, offC0: 0.03, offC1: 0.01, vTop: 3.4 },
+    sky: { name: "Jupiter", dir: [-0.9665, 0.2541, 0.036], diameterDeg: 12.17, albedo: 0.52 },
+  },
 };
 
 function sampleAwayFromStart(samples: Sample[], rng: () => number) {
@@ -362,6 +470,8 @@ export function buildWorld(id: WorldId): World {
     crossers: [],
     hash: buildHash(samples),
   };
+
+  if (id === "moon" || id === "europa") return buildSpace(world);
 
   const rng = mulberry32(id === "hellas" ? 11 : id === "underwood" ? 29 : 47);
   const pits = id === "hellas" ? 11 : id === "underwood" ? 8 : 6;
@@ -506,6 +616,224 @@ export function buildWorld(id: WorldId): World {
     s.roughness = max - min;
   }
 
+  return world;
+}
+
+// ---------------------------------------------------------------- airless worlds (moon, europa)
+
+function hashRelief(relief: Relief[]) {
+  const map = new Map<number, number[]>();
+  relief.forEach((f, i) => {
+    let ext: number;
+    let cx = f.x;
+    let cz = f.z;
+    let hx: number;
+    let hz: number;
+    if (f.kind === "crater") {
+      ext = f.r * 2.2;
+      hx = ext;
+      hz = ext;
+    } else {
+      ext = f.w * 1.6;
+      hx = Math.abs(f.dx) * f.len + Math.abs(f.dz) * ext;
+      hz = Math.abs(f.dz) * f.len + Math.abs(f.dx) * ext;
+    }
+    for (let ix = Math.floor((cx - hx) / RELIEF_CELL); ix <= Math.floor((cx + hx) / RELIEF_CELL); ix++) {
+      for (let iz = Math.floor((cz - hz) / RELIEF_CELL); iz <= Math.floor((cz + hz) / RELIEF_CELL); iz++) {
+        const k = ix * 8192 + iz;
+        const arr = map.get(k);
+        if (arr) arr.push(i);
+        else map.set(k, [i]);
+      }
+    }
+  });
+  return map;
+}
+
+/** Track-relative clearance test: true when no point of the disc (x, z, rad) comes within `keep` m of the centreline. */
+function clearOf(world: World, x: number, z: number, rad: number, keep: number) {
+  return projectGeom(world, x, z).dist > keep + rad;
+}
+
+/**
+ * Moon / Europa hazards and relief. The same hazard semantics as the other worlds (pit = hole in the lane, stone =
+ * solid), plus a relief field that heightAt adds on top. Moon: craters with the lunar-mare equilibrium size-frequency
+ * distribution N(>D) = 0.079 D^-2 per m^2 (Gault 1970), d/D 0.04-0.2 (mostly degraded), rocks from the Surveyor
+ * distribution N(>D) = 3.7e-5 D^-2.11 per m^2 (Shoemaker & Morris 1969). Europa: ridge sets (single and double
+ * ridges) in three cross-cutting orientations, a chaos patch of ice blocks, few craters. The driven lane is a graded
+ * route: no crater wider than 1.6 m and no ridge taller than 0.3 m inside it (docs/WORLDS_MOON_EUROPA.md).
+ */
+function buildSpace(world: World): World {
+  const id = world.id;
+  const samples = world.samples;
+  const n = samples.length;
+  const rng = mulberry32(id === "moon" ? 61 : 73);
+  const lane = world.halfWidth + world.shoulder;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const s of samples) {
+    minX = Math.min(minX, s.x);
+    maxX = Math.max(maxX, s.x);
+    minZ = Math.min(minZ, s.z);
+    maxZ = Math.max(maxZ, s.z);
+  }
+  const pad = 90;
+  minX -= pad;
+  maxX += pad;
+  minZ -= pad;
+  maxZ += pad;
+  const area = (maxX - minX) * (maxZ - minZ);
+  const at = () => ({ x: minX + rng() * (maxX - minX), z: minZ + rng() * (maxZ - minZ) });
+  const relief: Relief[] = [];
+
+  // track hazards first (same roles as hellas / circuit): pits in the lane, stones in the lane
+  const pits = id === "moon" ? 8 : 6;
+  for (let i = 0; i < pits; i++) {
+    const s = samples[sampleAwayFromStart(samples, rng)]!;
+    const radius = 1.1 + rng() * 1.1;
+    const side = rng() < 0.5 ? -1 : 1;
+    const lat = side * (0.3 + rng() * Math.max(0.3, world.halfWidth - radius - 0.6));
+    world.hazards.push({ x: s.x + s.lx * lat, z: s.z + s.lz * lat, radius, depth: -(0.32 + rng() * 0.3), kind: "pit" });
+  }
+  const stones = id === "moon" ? 7 : 7;
+  for (let i = 0; i < stones; i++) {
+    const s = samples[sampleAwayFromStart(samples, rng)]!;
+    const radius = 0.3 + rng() * 0.3;
+    const side = rng() < 0.5 ? -1 : 1;
+    const lat = side * rng() * Math.max(0.2, world.halfWidth - radius - 0.8);
+    world.hazards.push({ x: s.x + s.lx * lat, z: s.z + s.lz * lat, radius, depth: 0.4, kind: "stone" });
+  }
+  {
+    const show = samples.reduce((best, s, i) => (Math.abs(s.s - 90) < Math.abs(samples[best]!.s - 90) ? i : best), 0);
+    const gate = samples[show]!;
+    world.hazards.push({ x: gate.x + gate.lx * 1.6, z: gate.z + gate.lz * 1.6, radius: 2.0, depth: -0.55, kind: "pit" });
+  }
+
+  if (id === "moon") {
+    // craters, largest first; cumulative N(>D) = 0.079 D^-2 per m^2 between D = 1 and 40 m
+    const dMin = 1;
+    const dMax = 40;
+    const total = Math.round(0.079 * area * (dMin ** -2 - dMax ** -2));
+    const ds: number[] = [];
+    for (let i = 0; i < total; i++) ds.push((dMin ** -2 - rng() * (dMin ** -2 - dMax ** -2)) ** -0.5);
+    ds.sort((a, b) => b - a);
+    for (const D of ds) {
+      const fresh = rng() ** 3;
+      let dd = 0.04 + 0.16 * fresh;
+      for (let guard = 0; guard < 8; guard++) {
+        const p = at();
+        const q = projectGeom(world, p.x, p.z);
+        if (D >= 1.6 && q.dist < lane + 1.2 * (D / 2)) continue;
+        if (D < 1.6 && q.dist < world.halfWidth + 0.5) dd = Math.min(dd, 0.08);
+        relief.push({ kind: "crater", x: p.x, z: p.z, r: D / 2, d: dd * D, rim: dd * D * (0.12 + 0.3 * fresh) });
+        break;
+      }
+    }
+    // one fresh 34 m crater 30 m off the route on the far straight, with an ejecta boulder field (stones below)
+    const s = samples[Math.floor(n * 0.62)]!;
+    const cx = s.x + s.lx * 52;
+    const cz = s.z + s.lz * 52;
+    relief.push({ kind: "crater", x: cx, z: cz, r: 17, d: 5.8, rim: 1.4 });
+    for (let i = 0; i < 46; i++) {
+      const a = rng() * Math.PI * 2;
+      const r = 17 * (0.9 + rng() * 1.3);
+      const x = cx + Math.cos(a) * r;
+      const z = cz + Math.sin(a) * r;
+      const radius = 0.25 + rng() ** 2 * 1.1;
+      if (!clearOf(world, x, z, radius, lane)) continue;
+      world.hazards.push({ x, z, radius, depth: 0.5, kind: "stone" });
+    }
+    // boulders >= 0.8 m diameter: Surveyor distribution (solid); smaller rocks are visual only (view, space.ts)
+    const big = Math.round(3.7e-5 * area * 0.8 ** -2.11);
+    for (let i = 0; i < big; i++) {
+      const p = at();
+      const D = (0.8 ** -2.11 - rng() * (0.8 ** -2.11 - 3 ** -2.11)) ** (-1 / 2.11);
+      if (!clearOf(world, p.x, p.z, D / 2, world.halfWidth + 0.8)) continue;
+      world.hazards.push({ x: p.x, z: p.z, radius: D / 2, depth: 0.5, kind: "stone" });
+    }
+  } else {
+    // ridge sets: three orientations (Galileo SSI ridged plains: cross-cutting generations)
+    const sets = [0.35, 1.45, 2.35];
+    for (let i = 0; i < 260; i++) {
+      const ang = sets[i % 3]! + (rng() - 0.5) * 0.3;
+      const dx = Math.cos(ang);
+      const dz = Math.sin(ang);
+      const p = at();
+      const big = rng() < 0.12;
+      const w = big ? 6 + rng() * 8 : 0.8 + rng() * 2.2;
+      let h = big ? 2 + rng() * 4 : 0.15 + rng() * 0.8;
+      const len = big ? 60 + rng() * 120 : 8 + rng() * 40;
+      const dbl = rng() < (big ? 0.7 : 0.35) ? 1 : 0;
+      // graded route: anything crossing the lane is cut down to <= 0.3 m (and a tall ridge is moved off it)
+      let crosses = false;
+      for (let k = -8; k <= 8; k++) {
+        const t = (k / 8) * len;
+        if (projectGeom(world, p.x + dx * t, p.z + dz * t).dist < lane + w * 1.6) crosses = true;
+      }
+      if (crosses && big) continue;
+      if (crosses) h = Math.min(h, 0.3);
+      relief.push({ kind: "ridge", x: p.x, z: p.z, dx, dz, len, w, h, dbl });
+    }
+    // a few small craters (Europa's surface is young: few craters; secondaries of Pwyll exist at this scale)
+    for (let i = 0; i < 40; i++) {
+      const p = at();
+      const D = 1.5 + rng() ** 2 * 14;
+      if (projectGeom(world, p.x, p.z).dist < lane + D * 1.2) continue;
+      const dd = 0.06 + rng() * 0.1;
+      relief.push({ kind: "crater", x: p.x, z: p.z, r: D / 2, d: dd * D, rim: dd * D * 0.25 });
+    }
+    // chaos patch: tilted ice blocks inside the loop, beside the far straight
+    const s = samples[Math.floor(n * 0.4)]!;
+    const cx = s.x - s.lx * 40;
+    const cz = s.z - s.lz * 40;
+    for (let i = 0; i < 70; i++) {
+      const a = rng() * Math.PI * 2;
+      const r = Math.sqrt(rng()) * 32;
+      const x = cx + Math.cos(a) * r;
+      const z = cz + Math.sin(a) * r;
+      const radius = 0.4 + rng() ** 1.5 * 1.8;
+      if (!clearOf(world, x, z, radius, lane)) continue;
+      world.hazards.push({ x, z, radius, depth: 0.7, kind: "stone" });
+    }
+    for (let i = 0; i < 30; i++) {
+      const p = at();
+      const radius = 0.4 + rng() * 0.8;
+      if (!clearOf(world, p.x, p.z, radius, world.halfWidth + 1)) continue;
+      world.hazards.push({ x: p.x, z: p.z, radius, depth: 0.5, kind: "stone" });
+    }
+  }
+  world.relief = relief;
+  world.reliefHash = hashRelief(relief);
+
+  for (let i = 0; i < n; i++) {
+    const s = samples[i]!;
+    let pit = 0;
+    let side = 0;
+    for (const hz of world.hazards) {
+      if (hz.kind !== "pit") continue;
+      const dx = hz.x - s.x;
+      const dz = hz.z - s.z;
+      if (dx * dx + dz * dz > (hz.radius + 1.5) ** 2) continue;
+      const depth = -hz.depth;
+      if (depth > pit) {
+        pit = depth;
+        const lat = dx * s.lx + dz * s.lz;
+        side = Math.abs(lat) < 0.8 ? 0 : Math.sign(lat);
+      }
+    }
+    s.pit = pit;
+    s.pitSide = side;
+    let min = Infinity;
+    let max = -Infinity;
+    for (const o of [-2.2, 0, 2.2]) {
+      const h = heightAt(world, s.x + s.lx * o, s.z + s.lz * o);
+      min = Math.min(min, h);
+      max = Math.max(max, h);
+    }
+    s.roughness = max - min;
+  }
   return world;
 }
 
@@ -669,7 +997,37 @@ export function heightAt(world: World, x: number, z: number): number {
       h += rim + hz.depth * bowl;
     }
   }
+  if (world.reliefHash) h += reliefAt(world, x, z);
   return h;
+}
+
+/** Sum of the relief features (craters, ridges) covering (x, z). Airless worlds only; see Relief. */
+export function reliefAt(world: World, x: number, z: number): number {
+  const list = world.reliefHash!.get(Math.floor(x / RELIEF_CELL) * 8192 + Math.floor(z / RELIEF_CELL));
+  if (!list) return 0;
+  let h = 0;
+  for (const i of list) h += reliefOne(world.relief![i]!, x, z);
+  return h;
+}
+
+export function reliefOne(f: Relief, x: number, z: number): number {
+  const dx = x - f.x;
+  const dz = z - f.z;
+  if (f.kind === "crater") {
+    const u = Math.sqrt(dx * dx + dz * dz) / f.r;
+    if (u >= 2.2) return 0;
+    if (u < 1) return -f.d + (f.d + f.rim) * u * u;
+    const k = 1 / (2.2 * 2.2 * 2.2);
+    return (f.rim * (1 / (u * u * u) - k)) / (1 - k);
+  }
+  const a = dx * f.dx + dz * f.dz;
+  const t = Math.abs(dx * f.dz - dz * f.dx) / f.w;
+  if (t >= 1.6 || Math.abs(a) >= f.len) return 0;
+  const e = Math.abs(a) / f.len;
+  const taper = e < 0.75 ? 1 : 1 - ((e - 0.75) / 0.25) * ((e - 0.75) / 0.25);
+  const g = (v: number) => Math.exp(-(v * v));
+  const crest = f.dbl ? g((t - 0.45) / 0.28) + g((t + 0.45) / 0.28) - 0.1 * g(t / 0.2) : g(t / 0.55);
+  return f.h * taper * crest * (1 - t / 1.6);
 }
 
 export function minSeparation(world: World) {

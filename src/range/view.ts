@@ -8,6 +8,7 @@ import { basis, type Car } from "./plant";
 import { heightAt, projectGeom, type World } from "./worlds";
 import { readWoodsLook, WoodsV2, type WoodsLook } from "./woods";
 import { loadSuvV4Tex, makeSuvV2, makeSuvV4, readSuvLook, SUV_V4_URL, type SuvLook, type SuvV4Tex } from "./suv";
+import { isSpaceWorld, SpaceScene } from "./space";
 
 export type ViewCar = Pick<Car, "id" | "x" | "z" | "yaw" | "h" | "pitch" | "roll" | "v" | "wheel" | "brake">;
 
@@ -374,6 +375,10 @@ export class CourseView {
   suvV4Tex: SuvV4Tex | null = null;
   private woods: WoodsV2 | null = null;
   private eyeV3 = false;
+  /** moon / europa (src/range/space.ts): the airless-world scene; null on every other world. */
+  private space: SpaceScene | null = null;
+  /** Sun shadows on the eye camera outside woods_v3 (space worlds only). */
+  private eyeShadows = false;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({
@@ -424,8 +429,17 @@ export class CourseView {
     this.clearStage();
     this.woods?.dispose();
     this.woods = null;
+    this.space?.dispose();
+    this.space = null;
     const woodsV2 = this.woodsV2(world);
     this.applyRenderLook(this.woodsV3(world));
+    if (isSpaceWorld(world)) {
+      this.setSpaceWorld(world);
+      return;
+    }
+    this.camera.far = 900;
+    this.camera.updateProjectionMatrix();
+    this.eyeCam.far = 800;
     // woods_v2 swaps the light probe and dims the sun; every other look uses the constructor values
     this.scene.environment = this.envTex;
     this.scene.environmentIntensity = 1;
@@ -531,6 +545,21 @@ export class CourseView {
     this.rolled.clear();
     this.mountCars(world);
     this.currentWorld(world);
+    this.ready = true;
+    void this.dress(world);
+    this.applyLibrary();
+  }
+
+  /** Moon / Europa: space.ts builds the stage (black sky, sun, ground, sky body, rocks, LRV / rover). */
+  private setSpaceWorld(world: World) {
+    this.space = new SpaceScene(this, world);
+    this.currentWorld(world);
+    this.space.build();
+    this.addFinish(world);
+    this.cars.clear();
+    this.spin.clear();
+    this.rolled.clear();
+    this.mountCars(world);
     this.ready = true;
     void this.dress(world);
     this.applyLibrary();
@@ -1022,6 +1051,7 @@ export class CourseView {
   sync(cars: ViewCar[], focusId: DriverId, mode: CameraMode, dt: number, time = 0) {
     if (!this.ready) return;
     this.woods?.tick(time); // woods_v2 river ripples (visual clock only)
+    this.space?.tick(cars);
     let focus: ViewCar | undefined;
     for (const car of cars) {
       const built = this.cars.get(car.id);
@@ -1131,7 +1161,7 @@ export class CourseView {
     });
     this.eyeRenderer.outputColorSpace = THREE.SRGBColorSpace;
     this.eyeRenderer.toneMapping = this.eyeV3 ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
-    this.eyeRenderer.shadowMap.enabled = this.eyeV3;
+    this.eyeRenderer.shadowMap.enabled = this.eyeV3 || this.eyeShadows;
     this.eyeRenderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   }
 
@@ -1235,6 +1265,7 @@ export class CourseView {
       this.eyeRenderer.shadowMap.enabled = v3;
     }
     this.eyeV3 = v3;
+    this.eyeShadows = false;
   }
 
   /** Sky photo + horizon band textures: raw display values (no colour-space decode), bilinear, no mips. */
@@ -1658,6 +1689,7 @@ export class CourseView {
     const world = this.world;
     if (!world) return false;
     if (this.woodsV2(world)) return this.groundReady && Boolean(this.woods?.ready());
+    if (this.space) return this.space.ready();
     if (!this.nasaLook(world)) return this.groundReady;
     return this.groundReady && this.skyReady;
   }
@@ -1665,6 +1697,14 @@ export class CourseView {
   private async dress(world: World) {
     const gen = ++this.dressGen;
     this.groundReady = false;
+    if (this.space) {
+      try {
+        await this.space.dress(gen);
+      } catch (err) {
+        console.warn("space ground textures", err);
+      }
+      return;
+    }
     if (this.nasaLook(world)) {
       try {
         if (this.marsLook === "nasa_v2") await this.dressNasaV2(world, gen);
@@ -1791,10 +1831,16 @@ export class CourseView {
   }
 
   private vehicleKind(world: World) {
+    if (world.id === "moon") return "lrv"; // space.ts makeLRV (procedural)
+    if (world.id === "europa") return "rover"; // curiosity.glb, a hypothetical Europa rover
     return world.id === "hellas" ? "rover" : world.id === "underwood" ? "truck" : "race";
   }
 
   private mountCars(world: World) {
+    if (this.space && this.space.world === world) {
+      this.space.mountCars();
+      return;
+    }
     const kind = this.vehicleKind(world);
     const template = this.vehicleTemplates.get(kind);
     const fallback = kind === "truck" ? "suv" : kind;
@@ -2172,6 +2218,11 @@ export class CourseView {
   private applyLibrary() {
     const world = this.world;
     if (!world) return;
+    if (this.space) {
+      this.space.addRocks();
+      (window as unknown as { __assets?: unknown }).__assets = { rock: Boolean(this.rockGeo), shrub: Boolean(this.shrubGeo), fern: Boolean(this.fernGeo), world: world.id };
+      return;
+    }
     const drop: THREE.Object3D[] = [];
     if (this.rockGeo) {
       this.stage.traverse((obj) => {

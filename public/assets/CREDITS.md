@@ -71,3 +71,20 @@ a derived file under the same CC0 terms.
 `suv_v4` surface detail (scratches, paint chips, seat leather, tyre tread, dust): textures in `cars/gaz/` made from ambientCG CC0 materials
 `PaintedMetal004`, `PaintedMetal006`, `PaintedMetal013` and `Leather037` (https://ambientcg.com, CC0 1.0) plus a procedural tread map; per-file sources in
 `woods/ASSETS.md`. `scripts/woods/gaz_textures.py` rebuilds them.
+
+## Moon and Europa worlds (space/*)
+
+`?world=moon` and `?world=europa` use `space/`. That folder holds textures made from NASA public-domain imagery or
+generated procedurally:
+
+- the Apollo 11 bootprint photograph via NASA-3D-Resources, **NASA/JSC**
+- AS17-148-22727 "The Blue Marble", **NASA/JSC**
+- PIA07782 Cassini Jupiter map, **NASA/JPL/Space Science Institute**
+- PIA01127 Galileo Conamara Chaos, **NASA/JPL/University of Arizona**
+
+Per-file sources and processing are in `space/ASSETS.md`. The same NASA usage-guidelines terms as above apply: we
+credit NASA, imply no endorsement, and use no insignia.
+
+The Moon vehicle is a procedural LRV-proportioned stand-in built in code (`src/range/space.ts`). No free LRV model was
+found. The Europa vehicle is a hypothetical rover made from the NASA/JPL-Caltech Curiosity glTF (public domain) with
+its arm and mast removed. Lunar stones reuse Poly Haven `moon_rock_01` (CC0).

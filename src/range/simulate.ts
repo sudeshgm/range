@@ -34,8 +34,8 @@ export function createRace(id: WorldId): Race {
 export function parseTrace(data: unknown, world: WorldId): { trace: TraceFile | null; note: string } {
   if (!data || typeof data !== "object") return { trace: null, note: "That file is not a trace." };
   const rec = data as Partial<TraceFile>;
-  if (rec.world !== "hellas" && rec.world !== "underwood" && rec.world !== "circuit") {
-    return { trace: null, note: "Trace needs a world: hellas, underwood, or circuit." };
+  if (rec.world !== "hellas" && rec.world !== "underwood" && rec.world !== "circuit" && rec.world !== "moon" && rec.world !== "europa") {
+    return { trace: null, note: "Trace needs a world: hellas, underwood, circuit, moon, or europa." };
   }
   if (typeof rec.dt !== "number" || rec.dt <= 0) return { trace: null, note: "Trace needs a positive dt." };
   if (!rec.cars || typeof rec.cars !== "object") return { trace: null, note: "Trace needs a cars map." };

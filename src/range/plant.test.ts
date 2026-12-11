@@ -110,3 +110,25 @@ describe("stepCar off-road", () => {
     assert.ok(speeds[180]! < 5, `off-road speed too high: ${speeds[180]}`);
   });
 });
+
+describe("airless worlds (moon, europa)", () => {
+  for (const id of ["moon", "europa"] as const) {
+    it(`${id}: full throttle on the lane stays under the motor limit vTop and never runs away`, () => {
+      const world = buildWorld(id);
+      const car = spawnCars(world)[0]!;
+      let vMax = 0;
+      for (let i = 0; i < 60 * 40; i++) {
+        stepCar(car, world, { steer: 0, throttle: 1, brake: 0 }, DT, false);
+        vMax = Math.max(vMax, car.v);
+        assert.ok(Number.isFinite(car.x) && Number.isFinite(car.v));
+      }
+      assert.ok(vMax > 0.5 * world.vehicle!.vTop!, `${id} v ${vMax}`);
+      assert.ok(vMax <= world.vehicle!.vTop! + 1e-9, `${id} v ${vMax} > vTop`);
+    });
+  }
+  it("moon: relief adds craters off the lane and keeps the lane graded", () => {
+    const world = buildWorld("moon");
+    assert.ok((world.relief?.length ?? 0) > 1000);
+    for (const s of world.samples) assert.ok(Math.abs(heightAt(world, s.x, s.z) - s.roadH) < 0.6);
+  });
+});

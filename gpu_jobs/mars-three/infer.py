@@ -194,16 +194,24 @@ def plant_action(target: list[float], world, car, dt: float) -> dict:
     q = world.project(car.x, car.z)
     h0 = world.height(car.x, car.z)
     mu, _on_road = ms.mu_here(world, q["dist"], h0, q["roadH"], q["ground"])
-    a_max = max(0.45, mu * world.g)
+    # world.a_floor / air_drag / rolling / off_c0 / off_c1 / wheelbase are the plant.ts literals except on the airless
+    # worlds (moon, europa: worlds.ts Vehicle), so Hellas and Underwood get the same numbers as before
+    a_max = max(world.a_floor, mu * world.g)
     slope = ms.slope_along(world, car.x, car.z, car.yaw)
     signed = arc if x >= 0 else -d  # the plant cannot reverse; a target behind means stop
     a_need = 2.0 * (signed - car.v * dt) / (dt * dt)
-    ax = a_need - slope + 0.011 * car.v * abs(car.v) + 0.05 + ms.off_road_drag(
-        car.v, q["dist"], world.half, world.shoulder)
+    ax = a_need - slope + world.air_drag * car.v * abs(car.v) + world.rolling + ms.off_road_drag(
+        car.v, q["dist"], world.half, world.shoulder, world.off_c0, world.off_c1)
     eta = (0.14 / dt) * (1 - math.exp(-dt / 0.14))
-    held = eta * (car.throttle * 0.45 * a_max - car.brake * 1.2 * a_max)  # what the lagging inputs still give
-    cmd_ax = (ax - held) / (1 - eta)  # = 0.45 a_max u_throttle - 1.2 a_max u_brake
-    throttle = cmd_ax / (0.45 * a_max) if cmd_ax > 0 else 0.0
+    if world.v_top is None:
+        held = eta * (car.throttle * 0.45 * a_max - car.brake * 1.2 * a_max)  # what the lagging inputs still give
+        cmd_ax = (ax - held) / (1 - eta)  # = 0.45 a_max u_throttle - 1.2 a_max u_brake
+        throttle = cmd_ax / (0.45 * a_max) if cmd_ax > 0 else 0.0
+    else:  # plant.ts motor(): throttle authority fades as (1 - v / vTop) on the airless worlds
+        fade = max(1e-3, 1 - car.v / world.v_top)
+        held = eta * (car.throttle * fade * 0.45 * a_max - car.brake * 1.2 * a_max)
+        cmd_ax = (ax - held) / (1 - eta)
+        throttle = cmd_ax / (0.45 * a_max * fade) if cmd_ax > 0 else 0.0
     brake = -cmd_ax / (1.2 * a_max) if cmd_ax < 0 else 0.0
     if d < 0.2 or x < 0:
         steer_from = "none"  # target closer than 0.2 m (or behind): curvature undefined; no effect at v = 0
@@ -211,7 +219,7 @@ def plant_action(target: list[float], world, car, dt: float) -> dict:
     else:
         steer_from = "target pose"
         kappa = 2.0 * y / (x * x + y * y)
-        wheel_now = math.atan(kappa * ms.WHEELBASE)
+        wheel_now = math.atan(kappa * world.wheelbase)
         wheel_cmd = (wheel_now - car.wheel * eta) / (1 - eta)
         steer = wheel_cmd / ms.max_wheel(car.v)
     raw = [steer, throttle, brake]

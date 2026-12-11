@@ -1,7 +1,7 @@
 // Bake a world exactly as the viewer builds it, for the headless renderer in gpu_jobs/mars-three.
 // Run from the repo root:
 //   node --experimental-strip-types --import ./scripts/mars-world/register.mjs scripts/mars-world/export.ts [hellas|underwood]
-// Writes gpu_jobs/mars-three/mars/<world>.json (default hellas). Re-run whenever src/range/worlds.ts, plant.ts or view.ts
+// Writes gpu_jobs/mars-three/mars/<world>.json (default hellas; also underwood, moon, europa). Re-run whenever src/range/worlds.ts, plant.ts or view.ts
 // change (underwood also: woods-layout.ts); infer.py refuses to run if the source hashes recorded in the file no longer
 // match. underwood.json also carries the woods_v2 forest layout (woods-layout.ts) for woods_scene.py.
 import { createHash } from "node:crypto";
@@ -10,8 +10,9 @@ import { buildWorld, heightAt, projectGeom } from "../../src/range/worlds.ts";
 import { resolveSolids, spawnCars, stepCar, type Car } from "../../src/range/plant.ts";
 import { fordWaters, layoutModels, layoutPebbles, layoutPlants, layoutTrees, traceStreams } from "../../src/range/woods-layout.ts";
 
-const worldId = (process.argv[2] ?? "hellas") as "hellas" | "underwood";
-if (worldId !== "hellas" && worldId !== "underwood") throw new Error(`world must be hellas or underwood, not ${worldId}`);
+const worldId = (process.argv[2] ?? "hellas") as "hellas" | "underwood" | "moon" | "europa";
+if (!["hellas", "underwood", "moon", "europa"].includes(worldId)) throw new Error(`world must be hellas, underwood, moon or europa, not ${worldId}`);
+const space = worldId === "moon" || worldId === "europa";
 const world = buildWorld(worldId);
 
 function mulberry32(seed: number) {
@@ -118,6 +119,15 @@ for (const h of world.hazards) {
 }
 }
 
+// moon / europa: the stone hazards as LiDAR stand-ins (space.ts draws them with the scanned rock mesh, flat 0.7)
+if (space) {
+  for (const h of world.hazards) {
+    if (h.kind !== "stone") continue;
+    const s = h.radius * 2;
+    props.push({ kind: "stone", x: h.x, y: heightAt(world, h.x, h.z), z: h.z, rx: 0.5 * s, ry: 0.5 * s * 0.7, rz: 0.5 * s, color: [0.12, 0.115, 0.105] });
+  }
+}
+
 const r = (v: number) => Number(v.toPrecision(15));
 
 // Reference values so the Python port can prove it matches this code.
@@ -200,12 +210,14 @@ const out = {
     "src/range/plant.ts": hash("../../src/range/plant.ts"),
     "src/range/view.ts": hash("../../src/range/view.ts"),
     ...(worldId === "underwood" ? { "src/range/woods-layout.ts": hash("../../src/range/woods-layout.ts") } : {}),
+    ...(space ? { "src/range/space.ts": hash("../../src/range/space.ts") } : {}),
   },
   world: {
     id: world.id, g: world.g, muRoad: world.muRoad, muOff: world.muOff, halfWidth: world.halfWidth,
     shoulder: world.shoulder, length: world.length, horizon: world.horizon, zenith: world.zenith, sun: world.sun,
     sunColor: world.sunColor, fog: world.fog, exposure: world.exposure, berm: world.berm, curbs: world.curbs,
     wall: world.wall, grade: world.grade, detail: world.detail,
+    ...(space ? { vehicle: world.vehicle, sky: world.sky, place: world.place, name: world.name } : {}),
   },
   samples: Object.fromEntries(
     (["x", "z", "s", "tx", "tz", "lx", "lz", "roadH", "pit", "pitSide", "roughness", "ground"] as const).map((k) => [
@@ -214,6 +226,7 @@ const out = {
     ]),
   ),
   hazards: world.hazards,
+  ...(space ? { relief: world.relief } : {}),
   spawn: spawnCars(world).map((c) => ({ id: c.id, x: c.x, z: c.z, yaw: c.yaw, h: c.h, pitch: c.pitch, roll: c.roll })),
   props,
   check: { heights, plant: plantRuns },
