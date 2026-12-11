@@ -560,6 +560,41 @@ export function projectGeom(world: World, x: number, z: number): Projection {
   };
 }
 
+/**
+ * Underwood river fords (ground 2): a gentle, shallow wet crossing. Depth of the dip at the centreline (m); it was
+ * 0.28 with a square step at both ends of the ground-2 span, deep enough that cars stalled in it. Only used where a
+ * sample has ground 2, which only underwood paints, so Hellas and the circuit are unchanged.
+ */
+export const FORD_DIP = 0.11;
+/** Length (m) of the smooth ramp at each end of a ford, centred on the ground-2 boundary. */
+export const FORD_RAMP = 4;
+
+/**
+ * Along-road profile of a ford dip, 0..1: 1 inside the ground-2 span, smoothstep ramps of FORD_RAMP metres across
+ * each end of the span (the boundary lies halfway between the last dry sample and the first wet one).
+ */
+export function fordAlong(world: World, index: number, x: number, z: number): number {
+  const n = world.samples.length;
+  const smp = world.samples;
+  const s0 = smp[index]!;
+  const along = s0.s + (x - s0.x) * s0.tx + (z - s0.z) * s0.tz;
+  let a = index;
+  while (smp[(a - 1 + n) % n]!.ground === 2 && a !== (index + 1) % n) a = (a - 1 + n) % n;
+  let b = index;
+  while (smp[(b + 1) % n]!.ground === 2 && b !== (index - 1 + n) % n) b = (b + 1) % n;
+  const L = world.length;
+  const entry = smp[a]!.s - 1; // halfway to the dry sample before the span (2 m samples)
+  let exit = smp[b]!.s + 1;
+  let t = along;
+  if (a > b) {
+    // span wraps around s = 0
+    exit += L;
+    if (t < entry) t += L;
+  }
+  const u = Math.max(0, Math.min(1, (t - (entry - FORD_RAMP / 2)) / FORD_RAMP, (exit + FORD_RAMP / 2 - t) / FORD_RAMP));
+  return u * u * (3 - 2 * u);
+}
+
 export function heightAt(world: World, x: number, z: number): number {
   const q = projectGeom(world, x, z);
   const detail = (fbm(x * 0.045, z * 0.045) - 0.5) * world.detail;
@@ -580,7 +615,7 @@ export function heightAt(world: World, x: number, z: number): number {
   const ground = world.samples[q.index]!.ground;
   if (ground === 2 && q.dist < world.halfWidth + 0.6) {
     const e = Math.max(0, 1 - q.dist / (world.halfWidth + 0.2));
-    h -= 0.28 * e;
+    h -= FORD_DIP * e * fordAlong(world, q.index, x, z);
   } else if (ground === 1 && q.dist < world.halfWidth) {
     h -= 0.07;
   }
