@@ -18,6 +18,26 @@ Ground source frames. Albedo comes from the frame itself. Normal and roughness c
 - `mars_bedrock`: FLF_0721_0730952813_309ECM_N0345120FHAZ02008_04_095J (Front Hazcam, sol 721).
 - `mars_sand`: NLF_2057_0849551359_488ECM_N0930000NCAM00709_02_090J (Navcam, sol 2057).
 
+## Mars "nasa_v2" look (ground/mars_v2_*)
+
+`?marslook=nasa_v2` (Python: `MARS_LOOK=nasa_v2`) keeps the `nasa` look and adds four ground materials and a patch layout. Nothing in it is
+non-commercial or share-alike; every source is a NASA image (not under US copyright, same usage notes as the `nasa` look above).
+
+- Layers (`ground/mars_v2_diff.jpg`, `mars_v2_nor.png`, `mars_v2_rough.jpg`; dust, dark sand, light-toned bedrock, pebble lag):
+  four Perseverance **Mastcam-Z left** raw frames, credit **NASA/JPL-Caltech/ASU**. The URL pattern is
+  `https://mars.nasa.gov/mars2020-raw-images/pub/ods/surface/sol/<sol>/ids/edr/browse/zcam/<image id>01.png`.
+  - dust: `ZL0_1102_0764775992_943EBY_N0511590ZCAM07114_1100LMJ` (sol 1102)
+  - sand: `ZL0_0215_0686025405_535EBY_N0072050ZCAM08255_1100LMJ` (sol 215)
+  - bedrock: `ZL0_0215_0686024572_534EBY_N0072050ZCAM08255_1100LMJ` (sol 215)
+  - pebble: `ZL0_1326_0784664614_864EBY_N0620000ZCAM07125_1100LMJ` (sol 1326)
+  Albedo is the frame (flattened light, rover parts inpainted, quilted and made periodic); chroma is pulled towards `mars_rocky` and the
+  luminance set relative to it. Normal and roughness maps come from a monocular depth estimate (depth-anything-v2-small, Apache-2.0, not
+  shipped) plus, for the sand layer, procedural ripple relief (the rippled Mastcam-Z frames we found were rover wheel tracks).
+- Patch layout (`mars_v2_splat_a.png`, `mars_v2_splat_b.png`, `mars_v2_splat.json`): derived from the HiRISE RED browse image
+  **ESP_045994_1985** (credit **NASA/JPL-Caltech/UArizona**), https://hirise-pds.lpl.arizona.edu/PDS/EXTRAS/RDR/ESP/ORB_045900_045999/ESP_045994_1985/ESP_045994_1985_RED.browse.jpg.
+  Only weights derived from its brightness and texture energy are shipped, not the image.
+- Rebuild: `scripts/mars-world/make_mars_v2_ground.py --src <dir> --fetch` and `scripts/mars-world/make_mars_v2_splat.py`.
+
 ## Underwood "woods_v2" look (woods/*)
 
 `?woodslook=woods_v2` uses the CC0 Poly Haven sets in `woods/` (forest_leaves_04, brown_mud_leaves_01, muddy_tracks,

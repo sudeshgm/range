@@ -5,12 +5,16 @@ The world is the viewer's own: scripts/mars-world/export.ts runs src/range/world
 the track samples, hazards, spawn poses and dressing props into mars/hellas.json. This file ports, line for line,
 worlds.ts heightAt/projectGeom and plant.ts stepCar/resolveSolids/updateProgress (checked against reference values stored in that
 JSON), and renders camera frames by ray-marching the same height function, with exp2 fog and ACES tone mapping.
-Two looks, as in view.ts (MARS_LOOK env, default "nasa"):
+Three looks, as in view.ts (MARS_LOOK env, default "nasa"):
   nasa    - Perseverance-derived ground (public/assets/ground/mars_{rocky,bedrock}_{diff,nor,rough}: map, normal
             map, roughness; no tint) shaded with the viewer's measured MeshStandardMaterial response
             (mars/viewer_shading.json) + GGX sun specular, and the Navcam sky equirect + horizon band
             (public/assets/sky/) for rays that miss the world, sampled in the viewer's order (sky, then band over it).
   classic - public/assets/ground/slabs_diff.jpg + its Mars "rust" shader tint and the gradient sky dome with sun.
+  nasa_v2 - the nasa look plus four more Mastcam-Z ground materials (dust, dark sand, light-toned bedrock, pebble lag;
+            public/assets/ground/mars_v2_{diff,nor}) blended over the terrain by a baked splat map (mars_v2_splat.png,
+            from terrain height / slope, HiRISE orbital brightness and the scenery rocks) and a macro albedo
+            (mars_v2_macro.png). Opt-in; nasa stays the default and renders byte for byte as before.
 Rendering is plain torch (CUDA if present, else CPU): no OpenGL, EGL or OSMesa needed on Kaggle.
 
   SAME_START=1 places every rover on the centreline 16 m before the finish posts (SGDrive's slot),
@@ -49,6 +53,7 @@ SHADING_JSON = JOB / "mars" / "viewer_shading.json"
 # view.ts MARS_LOOK_DEFAULT / ?marslook=: "nasa" = Perseverance-derived ground, sky and horizon band (default);
 # "classic" = slabs + rust tint + gradient dome with the procedural sun. MARS_LOOK=classic switches the port back.
 LOOK = os.environ.get("MARS_LOOK", "nasa")
+LOOKS = ("nasa", "classic", "nasa_v2")
 # view.ts MARS_NASA, number for number.
 NASA = {
     "terrain": "mars_rocky",  # terrain mesh, tile 7 m
@@ -60,6 +65,15 @@ NASA = {
     "sun_az_photo": 164.0,  # Navcam-measured sun azimuth in the sky photo; rotated onto world.sun
     "band_el": (20.0, -12.0),  # mars_horizon.jpg / _a.png top / bottom elevation, degrees
     "fog": (0.4044, 0.3487, 0.2851),  # fog colour = mean opaque band colour at el -1..+1, display values
+}
+# view.ts MARS_NASA_V2, number for number. Layers are stacked top to bottom in the two atlases (1024 px each).
+NASA_V2 = {
+    "layers": ("dust", "sand", "bedrock", "pebble"),
+    "tiles": (8.0, 9.0, 8.0, 5.0),  # metres per texture repeat, per layer (world xz / tile)
+    "splat_res": 0.5,  # metres per splat / macro texel; texel 0 sits on the terrain grid origin (samples min - 70 m)
+    "macro": (0.8, 1.2),  # albedo factor = lo + (hi - lo) * mars_v2_macro.png
+    "detail": 0.7,  # terrain-set normal relief kept on top of the layers: mapN.xy += detail * S * w_terr * terrain normal
+    "road_k": 0.55,  # the corridor's road set takes the layers at road_k x their splat weight (drifted fines on the road)
 }
 CELL = 28
 WHEELBASE = 2.8
@@ -847,8 +861,9 @@ class Renderer:
         self.torch = torch
         self.world = world
         self.look = look or LOOK
-        if self.look not in ("nasa", "classic"):
-            raise ValueError(f"MARS_LOOK must be nasa or classic, not {self.look!r}")
+        if self.look not in LOOKS:
+            raise ValueError(f"MARS_LOOK must be one of {', '.join(LOOKS)}, not {self.look!r}")
+        self.nasa = self.look in ("nasa", "nasa_v2")  # nasa_v2 = nasa sky, fog and shading + the extra ground layers
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
         spec = world.spec
         self.horizon = hex_linear(spec["horizon"])
@@ -859,7 +874,7 @@ class Renderer:
         self.fog = spec["fog"]
         self.exposure = spec["exposure"]
         # view.ts setWorld(): scene.fog colour. Classic = world.horizon (linear THREE.Color), nasa = raw display values.
-        self.fog_color = np.asarray(NASA["fog"]) if self.look == "nasa" else self.horizon
+        self.fog_color = np.asarray(NASA["fog"]) if self.nasa else self.horizon
         # view.ts skyAzOffset(): photo azimuth = world atan2(z, x) + offset, so the photo sun sits over world.sun
         self.az_off = NASA["sun_az_photo"] - math.degrees(math.atan2(self.sun_dir[2], self.sun_dir[0]))
         self.res = res
@@ -923,8 +938,10 @@ class Renderer:
         return [self.torch.from_numpy(np.ascontiguousarray(t)).to(self.device) for t in levels]
 
     def _texture(self) -> None:
-        if self.look == "nasa":
+        if self.nasa:
             self._texture_nasa()
+            if self.look == "nasa_v2":
+                self._texture_v2()
             return
         torch = self.torch
         from PIL import Image
@@ -966,6 +983,33 @@ class Renderer:
         T = lambda a: self.torch.tensor(a, device=self.device, dtype=self.torch.float32)  # noqa: E731
         self.sh_rough, self.sh_el = T(sh["rough"]), T(sh["view_el"])
         self.sh_env_d, self.sh_env_s, self.sh_kd = T(sh["env_diffuse"]), T(sh["env_spec"]), T(sh["sun_kd"])
+
+    def _texture_v2(self) -> None:
+        """view.ts dressNasaV2(): the stacked layer atlases become array textures, each layer with its own mip chain
+        (albedo sRGB -> linear; normal RGB and roughness raw, packed as RGBA in the viewer). Splat a (dust, sand,
+        bedrock) and b (pebble, macro) are LinearFilter textures without mips, clamped to the edge."""
+        from PIL import Image
+
+        def load(name: str, mode: str) -> np.ndarray:
+            a = np.asarray(Image.open(GROUND_DIR / name).convert(mode), dtype=np.float64) / 255.0
+            return a[..., None] if a.ndim == 2 else a
+
+        diff, nor, rough = load("mars_v2_diff.jpg", "RGB"), load("mars_v2_nor.png", "RGB"), load("mars_v2_rough.jpg", "L")
+        n = diff.shape[1]
+        self.v2_layers = []
+        for i in range(len(NASA_V2["layers"])):
+            rows = slice(i * n, (i + 1) * n)
+            self.v2_layers.append((self._pyramid(srgb_to_linear(diff[rows])), self._pyramid(nor[rows]), self._pyramid(rough[rows])))
+        self.v2_size = n
+        T = lambda a: self.torch.from_numpy(np.ascontiguousarray(a).astype(np.float32)).to(self.device)  # noqa: E731
+        sb = load("mars_v2_splat_b.png", "RGB")
+        self.v2_splat = T(np.concatenate([load("mars_v2_splat_a.png", "RGB"), sb[..., 0:1]], -1))  # dust sand bedrock pebble
+        self.v2_macro = T(sb[..., 1:2])
+        r = NASA_V2["splat_res"]
+        h, w = self.v2_splat.shape[:2]
+        # u = (x - ox) / sw: texel i centre at x0 + r * i (x0 = the height grid origin, view.ts terrain() bounds)
+        self.v2_ox, self.v2_oz = self.x0 - 0.5 * r, self.z0 - 0.5 * r
+        self.v2_sw, self.v2_sh = w * r, h * r
 
     # ---- sampling helpers
     def _bilinear(self, grid, x, z):
@@ -1015,6 +1059,19 @@ class Renderer:
         i0, i1 = i % size, (i + 1) % size
         j0, j1 = j % size, (j + 1) % size
         return (t[j0, i0] * (1 - fx) + t[j0, i1] * fx) * (1 - fy) + (t[j1, i0] * (1 - fx) + t[j1, i1] * fx) * fy
+
+    def _tex_clamp(self, t, u, v):
+        """Bilinear, LinearFilter without mips, ClampToEdge on both axes, flipY (v=0 is the bottom row)."""
+        h, w = t.shape[0], t.shape[1]
+        px = (u * w - 0.5).clamp(0, w - 1)
+        py = ((1 - v) * h - 0.5).clamp(0, h - 1)
+        i = px.floor().long()
+        j = py.floor().long()
+        fx = (px - i)[:, None]
+        fy = (py - j)[:, None]
+        i1 = (i + 1).clamp(max=w - 1)
+        j1 = (j + 1).clamp(max=h - 1)
+        return (t[j, i] * (1 - fx) + t[j, i1] * fx) * (1 - fy) + (t[j1, i] * (1 - fx) + t[j1, i1] * fx) * fy
 
     def _equirect(self, t, u, v):
         """Bilinear, LinearFilter without mips, wrapS repeat, wrapT clamp-to-edge, flipY (v=0 bottom row)."""
@@ -1073,7 +1130,7 @@ class Renderer:
         sund = torch.tensor(self.sun_dir, device=self.device, dtype=torch.float32)
         sunc = torch.tensor(self.sun_color, device=self.device, dtype=torch.float32)
         sky = ~hit
-        if sky.any() and self.look == "nasa":
+        if sky.any() and self.nasa:
             color[sky] = self._sky_nasa(d[sky]).clamp(0, 1)
         elif sky.any():
             ds = d[sky]
@@ -1102,7 +1159,7 @@ class Renderer:
                 lat = self._bilinear(self.L, x, z)
                 shade = self._bilinear(self.S, x, z)
                 footprint = th[terr] / min(cam.fx, cam.fy) / (dh[terr] * nrm).sum(1).abs().clamp(min=0.12)
-                if self.look == "nasa":
+                if self.nasa:
                     alb, nrm, rgh = self._ground_nasa(x, z, lat, footprint, nrm)
                     alb = alb * shade[:, None]
                     rough[terr] = rgh
@@ -1126,7 +1183,7 @@ class Renderer:
             hemi_gnd = torch.tensor(hex_linear("#9a4528"), device=self.device, dtype=torch.float32)
             wsky = (0.5 * normal[:, 1] + 0.5)[:, None]
             hemi = (hemi_gnd * (1 - wsky) + hemi_sky * wsky) * 0.55
-            if self.look == "nasa":
+            if self.nasa:
                 radiance = self._shade_nasa(albedo, normal, rough, -dh, sund, sunc, hemi)
             else:  # classic: unchanged legacy approximation, so classic frames match main bit for bit
                 irr = sunc * (5.2 * ndl)[:, None] + hemi + 0.45 * math.pi  # room environment as a flat ambient
@@ -1151,6 +1208,12 @@ class Renderer:
         a_t = self._tex(x / 7.0, z / 7.0, lv7, tpyr_a)
         n_t = self._tex(x / 7.0, z / 7.0, lv7, tpyr_n)
         r_t = self._tex(x / 7.0, z / 7.0, lv7, tpyr_r)
+        v2 = None
+        if self.look == "nasa_v2":
+            v2 = self._layers_v2(x, z, footprint)
+            S, la, ln, lr = v2
+            n_t = self._nor_v2(n_t, ln, S, 1.0, 1 - S + NASA_V2["detail"] * S)
+            a_t, r_t = a_t * (1 - S) + la, r_t * (1 - S) + lr
         dist = lat.abs()
         corridor = dist < self.reach
         lo, hi = NASA["road_blend"]
@@ -1162,11 +1225,21 @@ class Renderer:
             a_r = self._tex(x[c] / 6.0, z[c] / 6.0, lv6[c], rpyr_a)
             n_r = self._tex(x[c] / 6.0, z[c] / 6.0, lv6[c], rpyr_n)
             r_r = self._tex(x[c] / 6.0, z[c] / 6.0, lv6[c], rpyr_r)
+            if v2 is not None:
+                k = NASA_V2["road_k"]
+                S, la, ln, lr = (t[c] for t in v2)
+                a_r, r_r = a_r * (1 - k * S) + k * la, r_r * (1 - k * S) + k * lr
+                n_r = self._nor_v2(n_r, ln, S, k, 1 - 0.5 * k * S)
             alb, mapn, rough = alb.clone(), mapn.clone(), rough.clone()
             alb[c] = a_r * (1 - w_terr[c]) + a_t[c] * w_terr[c]
             mapn[c] = n_r * (1 - w_terr[c]) + n_t[c] * w_terr[c]
             rough[c] = r_r * (1 - w_terr[c]) + r_t[c] * w_terr[c]
-        mapn = mapn * 2 - 1
+        if self.look == "nasa_v2":  # view.ts: diffuseColor *= macro after the map mix (terrain and corridor meshes)
+            m = self._tex_clamp(self.v2_macro, (x - self.v2_ox) / self.v2_sw, (z - self.v2_oz) / self.v2_sh)
+            lo, hi = NASA_V2["macro"]
+            alb = alb * (lo + (hi - lo) * m)
+        if v2 is None:
+            mapn = mapn * 2 - 1  # v2: already decoded by _nor_v2
         ns = NASA["normal_scale"]
         mx, my, mz = mapn[:, 0:1] * ns, mapn[:, 1:2] * ns, mapn[:, 2:3]
         ex = torch.tensor([1.0, 0.0, 0.0], device=self.device)
@@ -1177,6 +1250,38 @@ class Renderer:
         n = (T * k) * mx + (B * k) * my + nrm * mz
         n = n / n.norm(dim=1, keepdim=True)
         return alb * self.gain, n, rough[:, 0]
+
+    def _nor_v2(self, base, ln, S, k, keep):
+        """view.ts nasa_v2 normals, returned decoded (* 2 - 1). The layers' relief adds to the base set's relief instead of
+        averaging with it: xy = (2 base - 1) * keep + k * (2 ln - S) (ln is the splat-weighted sum, so 2 ln - S is the
+        weighted sum of decoded layer normals), z = (base * (1 - k S) + k ln) * 2 - 1. keep is 1 - S + detail * S for the terrain
+        set and 1 - k S / 2 for the corridor set."""
+        xy = (base[:, :2] * 2 - 1) * keep + k * (ln[:, :2] * 2 - S)
+        z = (base[:, 2:3] * (1 - k * S) + k * ln[:, 2:3]) * 2 - 1
+        return self.torch.cat([xy, z], 1)
+
+    def _layers_v2(self, x, z, footprint):
+        """view.ts layersV2 (GLSL): splat weights w_i (S = sum) and the weighted layer sums sum_i w_i * layer_i, each layer
+        sampled at world xz / tile_i (array texture, own mip level). The terrain set then mixes as set * (1 - S) + sum,
+        the corridor's road set as set * (1 - k S) + k sum. Raw normals are mixed before the * 2 - 1 decode."""
+        torch = self.torch
+        sp = self._tex_clamp(self.v2_splat, (x - self.v2_ox) / self.v2_sw, (z - self.v2_oz) / self.v2_sh)
+        n = x.shape[0]
+        la = torch.zeros(n, 3, device=self.device)
+        ln = torch.zeros(n, 3, device=self.device)
+        lr = torch.zeros(n, 1, device=self.device)
+        for i, tile in enumerate(NASA_V2["tiles"]):
+            w = sp[:, i:i + 1]
+            on = w[:, 0] > 0
+            if not on.any():
+                continue
+            pa, pn, pr = self.v2_layers[i]
+            lv = torch.log2((footprint[on] * self.v2_size / tile).clamp(min=1.0))
+            u, v = x[on] / tile, z[on] / tile
+            la[on] += w[on] * self._tex(u, v, lv, pa)
+            ln[on] += w[on] * self._tex(u, v, lv, pn)
+            lr[on] += w[on] * self._tex(u, v, lv, pr)
+        return sp.sum(1, keepdim=True), la, ln, lr
 
     def _table(self, tab, rough, el):
         """Bilinear lookup in a viewer_shading.json table [rough][view_el], clamped at the edges."""

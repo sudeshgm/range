@@ -14,10 +14,13 @@ export type ViewCar = Pick<Car, "id" | "x" | "z" | "yaw" | "h" | "pitch" | "roll
 /**
  * Hellas look. "nasa": Perseverance-derived ground (mars_rocky terrain, mars_bedrock road), the Navcam sky photo and
  * the 360 deg horizon band (public/assets/{ground,sky}/mars_*, credit NASA/JPL-Caltech), no rust tint and no
- * procedural sun disc. "classic": Poly Haven slabs + rust tint and the gradient dome. `?marslook=classic|nasa`
- * overrides the default. gpu_jobs/mars-three/mars_scene.py mirrors MARS_NASA number for number (MARS_LOOK env).
+ * procedural sun disc. "classic": Poly Haven slabs + rust tint and the gradient dome. "nasa_v2" (opt-in): the nasa
+ * look plus four more Mastcam-Z ground materials (dust, dark sand, light-toned bedrock, pebble lag) blended over the
+ * terrain by a baked splat map and a macro albedo from HiRISE (MARS_NASA_V2). `?marslook=classic|nasa|nasa_v2`
+ * overrides the default. gpu_jobs/mars-three/mars_scene.py mirrors MARS_NASA / MARS_NASA_V2 number for number
+ * (MARS_LOOK env).
  */
-export type MarsLook = "nasa" | "classic";
+export type MarsLook = "nasa" | "classic" | "nasa_v2";
 export const MARS_LOOK_DEFAULT: MarsLook = "nasa";
 export const MARS_NASA = {
   terrain: "mars_rocky", // terrain mesh, tile 7 m
@@ -35,10 +38,26 @@ export const MARS_NASA = {
   fog: [0.4044, 0.3487, 0.2851] as [number, number, number], // mean opaque band colour at el -1..+1, display values
 };
 
+/**
+ * nasa_v2 ground layers (scripts/mars-world/make_mars_v2_ground.py, make_mars_v2_splat.py; credits in
+ * public/assets/CREDITS.md). Atlases mars_v2_{diff.jpg,nor.png,rough.jpg} stack the layers top to bottom (1024 px
+ * each) and become array textures. Splat a = dust, sand, bedrock weights, splat b = pebble weight + macro value; one
+ * texel per splatRes metres, texel 0 on the terrain grid origin (samples min - 70 m). Terrain set (mars_rocky) keeps
+ * 1 - sum(weights); the corridor's road set takes the layers at roadK x their weight. mars_scene.py NASA_V2.
+ */
+export const MARS_NASA_V2 = {
+  layers: ["dust", "sand", "bedrock", "pebble"],
+  tiles: [8.0, 9.0, 8.0, 5.0] as [number, number, number, number], // metres per repeat (world xz / tile)
+  splatRes: 0.5,
+  macro: [0.8, 1.2] as [number, number], // albedo factor = lo + (hi - lo) * splat b green
+  roadK: 0.55,
+  detail: 0.7, // the terrain set's own normal relief stays on top of the layers: mapN.xy += detail * S * terrain normal
+};
+
 function readMarsLook(): MarsLook {
   try {
     const q = new URLSearchParams(window.location.search).get("marslook");
-    if (q === "nasa" || q === "classic") return q;
+    if (q === "nasa" || q === "classic" || q === "nasa_v2") return q;
   } catch {
     /* no window (node) */
   }
@@ -1182,7 +1201,7 @@ export class CourseView {
   }
 
   private nasaLook(world: World) {
-    return world.id === "hellas" && this.marsLook === "nasa";
+    return world.id === "hellas" && (this.marsLook === "nasa" || this.marsLook === "nasa_v2");
   }
 
   /** woods_v2 and woods_v3 share the woods scene (woods.ts); woods_v3 only adds the lighting / material upgrades. */
@@ -1392,6 +1411,248 @@ export class CourseView {
     this.groundReady = true;
   }
 
+  private v2Arrays: Promise<[THREE.DataArrayTexture, THREE.DataArrayTexture]> | null = null;
+
+  /**
+   * nasa_v2 layer atlases -> two array textures (one layer per 1024 px band): albedo (sRGB, alpha unused) and normal
+   * RGB + roughness in alpha (linear). The images carry no alpha (a browser premultiplies decoded RGBA); packing
+   * happens here on raw bytes. Rows are flipped per layer so a layer samples like an image texture with flipY, the
+   * convention mars_scene.py uses for every texture.
+   */
+  private layerArraysV2() {
+    if (this.v2Arrays) return this.v2Arrays;
+    const bitmap = async (url: string) => {
+      const blob = await (await fetch(url)).blob();
+      return createImageBitmap(blob, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+    };
+    const pixels = (bm: ImageBitmap) => {
+      const c = document.createElement("canvas");
+      c.width = bm.width;
+      c.height = bm.height;
+      const g = c.getContext("2d", { willReadFrequently: true })!;
+      g.drawImage(bm, 0, 0);
+      return g.getImageData(0, 0, bm.width, bm.height).data;
+    };
+    this.v2Arrays = Promise.all([
+      bitmap("/assets/ground/mars_v2_diff.jpg"),
+      bitmap("/assets/ground/mars_v2_nor.png"),
+      bitmap("/assets/ground/mars_v2_rough.jpg"),
+    ]).then(([d, n, r]) => {
+      const size = d.width;
+      const layers = Math.round(d.height / size);
+      const D = pixels(d);
+      const N = pixels(n);
+      const R = pixels(r);
+      const alb = new Uint8Array(size * size * 4 * layers);
+      const nor = new Uint8Array(size * size * 4 * layers);
+      for (let l = 0; l < layers; l++) {
+        for (let row = 0; row < size; row++) {
+          const src = (l * size + (size - 1 - row)) * size * 4;
+          const dst = (l * size + row) * size * 4;
+          for (let i = 0; i < size * 4; i += 4) {
+            alb[dst + i] = D[src + i]!;
+            alb[dst + i + 1] = D[src + i + 1]!;
+            alb[dst + i + 2] = D[src + i + 2]!;
+            alb[dst + i + 3] = 255;
+            nor[dst + i] = N[src + i]!;
+            nor[dst + i + 1] = N[src + i + 1]!;
+            nor[dst + i + 2] = N[src + i + 2]!;
+            nor[dst + i + 3] = R[src + i]!;
+          }
+        }
+      }
+      const make = (data: Uint8Array, color: boolean) => {
+        const t = new THREE.DataArrayTexture(data, size, size, layers);
+        t.format = THREE.RGBAFormat;
+        t.type = THREE.UnsignedByteType;
+        t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        t.wrapS = THREE.RepeatWrapping;
+        t.wrapT = THREE.RepeatWrapping;
+        t.magFilter = THREE.LinearFilter;
+        t.minFilter = THREE.LinearMipmapLinearFilter;
+        t.generateMipmaps = true;
+        t.anisotropy = 8;
+        t.needsUpdate = true;
+        return t;
+      };
+      return [make(alb, true), make(nor, false)] as [THREE.DataArrayTexture, THREE.DataArrayTexture];
+    });
+    return this.v2Arrays;
+  }
+
+  /** Splat textures: LinearFilter, no mips, clamped (mars_scene.py _tex_clamp). */
+  private async splatTex(url: string) {
+    const hit = this.texCache.get(url);
+    if (hit) return hit;
+    const t = await new THREE.TextureLoader().loadAsync(url);
+    t.wrapS = THREE.ClampToEdgeWrapping;
+    t.wrapT = THREE.ClampToEdgeWrapping;
+    t.colorSpace = THREE.NoColorSpace;
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearFilter;
+    t.generateMipmaps = false;
+    this.texCache.set(url, t);
+    return t;
+  }
+
+  /**
+   * nasa_v2 ground: the nasa material (map / normalMap / roughnessMap, gain, env intensity) plus the four layers.
+   * Terrain mesh: set * (1 - S) + sum_i w_i layer_i, S = sum_i w_i. Corridor mesh: road set * (1 - k S) + k sum
+   * mixed into that terrain mix by smoothstep(roadBlend) as in applyNasa. Albedo then * macro. Normals: base relief plus layer relief (added, not averaged); the rest are mixed raw,
+   * then decoded. mars_scene.py _ground_nasa() + _layers_v2() port it.
+   */
+  private applyNasaV2(
+    mesh: THREE.Mesh | null,
+    set: [THREE.Texture, THREE.Texture, THREE.Texture],
+    blend: { set: [THREE.Texture, THREE.Texture, THREE.Texture]; halfWidth: number; uvk: number } | null,
+    v2: { alb: THREE.DataArrayTexture; nor: THREE.DataArrayTexture; a: THREE.Texture; b: THREE.Texture; box: number[] },
+  ) {
+    if (!mesh) return;
+    const mat = mesh.material as THREE.MeshStandardMaterial;
+    mat.map = set[0];
+    mat.normalMap = set[1];
+    mat.roughnessMap = set[2];
+    mat.roughness = 1;
+    mat.normalScale.set(MARS_NASA.normalScale, MARS_NASA.normalScale);
+    mat.color.setRGB(MARS_NASA.albedoGain[0], MARS_NASA.albedoGain[1], MARS_NASA.albedoGain[2], THREE.LinearSRGBColorSpace);
+    mat.envMap = this.envTex;
+    mat.envMapIntensity = MARS_NASA.envIntensity;
+    const [lo, hi] = MARS_NASA.roadBlend;
+    const T = MARS_NASA_V2.tiles;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.splatA = { value: v2.a };
+      shader.uniforms.splatB = { value: v2.b };
+      shader.uniforms.layAlb = { value: v2.alb };
+      shader.uniforms.layNor = { value: v2.nor };
+      shader.uniforms.layTile = { value: new THREE.Vector4(T[0], T[1], T[2], T[3]) };
+      shader.uniforms.splatBox = { value: new THREE.Vector4(v2.box[0], v2.box[1], v2.box[2], v2.box[3]) };
+      shader.uniforms.macroRange = { value: new THREE.Vector2(MARS_NASA_V2.macro[0], MARS_NASA_V2.macro[1]) };
+      shader.uniforms.roadK = { value: MARS_NASA_V2.roadK };
+      if (blend) {
+        shader.uniforms.mapB = { value: blend.set[0] };
+        shader.uniforms.norB = { value: blend.set[1] };
+        shader.uniforms.rouB = { value: blend.set[2] };
+        shader.uniforms.blendLo = { value: blend.halfWidth + lo };
+        shader.uniforms.blendHi = { value: blend.halfWidth + hi };
+        shader.uniforms.uvk = { value: blend.uvk };
+      }
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          "#include <common>",
+          `#include <common>\nvarying vec2 vXZ;${blend ? "\nattribute float aDist;\nvarying float vDist;" : ""}`,
+        )
+        .replace("#include <begin_vertex>", `#include <begin_vertex>\nvXZ = position.xz;${blend ? "\nvDist = aDist;" : ""}`);
+      const layers = `
+        vec2 sUv = (vXZ - splatBox.xy) * splatBox.zw;
+        vec4 spB = texture2D(splatB, sUv);
+        vec4 sp = vec4(texture2D(splatA, sUv).rgb, spB.r);
+        float sS = sp.x + sp.y + sp.z + sp.w;
+        vec3 q0 = vec3(vXZ / layTile.x, 0.0);
+        vec3 q1 = vec3(vXZ / layTile.y, 1.0);
+        vec3 q2 = vec3(vXZ / layTile.z, 2.0);
+        vec3 q3 = vec3(vXZ / layTile.w, 3.0);
+        vec3 lA = sp.x * texture(layAlb, q0).rgb + sp.y * texture(layAlb, q1).rgb
+                + sp.z * texture(layAlb, q2).rgb + sp.w * texture(layAlb, q3).rgb;
+        vec4 lN = sp.x * texture(layNor, q0) + sp.y * texture(layNor, q1) + sp.z * texture(layNor, q2) + sp.w * texture(layNor, q3);
+        float macroF = macroRange.x + (macroRange.y - macroRange.x) * spB.g;`;
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <common>",
+          `#include <common>
+           uniform sampler2D splatA;
+           uniform sampler2D splatB;
+           uniform highp sampler2DArray layAlb;
+           uniform highp sampler2DArray layNor;
+           uniform vec4 layTile;
+           uniform vec4 splatBox;
+           uniform vec2 macroRange;
+           uniform float roadK;
+           varying vec2 vXZ;${
+             blend
+               ? `
+           uniform sampler2D mapB;
+           uniform sampler2D norB;
+           uniform sampler2D rouB;
+           uniform float blendLo;
+           uniform float blendHi;
+           uniform float uvk;
+           varying float vDist;`
+               : ""
+           }`,
+        )
+        .replace(
+          "#include <map_fragment>",
+          blend
+            ? `${layers}
+               float wB = smoothstep(blendLo, blendHi, vDist);
+               vec3 cR = texture2D(map, vMapUv).rgb * (1.0 - roadK * sS) + roadK * lA;
+               vec3 cT = texture2D(mapB, vMapUv * uvk).rgb * (1.0 - sS) + lA;
+               diffuseColor.rgb *= mix(cR, cT, wB) * macroF;`
+            : `${layers}
+               diffuseColor.rgb *= (texture2D(map, vMapUv).rgb * (1.0 - sS) + lA) * macroF;`,
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          blend
+            ? `float roughnessFactor = roughness * mix(
+                 texture2D(roughnessMap, vRoughnessMapUv).g * (1.0 - roadK * sS) + roadK * lN.a,
+                 texture2D(rouB, vRoughnessMapUv * uvk).g * (1.0 - sS) + lN.a, wB);`
+            : `float roughnessFactor = roughness * (texture2D(roughnessMap, vRoughnessMapUv).g * (1.0 - sS) + lN.a);`,
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          blend
+            ? `vec3 nRd = texture2D(normalMap, vNormalMapUv).xyz;
+               vec3 nTr = texture2D(norB, vNormalMapUv * uvk).xyz;
+               vec3 mR = vec3((nRd.xy * 2.0 - 1.0) * (1.0 - 0.5 * roadK * sS) + roadK * (2.0 * lN.xy - sS),
+                              (nRd.z * (1.0 - roadK * sS) + roadK * lN.z) * 2.0 - 1.0);
+               vec3 mT = vec3((nTr.xy * 2.0 - 1.0) * (1.0 - sS + ${MARS_NASA_V2.detail.toFixed(3)} * sS) + (2.0 * lN.xy - sS),
+                              (nTr.z * (1.0 - sS) + lN.z) * 2.0 - 1.0);
+               vec3 mapN = mix(mR, mT, wB);
+               mapN.xy *= normalScale;
+               normal = normalize(tbn * mapN);`
+            : `vec3 nTr = texture2D(normalMap, vNormalMapUv).xyz;
+               vec3 mapN = vec3((nTr.xy * 2.0 - 1.0) * (1.0 - sS + ${MARS_NASA_V2.detail.toFixed(3)} * sS) + (2.0 * lN.xy - sS),
+                                (nTr.z * (1.0 - sS) + lN.z) * 2.0 - 1.0);
+               mapN.xy *= normalScale;
+               normal = normalize(tbn * mapN);`,
+        );
+    };
+    mat.customProgramCacheKey = () => (blend ? "mars-nasa-v2-road" : "mars-nasa-v2-terrain");
+    mat.needsUpdate = true;
+  }
+
+  private async dressNasaV2(world: World, gen: number) {
+    const load = (name: string) =>
+      Promise.all([
+        this.tex(`/assets/ground/${name}_diff.jpg`, true),
+        this.tex(`/assets/ground/${name}_nor.png`, false),
+        this.tex(`/assets/ground/${name}_rough.jpg`, false),
+      ]) as Promise<[THREE.Texture, THREE.Texture, THREE.Texture]>;
+    const [terrain, road, arrays, a, b] = await Promise.all([
+      load(MARS_NASA.terrain),
+      load(MARS_NASA.road),
+      this.layerArraysV2(),
+      this.splatTex("/assets/ground/mars_v2_splat_a.png"),
+      this.splatTex("/assets/ground/mars_v2_splat_b.png"),
+    ]);
+    if (gen !== this.dressGen || this.world?.id !== world.id) return;
+    // splat texel 0 sits on the terrain grid origin: samples min - 70 m (terrain(), mars_scene.py Renderer._grid)
+    let minX = Infinity;
+    let minZ = Infinity;
+    for (const s of world.samples) {
+      minX = Math.min(minX, s.x);
+      minZ = Math.min(minZ, s.z);
+    }
+    const r = MARS_NASA_V2.splatRes;
+    const img = a.image as { width: number; height: number };
+    const box = [minX - 70 - 0.5 * r, minZ - 70 - 0.5 * r, 1 / (img.width * r), 1 / (img.height * r)];
+    const v2 = { alb: arrays[0], nor: arrays[1], a, b, box };
+    this.applyNasaV2(this.terrainMesh, terrain, null, v2);
+    this.applyNasaV2(this.roadMesh, road, { set: terrain, halfWidth: world.halfWidth, uvk: 6 / 7 }, v2);
+    this.groundReady = true;
+  }
+
   /** True once the current world's ground (and, for the nasa look, sky + horizon) textures are in. */
   isDressed() {
     const world = this.world;
@@ -1406,7 +1667,8 @@ export class CourseView {
     this.groundReady = false;
     if (this.nasaLook(world)) {
       try {
-        await this.dressNasa(world, gen);
+        if (this.marsLook === "nasa_v2") await this.dressNasaV2(world, gen);
+        else await this.dressNasa(world, gen);
       } catch (err) {
         console.warn("mars ground textures", err);
       }
