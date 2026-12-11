@@ -55,11 +55,17 @@ export const WOODS_V2 = {
  * `?woodslook=woods_v3`; woods_v2 keeps WOODS_V2 untouched.
  */
 export const WOODS_V3 = {
-  exposure: 1.0,
-  sun: { color: "#ffe9cf", intensity: 3.0 },
-  hemi: { sky: "#cfd6d2", ground: "#3a3020", intensity: 0.3 },
-  envIntensity: 0.9, // scene.environment (HDR probe), props and trunks
-  groundEnv: 0.55, // ground only
+  exposure: 0.95,
+  sun: { color: "#ffe9cf", intensity: 2.6 },
+  // fill: sky-coloured bounce from above, warm bounce from the floor; with the HDR probe it keeps sun-shadowed ground at
+  // ~35-40% of the lit luminance (measured on the eye frames, linear) so the mud texture survives in shade
+  hemi: { sky: "#d0d4da", ground: "#7a5636", intensity: 1.9 },
+  envIntensity: 1.8, // scene.environment (HDR probe): props, trunks, car
+  groundEnv: 2.2, // ground only
+  groundSpec: 0.4, // ground indirect-specular scale: the strong diffuse fill must not turn into a pale mirror sheen at grazing angles
+  aoK: 0.25, // scanned-AO strength on the ground (a strong fill light would otherwise be dimmed by the micro-AO)
+  // river / ford water: reflection scale (on top of Fresnel), ripple slope, alpha of the thinnest water
+  water: { refl: 0.5, ripple: 0.2, alpha0: 0.14 },
   fogDensity: 0.0145,
   floorTile: 2.0, // v3/floor_*.jpg: 2048 px over 2.0 m (v2: 3.0 m)
 };
@@ -142,6 +148,11 @@ export class WoodsV2 {
   private riverTime = { value: 0 };
   private riverMat: THREE.MeshStandardMaterial | null = null;
   private v3Tex: Promise<unknown>[] = [];
+  /** woods_v3 floor shader uniforms (shared by terrain and track): scanned-AO strength. */
+  private readonly u3 = {
+    uAOK: { value: WOODS_V3.aoK }, uSpK: { value: WOODS_V3.groundSpec },
+    uRvRefl: { value: WOODS_V3.water.refl }, uRvRip: { value: WOODS_V3.water.ripple }, uRvA0: { value: WOODS_V3.water.alpha0 },
+  };
 
   /** woods_v3: HDR probe, eye-camera sun shadows, AgX, scanned AO / roughness maps, wet sheen (view.ts applyRenderLook). */
   readonly v3: boolean;
@@ -264,19 +275,20 @@ export class WoodsV2 {
       floorMap: { value: fd }, floorNor: { value: fn }, floorRough: { value: fr }, floorTile: { value: W.floorTile },
       mossMap: { value: od }, mossNor: { value: on }, mossTile: { value: W.sets.moss }, mossOrm: { value: oo },
       stoneMap: { value: sd }, stoneNor: { value: sn }, stoneRough: { value: sr }, stoneTile: { value: W.sets.stone },
+      ...(v3 ? this.u3 : {}),
     };
     const head = `
       uniform sampler2D floorMap; uniform sampler2D floorNor; uniform sampler2D floorRough; uniform float floorTile;
       uniform sampler2D mossMap; uniform sampler2D mossNor; uniform float mossTile;
       uniform sampler2D stoneMap; uniform sampler2D stoneNor; uniform sampler2D stoneRough; uniform float stoneTile;
       varying vec2 vWXZ;
-      ${v3 ? "uniform sampler2D mossOrm; uniform sampler2D bedOrm;" : ""}
+      ${v3 ? "uniform sampler2D mossOrm; uniform sampler2D bedOrm; uniform float uAOK; uniform float uSpK;" : ""}
       ${GLSL_NOISE}
       ${v3 ? GLSL_FLOOR_V3 : GLSL_FLOOR}
     `;
     // woods_v3: scanned AO multiplies the indirect light (fully) and the sun (half); wAO is set where wN / wR are
     const aoFrag = v3
-      ? "#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= wAO; reflectedLight.indirectSpecular *= mix(1.0, wAO, 0.6); reflectedLight.directDiffuse *= mix(1.0, wAO, 0.5);"
+      ? "#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= mix(1.0, wAO, uAOK); reflectedLight.indirectSpecular *= mix(1.0, wAO, uAOK * 0.6) * uSpK; reflectedLight.directDiffuse *= mix(1.0, wAO, uAOK * 0.5);"
       : "#include <aomap_fragment>";
     const prep = (mesh: THREE.Mesh | null) => {
       if (!mesh) return null;
@@ -540,11 +552,13 @@ export class WoodsV2 {
    */
   private riverMaterial() {
     const m = new THREE.MeshStandardMaterial({
-      color: 0xffffff, roughness: 0.04, metalness: 0, transparent: true, depthWrite: false, envMapIntensity: 0.75,
+      color: 0xffffff, roughness: this.v3 ? 0.05 : 0.04, metalness: 0, transparent: true, depthWrite: false, envMapIntensity: this.v3 ? 0.55 : 0.75,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     });
+    if (this.v3) m.customProgramCacheKey = () => "woods-v3-river";
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = this.riverTime;
+      if (this.v3) Object.assign(sh.uniforms, { uRvRefl: this.u3.uRvRefl, uRvRip: this.u3.uRvRip, uRvA0: this.u3.uRvA0 });
       sh.uniforms.uFogRefl = { value: new THREE.Color().setRGB(WOODS_V2.fog[0], WOODS_V2.fog[1], WOODS_V2.fog[2], THREE.LinearSRGBColorSpace) };
       sh.vertexShader = sh.vertexShader
         .replace("#include <common>", "#include <common>\nattribute vec3 aRiver;\nattribute float aMask;\nvarying vec3 vRiver;\nvarying float vMask;\nvarying vec3 vRPos;")
@@ -553,6 +567,7 @@ export class WoodsV2 {
         .replace("#include <common>", `#include <common>
 uniform float uTime;
 uniform vec3 uFogRefl;
+${this.v3 ? "uniform float uRvRefl; uniform float uRvRip; uniform float uRvA0;" : ""}
 varying vec3 vRiver;
 varying float vMask;
 varying vec3 vRPos;
@@ -569,11 +584,14 @@ float rvRip(vec2 q) {
         .replace("#include <color_fragment>", `#include <color_fragment>
   float rDep = vRiver.z;
   float rFres = 0.0;
-  diffuseColor.rgb = mix(vec3(0.09, 0.1, 0.07), vec3(0.018, 0.028, 0.024), smoothstep(0.0, 0.25, rDep));`)
+  diffuseColor.rgb = ${this.v3
+    ? "mix(vec3(0.075, 0.07, 0.04), vec3(0.016, 0.024, 0.014), smoothstep(0.0, 0.3, rDep))"
+    : "mix(vec3(0.09, 0.1, 0.07), vec3(0.018, 0.028, 0.024), smoothstep(0.0, 0.25, rDep))"};`)
         .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
   // the mirrored forest is seen through the same haze as the forest itself: the env probe is un-hazed, so grazing
   // reflections are pulled towards the fog colour
-  totalEmissiveRadiance += uFogRefl * rFres * 0.2;`)
+  totalEmissiveRadiance += uFogRefl * rFres * ${this.v3 ? "0.07" : "0.2"};`)
+        .replace("#include <aomap_fragment>", this.v3 ? "#include <aomap_fragment>\nreflectedLight.indirectSpecular *= uRvRefl;" : "#include <aomap_fragment>")
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
   {
     vec2 fd = normalize(vRiver.xy + vec2(1e-5, 0.0));
@@ -581,12 +599,12 @@ float rvRip(vec2 q) {
     vec2 q = vec2(dot(vRPos.xz, fd), dot(vRPos.xz, fpp));
     float e = 0.05;
     float h0 = rvRip(q);
-    vec2 g = vec2(rvRip(q + vec2(e, 0.0)) - h0, rvRip(q + vec2(0.0, e)) - h0) / e * ${this.v3 ? "0.05" : "0.03"};
+    vec2 g = vec2(rvRip(q + vec2(e, 0.0)) - h0, rvRip(q + vec2(0.0, e)) - h0) / e * ${this.v3 ? "uRvRip" : "0.03"};
     vec2 gw = fd * g.x + fpp * g.y;
     normal = normalize((viewMatrix * vec4(normalize(vec3(-gw.x, 1.0, -gw.y)), 0.0)).xyz);
     float fres = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 5.0);
     rFres = fres;
-    float body = 0.55 + 0.37 * smoothstep(0.02, 0.2, rDep);
+    float body = ${this.v3 ? "uRvA0 + (0.9 - uRvA0) * smoothstep(0.02, 0.3, rDep)" : "0.55 + 0.37 * smoothstep(0.02, 0.2, rDep)"};
     // thin foam lines drawn out along the flow where it runs over the shallow lip
     float foam = smoothstep(0.82, 0.95, rvn(vec2(q.x * 0.3 - uTime * 0.9, q.y * 5.0))) * (1.0 - smoothstep(0.03, 0.09, rDep));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.42, 0.39), foam * 0.4);
@@ -804,7 +822,9 @@ float rvRip(vec2 q) {
     const trunks: { x: number; y: number; z: number; h: number; r: number; ry: number; tiltX: number; tiltZ: number }[] = [];
     for (const t of trees) {
       const y = this.groundY(t.x, t.z);
-      const tint = new THREE.Color().setRGB(t.tint[0], t.tint[1], t.tint[2], THREE.SRGBColorSpace).getHex();
+      // woods_v3: per-tree tint pulled towards the mean (0.93), so neighbouring crowns read as one stand, not patches
+      const tt = this.v3 ? t.tint.map((c) => 0.93 + (c - 0.93) * 0.4) : t.tint;
+      const tint = new THREE.Color().setRGB(tt[0]!, tt[1]!, tt[2]!, THREE.SRGBColorSpace).getHex();
       lists[t.variant]!.push({ x: t.x, y: y + t.crownY, z: t.z, s: t.crownH, ry: t.ry, tint });
       if (t.trunk) trunks.push({ x: t.x, y, z: t.z, ...t.trunk });
     }

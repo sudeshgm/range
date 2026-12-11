@@ -212,6 +212,47 @@ float dn(vec3 p) {
   m.needsUpdate = true;
 }
 
+/**
+ * suv_v3 contact shadow: a soft dark pad under the body and darker blobs under the four tyres, so the SUV sits on the
+ * ground instead of hovering above its (offset) sun shadow. Alpha-blended black, no depth write, fogged like the ground.
+ */
+function contactShadow() {
+  const W = 128;
+  const H = 256;
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const g = c.getContext("2d")!;
+  const pxW = W / 2.8; // px per metre across the car
+  const pxH = H / 5.6; // along it
+  const blob = (x: number, y: number, rx: number, ry: number, a: number) => {
+    g.save();
+    g.translate(W / 2 + x * pxW, H / 2 + y * pxH);
+    g.scale(rx * pxW, ry * pxH);
+    const grad = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    grad.addColorStop(0, `rgba(0,0,0,${a})`);
+    grad.addColorStop(0.55, `rgba(0,0,0,${a * 0.5})`);
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = grad;
+    g.fillRect(-1, -1, 2, 2);
+    g.restore();
+  };
+  blob(0, 0, 1.3, 2.6, 0.5);
+  for (const sx of [-1, 1]) for (const z of [L.axleF, L.axleR]) blob(sx * (L.track / 2), z, 0.5, 0.75, 0.55);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+  });
+  const geo = new THREE.PlaneGeometry(2.8, 5.6);
+  geo.rotateX(-Math.PI / 2);
+  const m = new THREE.Mesh(geo, mat);
+  m.position.y = 0.04;
+  m.renderOrder = 1;
+  m.name = "suv-contact-shadow";
+  return m;
+}
+
 /** Same return shape as view.ts makeVehicle(): wheels spin about x, `steered` pivots turn about y. `mud` = suv_v3. */
 export function makeSuvV2(paint: number, mud = false) {
   const group = new THREE.Group();
@@ -325,6 +366,7 @@ export function makeSuvV2(paint: number, mud = false) {
       m.receiveShadow = true;
     }
   });
+  if (mud) group.add(contactShadow());
   // brake lamps: view.ts sync() drives lampMat.emissive (hex) and brakeMats (emissive + intensity)
   // view.ts sync(): rotation.x += ds * spinPerMetre (nose is -z, so rolling forward is a negative turn about +x);
   // front pivots take rotation.y = car.wheel (plant steering angle, + = left)

@@ -1194,20 +1194,20 @@ export class CourseView {
   }
 
   /**
-   * woods_v3 only: sun shadows on the rover eye camera too (2048 map, own tighter bias), AgX tone mapping on both
+   * woods_v3 only: sun shadows on the rover eye camera too (1024 map, PCF radius 4, own tighter bias), AgX tone mapping on both
    * renderers. Every other look gets the constructor values back (ACES, 1024 map, eye shadows off), so switching worlds
    * leaves no state behind.
    */
   private applyRenderLook(v3: boolean) {
-    const size = v3 ? 2048 : 1024;
+    const size = 1024; // woods_v3 tried 2048: no visible gain on the eye frames, ~7% slower (noisy, loaded box)
     if (this.sun.shadow.mapSize.x !== size) {
       this.sun.shadow.mapSize.set(size, size);
       this.sun.shadow.map?.dispose();
       this.sun.shadow.map = null;
     }
     this.sun.shadow.bias = v3 ? -0.0002 : -0.00025;
-    this.sun.shadow.normalBias = v3 ? 0.03 : 0.04;
-    this.sun.shadow.radius = v3 ? 3 : 1;
+    this.sun.shadow.normalBias = v3 ? 0.025 : 0.04;
+    this.sun.shadow.radius = v3 ? 4 : 1;
     const tm = v3 ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
     this.renderer.toneMapping = tm;
     if (this.eyeRenderer) {

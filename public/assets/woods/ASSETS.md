@@ -53,6 +53,11 @@ output is shipped: every normal, roughness and AO map is a photogrammetry scan m
 `suv_v3` is `suv_v2` plus a procedural mud / dust shader (`src/range/suv.ts` `dirtMaterial`): no texture or model. The woods_v3 contact
 shadows, bark moss, foliage glow, puddle ripples and wet-sheen changes are shader code in `src/range/woods.ts`.
 
+Second pass (still no new asset): shadow fill (stronger hemisphere / HDR probe fill, warm floor bounce, scanned-AO strength 0.25, ground
+specular scale 0.4), darker greenish-brown ford / river water with Fresnel reflection of the HDRI and stronger ripples, softened
+sun shadow and less glow on the fir crowns (`woods-crown.ts`), a 1024 shadow map, and a soft contact shadow pad under the SUV
+(`suv.ts` `contactShadow`, canvas-drawn): all shader / procedural code, nothing downloaded.
+
 Evaluated and not used (so nothing from them is in the repo):
 - **Real-ESRGAN** x4plus (code and `RealESRGAN_x4plus.pth` weights BSD-3-Clause; the weights have no separate licence note and were trained on DF2K, whose
   DIV2K part is research-only, an unresolved question). On a 1k stone crop it returns a smoothed, painterly texture, visibly

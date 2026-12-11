@@ -118,9 +118,15 @@ export function crownMaterial(v3 = false): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true });
   m.onBeforeCompile = (shader: any) => {
     shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\n  normal *= faceDirection;\n#endif");
-    // woods_v3: needles are thin and let light through, so shadowed foliage keeps a dim glow of its own colour (a cheap
-    // stand-in for translucency) instead of going black under the sun shadow map
-    if (v3) shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.16;");
+    // woods_v3: needles are thin and let light through. Two cheap stand-ins for that: a faint glow of their own colour in
+    // shade, and a softened sun shadow (a card only loses ~half its sun in shadow-map shade, so the hard 2048-map edges
+    // do not break the crown into light and dark blotches)
+    if (v3) {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.07;");
+      const chunk = THREE.ShaderChunk.lights_fragment_begin;
+      const soft = chunk.replace("directionalLightShadow.shadowIntensity,", "directionalLightShadow.shadowIntensity * 0.5,");
+      if (soft !== chunk) shader.fragmentShader = shader.fragmentShader.replace("#include <lights_fragment_begin>", soft);
+    }
   };
   m.customProgramCacheKey = () => (v3 ? "woods-crown-v3" : "woods-crown");
   return m;
