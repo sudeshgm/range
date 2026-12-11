@@ -255,6 +255,7 @@ class World:
         self.sz = self.s["z"].tolist()
         self.hazards = data["hazards"]
         self.pits = [h for h in self.hazards if h["kind"] == "pit"]
+        self.soft_pits = spec.get("id") == "underwood"  # worlds.ts UW_PIT_MAX / UW_PIT_SLOPE soft pits
         self.solids = [h for h in self.hazards if h["kind"] != "pit"]
         self.hash: dict[int, list[int]] = {}
         for i, (x, z) in enumerate(zip(self.sx, self.sz)):
@@ -364,6 +365,9 @@ class World:
             if r2 >= r * r:
                 continue
             u = math.sqrt(r2) / r
+            if self.soft_pits:  # underwood: smooth cosine bowl, no rim (worlds.ts UW_PIT_*)
+                h += hz["depth"] * 0.5 * (1.0 + math.cos(math.pi * u))
+                continue
             rim = math.exp(-((u - 0.84) * (u - 0.84)) / 0.0075) * 0.22
             bowl = math.cos((u / 0.93) * math.pi * 0.5) ** 1.25 if u < 0.93 else 0.0
             h += rim + hz["depth"] * bowl
@@ -412,6 +416,9 @@ class World:
             if not m.any():
                 continue
             u = np.sqrt(r2[m]) / r
+            if self.soft_pits:
+                h[m] += hz["depth"] * 0.5 * (1.0 + np.cos(np.pi * u))
+                continue
             rim = np.exp(-((u - 0.84) ** 2) / 0.0075) * 0.22
             bowl = np.where(u < 0.93, np.cos(np.minimum(u, 0.93) / 0.93 * np.pi * 0.5).clip(0) ** 1.25, 0.0)
             h[m] += rim + hz["depth"] * bowl

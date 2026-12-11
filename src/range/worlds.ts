@@ -374,11 +374,12 @@ export function buildWorld(id: WorldId): World {
     const side = rng() < 0.5 ? -1 : 1;
     const room = Math.max(0.3, spec.halfWidth - radius - 0.9);
     const lat = side * (0.35 + rng() * room);
+    const rawDepth = -(0.55 + rng() * (radius > 2.4 ? 0.9 : 0.45));
     world.hazards.push({
       x: s.x + s.lx * lat,
       z: s.z + s.lz * lat,
       radius,
-      depth: -(0.55 + rng() * (radius > 2.4 ? 0.9 : 0.45)),
+      depth: id === "underwood" ? softPitDepth(rawDepth, radius) : rawDepth,
       kind: "pit",
     });
   }
@@ -450,6 +451,20 @@ export function buildWorld(id: WorldId): World {
     paint(length * 0.48, 16, 1);
     paint(length * 0.7, 22, 1);
     paint(length * 0.84, 8, 2);
+    // a pit whose centre lies in a ford (ground 2) is shallower still: ford dip + pit stay under the 0.22 m "bite" drop
+    for (const hz of world.hazards) {
+      if (hz.kind !== "pit") continue;
+      let best = 0;
+      let bd = Infinity;
+      samples.forEach((smp, i) => {
+        const d = (smp.x - hz.x) ** 2 + (smp.z - hz.z) ** 2;
+        if (d < bd) {
+          bd = d;
+          best = i;
+        }
+      });
+      if (samples[best]!.ground === 2) hz.depth = Math.max(hz.depth, -UW_PIT_FORD_MAX);
+    }
   }
 
   const show = samples.reduce((best, s, i) => (Math.abs(s.s - 90) < Math.abs(samples[best]!.s - 90) ? i : best), 0);
@@ -459,7 +474,7 @@ export function buildWorld(id: WorldId): World {
     x: gate.x + gate.lx * (id === "circuit" ? 1.4 : 2.1),
     z: gate.z + gate.lz * (id === "circuit" ? 1.4 : 2.1),
     radius: showR,
-    depth: id === "hellas" ? -1.15 : -0.7,
+    depth: id === "hellas" ? -1.15 : id === "underwood" ? softPitDepth(-0.7, showR) : -0.7,
     kind: "pit",
   });
 
@@ -561,6 +576,20 @@ export function projectGeom(world: World, x: number, z: number): Projection {
 }
 
 /**
+ * Underwood pits (hazard kind "pit"): the random pits were 0.55-0.9 m deep with a 0.22 m rim, deep enough to pitch a car
+ * nose-down and stall it. In underwood they are capped at UW_PIT_MAX metres and at UW_PIT_SLOPE x radius (so the steepest
+ * wall stays under about 12 degrees), and use a smooth cosine bowl with no raised rim. Hellas and the circuit keep the
+ * original pits exactly.
+ */
+export const UW_PIT_MAX = 0.3;
+export const UW_PIT_SLOPE = 0.13;
+/** Deepest pit centred inside a ford (m); the ford dip (FORD_DIP) comes on top of it. */
+export const UW_PIT_FORD_MAX = 0.14;
+function softPitDepth(depth: number, radius: number): number {
+  return -Math.min(-depth, UW_PIT_MAX, UW_PIT_SLOPE * radius);
+}
+
+/**
  * Underwood river fords (ground 2): a gentle, shallow wet crossing. Depth of the dip at the centreline (m); it was
  * 0.28 with a square step at both ends of the ground-2 span, deep enough that cars stalled in it. Only used where a
  * sample has ground 2, which only underwood paints, so Hellas and the circuit are unchanged.
@@ -631,6 +660,10 @@ export function heightAt(world: World, x: number, z: number): number {
     if (r2 >= r * r) continue;
     const u = Math.sqrt(r2) / r;
     if (hz.kind === "pit") {
+      if (world.id === "underwood") {
+        h += hz.depth * 0.5 * (1 + Math.cos(Math.PI * u));
+        continue;
+      }
       const rim = Math.exp(-((u - 0.84) * (u - 0.84)) / 0.0075) * 0.22;
       const bowl = u < 0.93 ? Math.cos((u / 0.93) * Math.PI * 0.5) ** 1.25 : 0;
       h += rim + hz.depth * bowl;
