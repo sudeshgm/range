@@ -261,13 +261,14 @@ const O = { axleF: -1.4, axleR: 1.4, wheelR: 0.44, track: 1.72, sill: 0.56, arch
 function offSideShape() {
   const s = new THREE.Shape();
   const y0 = O.sill;
-  // (x = along the car, front negative; y = up): upright nose, flat bonnet, vertical tail, raised sill
-  s.moveTo(-2.26, y0);
-  s.lineTo(-2.3, 0.7);
-  s.lineTo(-2.3, 0.89);
-  s.quadraticCurveTo(-2.3, 0.95, -2.22, 0.96);
-  s.lineTo(-1.7, 1.02);
-  s.lineTo(-1.1, 1.1);
+  // (x = along the car, front negative; y = up): short upright nose (front face 0.6 m ahead of the front axle, was 0.9 m: boxy
+  // Defender / Wrangler / Land Cruiser proportions), tall flat bonnet near the belt line, vertical tail, raised sill
+  s.moveTo(-1.96, y0);
+  s.lineTo(-2.0, 0.7);
+  s.lineTo(-2.0, 1.0);
+  s.quadraticCurveTo(-2.0, 1.09, -1.92, 1.1);
+  s.lineTo(-1.5, 1.125);
+  s.lineTo(-1.1, 1.155);
   s.lineTo(-0.98, O.belt);
   s.lineTo(2.2, O.belt);
   s.quadraticCurveTo(2.3, O.belt, 2.32, 1.06);
@@ -277,7 +278,7 @@ function offSideShape() {
   s.absarc(O.axleR, y0, O.arch, 0, Math.PI, false);
   s.lineTo(O.axleF + O.arch, y0);
   s.absarc(O.axleF, y0, O.arch, 0, Math.PI, false);
-  s.lineTo(-2.26, y0);
+  s.lineTo(-1.96, y0);
   return s;
 }
 
@@ -453,27 +454,27 @@ function makeOffroad(paint: number) {
     // round headlamps with LED rings, indicators, fog lamps; vertical tail lamps
     const hl = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.06, 28), lens);
     hl.rotation.x = Math.PI / 2;
-    hl.position.set(sx * 0.7, 0.8, -2.32);
+    hl.position.set(sx * 0.7, 0.9, -2.02);
     add(hl);
     const ringL = new THREE.Mesh(new THREE.TorusGeometry(0.097, 0.01, 8, 28), drl);
-    ringL.position.set(sx * 0.7, 0.8, -2.35);
+    ringL.position.set(sx * 0.7, 0.9, -2.05);
     add(ringL);
-    add(rbox(0.1, 0.05, 0.05, 0.02, amber, sx * 0.93, 0.74, -2.28));
-    add(rbox(0.13, 0.07, 0.05, 0.02, lens, sx * 0.62, 0.64, -2.5)); // fog lamps in the bumper
+    add(rbox(0.1, 0.05, 0.05, 0.02, amber, sx * 0.93, 0.84, -1.98));
+    add(rbox(0.13, 0.07, 0.05, 0.02, lens, sx * 0.62, 0.64, -2.2)); // fog lamps in the bumper
     add(rbox(0.12, 0.36, 0.08, 0.035, tail, sx * 0.93, 0.98, 2.3));
   }
   // front: grille, steel bumper with winch plate, skid plate, plate
-  add(rbox(0.9, 0.22, 0.08, 0.04, gloss, 0, 0.78, -2.3));
-  for (const y of [0.72, 0.78, 0.84]) add(rbox(0.84, 0.018, 0.03, 0.008, plastic, 0, y, -2.34));
-  add(rbox(2.0, 0.2, 0.2, 0.06, plastic, 0, 0.64, -2.4));
-  add(rbox(0.62, 0.14, 0.16, 0.03, steel, 0, 0.64, -2.5)); // winch housing
-  add(rbox(1.5, 0.05, 0.62, 0.02, steel, 0, 0.5, -2.0)); // front skid plate
+  add(rbox(0.9, 0.3, 0.08, 0.04, gloss, 0, 0.86, -2.0));
+  for (const y of [0.78, 0.86, 0.94]) add(rbox(0.84, 0.018, 0.03, 0.008, plastic, 0, y, -2.04));
+  add(rbox(2.0, 0.2, 0.2, 0.06, plastic, 0, 0.64, -2.1));
+  add(rbox(0.62, 0.14, 0.16, 0.03, steel, 0, 0.64, -2.2)); // winch housing
+  add(rbox(1.5, 0.05, 0.62, 0.02, steel, 0, 0.5, -1.75)); // front skid plate
   // rear: bumper, skid plate, plate, tailgate spare
   add(rbox(2.0, 0.22, 0.2, 0.06, plastic, 0, 0.64, 2.4));
   add(rbox(1.3, 0.05, 0.5, 0.02, steel, 0, 0.5, 2.0)); // rear skid plate
   add(rbox(0.5, 0.11, 0.02, 0.008, plate, 0.55, 0.7, 2.51));
   // recovery shackles: red D-rings on bolted plates, front and rear
-  for (const [z, s] of [[-2.52, -1], [2.52, 1]] as const)
+  for (const [z, s] of [[-2.22, -1], [2.52, 1]] as const)
     for (const sx of [-1, 1]) {
       add(rbox(0.1, 0.16, 0.04, 0.01, steel, sx * 0.72, 0.62, z));
       const ringR = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.014, 8, 20), red);
