@@ -125,10 +125,36 @@ def turn_param_suffix() -> str:
     return suffix
 
 
+WORLDS = ("hellas", "underwood")
+
+
+def world_id() -> str:
+    """RANGE_WORLD (mars_scene.WORLD_ID), read from the environment so output names can be built without loading
+    the scene: "hellas" (default) or "underwood"."""
+    w = os.environ.get("RANGE_WORLD", "hellas").strip() or "hellas"
+    if w not in WORLDS:
+        raise SystemExit(f"RANGE_WORLD must be {' or '.join(WORLDS)}, not {w!r}")
+    return w
+
+
+def world_suffix() -> str:
+    """"" on Hellas (every Hellas output name stays bit-identical), "_underwood" otherwise: appended to every output
+    key, file and frame name so a woods lap never shares a name with a Hellas one."""
+    w = world_id()
+    return "" if w == "hellas" else f"_{w}"
+
+
+def world_file(name: str) -> str:
+    """out/ file name for the current world: "trace.json" -> "trace_underwood.json" (Hellas: unchanged)."""
+    stem, dot, ext = name.rpartition(".")
+    return f"{stem}{world_suffix()}{dot}{ext}"
+
+
 def output_tag(rover: str, mode: str) -> str:
     """Output key: <rover> (route), <rover>_straight, <rover>_turn, <rover>_turn_la15 (non-default turn window),
     <rover>_openscene, <rover>_nusc3s; SETUP=v2 always names the rule and appends "_v2" (setup_v2.suffix):
-    <rover>_openscene_v2, <rover>_nusc3s_v2, <rover>_turn_v2, <rover>_route_v2 ... ("auto" is resolved first)."""
+    <rover>_openscene_v2, <rover>_nusc3s_v2, <rover>_turn_v2, <rover>_route_v2 ... ("auto" is resolved first).
+    RANGE_WORLD=underwood appends "_underwood" last (<rover>_openscene_v2_underwood, <rover>_underwood); Hellas never."""
     import setup_v2
 
     mode = resolve_mode(mode, rover)
@@ -136,7 +162,7 @@ def output_tag(rover: str, mode: str) -> str:
     tag = rover if mode == "route" and not v2 else f"{rover}_{mode}"
     if mode == "turn":
         tag += turn_param_suffix()
-    return tag + v2
+    return tag + v2 + world_suffix()
 
 
 def _centreline_headings(world):

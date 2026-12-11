@@ -390,9 +390,15 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     tag = route.output_tag(rover, rc_mode)
     turn_params = ({"turn_lookahead_m": route.turn_lookahead_m(), "turn_threshold_deg": route.turn_threshold_deg()}
                    if rc_mode == "turn" else {})
-    trace = read_json(out / "trace.json", {"world": "hellas", "dt": 0.5, "cars": {}})
-    if trace.get("world") != "hellas":
-        raise SystemExit(f"out/trace.json is for world {trace.get('world')!r}, not hellas")
+    # Traces are per world: out/trace.json / trace_v2.json stay Hellas-only, a woods lap writes
+    # out/trace_underwood.json / trace_v2_underwood.json (route.world_file), so worlds never merge.
+    world_name = route.world_id()
+    if ms.WORLD_ID != world_name:
+        raise SystemExit(f"RANGE_WORLD={world_name!r} but mars_scene loaded {ms.WORLD_ID!r}")
+    trace_name, trace_v2_name = route.world_file("trace.json"), route.world_file("trace_v2.json")
+    trace = read_json(out / trace_name, {"world": world_name, "dt": 0.5, "cars": {}})
+    if trace.get("world") != world_name:
+        raise SystemExit(f"out/{trace_name} is for world {trace.get('world')!r}, not {world_name}")
     dt = float(trace.get("dt", 0.5))
     spec = registry.get(rover)
     if v2:
@@ -599,7 +605,9 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
         ms.save_frame_images(last_frames, frames_dir, f"{tag}_step{last_k:02d}")
         saved_steps.add(last_k)
 
-    straight_extra = {} if rc_mode == "route" and not v2 else {
+    world_extra = {"world": world_name, "renderer_backend": getattr(renderer, "backend", "torch")} \
+        if world_name != "hellas" else {}
+    straight_extra = world_extra if rc_mode == "route" and not v2 else {**world_extra,
         "route_cmd_mode": rc_mode, "output_tag": tag,
         "commands_fed": [c.get("command_fed") for c in calls],  # ego command handed to the adapter at each call
         **turn_params}  # ROUTE_CMD=turn: look-ahead window (m) and threshold (deg) used
@@ -614,24 +622,26 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     if v2:
         # 10 Hz controls + the warm initial state: not replayable by the viewer's 0.5 s cold-start trace, so a
         # separate file; out/trace.json is never touched by a v2 lap
-        trace_v2 = read_json(out / "trace_v2.json", {"world": "hellas", "setup": "v2", "cars": {}})
+        trace_v2 = read_json(out / trace_v2_name, {"world": world_name, "setup": "v2", "cars": {}})
+        if trace_v2.get("world") != world_name:
+            raise SystemExit(f"out/{trace_v2_name} is for world {trace_v2.get('world')!r}, not {world_name}")
         trace_v2.setdefault("cars", {})[tag] = {
             "row_dt": dt, "control_dt": setup_v2.CONTROL_DT, "tick": ms.TICK,
             "start": {"x": spawn["x"], "z": spawn["z"], "yaw": spawn["yaw"], "h": spawn["h"], "s": spawn["s"],
                       "v": setup_v2.start_v()},
             "controls": rows}  # [steer, throttle, brake, ticks] per control update, in order
-        (out / "trace_v2.json").write_text(json.dumps(trace_v2, indent=1) + "\n")
+        (out / trace_v2_name).write_text(json.dumps(trace_v2, indent=1) + "\n")
     else:
-        trace = read_json(out / "trace.json", {"world": "hellas", "dt": dt, "cars": {}})  # re-read: keep other rovers
+        trace = read_json(out / trace_name, {"world": world_name, "dt": dt, "cars": {}})  # re-read: keep other rovers
         trace.setdefault("cars", {})[tag] = rows
-        trace["world"], trace["dt"] = "hellas", dt
-        (out / "trace.json").write_text(json.dumps(trace, indent=2) + "\n")
+        trace["world"], trace["dt"] = world_name, dt
+        (out / trace_name).write_text(json.dumps(trace, indent=2) + "\n")
     cam_text = ", ".join(f"{c.name} {c.width}x{c.height}" for c in cams)
     moved = math.hypot(car.x - start_x, car.z - start_z)
     return {
         "state": "loaded", "mode": "mars", **model_info,
         "same_start": same_start, "spawn": spawn, "call0_command": call0_command,
-        "input": f"rendered Hellas frames ({cam_text}), ego status from the simulated plant, route command",
+        "input": f"rendered {world_name.capitalize()} frames ({cam_text}), ego status from the simulated plant, route command",
         "control": (f"replan every {hold * dt:g} s; follow the latest plan's path at "
                     f"{1 / setup_v2.CONTROL_DT:g} Hz (pure pursuit max({setup_v2.LOOKAHEAD_MIN_M:g} m, "
                     f"{setup_v2.LOOKAHEAD_S:g} s x v) for steer, plan time + {setup_v2.TRACK_HORIZON_S:g} s for speed) "
@@ -640,7 +650,8 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
                     f"call again every {hold} rows"),
         "steps": len(rows), "dt": dt, "plan_hold_rows": hold, "model_calls": len(calls),
         "model_call_steps": [c["step"] for c in calls], "world_json": world.digest, "port_check": port,
-        "renderer": f"torch ray-march on {getattr(renderer, 'device', 'cpu')}",
+        "renderer": (f"woods_three: {renderer.three.describe()}" if getattr(renderer, "three", None) is not None
+                     else f"torch ray-march on {getattr(renderer, 'device', 'cpu')}"),
         "look": getattr(renderer, "look", ms.LOOK),  # MARS_LOOK: "nasa" (Navcam ground / sky) or "classic"
         "seconds": {"load": round(load_s, 1), "render": round(render_s, 1), "forward": round(forward_s, 1)},
         "distance_m": round(moved, 2), "final_v": round(car.v, 3), "on_road": car.onRoad,
@@ -695,7 +706,8 @@ def main() -> None:
         raise SystemExit(f"ROUTE_CMD={rc_mode} is only for MODE=mars (got MODE={mode})")
     rc_mode = route.resolve_mode(rc_mode, rover)  # "auto" -> openscene | nusc3s
     tag = route.output_tag(rover, rc_mode)
-    legacy = rc_mode == "route" and not v2  # the original outputs: manifest rovers.<rover>, run_meta.txt
+    # the original (Hellas v1 route-rule) outputs: manifest rovers.<rover>, run_meta.txt; a woods lap never uses them
+    legacy = rc_mode == "route" and not v2 and route.world_id() == "hellas"
     turn_params = ({"turn_lookahead_m": route.turn_lookahead_m(), "turn_threshold_deg": route.turn_threshold_deg()}
                    if rc_mode == "turn" else {})
     # Keep the other rovers' results; only this rover's entry is rewritten.
@@ -717,13 +729,15 @@ def main() -> None:
         traceback.print_exc()
         rovers[tag] = {"state": "blocked", "mode": mode, "why": f"{type(exc).__name__}: {exc}"}
     if mode == "single" and rovers[rover].get("state") == "loaded":
-        trace = read_json(out / "trace.json", {"world": "hellas", "dt": 0.5, "cars": {}})
+        trace = read_json(out / route.world_file("trace.json"), {"world": route.world_id(), "dt": 0.5, "cars": {}})
         trace.setdefault("cars", {})[rover] = [rovers[rover]["command"]]
-        (out / "trace.json").write_text(json.dumps(trace, indent=2) + "\n")
+        (out / route.world_file("trace.json")).write_text(json.dumps(trace, indent=2) + "\n")
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     meta_path = out / "run_meta.txt" if legacy else out / f"run_meta_{tag}.txt"
     meta_extra = "" if legacy else (f"route_cmd_mode={rc_mode}\ncommands_fed="
                                                  + json.dumps(rovers[tag].get("commands_fed")) + "\n")
+    if route.world_id() != "hellas":
+        meta_extra += f"world={route.world_id()}\nrenderer_backend={os.environ.get('WOODS_RENDERER', 'three')}\n"
     meta_extra += "".join(f"{k}={v:g}\n" for k, v in turn_params.items())
     if v2:
         meta_extra += "".join(f"{k}={v}\n" for k, v in setup_v2.params().items())
