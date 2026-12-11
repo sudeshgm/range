@@ -18,13 +18,13 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
-export type SuvLook = "default" | "suv_v2" | "suv_v3";
+export type SuvLook = "default" | "suv_v2" | "suv_v3" | "suv_v4";
 export const SUV_LOOK_DEFAULT: SuvLook = "default";
 
 export function readSuvLook(): SuvLook {
   try {
     const q = new URLSearchParams(window.location.search).get("suvlook");
-    if (q === "default" || q === "suv_v2" || q === "suv_v3") return q;
+    if (q === "default" || q === "suv_v2" || q === "suv_v3" || q === "suv_v4") return q;
   } catch {
     /* no window (node) */
   }
@@ -673,4 +673,75 @@ export function makeSuvV2(paint: number, mud = false) {
   // view.ts sync(): rotation.x += ds * spinPerMetre (nose is -z, so rolling forward is a negative turn about +x);
   // front pivots take rotation.y = car.wheel (plant steering angle, + = left)
   return { group, wheels, steered, lampMat: new THREE.MeshStandardMaterial(), brakeMats: [tail], spinPerMetre: -1 / L.wheelR };
+}
+
+/**
+ * suv_v4: a ready-made open jeep (public/assets/cars/gaz67_v4.glb, CC0 GAZ-67 "lowpoly soviet jeep" by artie31, see ASSETS.md)
+ * instead of the code-built SUV. Prepared by scripts/woods/gaz_v4_convert.mjs: metres, nose to -z, origin between the axles on the
+ * ground, the four wheel centres on the plant axles (+-1.4 m, wheelbase 2.8 m), track 1.67 m, wheel radius 0.417 m, 4.5 m long,
+ * 1.93 m wide. Same return shape as makeSuvV2: each wheel is re-pivoted on its own centre so it spins (rotation.x) and the front
+ * pair steers (pivot.rotation.y). The materials suit the woods_v2 lighting (ACES, hemisphere 0.55, forest probe 0.35: matte paint,
+ * no clear coat), and none of them depends on woods_v3. Visual only.
+ */
+export const SUV_V4_URL = "/assets/cars/gaz67_v4.glb";
+const V4 = { wheelR: 0.4167, track: 1.67, axleF: -1.4, axleR: 1.4 };
+export function makeSuvV4(template: THREE.Object3D, paint: number, soft = false) {
+  const group = new THREE.Group();
+  const car = template.clone(true);
+  group.add(car);
+  group.updateMatrixWorld(true);
+  const paintMat = new THREE.MeshStandardMaterial({ color: paint, metalness: 0.12, roughness: 0.58 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x1a2226, roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.35, depthWrite: false });
+  const chrome = new THREE.MeshStandardMaterial({ color: 0xb4b8bc, roughness: 0.28, metalness: 0.9 });
+  const rubber = new THREE.MeshStandardMaterial({ color: 0x1a1a1b, roughness: 0.92, metalness: 0 });
+  const black = new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.72, metalness: 0.15 });
+  const metal = new THREE.MeshStandardMaterial({ color: 0x232426, roughness: 0.55, metalness: 0.6 });
+  const leather = new THREE.MeshStandardMaterial({ color: 0x3b2c20, roughness: 0.82, metalness: 0 });
+  const lamp = new THREE.MeshStandardMaterial({ color: 0xe6e3d4, roughness: 0.2, metalness: 0.1, emissive: 0x2b2a22, emissiveIntensity: 0.4 });
+  const tail = new THREE.MeshStandardMaterial({ color: 0x8a0d08, roughness: 0.25, metalness: 0.1, emissive: 0x1a0504, emissiveIntensity: 0.35 });
+  const swap = (m: THREE.Material) => {
+    const n = m.name;
+    if (/khaki/.test(n)) return paintMat;
+    if (/glass/.test(n)) return glass;
+    if (/clear metal/.test(n)) return chrome;
+    if (/rubber/.test(n)) return rubber;
+    if (/black plastic/.test(n)) return black;
+    if (/black metal/.test(n)) return metal;
+    if (/leather/.test(n)) return leather;
+    if (/white light/.test(n)) return lamp;
+    if (/red light/.test(n)) return tail;
+    return m.clone();
+  };
+  const wheelMeshes: THREE.Mesh[] = [];
+  car.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.material = Array.isArray(m.material) ? m.material.map(swap) : swap(m.material);
+    if (/wheel_/i.test(m.name)) wheelMeshes.push(m);
+  });
+  const wheels: THREE.Object3D[] = [];
+  const steered: THREE.Group[] = [];
+  const box = new THREE.Box3();
+  const c = new THREE.Vector3();
+  for (const m of wheelMeshes) {
+    box.setFromObject(m).getCenter(c);
+    const front = c.z < 0;
+    const spin = new THREE.Group();
+    spin.position.copy(c);
+    if (front) {
+      const pivot = new THREE.Group();
+      pivot.position.copy(c);
+      spin.position.set(0, 0, 0);
+      pivot.add(spin);
+      group.add(pivot);
+      steered.push(pivot);
+    } else group.add(spin);
+    group.updateMatrixWorld(true);
+    spin.attach(m);
+    wheels.push(spin);
+  }
+  if (soft) group.add(contactShadow(V4.track, V4.axleF, V4.axleR));
+  return { group, wheels, steered, lampMat: new THREE.MeshStandardMaterial(), brakeMats: [tail], spinPerMetre: -1 / V4.wheelR };
 }

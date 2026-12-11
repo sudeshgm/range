@@ -38,3 +38,12 @@ brown_mud_leaves_01, muddy_tracks, rocky_trail, river_small_rocks; models dead_t
 rock_moss_set_01, dry_branches_medium_01) and the 1k HDR of the CC0 HDRI niederwihl_forest (Adrian Kubasa) as light probe. Per-file
 sources, authors and processing: `woods/ASSETS.md`. No AI model output is used. `?suvlook=suv_v3` is the procedural SUV of suv_v2
 with a procedural mud shader (no assets). The default looks and woods_v2 / suv_v2 are unchanged.
+
+## "suv_v4" open jeep (preview, not default)
+
+`?suvlook=suv_v4` draws `cars/gaz67_v4.glb`, converted by `scripts/woods/gaz_v4_convert.mjs` from the CC0 OpenGameArt model
+"Lowpoly Soviet jeep" (GAZ-67) by artie31 (credited in the pack as Artie31 / TheFrostedSpirit / Artyom Shebunin;
+https://opengameart.org/content/lowpoly-soviet-jeep, licence CC0, about 20k triangles, flat-colour materials, four separate wheels).
+The converter only scales it to the plant's 2.8 m wheelbase (body stretched 1.355 along z, 1.15 in width and height, wheels 1.15 round),
+puts the tyres on the ground, squeezes the body above 0.5 m to 0.92 of its height and lowers it 0.06 m (so the bonnet takes about 16 % of the eye frame height, like suv_v2 / suv_v3) and swaps the material types; paint, glass and chrome are set in code (`suv.ts` makeSuvV4). The GLB is
+a derived file under the same CC0 terms.

@@ -42,7 +42,7 @@ async function ready(timeoutMs = 120000) {
   const t0 = performance.now();
   while (performance.now() - t0 < timeoutMs) {
     const a = (window as unknown as { __assets?: { rock: boolean; shrub: boolean; fern: boolean } }).__assets;
-    if (view.isDressed() && a?.rock && a.shrub && a.fern && v.bushGeo && v.pebbleGeo && v.vehicleTemplates.has("truck")) {
+    if (view.isDressed() && a?.rock && a.shrub && a.fern && v.bushGeo && v.pebbleGeo && v.vehicleTemplates.has("truck") && (v.suvLook !== "suv_v4" || v.vehicleTemplates.has("suv_v4"))) {
       await new Promise((r) => setTimeout(r, 500));
       return true;
     }

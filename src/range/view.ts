@@ -7,7 +7,7 @@ import { DRIVERS } from "./drivers";
 import { basis, type Car } from "./plant";
 import { heightAt, projectGeom, type World } from "./worlds";
 import { readWoodsLook, WoodsV2, type WoodsLook } from "./woods";
-import { makeSuvV2, readSuvLook, type SuvLook } from "./suv";
+import { makeSuvV2, makeSuvV4, readSuvLook, SUV_V4_URL, type SuvLook } from "./suv";
 
 export type ViewCar = Pick<Car, "id" | "x" | "z" | "yaw" | "h" | "pitch" | "roll" | "v" | "wheel" | "brake">;
 
@@ -1541,11 +1541,13 @@ export class CourseView {
       const prev = this.cars.get(d.id);
       if (prev) this.stage.remove(prev.group);
       const built =
-        kind === "truck" && (this.suvLook === "suv_v2" || this.suvLook === "suv_v3")
-          ? makeSuvV2(d.paint, this.suvLook === "suv_v3")
-          : template
-            ? this.fromTemplate(template, d.paint, kind === "rover" ? 0.12 : 0.62)
-            : makeVehicle(d.paint, fallback);
+        kind === "truck" && this.suvLook === "suv_v4" && this.vehicleTemplates.has("suv_v4")
+          ? makeSuvV4(this.vehicleTemplates.get("suv_v4")!, d.paint, this.woodsLook === "woods_v3")
+          : kind === "truck" && (this.suvLook === "suv_v2" || this.suvLook === "suv_v3")
+            ? makeSuvV2(d.paint, this.suvLook === "suv_v3")
+            : template
+              ? this.fromTemplate(template, d.paint, kind === "rover" ? 0.12 : 0.62)
+              : makeVehicle(d.paint, fallback);
       this.stage.add(built.group);
       built.group.visible = !this.hidden.has(d.id);
       this.cars.set(d.id, built);
@@ -1822,6 +1824,11 @@ export class CourseView {
       ["truck", "/assets/cars/truck.glb", 4.4],
       ["race", "/assets/cars/race.glb", 4.6],
     ];
+    if (this.suvLook === "suv_v4")
+      void loader.loadAsync(SUV_V4_URL).then((gltf) => {
+        this.vehicleTemplates.set("suv_v4", gltf.scene);
+        if (this.world && this.vehicleKind(this.world) === "truck") this.mountCars(this.world);
+      }).catch(fail("suv_v4"));
     for (const [kind, url, length] of cars) {
       void loader.loadAsync(url).then((gltf) => {
         this.vehicleTemplates.set(kind, this.prepareVehicle(gltf.scene, length));

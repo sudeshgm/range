@@ -69,3 +69,8 @@ Evaluated and not used (so nothing from them is in the repo):
 - **Marigold normals v1-1** (CreativeML Open RAIL++-M weights, use-based restrictions; Apache-2.0 code), **DSINE** (Imperial College
   licence: non-commercial / academic research only: excluded) and **StableNormal** (Apache-2.0 code; weights built on Stable Diffusion
   family models, licence not verified here): not needed, because every material map comes from the scans.
+
+## suv_v4 open jeep (preview)
+`public/assets/cars/gaz67_v4.glb` (2.0 MB) = OpenGameArt "Lowpoly Soviet jeep" (GAZ-67) by artie31 (Artie31 / TheFrostedSpirit / Artyom Shebunin),
+https://opengameart.org/content/lowpoly-soviet-jeep, licence CC0 (as stated on the page); download `gaz67.zip` (451 KB FBX `GAZ 67.fbx`),
+converted with `scripts/woods/gaz_v4_convert.mjs` (scaled to the plant wheelbase, body squeezed/lowered for the eye camera). The model carries no logos or brand names.
