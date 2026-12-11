@@ -59,14 +59,14 @@ export const WOODS_V3 = {
   sun: { color: "#ffe9cf", intensity: 2.6 },
   // fill: sky-coloured bounce from above, warm bounce from the floor; with the HDR probe it keeps sun-shadowed ground at
   // ~35-40% of the lit luminance (measured on the eye frames, linear) so the mud texture survives in shade
-  hemi: { sky: "#d0d4da", ground: "#7a5636", intensity: 1.9 },
+  hemi: { sky: "#b6d0a8", ground: "#86592f", intensity: 2.0 }, // pass 3: greener sky bounce, warmer floor bounce (shade was grey)
   envIntensity: 1.8, // scene.environment (HDR probe): props, trunks, car
   groundEnv: 2.2, // ground only
   groundSpec: 0.4, // ground indirect-specular scale: the strong diffuse fill must not turn into a pale mirror sheen at grazing angles
   aoK: 0.25, // scanned-AO strength on the ground (a strong fill light would otherwise be dimmed by the micro-AO)
   // river / ford water: reflection scale (on top of Fresnel), ripple slope, alpha of the thinnest water
-  water: { refl: 0.5, ripple: 0.2, alpha0: 0.14 },
-  fogDensity: 0.0145,
+  water: { refl: 0.3, ripple: 0.2, alpha0: 0.42 }, // pass 3: less mirror, more body
+  fogDensity: 0.0125, // pass 3: was 0.0145 (the haze greyed everything beyond ~30 m)
   floorTile: 2.0, // v3/floor_*.jpg: 2048 px over 2.0 m (v2: 3.0 m)
 };
 
@@ -288,7 +288,7 @@ export class WoodsV2 {
     `;
     // woods_v3: scanned AO multiplies the indirect light (fully) and the sun (half); wAO is set where wN / wR are
     const aoFrag = v3
-      ? "#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= mix(1.0, wAO, uAOK); reflectedLight.indirectSpecular *= mix(1.0, wAO, uAOK * 0.6) * uSpK; reflectedLight.directDiffuse *= mix(1.0, wAO, uAOK * 0.5);"
+      ? "#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= mix(1.0, wAO, uAOK); reflectedLight.indirectSpecular *= mix(1.0, wAO, uAOK * 0.6) * uSpK * mix(1.0, 0.45, wWt); reflectedLight.directDiffuse *= mix(1.0, wAO, uAOK * 0.5);"
       : "#include <aomap_fragment>";
     const prep = (mesh: THREE.Mesh | null) => {
       if (!mesh) return null;
@@ -315,7 +315,7 @@ export class WoodsV2 {
         Object.assign(shader.uniforms, common);
         vtx(shader);
         shader.fragmentShader = shader.fragmentShader
-          .replace("#include <common>", `#include <common>\n${head}\nvec3 wN; float wR;${v3 ? " float wAO = 1.0;" : ""}`)
+          .replace("#include <common>", `#include <common>\n${head}\nvec3 wN; float wR;${v3 ? " float wAO = 1.0; float wWt = 0.0;" : ""}`)
           .replace("#include <map_fragment>", `{ vec3 c; woodsFloor(vWXZ, c, wN, wR); ${v3 ? "wAO = gAO;" : ""} diffuseColor.rgb *= c; }`)
           .replace("#include <aomap_fragment>", aoFrag)
           .replace("#include <roughnessmap_fragment>", `float roughnessFactor = wR;`)
@@ -353,7 +353,7 @@ export class WoodsV2 {
              uniform sampler2D trackNor; uniform sampler2D trackMask; uniform sampler2D trackTint;
              uniform float trackW; uniform float trackL; uniform float halfW;
              varying vec4 vTrack; varying float vMudW;
-             vec3 wN; float wR;${v3 ? " float wAO = 1.0;" : ""}`,
+             vec3 wN; float wR;${v3 ? " float wAO = 1.0; float wWt = 0.0;" : ""}`,
           )
           .replace(
             "#include <map_fragment>",
@@ -425,8 +425,9 @@ export class WoodsV2 {
           patch("vec3 bedC = texture2D(bedMap, w / bedTile).rgb * 0.7;", "vec3 bedC = texture2D(bedMap, w / bedTile).rgb * 0.7; vec4 bdO = texture2D(bedOrm, w / bedTile);");
           patch("float rgh = mix(mix(0.9, mudR, 0.5), mudR * 0.8, mudW);", "float rgh = mix(mix(0.9, mudR, 0.5), mudR * 0.8, mudW); float aoT = mix(mix(stO.r, mudO.r, dryMix), mudO.r, mudW);");
           patch("col = mix(col, bedC, fordW * 0.75);", "col = mix(col, bedC, fordW * 0.75); aoT = mix(aoT, bdO.r, fordW * 0.75);");
+          patch("col = mix(col, vec3(0.11, 0.095, 0.07), water * 0.8);", "col = mix(col, vec3(0.048, 0.046, 0.026), water * 0.85);"); // pass 3: puddles dark and brown-green, not pale
           patch("rgh = mix(rgh, 0.35, wet);", "rgh = mix(rgh, 0.2, wet);");
-          patch("dn = normalize(mix(blendN(tn, dn), vec3(0.0, 0.0, 1.0), water * 0.9));", "dn = normalize(mix(blendN(tn, dn), vec3(0.0, 0.0, 1.0), water * 0.9)); dn = normalize(dn + water * vec3(wNoise(w * 11.0) - 0.5, wNoise(w * 11.0 + 7.0) - 0.5, 0.0) * 0.08);");
+          patch("dn = normalize(mix(blendN(tn, dn), vec3(0.0, 0.0, 1.0), water * 0.9));", "dn = normalize(mix(blendN(tn, dn), vec3(0.0, 0.0, 1.0), water * 0.9)); dn = normalize(dn + water * vec3(wNoise(w * 11.0) - 0.5, wNoise(w * 11.0 + 7.0) - 0.5, 0.0) * 0.08); wWt = water;");
           patch("wR = mix(rgh, fr, verge);", "wR = mix(rgh, fr, verge); wAO = mix(aoT, gAO, verge);");
         }
       };
@@ -585,7 +586,7 @@ float rvRip(vec2 q) {
   float rDep = vRiver.z;
   float rFres = 0.0;
   diffuseColor.rgb = ${this.v3
-    ? "mix(vec3(0.075, 0.07, 0.04), vec3(0.016, 0.024, 0.014), smoothstep(0.0, 0.3, rDep))"
+    ? "mix(vec3(0.05, 0.052, 0.024), vec3(0.006, 0.014, 0.008), smoothstep(0.0, 0.45, rDep))"
     : "mix(vec3(0.09, 0.1, 0.07), vec3(0.018, 0.028, 0.024), smoothstep(0.0, 0.25, rDep))"};`)
         .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
   // the mirrored forest is seen through the same haze as the forest itself: the env probe is un-hazed, so grazing
@@ -602,12 +603,12 @@ float rvRip(vec2 q) {
     vec2 g = vec2(rvRip(q + vec2(e, 0.0)) - h0, rvRip(q + vec2(0.0, e)) - h0) / e * ${this.v3 ? "uRvRip" : "0.03"};
     vec2 gw = fd * g.x + fpp * g.y;
     normal = normalize((viewMatrix * vec4(normalize(vec3(-gw.x, 1.0, -gw.y)), 0.0)).xyz);
-    float fres = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 5.0);
+    float fres = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), ${this.v3 ? "7.0" : "5.0"});
     rFres = fres;
-    float body = ${this.v3 ? "uRvA0 + (0.9 - uRvA0) * smoothstep(0.02, 0.3, rDep)" : "0.55 + 0.37 * smoothstep(0.02, 0.2, rDep)"};
+    float body = ${this.v3 ? "uRvA0 + (0.97 - uRvA0) * smoothstep(0.02, 0.35, rDep)" : "0.55 + 0.37 * smoothstep(0.02, 0.2, rDep)"};
     // thin foam lines drawn out along the flow where it runs over the shallow lip
     float foam = smoothstep(0.82, 0.95, rvn(vec2(q.x * 0.3 - uTime * 0.9, q.y * 5.0))) * (1.0 - smoothstep(0.03, 0.09, rDep));
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.42, 0.39), foam * 0.4);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.42, 0.39), foam * ${this.v3 ? "0.22" : "0.4"});
     diffuseColor.a = vMask * clamp(max(mix(body, 1.0, fres), foam * 0.5), 0.0, 1.0);
   }`);
     };
@@ -617,7 +618,7 @@ float rvRip(vec2 q) {
   private addStreams() {
     const v = this.v;
     const w = this.world;
-    const bedMat = new THREE.MeshStandardMaterial({ color: 0x5e564a, roughness: 0.42, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const bedMat = new THREE.MeshStandardMaterial({ color: this.v3 ? 0x41392f : 0x5e564a, roughness: 0.42, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     // wet banks: dark soaked soil fading out 0.8 hw past the water's edge (vertex alpha)
     // (Lambert: a glossy GGX sheet catches the low backlight at grazing angles and reads as a pale path)
     const bankMat = new THREE.MeshLambertMaterial({

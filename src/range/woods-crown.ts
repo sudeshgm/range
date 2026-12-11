@@ -122,6 +122,8 @@ export function crownMaterial(v3 = false): THREE.MeshStandardMaterial {
     // shade, and a softened sun shadow (a card only loses ~half its sun in shadow-map shade, so the hard 2048-map edges
     // do not break the crown into light and dark blotches)
     if (v3) {
+      // pass 3: foliage was grey-blue under the haze: more saturation, a touch greener and warmer-dark
+      shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114))), diffuseColor.rgb, 1.9) * vec3(0.9, 1.06, 0.82);");
       shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.07;");
       const chunk = THREE.ShaderChunk.lights_fragment_begin;
       const soft = chunk.replace("directionalLightShadow.shadowIntensity,", "directionalLightShadow.shadowIntensity * 0.5,");
