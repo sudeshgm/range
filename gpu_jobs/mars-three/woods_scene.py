@@ -10,7 +10,7 @@ Select it with RANGE_WORLD=underwood (mars_scene.World then loads mars/underwood
 scripts/mars-world/export.ts underwood from worlds.ts / plant.ts / woods-layout.ts; mars_scene.Renderer(...) returns a
 WoodsRenderer for that world). Unset RANGE_WORLD keeps Hellas and every Hellas look exactly as before. The physics is
 mars_scene's plant port, checked against the TypeScript reference values in underwood.json (--check), exactly as for
-Hellas. WOODS_LOOK selects the look; woods_v2 is the only (and default) look the port has.
+Hellas. WOODS_LOOK selects the look: woods_v2 (default; torch port or three.js scene) or woods_v3 (three.js scene only).
 
 What the cameras see (view.ts + woods.ts woods_v2, same layout via the baked woods-layout.ts output):
   - ground: the worlds.ts height field (same grid as Hellas), shaded with woods.ts's GLSL ported line for line: forest
@@ -76,8 +76,8 @@ class WoodsRenderer(ms.Renderer):
         self.torch = torch
         self.world = world
         self.look = look or LOOK
-        if self.look != "woods_v2":
-            raise ValueError(f"WOODS_LOOK must be woods_v2 (the only woods look ported), not {self.look!r}")
+        if self.look not in ("woods_v2", "woods_v3"):
+            raise ValueError(f"WOODS_LOOK must be woods_v2 or woods_v3, not {self.look!r}")
         if "woods" not in world.data:
             raise ValueError("underwood.json has no woods layout: rerun scripts/mars-world/export.ts underwood")
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
@@ -99,6 +99,8 @@ class WoodsRenderer(ms.Renderer):
         self.backend = BACKEND
         if self.backend not in ("three", "torch"):
             raise ValueError(f"WOODS_RENDERER must be three or torch, not {self.backend!r}")
+        if self.look == "woods_v3" and self.backend != "three":
+            raise ValueError("WOODS_LOOK=woods_v3 is drawn by the three.js scene only (WOODS_RENDERER=three); the torch port has woods_v2")
         self.three = None  # woods_three.ThreeWoods, started on the first camera image
         n_l = max(1, round(world.length / WOODS["track"][1]))
         self.track_l = world.length / n_l
@@ -941,7 +943,7 @@ class WoodsRenderer(ms.Renderer):
             if self.three is None:
                 import woods_three
 
-                self.three = woods_three.ThreeWoods()
+                self.three = woods_three.ThreeWoods(woods_look=self.look)
                 print(f"woods cameras: {self.three.describe()}", flush=True)
             return dict(zip([c.name for c in cams], self.three.render_many(car, cams, self.water_time)))
         return {cam.name: self.render_torch(car, cam) for cam in cams}

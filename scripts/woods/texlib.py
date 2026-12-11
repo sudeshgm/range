@@ -1,6 +1,7 @@
 """Texture helpers for the woods_v2 assets, copied from the Mars ground-texture prototype (Range Cpu Bot,
 /workspace/mars-textures/src/tex.py): Efros-Freeman quilting, Moisan periodic+smooth, Depth Anything V2 Small (ONNX,
-Apache-2.0, CPU) torus-tiled relative depth, height -> normal. Unchanged apart from this docstring."""
+Apache-2.0, CPU) torus-tiled relative depth, height -> normal. Unchanged except quilt(), which also accepts more than 3 channels (woods_v3: colour + normal + AO + roughness cut
+together; only the first 3 are matched; 3-channel input behaves as before)."""
 import numpy as np, cv2, json, os, sys
 from scipy import ndimage as ndi
 
@@ -21,11 +22,11 @@ def flatten_light(img, sigma=60):
 def quilt(src, out=1024, block=72, ov=18, tol=0.35, seed=0):
     """Efros-Freeman image quilting with min-error boundary cut. src float32 HxWx3."""
     rng=np.random.default_rng(seed)
-    H,W,_=src.shape
+    H,W,C=src.shape  # C > 3: extra channels (normal, AO, ...) ride along; only the first 3 (colour) are matched
     step=block-ov
     n=int(np.ceil((out-ov)/step))
     size=n*step+ov
-    res=np.zeros((size,size,3),np.float32)
+    res=np.zeros((size,size,C),np.float32)
     used=np.zeros((H-block+1,W-block+1),np.float32)  # reuse penalty map
     def mincut_v(e):  # e: (h, w) error, vertical seam, returns mask True where take new
         h,w=e.shape
@@ -49,15 +50,16 @@ def quilt(src, out=1024, block=72, ov=18, tol=0.35, seed=0):
                 sy=rng.integers(0,H-block);sx=rng.integers(0,W-block)
                 res[y:y+block,x:x+block]=src[sy:sy+block,sx:sx+block];continue
             # build template + mask
-            tpl=np.zeros((block,block,3),np.float32);msk=np.zeros((block,block),np.float32)
+            tpl=np.zeros((block,block,C),np.float32);msk=np.zeros((block,block),np.float32)
             if bj>0: tpl[:,:ov]=res[y:y+block,x:x+ov];msk[:,:ov]=1
             if bi>0: tpl[:ov,:]=res[y:y+ov,x:x+block];msk[:ov,:]=1
             mm=np.dstack([msk]*3)
+            tc=tpl[...,:3]
             # masked SSD via matchTemplate
             sq=cv2.matchTemplate(src**2,mm,cv2.TM_CCORR).sum(-1) if False else None
             s2=sum(cv2.matchTemplate(src[...,c]**2,msk,cv2.TM_CCORR) for c in range(3))
             cr=sum(cv2.matchTemplate(src[...,c],tpl[...,c]*msk,cv2.TM_CCORR) for c in range(3))
-            tt=(tpl**2*mm).sum()
+            tt=(tc**2*mm).sum()
             ssd=s2-2*cr+tt
             ssd=np.maximum(ssd,0)
             ssd=ssd*(1+3.0*cv2.GaussianBlur(used,(0,0),block*0.6))

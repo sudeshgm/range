@@ -348,11 +348,12 @@ export class CourseView {
   private skyReady = false;
   private readonly texCache = new Map<string, THREE.Texture>();
   readonly marsLook: MarsLook = readMarsLook();
-  /** Underwood look: "default" (original) or "woods_v2" (src/range/woods.ts); `?woodslook=` overrides. */
+  /** Underwood look: "default" (original), "woods_v2" or "woods_v3" (src/range/woods.ts); `?woodslook=` overrides. */
   readonly woodsLook: WoodsLook = readWoodsLook();
-  /** Underwood cars: "default" (Kenney truck.glb) or "suv_v2" (src/range/suv.ts procedural SUV); `?suvlook=` overrides. */
+  /** Underwood cars: "default" (Kenney truck.glb), "suv_v2" (src/range/suv.ts procedural SUV) or "suv_v3" (the same SUV, muddy); `?suvlook=` overrides. */
   readonly suvLook: SuvLook = readSuvLook();
   private woods: WoodsV2 | null = null;
+  private eyeV3 = false;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({
@@ -404,8 +405,10 @@ export class CourseView {
     this.woods?.dispose();
     this.woods = null;
     const woodsV2 = this.woodsV2(world);
+    this.applyRenderLook(this.woodsV3(world));
     // woods_v2 swaps the light probe and dims the sun; every other look uses the constructor values
     this.scene.environment = this.envTex;
+    this.scene.environmentIntensity = 1;
     this.sun.intensity = 5.2;
     const nasa = this.nasaLook(world);
     const fogColor = new THREE.Color(world.horizon);
@@ -1107,7 +1110,8 @@ export class CourseView {
       preserveDrawingBuffer: true,
     });
     this.eyeRenderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.eyeRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.eyeRenderer.toneMapping = this.eyeV3 ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
+    this.eyeRenderer.shadowMap.enabled = this.eyeV3;
     this.eyeRenderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   }
 
@@ -1180,8 +1184,37 @@ export class CourseView {
     return world.id === "hellas" && this.marsLook === "nasa";
   }
 
+  /** woods_v2 and woods_v3 share the woods scene (woods.ts); woods_v3 only adds the lighting / material upgrades. */
   private woodsV2(world: World) {
-    return world.id === "underwood" && this.woodsLook === "woods_v2";
+    return world.id === "underwood" && (this.woodsLook === "woods_v2" || this.woodsLook === "woods_v3");
+  }
+
+  private woodsV3(world: World) {
+    return world.id === "underwood" && this.woodsLook === "woods_v3";
+  }
+
+  /**
+   * woods_v3 only: sun shadows on the rover eye camera too (2048 map, own tighter bias), AgX tone mapping on both
+   * renderers. Every other look gets the constructor values back (ACES, 1024 map, eye shadows off), so switching worlds
+   * leaves no state behind.
+   */
+  private applyRenderLook(v3: boolean) {
+    const size = v3 ? 2048 : 1024;
+    if (this.sun.shadow.mapSize.x !== size) {
+      this.sun.shadow.mapSize.set(size, size);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+    }
+    this.sun.shadow.bias = v3 ? -0.0002 : -0.00025;
+    this.sun.shadow.normalBias = v3 ? 0.03 : 0.04;
+    this.sun.shadow.radius = v3 ? 3 : 1;
+    const tm = v3 ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping = tm;
+    if (this.eyeRenderer) {
+      this.eyeRenderer.toneMapping = tm;
+      this.eyeRenderer.shadowMap.enabled = v3;
+    }
+    this.eyeV3 = v3;
   }
 
   /** Sky photo + horizon band textures: raw display values (no colour-space decode), bilinear, no mips. */
@@ -1508,8 +1541,8 @@ export class CourseView {
       const prev = this.cars.get(d.id);
       if (prev) this.stage.remove(prev.group);
       const built =
-        kind === "truck" && this.suvLook === "suv_v2"
-          ? makeSuvV2(d.paint)
+        kind === "truck" && (this.suvLook === "suv_v2" || this.suvLook === "suv_v3")
+          ? makeSuvV2(d.paint, this.suvLook === "suv_v3")
           : template
             ? this.fromTemplate(template, d.paint, kind === "rover" ? 0.12 : 0.62)
             : makeVehicle(d.paint, fallback);

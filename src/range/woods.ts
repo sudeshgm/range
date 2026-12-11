@@ -19,17 +19,18 @@
  */
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { heightAt, projectGeom, type World } from "./worlds";
 import { fordWaters, layoutModels, layoutPebbles, layoutPlants, layoutTrees, spots, streamGap, traceStreams, vnoise, type FordWater, type LayoutPlace, type StreamPoint } from "./woods-layout";
 import { CROWNS, crownGeometry, crownMaterial } from "./woods-crown";
 
-export type WoodsLook = "default" | "woods_v2";
+export type WoodsLook = "default" | "woods_v2" | "woods_v3";
 export const WOODS_LOOK_DEFAULT: WoodsLook = "default";
 
 export function readWoodsLook(): WoodsLook {
   try {
     const q = new URLSearchParams(window.location.search).get("woodslook");
-    if (q === "default" || q === "woods_v2") return q;
+    if (q === "default" || q === "woods_v2" || q === "woods_v3") return q;
   } catch {
     /* no window (node) */
   }
@@ -47,6 +48,20 @@ export const WOODS_V2 = {
   floorTile: 3.0,
   sets: { mud: 2.25, stone: 2.0, bed: 2.9, moss: 1.3 },
   track: { width: 12, length: 24 },
+};
+
+/**
+ * woods_v3 overrides (lighting / material upgrade of the same scene; see the class comment). Only read when
+ * `?woodslook=woods_v3`; woods_v2 keeps WOODS_V2 untouched.
+ */
+export const WOODS_V3 = {
+  exposure: 1.0,
+  sun: { color: "#ffe9cf", intensity: 3.0 },
+  hemi: { sky: "#cfd6d2", ground: "#3a3020", intensity: 0.3 },
+  envIntensity: 0.9, // scene.environment (HDR probe), props and trunks
+  groundEnv: 0.55, // ground only
+  fogDensity: 0.0145,
+  floorTile: 2.0, // v3/floor_*.jpg: 2048 px over 2.0 m (v2: 3.0 m)
 };
 
 const GLSL_NOISE = `
@@ -89,6 +104,28 @@ const GLSL_FLOOR = `
   }
 `;
 
+/** woods_v3 floor: the same blend with the scanned AO (R) / roughness (G) maps (`*Rough` samplers carry the packed orm.jpg). */
+const GLSL_FLOOR_V3 = (() => {
+  const patch = (src: string, a: string, b: string) => {
+    if (!src.includes(a)) throw new Error(`woods v3 floor patch: ${a}`);
+    return src.replace(a, b);
+  };
+  let g = patch(GLSL_FLOOR, "rough = mix(texture2D(floorRough, w / floorTile).g, 0.92, 0.3);",
+    `vec4 oa = texture2D(floorRough, w / floorTile);
+    vec4 ob = texture2D(floorRough, r / (floorTile * 2.37) + 0.31);
+    vec4 om = mix(oa, ob, ab * 0.6);
+    rough = mix(om.g, 0.92, 0.2);
+    gAO = om.r;`);
+  g = patch(g, "nrm = normalize(mix(nrm, unpackN(texture2D(mossNor, w / mossTile)), mw * 0.85));",
+    `nrm = normalize(mix(nrm, unpackN(texture2D(mossNor, w / mossTile)), mw * 0.85));
+    gAO = mix(gAO, texture2D(mossOrm, w / mossTile).r, mw * 0.85);`);
+  g = patch(g, "rough = mix(rough, texture2D(stoneRough, w / stoneTile).g, sw);",
+    `vec4 so = texture2D(stoneRough, w / stoneTile);
+    rough = mix(rough, so.g, sw);
+    gAO = mix(gAO, so.r, sw);`);
+  return "float gAO = 1.0;\n" + g;
+})();
+
 type Place = { x: number; y: number; z: number; s: number; ry: number; flat?: number; wide?: number; deep?: number; tint?: number };
 
 export class WoodsV2 {
@@ -104,10 +141,17 @@ export class WoodsV2 {
   private gone = false;
   private riverTime = { value: 0 };
   private riverMat: THREE.MeshStandardMaterial | null = null;
+  private v3Tex: Promise<unknown>[] = [];
+
+  /** woods_v3: HDR probe, eye-camera sun shadows, AgX, scanned AO / roughness maps, wet sheen (view.ts applyRenderLook). */
+  readonly v3: boolean;
+  private readonly P: typeof WOODS_V2 & Partial<typeof WOODS_V3>;
 
   constructor(view: any, world: World) {
     this.v = view;
     this.world = world;
+    this.v3 = view.woodsLook === "woods_v3";
+    this.P = this.v3 ? { ...WOODS_V2, ...WOODS_V3 } : WOODS_V2;
   }
 
   dispose() {
@@ -123,13 +167,14 @@ export class WoodsV2 {
     const v = this.v;
     const fog = new THREE.Color().setRGB(WOODS_V2.fog[0], WOODS_V2.fog[1], WOODS_V2.fog[2], THREE.LinearSRGBColorSpace);
     v.scene.background = fog.clone();
-    v.scene.fog = new THREE.FogExp2(fog, WOODS_V2.fogDensity);
-    v.renderer.toneMappingExposure = WOODS_V2.exposure;
-    v.sun.color.set(WOODS_V2.sun.color);
-    v.sun.intensity = WOODS_V2.sun.intensity;
-    v.hemi.color.set(WOODS_V2.hemi.sky);
-    v.hemi.groundColor.set(WOODS_V2.hemi.ground);
-    v.hemi.intensity = WOODS_V2.hemi.intensity;
+    const P = this.P;
+    v.scene.fog = new THREE.FogExp2(fog, P.fogDensity!);
+    v.renderer.toneMappingExposure = P.exposure;
+    v.sun.color.set(P.sun.color);
+    v.sun.intensity = P.sun.intensity;
+    v.hemi.color.set(P.hemi.sky);
+    v.hemi.groundColor.set(P.hemi.ground);
+    v.hemi.intensity = P.hemi.intensity;
     this.loadSky();
     this.loadEnv();
     this.traceStreams();
@@ -164,8 +209,23 @@ export class WoodsV2 {
     const apply = (env: THREE.Texture) => {
       if (this.stale()) return;
       v.scene.environment = env;
+      if (this.v3) v.scene.environmentIntensity = this.P.envIntensity!;
       this.envDone = true;
     };
+    if (this.v3) {
+      // woods_v3: the HDR (RGBE) Niederwihl probe, linear radiance, instead of the tone-mapped jpg
+      if (v.woodsEnvHdr) return apply(v.woodsEnvHdr);
+      this.envP = new HDRLoader()
+        .loadAsync(`${A}/sky/woods_env_1k.hdr`)
+        .then((t: THREE.DataTexture) => {
+          t.mapping = THREE.EquirectangularReflectionMapping;
+          v.woodsEnvHdr = v.pmrem.fromEquirectangular(t).texture;
+          t.dispose();
+          apply(v.woodsEnvHdr);
+        })
+        .catch((e: unknown) => console.warn("woods env hdr", e));
+      return;
+    }
     if (v.woodsEnv) return apply(v.woodsEnv);
     this.envP = new THREE.TextureLoader()
       .loadAsync(`${A}/sky/woods_env.jpg`)
@@ -183,21 +243,26 @@ export class WoodsV2 {
   /** Replaces dress() for this look: terrain = forest floor, corridor = track atlas + detail sets + verge + fords. */
   async dress(gen: number) {
     const v = this.v;
-    const t = (p: string, c: boolean) => v.tex(`${A}/ground/${p}`, c);
-    const [fd, fn, fr, md, mn, mr, sd, sn, sr, od, on, bd, bn, tn, tm, tt] = await Promise.all([
-      t("floor_diff.jpg", true), t("floor_nor.jpg", false), t("floor_rough.jpg", false),
-      t("mud_diff.jpg", true), t("mud_nor.jpg", false), t("mud_rough.jpg", false),
-      t("stone_diff.jpg", true), t("stone_nor.jpg", false), t("stone_rough.jpg", false),
+    const v3 = this.v3;
+    // woods_v3: 2k scans with their own AO / roughness (public/assets/woods/v3/, scripts/woods/woods_v3_assets.py); the
+    // track atlas is shared. `*_orm.jpg` = R scanned AO, G scanned roughness, bound to the `*Rough` samplers.
+    const t = (p: string, c: boolean) => v.tex(`${A}/${v3 && !p.startsWith("track") ? "v3" : "ground"}/${p}`, c);
+    const ro = (n: string) => (v3 ? `${n}_orm.jpg` : `${n}_rough.jpg`);
+    const [fd, fn, fr, md, mn, mr, sd, sn, sr, od, on, bd, bn, tn, tm, tt, oo, bo] = await Promise.all([
+      t("floor_diff.jpg", true), t("floor_nor.jpg", false), t(ro("floor"), false),
+      t("mud_diff.jpg", true), t("mud_nor.jpg", false), t(ro("mud"), false),
+      t("stone_diff.jpg", true), t("stone_nor.jpg", false), t(ro("stone"), false),
       t("moss_diff.jpg", true), t("moss_nor.jpg", false),
       t("bed_diff.jpg", true), t("bed_nor.jpg", false),
       t("track_nor.jpg", false), t("track_mask.jpg", false), t("track_tint.jpg", false),
+      v3 ? t("moss_orm.jpg", false) : Promise.resolve(null), v3 ? t("bed_orm.jpg", false) : Promise.resolve(null),
     ]);
     await this.envP;
     if (gen !== v.dressGen || this.stale()) return;
-    const W = WOODS_V2;
+    const W = this.P;
     const common = {
       floorMap: { value: fd }, floorNor: { value: fn }, floorRough: { value: fr }, floorTile: { value: W.floorTile },
-      mossMap: { value: od }, mossNor: { value: on }, mossTile: { value: W.sets.moss },
+      mossMap: { value: od }, mossNor: { value: on }, mossTile: { value: W.sets.moss }, mossOrm: { value: oo },
       stoneMap: { value: sd }, stoneNor: { value: sn }, stoneRough: { value: sr }, stoneTile: { value: W.sets.stone },
     };
     const head = `
@@ -205,9 +270,14 @@ export class WoodsV2 {
       uniform sampler2D mossMap; uniform sampler2D mossNor; uniform float mossTile;
       uniform sampler2D stoneMap; uniform sampler2D stoneNor; uniform sampler2D stoneRough; uniform float stoneTile;
       varying vec2 vWXZ;
+      ${v3 ? "uniform sampler2D mossOrm; uniform sampler2D bedOrm;" : ""}
       ${GLSL_NOISE}
-      ${GLSL_FLOOR}
+      ${v3 ? GLSL_FLOOR_V3 : GLSL_FLOOR}
     `;
+    // woods_v3: scanned AO multiplies the indirect light (fully) and the sun (half); wAO is set where wN / wR are
+    const aoFrag = v3
+      ? "#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= wAO; reflectedLight.indirectSpecular *= mix(1.0, wAO, 0.6); reflectedLight.directDiffuse *= mix(1.0, wAO, 0.5);"
+      : "#include <aomap_fragment>";
     const prep = (mesh: THREE.Mesh | null) => {
       if (!mesh) return null;
       const mat = mesh.material as THREE.MeshStandardMaterial;
@@ -218,7 +288,7 @@ export class WoodsV2 {
       mat.metalness = 0;
       mat.color.setRGB(1, 1, 1);
       mat.envMap = v.scene.environment; // explicit, so envMapIntensity applies (null envMap = scene intensity)
-      mat.envMapIntensity = W.envIntensity;
+      mat.envMapIntensity = v3 ? this.P.groundEnv! : W.envIntensity;
       return mat;
     };
     const vtx = (shader: any, extra = "", body = "") => {
@@ -233,12 +303,13 @@ export class WoodsV2 {
         Object.assign(shader.uniforms, common);
         vtx(shader);
         shader.fragmentShader = shader.fragmentShader
-          .replace("#include <common>", `#include <common>\n${head}\nvec3 wN; float wR;`)
-          .replace("#include <map_fragment>", `{ vec3 c; woodsFloor(vWXZ, c, wN, wR); diffuseColor.rgb *= c; }`)
+          .replace("#include <common>", `#include <common>\n${head}\nvec3 wN; float wR;${v3 ? " float wAO = 1.0;" : ""}`)
+          .replace("#include <map_fragment>", `{ vec3 c; woodsFloor(vWXZ, c, wN, wR); ${v3 ? "wAO = gAO;" : ""} diffuseColor.rgb *= c; }`)
+          .replace("#include <aomap_fragment>", aoFrag)
           .replace("#include <roughnessmap_fragment>", `float roughnessFactor = wR;`)
           .replace("#include <normal_fragment_maps>", `normal = normalize(tbn * wN);`);
       };
-      tmat.customProgramCacheKey = () => "woods-v2-floor";
+      tmat.customProgramCacheKey = () => (v3 ? "woods-v3-floor" : "woods-v2-floor");
       tmat.needsUpdate = true;
     }
     // corridor: track + verge + fords
@@ -253,6 +324,7 @@ export class WoodsV2 {
           bedMap: { value: bd }, bedNor: { value: bn }, bedTile: { value: W.sets.bed },
           trackNor: { value: tn }, trackMask: { value: tm }, trackTint: { value: tt },
           trackW: { value: W.track.width }, trackL: { value: L }, halfW: { value: this.world.halfWidth },
+          bedOrm: { value: bo },
         });
         vtx(
           shader,
@@ -269,7 +341,7 @@ export class WoodsV2 {
              uniform sampler2D trackNor; uniform sampler2D trackMask; uniform sampler2D trackTint;
              uniform float trackW; uniform float trackL; uniform float halfW;
              varying vec4 vTrack; varying float vMudW;
-             vec3 wN; float wR;`,
+             vec3 wN; float wR;${v3 ? " float wAO = 1.0;" : ""}`,
           )
           .replace(
             "#include <map_fragment>",
@@ -329,9 +401,24 @@ export class WoodsV2 {
              }`,
           )
           .replace("#include <roughnessmap_fragment>", `float roughnessFactor = wR;`)
-          .replace("#include <normal_fragment_maps>", `normal = normalize(tbn * wN);`);
+          .replace("#include <normal_fragment_maps>", `normal = normalize(tbn * wN);`)
+          .replace("#include <aomap_fragment>", aoFrag);
+        if (v3) {
+          const patch = (a: string, b: string) => {
+            if (!shader.fragmentShader.includes(a)) throw new Error(`woods v3 track patch: ${a}`);
+            shader.fragmentShader = shader.fragmentShader.replace(a, b);
+          };
+          patch("float mudR = texture2D(mudRough, w / mudTile).g;", "vec4 mudO = texture2D(mudRough, w / mudTile); float mudR = mudO.g;");
+          patch("vec3 stC = texture2D(stoneMap, w / stoneTile).rgb;", "vec3 stC = texture2D(stoneMap, w / stoneTile).rgb; vec4 stO = texture2D(stoneRough, w / stoneTile);");
+          patch("vec3 bedC = texture2D(bedMap, w / bedTile).rgb * 0.7;", "vec3 bedC = texture2D(bedMap, w / bedTile).rgb * 0.7; vec4 bdO = texture2D(bedOrm, w / bedTile);");
+          patch("float rgh = mix(mix(0.9, mudR, 0.5), mudR * 0.8, mudW);", "float rgh = mix(mix(0.9, mudR, 0.5), mudR * 0.8, mudW); float aoT = mix(mix(stO.r, mudO.r, dryMix), mudO.r, mudW);");
+          patch("col = mix(col, bedC, fordW * 0.75);", "col = mix(col, bedC, fordW * 0.75); aoT = mix(aoT, bdO.r, fordW * 0.75);");
+          patch("rgh = mix(rgh, 0.35, wet);", "rgh = mix(rgh, 0.2, wet);");
+          patch("dn = normalize(mix(blendN(tn, dn), vec3(0.0, 0.0, 1.0), water * 0.9));", "dn = normalize(mix(blendN(tn, dn), vec3(0.0, 0.0, 1.0), water * 0.9)); dn = normalize(dn + water * vec3(wNoise(w * 11.0) - 0.5, wNoise(w * 11.0 + 7.0) - 0.5, 0.0) * 0.08);");
+          patch("wR = mix(rgh, fr, verge);", "wR = mix(rgh, fr, verge); wAO = mix(aoT, gAO, verge);");
+        }
       };
-      cmat.customProgramCacheKey = () => "woods-v2-track";
+      cmat.customProgramCacheKey = () => (v3 ? "woods-v3-track" : "woods-v2-track");
       cmat.needsUpdate = true;
     }
     v.groundReady = true;
@@ -494,7 +581,7 @@ float rvRip(vec2 q) {
     vec2 q = vec2(dot(vRPos.xz, fd), dot(vRPos.xz, fpp));
     float e = 0.05;
     float h0 = rvRip(q);
-    vec2 g = vec2(rvRip(q + vec2(e, 0.0)) - h0, rvRip(q + vec2(0.0, e)) - h0) / e * 0.03;
+    vec2 g = vec2(rvRip(q + vec2(e, 0.0)) - h0, rvRip(q + vec2(0.0, e)) - h0) / e * ${this.v3 ? "0.05" : "0.03"};
     vec2 gw = fd * g.x + fpp * g.y;
     normal = normalize((viewMatrix * vec4(normalize(vec3(-gw.x, 1.0, -gw.y)), 0.0)).xyz);
     float fres = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 5.0);
@@ -521,7 +608,8 @@ float rvRip(vec2 q) {
     });
     const waterMat = this.riverMaterial();
     this.riverMat = waterMat;
-    void Promise.all([v.tex(`${A}/ground/bed_diff.jpg`, true), v.tex(`${A}/ground/bed_nor.jpg`, false)]).then(([d, n]) => {
+    const gd = this.v3 ? "v3" : "ground";
+    void Promise.all([v.tex(`${A}/${gd}/bed_diff.jpg`, true), v.tex(`${A}/${gd}/bed_nor.jpg`, false)]).then(([d, n]) => {
       bedMat.map = d;
       bedMat.normalMap = n;
       bedMat.needsUpdate = true;
@@ -624,7 +712,7 @@ float rvRip(vec2 q) {
     }
     geo.computeVertexNormals();
     const stoneMat = new THREE.MeshStandardMaterial({ color: 0x6d675d, roughness: 0.38, metalness: 0 });
-    void v.tex(`${A}/ground/bed_diff.jpg`, true).then((d: THREE.Texture) => {
+    void v.tex(`${A}/${gd}/bed_diff.jpg`, true).then((d: THREE.Texture) => {
       stoneMat.map = d;
       stoneMat.needsUpdate = true;
     });
@@ -694,7 +782,7 @@ float rvRip(vec2 q) {
   private addTrees() {
     const v = this.v;
     const w = this.world;
-    const foliage = crownMaterial();
+    const foliage = crownMaterial(this.v3);
     const stem = new THREE.MeshStandardMaterial({ color: 0x6b5a48, roughness: 0.95 });
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: 0.42, side: THREE.DoubleSide });
     void Promise.all([v.tex(`${A}/trees/fir_branch_diff.jpg`, true), v.tex(`${A}/trees/fir_branch_alpha.jpg`, false)]).then(([d, a]) => {
@@ -737,6 +825,25 @@ float rvRip(vec2 q) {
       stem.map = d;
       stem.needsUpdate = true;
     });
+    if (this.v3) {
+      // woods_v3 bark: darker, mossy, wetter at the foot (height above ground from the instance scale), fine vertical streaking
+      bark.customProgramCacheKey = () => "woods-v3-bark";
+      bark.onBeforeCompile = (shader: any) => {
+        shader.vertexShader = shader.vertexShader
+          .replace("#include <common>", "#include <common>\nvarying float vFoot;")
+          .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFoot = position.y * length(instanceMatrix[1].xyz);");
+        shader.fragmentShader = shader.fragmentShader
+          .replace("#include <common>", `#include <common>\nvarying float vFoot;\n${GLSL_NOISE}`)
+          .replace("#include <map_fragment>", `#include <map_fragment>
+  {
+    float low = 1.0 - smoothstep(0.0, 2.2, vFoot);
+    float mn = wNoise(vec2(vMapUv.x * 5.0, vFoot * 1.7)) * 0.65 + wNoise(vec2(vMapUv.x * 17.0, vFoot * 6.0)) * 0.35;
+    float moss = low * smoothstep(0.35, 0.75, mn);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.8, 0.42), moss * 0.85);
+    diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.0, 0.7, vFoot)) * (0.85 + 0.3 * wNoise(vec2(vMapUv.x * 3.0, vFoot * 0.35)));
+  }`);
+      };
+    }
     const tm = new THREE.InstancedMesh(trunkGeo, bark, trunks.length);
     tm.castShadow = true;
     tm.receiveShadow = true;
@@ -752,6 +859,44 @@ float rvRip(vec2 q) {
     tm.name = "woods-trunk";
     v.stage.add(tm);
     v.keepGeo.add(trunkGeo);
+    if (this.v3) this.addContactAO(trunks.map((t) => ({ x: t.x, y: t.y, z: t.z, r: t.r * 3.2 })));
+  }
+
+  /**
+   * woods_v3 contact shadows: a soft dark disc on the ground under each trunk (the screen-space AO the software
+   * rasterizer cannot afford): radial alpha, multiplied into the ground, no depth write, fogged like everything else.
+   */
+  private addContactAO(spots: { x: number; y: number; z: number; r: number }[]) {
+    if (!spots.length) return;
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const g = c.getContext("2d")!;
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, "rgba(0,0,0,0.62)");
+    grad.addColorStop(0.45, "rgba(0,0,0,0.3)");
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(c);
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+    });
+    const geo = new THREE.PlaneGeometry(2, 2);
+    geo.rotateX(-Math.PI / 2);
+    const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
+    const d = new THREE.Object3D();
+    spots.forEach((p, i) => {
+      d.position.set(p.x, p.y + 0.05, p.z);
+      d.scale.set(p.r, 1, p.r);
+      d.updateMatrix();
+      mesh.setMatrixAt(i, d.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.name = "woods-contact-ao";
+    mesh.renderOrder = 1;
+    mesh.frustumCulled = false;
+    this.v.stage.add(mesh);
+    this.v.keepGeo.add(geo);
   }
 
   private instanced(name: string, geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], places: Place[]) {
@@ -800,6 +945,7 @@ float rvRip(vec2 q) {
               const size = geo.boundingBox!.getSize(new THREE.Vector3());
               v.keepGeo.add(geo);
               v.keepMat.add(o.material);
+              if (this.v3) this.upgradeModelMaterial(n, o.material);
               parts.push({ geo, mat: o.material, size });
             });
             return [n, parts] as const;
@@ -811,9 +957,40 @@ float rvRip(vec2 q) {
       .then((lib: Map<string, { geo: THREE.BufferGeometry; mat: THREE.Material; size: THREE.Vector3 }[]>) => {
         if (this.stale()) return;
         this.placeModels(lib);
-        this.modelsDone = true;
+        if (this.v3) void Promise.all(this.v3Tex).then(() => (this.modelsDone = true));
+        else this.modelsDone = true;
       })
       .catch((e: unknown) => console.warn("woods models", e));
+  }
+
+  /**
+   * woods_v3: the glb's 512 px textures are swapped for the 1k Poly Haven ones (same UVs; scripts/woods/woods_v3_assets.py)
+   * and the scan's own AO map is switched on. glTF UVs: flipY off.
+   */
+  private upgradeModelMaterial(name: string, mat: THREE.MeshStandardMaterial) {
+    const load = (suffix: string, color: boolean) =>
+      new THREE.TextureLoader().loadAsync(`${A}/v3/models/${name}_${suffix}.jpg`).then((t) => {
+        t.flipY = false;
+        t.wrapS = THREE.RepeatWrapping;
+        t.wrapT = THREE.RepeatWrapping;
+        t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        t.anisotropy = 8;
+        return t;
+      });
+    const done = Promise.all([load("diff", true), load("nor", false), load("arm", false)])
+      .then(([d, n, arm]) => {
+        mat.map = d;
+        mat.normalMap = n;
+        mat.roughnessMap = arm;
+        mat.metalnessMap = null;
+        mat.metalness = 0;
+        mat.aoMap = arm;
+        mat.aoMapIntensity = 0.9;
+        mat.envMapIntensity = 1.0;
+        mat.needsUpdate = true;
+      })
+      .catch((e: unknown) => console.warn("woods v3 model textures", name, e));
+    this.v3Tex.push(done);
   }
 
   private placeModels(lib: Map<string, { geo: THREE.BufferGeometry; mat: THREE.Material; size: THREE.Vector3 }[]>) {

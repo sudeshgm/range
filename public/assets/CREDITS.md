@@ -30,3 +30,11 @@ how each was processed are in `woods/ASSETS.md`. The default Underwood look is u
 `?suvlook=suv_v2` draws a procedural SUV built in code (`src/range/suv.ts`): no model or texture assets. The default
 vehicle (Kenney Car Kit `truck.glb`, CC0) is unchanged.
 
+
+## Underwood "woods_v3" look and "suv_v3" SUV
+
+`?woodslook=woods_v3` reuses the Poly Haven CC0 scans of woods_v2 at 2k with their own AO and roughness maps (forest_leaves_04,
+brown_mud_leaves_01, muddy_tracks, rocky_trail, river_small_rocks; models dead_tree_trunk, dead_tree_trunk_02, tree_stump_01,
+rock_moss_set_01, dry_branches_medium_01) and the 1k HDR of the CC0 HDRI niederwihl_forest (Adrian Kubasa) as light probe. Per-file
+sources, authors and processing: `woods/ASSETS.md`. No AI model output is used. `?suvlook=suv_v3` is the procedural SUV of suv_v2
+with a procedural mud shader (no assets). The default looks and woods_v2 / suv_v2 are unchanged.

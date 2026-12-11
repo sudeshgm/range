@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-"""Woods (underwood, woods_v2) rover cameras drawn by the viewer itself: the three.js CourseView scene in headless
+"""Woods (underwood, woods_v2 / woods_v3) rover cameras drawn by the viewer itself: the three.js CourseView scene in headless
 Chrome, through the viewer's own rover eye renderer (view.ts attachEye: ACES, sRGB, antialias), so a mars-three camera
 frame is the frame the in-app eye camera shows at the same pose: the same 3D fir crowns and branch atlas, glTF logs,
 stumps, rocks, branches, ferns and shrubs, finish posts, materials, ground / track / puddle shaders, river water
 (rippled on the race clock), fog, sky dome, far tree line, lights and the bonnet in view.
 
-woods_scene.WoodsRenderer uses this for every camera image by default (WOODS_RENDERER=three); WOODS_RENDERER=torch keeps
+WOODS_LOOK=woods_v3 (viewer ?woodslook=woods_v3: HDR light probe, sun shadows on the eye camera, AgX, 2k scanned maps with
+AO, bark / foot moss, contact shadows) is drawn only here (the torch port has woods_v2 only). woods_scene.WoodsRenderer uses this for every camera image by default (WOODS_RENDERER=three); WOODS_RENDERER=torch keeps
 the torch ray-marched port. LiDAR stays on the torch port's geometry either way. Hellas never comes here.
 
 Cameras
   - cam_f0 of a single-camera NAVSIM rig (djepa, sgdrive, recogdrive) is the viewer eye camera (WOODS_CAM_F0=eye, default): the eye pose (1.05 m ahead of the car
     centre, 1.45 m up, aimed 40 m ahead at h + 0.85 - 10 pitch, horizon level) and the eye lens (62 deg vertical FOV
     at 16:9 = f 898.7 px at 1920x1080, principal point at the centre), cut and resized exactly as the rig's
-    navsim_cam crop / resize; the car body (bonnet) is drawn as in the eye view (SUV_LOOK=default|suv_v2 picks the car
+    navsim_cam crop / resize; the car body (bonnet) is drawn as in the eye view (SUV_LOOK=default|suv_v2|suv_v3 picks the car
     like ?suvlook). WOODS_CAM_F0=navsim keeps the NAVSIM lens and pose for cam_f0, without the body.
   - every other camera (multi-camera rigs keep one consistent lens set; CARLA / nuScenes rigs): its own intrinsics
     and mars_scene.cam_frame pose, without the body.
@@ -99,13 +100,16 @@ def eye_intrinsics(cam: "ms.Cam") -> tuple[float, float, float, float]:
 
 class ThreeWoods:
     def __init__(self, suv_look: str | None = None, gl: str | None = None, cam_f0: str | None = None,
-                 executable: str | None = None, timeout_s: float = 240.0) -> None:
+                 executable: str | None = None, timeout_s: float = 240.0, woods_look: str | None = None) -> None:
         from playwright.sync_api import sync_playwright
 
         self.manifest = check_bundle()
+        self.woods_look = woods_look or os.environ.get("WOODS_LOOK", "woods_v2")
+        if self.woods_look not in ("woods_v2", "woods_v3"):
+            raise ValueError(f"WOODS_LOOK must be woods_v2 or woods_v3, not {self.woods_look!r}")
         self.suv_look = suv_look or os.environ.get("SUV_LOOK", "default")
-        if self.suv_look not in ("default", "suv_v2"):
-            raise ValueError(f"SUV_LOOK must be default or suv_v2, not {self.suv_look!r}")
+        if self.suv_look not in ("default", "suv_v2", "suv_v3"):
+            raise ValueError(f"SUV_LOOK must be default, suv_v2 or suv_v3, not {self.suv_look!r}")
         self.cam_f0 = cam_f0 or os.environ.get("WOODS_CAM_F0", "eye")
         if self.cam_f0 not in ("eye", "navsim"):
             raise ValueError(f"WOODS_CAM_F0 must be eye or navsim, not {self.cam_f0!r}")
@@ -113,7 +117,7 @@ class ThreeWoods:
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = (f"http://127.0.0.1:{self.server.server_address[1]}/cam.html"
-                    f"?woodslook=woods_v2&suvlook={self.suv_look}"
+                    f"?woodslook={self.woods_look}&suvlook={self.suv_look}"
                     + ("&cull=0" if os.environ.get("WOODS_CAM_CULL", "1") == "0" else ""))
         self.pw = sync_playwright().start()
         exe = executable or os.environ.get("RANGE_CHROME") or None
@@ -143,8 +147,8 @@ class ThreeWoods:
             self.browser.close()
         if not self.page.evaluate(f"() => window.rangeCam.ready({int(timeout_s * 1000)})"):
             raise RuntimeError("woods_cam: the woods scene did not finish loading its assets")
-        if self.info["look"] != "woods_v2" or self.info["suv"] != self.suv_look:
-            raise RuntimeError(f"woods_cam: page look {self.info} != woods_v2 / {self.suv_look}")
+        if self.info["look"] != self.woods_look or self.info["suv"] != self.suv_look:
+            raise RuntimeError(f"woods_cam: page look {self.info} != {self.woods_look} / {self.suv_look}")
 
     def describe(self) -> str:
         return f"three {self.manifest['three']} in Chrome, WebGL {self.gl}: {self.info['gl']}"

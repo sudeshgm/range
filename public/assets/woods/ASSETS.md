@@ -35,3 +35,28 @@ Download URLs follow `https://api.polyhaven.com/files/<slug>` (1k glTF / 1k jpg 
 River water (woods_v2, `src/range/woods.ts` `riverMaterial` / `addFordWater`, `woods-layout.ts` `fordWaters` / `layoutPebbles`) is procedural shader
 and geometry: no new texture or model. The stream bed reuses `ground/bed_{diff,nor}.jpg`, the wet stones reuse `bed_diff.jpg`.
 It is visual only: terrain heights, hazards and physics are untouched; the water level is read from the existing dip.
+
+
+## woods_v3 (`?woodslook=woods_v3`, `?suvlook=suv_v3`): sources and licences
+
+Everything new for woods_v3 is again **CC0 1.0** [Poly Haven](https://polyhaven.com) data or procedural code in this repo. No AI model's
+output is shipped: every normal, roughness and AO map is a photogrammetry scan map (real data), not an estimate. Built by
+`scripts/woods/woods_v3_assets.py` from the 2k downloads (`https://api.polyhaven.com/files/<slug>`, scratch, not committed).
+
+| File(s) | Source (Poly Haven slug, author) | Licence | How it was made |
+|---|---|---|---|
+| `v3/{mud,stone,bed,moss}_{diff,nor,orm}.jpg` (2048 px diff / nor, 1024 px orm) | `muddy_tracks`, `rocky_trail`, `river_small_rocks`, `brown_mud_leaves_01` | CC0 | The 2k scan's Diffuse, nor_gl, AO and Rough maps, re-encoded (q85 / q80); `orm` packs R = scanned AO, G = scanned roughness. Same scan area per tile as the 1k sets of woods_v2, so the tile sizes are unchanged. |
+| `v3/floor_{diff,nor,orm}.jpg` (2048 px, 2.0 m) | `forest_leaves_04` (Rob Tuytel) | CC0 | Efros-Freeman quilt (`texlib.quilt`, colour + normal + AO + roughness cut together) of the 2k scan at 1024 px/m, Moisan periodic. Replaces the Depth Anything V2 derived normal / roughness of woods_v2. |
+| `v3/models/<name>_{diff,nor,arm}.jpg` (1024 px) | `dead_tree_trunk`, `dead_tree_trunk_02`, `tree_stump_01`, `rock_moss_set_01`, `dry_branches_medium_01` | CC0 | The 2k textures of the models woods_v2 already uses (same UVs as the simplified .glb, whose textures are 512 px), resized to 1k; `arm` = R AO, G roughness, B metalness. |
+| `sky/woods_env_1k.hdr` (1024x512 RGBE) | HDRI `niederwihl_forest` (Adrian Kubasa) | CC0 | The Poly Haven 1k .hdr as is (md5 0daf11226e1727881693c40fbdc1e174): linear HDR light probe (PMREM) for woods_v3 instead of the tone-mapped `woods_env.jpg`. |
+
+`suv_v3` is `suv_v2` plus a procedural mud / dust shader (`src/range/suv.ts` `dirtMaterial`): no texture or model. The woods_v3 contact
+shadows, bark moss, foliage glow, puddle ripples and wet-sheen changes are shader code in `src/range/woods.ts`.
+
+Evaluated and not used (so nothing from them is in the repo):
+- **Real-ESRGAN** x4plus (code and `RealESRGAN_x4plus.pth` weights BSD-3-Clause; the weights have no separate licence note and were trained on DF2K, whose
+  DIV2K part is research-only, an unresolved question). On a 1k stone crop it returns a smoothed, painterly texture, visibly
+  worse than the CC0 2k scan of the same area (`/workspace/range-graphics-shots/rg6/extra/esrgan_vs_native_stone.png`), so the native 2k scans are used.
+- **Marigold normals v1-1** (CreativeML Open RAIL++-M weights, use-based restrictions; Apache-2.0 code), **DSINE** (Imperial College
+  licence: non-commercial / academic research only: excluded) and **StableNormal** (Apache-2.0 code; weights built on Stable Diffusion
+  family models, licence not verified here): not needed, because every material map comes from the scans.

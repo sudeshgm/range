@@ -94,15 +94,34 @@ function cullSetup() {
 }
 const frustum = new THREE.Frustum();
 const sph = new THREE.Sphere();
+const sunV = new THREE.Vector3();
+const SHADOW_STEPS = 10;
 function cull(camera: THREE.Camera) {
   if (!culls) cullSetup();
   frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  // woods_v3 has sun shadows on the eye camera: an instance outside the view frustum can still throw its shadow into it,
+  // so it is kept when the sphere swept along the light direction (down to the ground, 50 m of fall at most) meets the
+  // frustum. Conservative (keeps extra instances, never drops one whose shadow shows), so the frame is unchanged.
+  const shadows = v.woodsLook === "woods_v3";
+  let reach = 0;
+  if (shadows) {
+    sunV.copy(v.sun.position).sub(v.sun.target.position).normalize();
+    reach = Math.min(150, (50 * Math.sqrt(Math.max(0, 1 - sunV.y * sunV.y))) / Math.max(sunV.y, 0.3) + 5);
+  }
   for (const k of culls!) {
     let m = 0;
     for (let i = 0; i < k.n; i++) {
-      sph.center.set(k.c[i * 4]!, k.c[i * 4 + 1]!, k.c[i * 4 + 2]!);
-      sph.radius = k.c[i * 4 + 3]!;
-      if (!frustum.intersectsSphere(sph)) continue;
+      const cx = k.c[i * 4]!, cy = k.c[i * 4 + 1]!, cz = k.c[i * 4 + 2]!, r = k.c[i * 4 + 3]!;
+      sph.center.set(cx, cy, cz);
+      sph.radius = r;
+      let keep = frustum.intersectsSphere(sph);
+      for (let j = 1; shadows && !keep && j <= SHADOW_STEPS; j++) {
+        const t = (reach * j) / SHADOW_STEPS;
+        sph.center.set(cx - sunV.x * t, cy - sunV.y * t, cz - sunV.z * t);
+        sph.radius = r + (reach / SHADOW_STEPS) * 0.6;
+        keep = frustum.intersectsSphere(sph);
+      }
+      if (!keep) continue;
       for (const { a, src } of k.attrs) {
         const s = a.itemSize;
         (a.array as any).set(src.subarray(i * s, i * s + s), m * s);

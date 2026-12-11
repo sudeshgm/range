@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Woods camera parity: mars-three cam_f0 frames vs the viewer's rover eye camera at the same lap poses.
 
-  PARITY=0,64,128,ford,ford2,s278 node scripts/woods/shoot.mjs VIEWER woods_v2   # eye_step*.png + poses.json
+  PARITY=0,64,128,ford,ford2,s278 node scripts/woods/shoot.mjs VIEWER woods_v2   # eye_step*.png + poses.json (woods_v3 suvlook=suv_v3: same, then WOODS_LOOK=woods_v3 SUV_LOOK=suv_v3 below)
   RANGE_WORLD=underwood python woods_parity.py VIEWER OUT [--torch]               # needs playwright (+ scikit-image)
 
 Renders each pose through woods_three (the viewer scene in headless Chrome) and, with --torch, through the torch port

@@ -22,6 +22,7 @@ const save = (name, url) => writeFileSync(`${out}/${name}.png`, Buffer.from(url.
 try {
   const page = await browser.newPage({ viewport: { width: 1000, height: 900 }, deviceScaleFactor: 1 });
   page.on("console", (m) => (m.type() === "error" || m.type() === "warning") && console.log("[page]", m.text()));
+  page.on("response", (r) => r.status() >= 400 && console.log("[http]", r.status(), r.url()));
   await page.goto(`http://127.0.0.1:5201/scripts/woods/index.html?woodslook=${look}${extra}`);
   await page.waitForFunction(() => window.woods, null, { timeout: 180000 });
   console.log("ready", await page.evaluate(() => window.woods.ready()), "look", await page.evaluate(() => window.woods.look));

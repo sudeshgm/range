@@ -2,7 +2,8 @@
 /**
  * "suv_v2" vehicle look for the Underwood (woods) cars: a procedural mid-size SUV (no external asset, so nothing to
  * license), replacing the low-poly Kenney truck.glb only when `?suvlook=suv_v2` is set (SUV_LOOK_DEFAULT = "default"
- * keeps the truck). Visual only: the plant (plant.ts WHEELBASE 2.8 m, TRACK 1.6 m, BODY / SKIN collision radii) and
+ * keeps the truck). `?suvlook=suv_v3` is the same SUV muddied (dirtMaterial: splashed mud, caked tyres, trail dust, no clear
+ * coat on muddy parts). Visual only: the plant (plant.ts WHEELBASE 2.8 m, TRACK 1.6 m, BODY / SKIN collision radii) and
  * the eye camera pose (view.ts renderEye: 1.05 m forward, 1.45 m up) are untouched; the visual wheelbase is the
  * physics wheelbase, so the wheels sit where the plant puts its axles.
  *
@@ -16,13 +17,13 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
-export type SuvLook = "default" | "suv_v2";
+export type SuvLook = "default" | "suv_v2" | "suv_v3";
 export const SUV_LOOK_DEFAULT: SuvLook = "default";
 
 export function readSuvLook(): SuvLook {
   try {
     const q = new URLSearchParams(window.location.search).get("suvlook");
-    if (q === "default" || q === "suv_v2") return q;
+    if (q === "default" || q === "suv_v2" || q === "suv_v3") return q;
   } catch {
     /* no window (node) */
   }
@@ -146,8 +147,73 @@ function wheel(mats: { tyre: THREE.Material; rim: THREE.Material; disc: THREE.Ma
   return g;
 }
 
-/** Same return shape as view.ts makeVehicle(): wheels spin about x, `steered` pivots turn about y. */
-export function makeSuvV2(paint: number) {
+/**
+ * suv_v3 only: per-vertex position for the dirt shader (`aDirt` = x, y, z, kind). Body parts: position in the car frame
+ * (y = height above the ground, z = along the car, +z rear) so the mud can ride up the lower body; wheel parts (kind 1):
+ * wheel-local position, so the mud turns with the wheel. Instanced tread blocks have no attribute and read (0, 0, 0, 1):
+ * fully muddy.
+ */
+function tagDirt(root: THREE.Object3D, kind: 0 | 1) {
+  root.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh) return;
+    const g = m.geometry as THREE.BufferGeometry;
+    const pos = g.getAttribute("position") as THREE.BufferAttribute;
+    const arr = new Float32Array(pos.count * 4);
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      if (kind === 0) v.applyMatrix4(m.matrixWorld);
+      arr.set([v.x, v.y, v.z, kind], i * 4);
+    }
+    g.setAttribute("aDirt", new THREE.BufferAttribute(arr, 4));
+  });
+}
+
+/**
+ * suv_v3 dirt: red-brown mud splashed up the lower body (heavier at the rear), caked on tyres and rims, a film of trail
+ * dust above; muddy parts lose their clear coat, metalness and gloss. Lamps (emissive) stay clean.
+ */
+function dirtMaterial(m: THREE.MeshStandardMaterial) {
+  m.onBeforeCompile = (sh: any) => {
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute vec4 aDirt;\nvarying vec4 vDirt;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvDirt = aDirt;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", `#include <common>
+varying vec4 vDirt;
+float dirtAmt = 0.0;
+float dh(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float dn(vec3 p) {
+  vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(dh(i), dh(i + vec3(1, 0, 0)), f.x), mix(dh(i + vec3(0, 1, 0)), dh(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(dh(i + vec3(0, 0, 1)), dh(i + vec3(1, 0, 1)), f.x), mix(dh(i + vec3(0, 1, 1)), dh(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}`)
+      .replace("#include <color_fragment>", `#include <color_fragment>
+  {
+    vec3 p = vDirt.xyz;
+    float wheel = step(0.5, vDirt.w);
+    float n = dn(p * 7.0) * 0.5 + dn(p * 19.0) * 0.3 + dn(p * 53.0) * 0.2;
+    float low = mix(smoothstep(1.25, 0.25, p.y), 0.9, wheel);
+    float rear = 0.82 + 0.3 * smoothstep(-1.0, 2.2, p.z) * (1.0 - wheel);
+    float mud = smoothstep(0.08, 0.5, clamp(low * rear * 1.6 - n * 0.9, 0.0, 1.0));
+    float dust = (0.25 + 0.2 * n) * mix(smoothstep(0.35, 1.6, p.y), 0.8, wheel);
+    vec3 mudC = mix(vec3(0.1, 0.062, 0.036), vec3(0.24, 0.16, 0.095), n);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.28, 0.2), dust * 0.55);
+    diffuseColor.rgb = mix(diffuseColor.rgb, mudC, mud);
+    dirtAmt = clamp(mud + dust * 0.35, 0.0, 1.0);
+  }`)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.93, dirtAmt);")
+      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - dirtAmt;")
+      .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n  material.clearcoat *= 1.0 - dirtAmt;\n#endif");
+  };
+  m.customProgramCacheKey = () => "suv-v3-dirt";
+  m.needsUpdate = true;
+}
+
+/** Same return shape as view.ts makeVehicle(): wheels spin about x, `steered` pivots turn about y. `mud` = suv_v3. */
+export function makeSuvV2(paint: number, mud = false) {
   const group = new THREE.Group();
   const body = new THREE.MeshPhysicalMaterial({ color: paint, metalness: 0.55, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06 });
   const plastic = new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.78, metalness: 0.0 });
@@ -226,6 +292,7 @@ export function makeSuvV2(paint: number) {
   add(rbox(0.5, 0.11, 0.02, 0.008, plate, 0, 0.74, 2.33));
   add(rbox(1.3, 0.04, 0.22, 0.02, body, 0, 1.72, 2.02));
   add(rbox(1.5, 0.2, 3.3, 0.05, plastic, 0, 0.3, 0)); // underbody
+  if (mud) tagDirt(group, 0);
 
   // wheels: same axles as the plant (wheelbase 2.8 m), track 1.6 m
   const wheels: THREE.Object3D[] = [];
@@ -234,6 +301,7 @@ export function makeSuvV2(paint: number) {
   for (const sx of [-1, 1])
     for (const [az, front] of [[L.axleF, true], [L.axleR, false]] as const) {
       const w = wheel(mats);
+      if (mud) tagDirt(w, 1);
       if (sx < 0) w.rotation.y = Math.PI; // alloy face outward
       const spin = new THREE.Group(); // spins about x (view.ts sets rotation.x)
       spin.add(w);
@@ -249,6 +317,7 @@ export function makeSuvV2(paint: number) {
       }
       wheels.push(spin);
     }
+  if (mud) for (const m of [body, plastic, gloss, glass, chrome, tyre, rim, disc, plate]) dirtMaterial(m);
   group.traverse((o) => {
     const m = o as THREE.Mesh;
     if (m.isMesh) {
