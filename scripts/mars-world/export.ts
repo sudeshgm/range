@@ -1,14 +1,18 @@
-// Bake the Hellas world exactly as the viewer builds it, for the headless Mars renderer in gpu_jobs/mars-three.
+// Bake a world exactly as the viewer builds it, for the headless renderer in gpu_jobs/mars-three.
 // Run from the repo root:
-//   node --experimental-strip-types --import ./scripts/mars-world/register.mjs scripts/mars-world/export.ts
-// Writes gpu_jobs/mars-three/mars/hellas.json. Re-run whenever src/range/worlds.ts, plant.ts or view.ts change;
-// infer.py refuses to run if the source hashes recorded in the file no longer match.
+//   node --experimental-strip-types --import ./scripts/mars-world/register.mjs scripts/mars-world/export.ts [hellas|underwood]
+// Writes gpu_jobs/mars-three/mars/<world>.json (default hellas). Re-run whenever src/range/worlds.ts, plant.ts or view.ts
+// change (underwood also: woods-layout.ts); infer.py refuses to run if the source hashes recorded in the file no longer
+// match. underwood.json also carries the woods_v2 forest layout (woods-layout.ts) for woods_scene.py.
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { buildWorld, heightAt, projectGeom } from "../../src/range/worlds.ts";
 import { resolveSolids, spawnCars, stepCar, type Car } from "../../src/range/plant.ts";
+import { fordWaters, layoutModels, layoutPebbles, layoutPlants, layoutTrees, traceStreams } from "../../src/range/woods-layout.ts";
 
-const world = buildWorld("hellas");
+const worldId = (process.argv[2] ?? "hellas") as "hellas" | "underwood";
+if (worldId !== "hellas" && worldId !== "underwood") throw new Error(`world must be hellas or underwood, not ${worldId}`);
+const world = buildWorld(worldId);
 
 function mulberry32(seed: number) {
   // copy of worlds.ts / view.ts mulberry32 (not exported)
@@ -25,6 +29,7 @@ function mulberry32(seed: number) {
 type Prop = { kind: string; x: number; y: number; z: number; rx: number; ry: number; rz: number; color: [number, number, number] };
 const props: Prop[] = [];
 
+if (worldId === "hellas") {
 // view.ts addHills (hellas): rock geometry baked to max-dim 1, base at y; scale (s*wide, s*flat, s*deep).
 {
   let cx = 0;
@@ -111,6 +116,9 @@ for (const h of world.hazards) {
     n++;
   }
 }
+}
+
+const r = (v: number) => Number(v.toPrecision(15));
 
 // Reference values so the Python port can prove it matches this code.
 const checkRng = mulberry32(1234);
@@ -140,14 +148,58 @@ for (const car of spawnCars(world)) {
   plantRuns.push({ id: car.id, start, cmds, states });
 }
 
+/** Part sizes (bounding box, metres) of a woods_v2 glb, in three.js scene-traversal order (one mesh per node here). */
+function glbParts(name: string) {
+  const b = readFileSync(new URL(`../../public/assets/woods/models/${name}.glb`, import.meta.url));
+  const j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString("utf8"));
+  const out: { min: number[]; max: number[] }[] = [];
+  const visit = (n: number) => {
+    const node = j.nodes[n];
+    if (node.mesh !== undefined)
+      for (const pr of j.meshes[node.mesh].primitives) {
+        const a = j.accessors[pr.attributes.POSITION];
+        out.push({ min: a.min, max: a.max });
+      }
+    for (const c of node.children ?? []) visit(c);
+  };
+  for (const n of j.scenes[j.scene ?? 0].nodes) visit(n);
+  return out;
+}
+
+let woods: unknown = undefined;
+if (worldId === "underwood") {
+  const stream = traceStreams(world);
+  const names = ["dead_tree_trunk", "dead_tree_trunk_02", "tree_stump_01", "rock_moss_set_01", "dry_branches_medium_01"];
+  const parts = Object.fromEntries(names.map((n) => [n, glbParts(n)]));
+  const size = (p: { min: number[]; max: number[] }) => ({ x: p.max[0]! - p.min[0]!, y: p.max[1]! - p.min[1]!, z: p.max[2]! - p.min[2]! });
+  const H = (x: number, z: number) => heightAt(world, x, z);
+  const round = (v: unknown): unknown =>
+    typeof v === "number" ? Number(v.toFixed(4)) : Array.isArray(v) ? v.map(round) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, round(x)])) : v;
+  woods = round({
+    note: "woods_v2 layout (src/range/woods-layout.ts), the same calls woods.ts makes. y = caller's ground + yOff (exact: y = yOff).",
+    streams: stream.map((line) => line.map((p) => [r(p.x), r(p.z), r(p.hw), p.ford ? 1 : 0])),
+    trees: layoutTrees(world, stream),
+    models: layoutModels(world, stream, H, {
+      logA: size(parts.dead_tree_trunk![0]!),
+      rockParts: parts.rock_moss_set_01!.map((p) => ({ y: size(p).y })),
+      branchParts: parts.dry_branches_medium_01!.length,
+    }),
+    modelParts: parts,
+    plants: layoutPlants(world, stream, H, true),
+    // river (visual only): still-water level and road frame per ford, wet stones along the banks
+    fords: fordWaters(world, stream, H),
+    pebbles: layoutPebbles(world, stream),
+  });
+}
+
 const hash = (p: string) => createHash("sha256").update(readFileSync(new URL(p, import.meta.url))).digest("hex");
-const r = (v: number) => Number(v.toPrecision(15));
 const out = {
   note: "Generated by scripts/mars-world/export.ts from src/range. Do not edit by hand.",
   sources: {
     "src/range/worlds.ts": hash("../../src/range/worlds.ts"),
     "src/range/plant.ts": hash("../../src/range/plant.ts"),
     "src/range/view.ts": hash("../../src/range/view.ts"),
+    ...(worldId === "underwood" ? { "src/range/woods-layout.ts": hash("../../src/range/woods-layout.ts") } : {}),
   },
   world: {
     id: world.id, g: world.g, muRoad: world.muRoad, muOff: world.muOff, halfWidth: world.halfWidth,
@@ -165,7 +217,8 @@ const out = {
   spawn: spawnCars(world).map((c) => ({ id: c.id, x: c.x, z: c.z, yaw: c.yaw, h: c.h, pitch: c.pitch, roll: c.roll })),
   props,
   check: { heights, plant: plantRuns },
+  ...(woods ? { woods } : {}),
 };
 mkdirSync(new URL("../../gpu_jobs/mars-three/mars/", import.meta.url), { recursive: true });
-writeFileSync(new URL("../../gpu_jobs/mars-three/mars/hellas.json", import.meta.url), JSON.stringify(out) + "\n");
+writeFileSync(new URL(`../../gpu_jobs/mars-three/mars/${worldId}.json`, import.meta.url), JSON.stringify(out) + "\n");
 console.log(`samples ${world.samples.length}, hazards ${world.hazards.length}, props ${props.length}, length ${world.length.toFixed(1)}`);

@@ -8,8 +8,9 @@
  *    berms, puddle basins); puddles flood further in the physics mud zones (ground 1), the physics fords (ground 2)
  *    get a river-stone bed and a water film;
  *  - a stream that crosses the road exactly at the two physics fords and is visual-only everywhere off the road;
- *  - conifer impostors (Poly Haven fir_sapling_medium baked to 4-view cards) in three layers (tall trunk + crown,
- *    young firs, saplings), bark trunks, ferns / shrubs, fallen logs, stumps, dead branches, mossy rocks;
+ *  - 3D conifer crowns (woods-crown.ts: whorls of crossed fir-spray cards, coloured from the Poly Haven
+ *    fir_sapling_medium scan) in three layers (tall trunk + crown, young firs, saplings), bark trunks, ferns / shrubs,
+ *    fallen logs, stumps, dead branches, mossy rocks (placement: woods-layout.ts, shared with the Python port);
  *  - the Niederwihl Forest HDRI as dome (far tree line, hazed to the fog colour) and as the image-based light probe,
  *    overcast sun, forest fog.
  * Visual-only solids (logs, stumps, rocks, trees) sit past halfWidth + 1.6 m, beyond the physics wall (1.4 m), so
@@ -19,6 +20,8 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { heightAt, projectGeom, type World } from "./worlds";
+import { fordWaters, layoutModels, layoutPebbles, layoutPlants, layoutTrees, spots, streamGap, traceStreams, vnoise, type FordWater, type LayoutPlace, type StreamPoint } from "./woods-layout";
+import { CROWNS, crownGeometry, crownMaterial } from "./woods-crown";
 
 export type WoodsLook = "default" | "woods_v2";
 export const WOODS_LOOK_DEFAULT: WoodsLook = "default";
@@ -46,40 +49,6 @@ export const WOODS_V2 = {
   track: { width: 12, length: 24 },
 };
 
-function mulberry32(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-// value noise, identical in JS and GLSL (patch masks drive both the shader and the prop placement)
-function hash2(x: number, y: number) {
-  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-  return s - Math.floor(s);
-}
-function vnoise(x: number, y: number) {
-  const ix = Math.floor(x);
-  const iy = Math.floor(y);
-  const fx = x - ix;
-  const fy = y - iy;
-  const ux = fx * fx * (3 - 2 * fx);
-  const uy = fy * fy * (3 - 2 * fy);
-  const a = hash2(ix, iy);
-  const b = hash2(ix + 1, iy);
-  const c = hash2(ix, iy + 1);
-  const d = hash2(ix + 1, iy + 1);
-  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
-}
-/** Stony-patch mask on the forest floor (0..1), same formula as GLSL stoneMask(). */
-function stoneMask(x: number, z: number) {
-  const n = vnoise(x * 0.045 + 17.0, z * 0.045 - 5.0) * 0.75 + vnoise(x * 0.19, z * 0.19) * 0.25;
-  return Math.min(1, Math.max(0, (n - 0.66) / 0.08));
-}
 const GLSL_NOISE = `
   float wHash(vec2 p) { return fract(sin(p.x * 127.1 + p.y * 311.7) * 43758.5453); }
   float wNoise(vec2 p) {
@@ -125,7 +94,7 @@ type Place = { x: number; y: number; z: number; s: number; ry: number; flat?: nu
 export class WoodsV2 {
   private readonly v: any;
   private readonly world: World;
-  private stream: { x: number; z: number; hw: number; ford: boolean }[][] = [];
+  private stream: StreamPoint[][] = [];
   private envDone = false;
   private envP: Promise<void> = Promise.resolve();
   private skyDone = false;
@@ -133,6 +102,8 @@ export class WoodsV2 {
   private modelsDone = false;
   private plantsDone = false;
   private gone = false;
+  private riverTime = { value: 0 };
+  private riverMat: THREE.MeshStandardMaterial | null = null;
 
   constructor(view: any, world: World) {
     this.v = view;
@@ -430,57 +401,12 @@ export class WoodsV2 {
   /** Stream centrelines: one per physics ford (ground 2 span), crossing the road at the ford centre, meandering out
    * ~80 m each side and stopping before it would come near any other part of the road. */
   private traceStreams() {
-    const w = this.world;
-    const n = w.samples.length;
-    const spans: [number, number][] = [];
-    let start = -1;
-    for (let i = 0; i < n; i++) {
-      const wet = w.samples[i]!.ground === 2;
-      if (wet && start < 0) start = i;
-      if (!wet && start >= 0) {
-        spans.push([start, i - 1]);
-        start = -1;
-      }
-    }
-    if (start >= 0) spans.push([start, n - 1]);
-    const rng = mulberry32(71);
-    for (const [a, b] of spans) {
-      const mid = w.samples[Math.round((a + b) / 2)]!;
-      const half = ((b - a + 1) * 2) / 2; // span length / 2 in m (2 m samples)
-      const pts: { x: number; z: number; hw: number; ford: boolean }[] = [];
-      for (const side of [-1, 1]) {
-        const branch: typeof pts = [];
-        const p1 = rng() * 6;
-        const p2 = rng() * 6;
-        const skew = (rng() - 0.5) * 0.6;
-        for (let t = 0; t <= 85; t += 1.5) {
-          const along = skew * t + (t > 8 ? 7 * Math.sin(t / 16 + p1) + 3 * Math.sin(t / 6.5 + p2) : 0) * Math.min(1, (t - 8) / 12);
-          const lat = side * t;
-          const x = mid.x + mid.lx * lat + mid.tx * along;
-          const z = mid.z + mid.lz * lat + mid.tz * along;
-          const q = projectGeom(w, x, z);
-          const far = Math.abs(q.s - mid.s) > half + 25 && Math.abs(q.s - mid.s) < w.length - half - 25;
-          if (t > w.halfWidth + 4 && far && q.dist < w.halfWidth + 9) break; // approaching another stretch of road
-          const onRoad = q.dist < w.halfWidth + 1.2 && !far;
-          const hw = onRoad ? Math.min(half * 0.75, 6) : 1.1 + 0.9 * vnoise(t * 0.08 + p1, side) + (t < 14 ? (14 - t) * 0.25 : 0);
-          branch.push({ x, z, hw, ford: onRoad });
-        }
-        if (side < 0) pts.push(...branch.reverse());
-        else pts.push(...branch.slice(1));
-      }
-      this.stream.push(pts);
-    }
+    this.stream = traceStreams(this.world);
   }
 
   /** distance from (x, z) to the nearest stream centreline minus its half-width (negative = in the water) */
   private streamGap(x: number, z: number) {
-    let best = Infinity;
-    for (const line of this.stream)
-      for (const p of line) {
-        const d = Math.hypot(x - p.x, z - p.z) - p.hw;
-        if (d < best) best = d;
-      }
-    return best;
+    return streamGap(this.stream, x, z);
   }
 
   private groundY(x: number, z: number) {
@@ -509,188 +435,293 @@ export class WoodsV2 {
     return y(i + 1, j + 1) + (y(i, j + 1) - y(i + 1, j + 1)) * (1 - u) + (y(i + 1, j) - y(i + 1, j + 1)) * (1 - vv);
   }
 
+  /** Animated-water clock: view.ts sync() passes the race time (visual only). */
+  tick(time: number) {
+    this.riverTime.value = time;
+    const env = this.v.scene.environment;
+    if (env && this.riverMat && this.riverMat.envMap !== env) {
+      this.riverMat.envMap = env;
+      this.riverMat.needsUpdate = true;
+    }
+  }
+
+  /**
+   * River water: flat-shaded geometry, every look in the fragment shader. Per vertex aRiver = (flow direction x, z,
+   * depth m) and aMask (0..1 coverage). Ripples are value noise advected along the flow by the race time; alpha rises
+   * with depth and with Fresnel, so grazing views mirror the sky / trees (PMREM env, roughness 0.04) and steep views
+   * show the stream bed through the water; foam streaks where it runs shallow.
+   */
+  private riverMaterial() {
+    const m = new THREE.MeshStandardMaterial({
+      color: 0xffffff, roughness: 0.04, metalness: 0, transparent: true, depthWrite: false, envMapIntensity: 0.75,
+      polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+    });
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uTime = this.riverTime;
+      sh.uniforms.uFogRefl = { value: new THREE.Color().setRGB(WOODS_V2.fog[0], WOODS_V2.fog[1], WOODS_V2.fog[2], THREE.LinearSRGBColorSpace) };
+      sh.vertexShader = sh.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute vec3 aRiver;\nattribute float aMask;\nvarying vec3 vRiver;\nvarying float vMask;\nvarying vec3 vRPos;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRiver = aRiver; vMask = aMask; vRPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", `#include <common>
+uniform float uTime;
+uniform vec3 uFogRefl;
+varying vec3 vRiver;
+varying float vMask;
+varying vec3 vRPos;
+float rvh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float rvn(vec2 p) {
+  vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(rvh(i), rvh(i + vec2(1.0, 0.0)), u.x), mix(rvh(i + vec2(0.0, 1.0)), rvh(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+// q = (along the flow, across it): crests lie across the flow and drift downstream, small ones faster
+float rvRip(vec2 q) {
+  return rvn(vec2(q.x * 2.2 - uTime * 1.6, q.y * 0.7)) * 0.5 + rvn(vec2(q.x * 5.5 - uTime * 2.7, q.y * 1.6 + 3.7)) * 0.32
+       + rvn(vec2(q.x * 12.0 - uTime * 4.2, q.y * 4.0 - 1.3)) * 0.18;
+}`)
+        .replace("#include <color_fragment>", `#include <color_fragment>
+  float rDep = vRiver.z;
+  float rFres = 0.0;
+  diffuseColor.rgb = mix(vec3(0.09, 0.1, 0.07), vec3(0.018, 0.028, 0.024), smoothstep(0.0, 0.25, rDep));`)
+        .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+  // the mirrored forest is seen through the same haze as the forest itself: the env probe is un-hazed, so grazing
+  // reflections are pulled towards the fog colour
+  totalEmissiveRadiance += uFogRefl * rFres * 0.2;`)
+        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+  {
+    vec2 fd = normalize(vRiver.xy + vec2(1e-5, 0.0));
+    vec2 fpp = vec2(-fd.y, fd.x);
+    vec2 q = vec2(dot(vRPos.xz, fd), dot(vRPos.xz, fpp));
+    float e = 0.05;
+    float h0 = rvRip(q);
+    vec2 g = vec2(rvRip(q + vec2(e, 0.0)) - h0, rvRip(q + vec2(0.0, e)) - h0) / e * 0.03;
+    vec2 gw = fd * g.x + fpp * g.y;
+    normal = normalize((viewMatrix * vec4(normalize(vec3(-gw.x, 1.0, -gw.y)), 0.0)).xyz);
+    float fres = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 5.0);
+    rFres = fres;
+    float body = 0.55 + 0.37 * smoothstep(0.02, 0.2, rDep);
+    // thin foam lines drawn out along the flow where it runs over the shallow lip
+    float foam = smoothstep(0.82, 0.95, rvn(vec2(q.x * 0.3 - uTime * 0.9, q.y * 5.0))) * (1.0 - smoothstep(0.03, 0.09, rDep));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.42, 0.39), foam * 0.4);
+    diffuseColor.a = vMask * clamp(max(mix(body, 1.0, fres), foam * 0.5), 0.0, 1.0);
+  }`);
+    };
+    return m;
+  }
+
   private addStreams() {
     const v = this.v;
-    const bedMat = new THREE.MeshStandardMaterial({ color: 0x8a8070, roughness: 0.55, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    const waterMat = new THREE.MeshStandardMaterial({
-      color: 0x5a5440, roughness: 0.05, metalness: 0.0, transparent: true, opacity: 0.62, depthWrite: false,
-      polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, envMapIntensity: 1.2,
+    const w = this.world;
+    const bedMat = new THREE.MeshStandardMaterial({ color: 0x5e564a, roughness: 0.42, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    // wet banks: dark soaked soil fading out 0.8 hw past the water's edge (vertex alpha)
+    // (Lambert: a glossy GGX sheet catches the low backlight at grazing angles and reads as a pale path)
+    const bankMat = new THREE.MeshLambertMaterial({
+      color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
     });
-    void Promise.all([v.tex(`${A}/ground/bed_diff.jpg`, true), v.tex(`${A}/ground/bed_nor.jpg`, false), v.tex(`${A}/ground/mud_nor.jpg`, false)]).then(([d, n, wn]) => {
+    const waterMat = this.riverMaterial();
+    this.riverMat = waterMat;
+    void Promise.all([v.tex(`${A}/ground/bed_diff.jpg`, true), v.tex(`${A}/ground/bed_nor.jpg`, false)]).then(([d, n]) => {
       bedMat.map = d;
       bedMat.normalMap = n;
       bedMat.needsUpdate = true;
-      waterMat.normalMap = wn;
-      waterMat.normalScale.set(0.12, 0.12);
-      waterMat.needsUpdate = true;
     });
-    for (const line of this.stream) {
-      for (const [mat, widen, lift, name] of [[bedMat, 1.0, 0.035, "woods-streambed"], [waterMat, 0.78, 0.07, "woods-water"]] as const) {
+    const fords = fordWaters(w, this.stream, (x, z) => heightAt(w, x, z));
+    this.stream.forEach((line, li) => {
+      const ford = fords[li];
+      // stream frame at each point: tangent, distance along, lateral offset from the ford (|lat| = t of traceStreams)
+      const tan: [number, number][] = [];
+      const lat: number[] = [];
+      let along = 0;
+      const alongs: number[] = [];
+      for (let i = 0; i < line.length; i++) {
+        const p = line[i]!;
+        const a = line[Math.max(0, i - 1)]!;
+        const b = line[Math.min(line.length - 1, i + 1)]!;
+        const m = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        tan.push([(b.x - a.x) / m, (b.z - a.z) / m]);
+        if (i > 0) along += Math.hypot(p.x - line[i - 1]!.x, p.z - line[i - 1]!.z);
+        alongs.push(along);
+        lat.push(ford ? (p.x - ford.x) * ford.lx + (p.z - ford.z) * ford.lz : 1e9);
+      }
+      const flow = ford?.flow ?? 1;
+      const ribbon = (name: string, mat: THREE.Material, ks: number[], lift: number, keep: (i: number) => boolean,
+        extra?: (geo: THREE.BufferGeometry, rows: number[]) => void) => {
         const pos: number[] = [];
         const uv: number[] = [];
         const idx: number[] = [];
-        let along = 0;
+        const rows: number[] = [];
+        const nk = ks.length;
         for (let i = 0; i < line.length; i++) {
+          if (!keep(i) && !keep(i - 1)) continue;
           const p = line[i]!;
-          const a = line[Math.max(0, i - 1)]!;
-          const b = line[Math.min(line.length - 1, i + 1)]!;
-          let tx = b.x - a.x;
-          let tz = b.z - a.z;
-          const m = Math.hypot(tx, tz) || 1;
-          tx /= m;
-          tz /= m;
-          if (i > 0) along += Math.hypot(p.x - line[i - 1]!.x, p.z - line[i - 1]!.z);
-          const hw = p.hw * widen;
-          for (const k of [-1, -0.5, 0, 0.5, 1]) {
-            const x = p.x - tz * hw * k;
-            const z = p.z + tx * hw * k;
+          const [tx, tz] = tan[i]!;
+          for (const k of ks) {
+            const x = p.x - tz * p.hw * k;
+            const z = p.z + tx * p.hw * k;
             pos.push(x, this.groundY(x, z) + lift, z);
-            uv.push((k * hw) / 2.9, along / 2.9);
+            uv.push((k * p.hw) / 2.9, alongs[i]! / 2.9);
+          }
+          rows.push(i);
+        }
+        for (let r = 0; r < rows.length - 1; r++) {
+          if (rows[r + 1] !== rows[r]! + 1 || !keep(rows[r]!)) continue;
+          for (let k = 0; k < nk - 1; k++) {
+            const a = r * nk + k;
+            idx.push(a, a + 1, a + nk, a + 1, a + nk + 1, a + nk); // counter-clockwise seen from above
           }
         }
-        for (let i = 0; i < line.length - 1; i++)
-          for (let k = 0; k < 4; k++) {
-            const a = i * 5 + k;
-            idx.push(a, a + 1, a + 5, a + 1, a + 6, a + 5); // counter-clockwise seen from above
-          }
+        if (!idx.length) return;
         const geo = new THREE.BufferGeometry();
         geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
         geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
         geo.setIndex(idx);
         geo.computeVertexNormals();
+        extra?.(geo, rows);
         const mesh = new THREE.Mesh(geo, mat);
-        mesh.receiveShadow = true;
+        mesh.receiveShadow = mat !== this.riverMat; // water: reflections, not shadow-map stair steps
         mesh.name = name;
         v.stage.add(mesh);
-      }
+        return mesh;
+      };
+      const all = () => true;
+      // banks under everything (k in hw units), alpha: 0 at the outer edge, soaked at the waterline
+      const bankK = [-1.8, -1.3, -0.9, 0, 0.9, 1.3, 1.8];
+      const bankA = [0, 0.75, 0.85, 0.85, 0.85, 0.75, 0];
+      ribbon("woods-streambank", bankMat, bankK, 0.025, all, (geo, rows) => {
+        const col: number[] = [];
+        for (let r = 0; r < rows.length; r++) for (const a of bankA) col.push(0.05, 0.04, 0.03, a);
+        geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 4));
+      });
+      ribbon("woods-streambed", bedMat, [-1, -0.5, 0, 0.5, 1], 0.035, all);
+      // running water off the road (the ford grid below covers |lat| <= ford.lat)
+      const off = (i: number) => i >= 0 && i < line.length && Math.abs(lat[i]!) >= (ford ? ford.lat - 0.5 : 0);
+      const wk = [-0.85, -0.64, -0.42, 0, 0.42, 0.64, 0.85];
+      ribbon("woods-water", waterMat, wk, 0.06, off, (geo, rows) => {
+        const rv: number[] = [];
+        const mk: number[] = [];
+        for (const i of rows) {
+          const [tx, tz] = tan[i]!;
+          const dir = Math.sign(lat[i + 1 < line.length ? i + 1 : i]! - lat[i - 1 >= 0 ? i - 1 : i]!) || 1;
+          for (const k of wk) {
+            const kk = Math.abs(k) / 0.85;
+            rv.push(tx * dir * flow, tz * dir * flow, 0.03 + 0.17 * (1 - kk * kk));
+            mk.push(1 - THREE.MathUtils.smoothstep(kk, 0.55, 1.0));
+          }
+        }
+        geo.setAttribute("aRiver", new THREE.Float32BufferAttribute(rv, 3));
+        geo.setAttribute("aMask", new THREE.Float32BufferAttribute(mk, 1));
+      });
+      if (ford) this.addFordWater(ford, line, waterMat);
+    });
+    // wet stones on the banks and in the shallows
+    const pebbles = layoutPebbles(w, this.stream);
+    const geo = new THREE.IcosahedronGeometry(0.5, 1);
+    const p = geo.getAttribute("position") as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) {
+      const f = 0.82 + 0.3 * vnoise(p.getX(i) * 4.1 + 3, p.getZ(i) * 4.1 + p.getY(i) * 2.3);
+      p.setXYZ(i, p.getX(i) * f, Math.max(p.getY(i), -0.2) * f, p.getZ(i) * f);
     }
+    geo.computeVertexNormals();
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x6d675d, roughness: 0.38, metalness: 0 });
+    void v.tex(`${A}/ground/bed_diff.jpg`, true).then((d: THREE.Texture) => {
+      stoneMat.map = d;
+      stoneMat.needsUpdate = true;
+    });
+    this.instanced("woods-pebbles", geo, stoneMat, pebbles.map((q) => this.place(q)));
+  }
+
+  /**
+   * Water filling the physics ford: a grid in the road frame at the ford (along -> a0..a1, across +-lat). Flat at the
+   * still-water level over the dip, a thin running sheet (ground + 6 cm) where the stream crosses the higher road edge.
+   * Coverage = stream ribbon (0.85 hw) or dip (ground below the level), faded at |lat| -> lat.
+   */
+  private addFordWater(f: FordWater, line: StreamPoint[], mat: THREE.Material) {
+    const step = 0.5;
+    const na = Math.round((f.a1 - f.a0) / step) + 1;
+    const nl = Math.round((2 * f.lat) / step) + 1;
+    const pos: number[] = [];
+    const rv: number[] = [];
+    const mk: number[] = [];
+    const idx: number[] = [];
+    for (let i = 0; i < na; i++)
+      for (let j = 0; j < nl; j++) {
+        const a = f.a0 + i * step;
+        const l = -f.lat + j * step;
+        const x = f.x + f.tx * a + f.lx * l;
+        const z = f.z + f.tz * a + f.lz * l;
+        const g = this.groundY(x, z);
+        let k = Infinity;
+        for (const p of line) k = Math.min(k, Math.hypot(x - p.x, z - p.z) / (0.85 * p.hw));
+        const rib = 1 - THREE.MathUtils.smoothstep(k, 0.55, 1.0);
+        const dip = THREE.MathUtils.smoothstep(f.level - g, 0.0, 0.04);
+        const y = rib > 0 ? Math.max(f.level, g + 0.06) : f.level;
+        pos.push(x, y, z);
+        rv.push(f.lx * f.flow, f.lz * f.flow, Math.max(f.level - g, 0.04));
+        const ends = THREE.MathUtils.smoothstep(a - f.a0, 0, 2.5) * THREE.MathUtils.smoothstep(f.a1 - a, 0, 2.5);
+        mk.push(Math.max(rib, dip * ends) * (1 - THREE.MathUtils.smoothstep(Math.abs(l), f.lat - 1, f.lat)));
+      }
+    for (let i = 0; i < na - 1; i++)
+      for (let j = 0; j < nl - 1; j++) {
+        const a = i * nl + j;
+        if (mk[a]! + mk[a + 1]! + mk[a + nl]! + mk[a + nl + 1]! <= 0) continue;
+        idx.push(a, a + nl, a + 1, a + 1, a + nl, a + nl + 1);
+      }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("aRiver", new THREE.Float32BufferAttribute(rv, 3));
+    geo.setAttribute("aMask", new THREE.Float32BufferAttribute(mk, 1));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const n = geo.getAttribute("normal") as THREE.BufferAttribute;
+    for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.name = "woods-fordwater";
+    this.v.stage.add(mesh);
   }
 
   // ---------------------------------------------------------------------------------------------------------- trees
   /** Positions off the road (past the physics wall), out of the stream, Poisson-ish via a 2 m occupancy grid. */
   private spots(seed: number, count: number, latMin: number, latMax: number, minGap: number, taken: Map<number, number[]>) {
-    const w = this.world;
-    const rng = mulberry32(seed);
-    const out: { x: number; z: number; r: number }[] = [];
-    const key = (x: number, z: number) => Math.floor(x / 4) * 65536 + Math.floor(z / 4);
-    const free = (x: number, z: number, gap: number) => {
-      for (let a = -1; a <= 1; a++)
-        for (let b = -1; b <= 1; b++) {
-          const arr = taken.get(key(x + a * 4, z + b * 4));
-          if (!arr) continue;
-          for (let i = 0; i < arr.length; i += 3) if (Math.hypot(arr[i]! - x, arr[i + 1]! - z) < Math.max(gap, arr[i + 2]!)) return false;
-        }
-      return true;
-    };
-    for (let g = 0; g < count * 8 && out.length < count; g++) {
-      const s = w.samples[Math.floor(rng() * w.samples.length)]!;
-      const side = rng() < 0.5 ? -1 : 1;
-      const u = rng();
-      const lat = side * (w.halfWidth + latMin + (latMax - latMin) * u * u * 0.6 + (latMax - latMin) * u * 0.4);
-      const x = s.x + s.lx * lat + s.tx * (rng() - 0.5) * 2;
-      const z = s.z + s.lz * lat + s.tz * (rng() - 0.5) * 2;
-      if (projectGeom(w, x, z).dist < w.halfWidth + latMin) continue;
-      if (this.streamGap(x, z) < 1.2) continue;
-      if (!free(x, z, minGap)) continue;
-      const k = key(x, z);
-      const arr = taken.get(k);
-      if (arr) arr.push(x, z, minGap);
-      else taken.set(k, [x, z, minGap]);
-      out.push({ x, z, r: rng() });
-    }
-    return out;
+    return spots(this.world, this.stream, seed, count, latMin, latMax, minGap, taken);
   }
 
-  private impostorGeo(variant: number, meta: { halfH: number; halfW: number; minY: number }) {
-    // 4 vertical cards at 0/45/90/135 deg, each textured with the view baked from that azimuth; base at y = 0, unit
-    // = metres of the source model (scaled per instance)
-    const pos: number[] = [];
-    const uv: number[] = [];
-    const nrm: number[] = [];
-    const idx: number[] = [];
-    const H = meta.halfH * 2;
-    const hw = meta.halfW;
-    const eps = 0.5 / 2048;
-    for (let k = 0; k < 4; k++) {
-      const az = (k * Math.PI) / 4;
-      const rx = Math.cos(az);
-      const rz = -Math.sin(az);
-      const u0 = k * 0.25 + eps;
-      const u1 = (k + 1) * 0.25 - eps;
-      const v0 = 1 - (variant + 1) * 0.5 + eps;
-      const v1 = 1 - variant * 0.5 - eps;
-      const b = pos.length / 3;
-      for (const [sx, sy, uu, vv] of [[-1, 0, u0, v0], [1, 0, u1, v0], [1, 1, u1, v1], [-1, 1, u0, v1]]) {
-        pos.push(rx * hw * sx, sy * H + meta.minY, rz * hw * sx);
-        uv.push(uu, vv);
-        nrm.push(Math.sin(az), 0, Math.cos(az));
-      }
-      idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-    g.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
-    g.setIndex(idx);
-    return g;
-  }
-
+  /**
+   * The conifer stand (woods-layout.ts layoutTrees): tall firs = bark trunk + 3D crown on the upper part, young firs and
+   * saplings = 3D crown down to the ground (thin stem inside). Crowns are woods-crown.ts meshes, scaled uniformly by the
+   * crown height and tinted per tree; the old flat impostor cards (trees/fir_{diff,alpha,nor}.jpg) are no longer drawn.
+   */
   private addTrees() {
     const v = this.v;
     const w = this.world;
-    const metas = [
-      { halfH: 6.2948, halfW: 3.1474, minY: -0.0882, height: 8.826 },
-      { halfH: 5.047, halfW: 2.5235, minY: -0.118, height: 7.795 },
-    ];
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0, alphaTest: 0.45, side: THREE.DoubleSide });
-    const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: 0.45, side: THREE.DoubleSide });
-    void Promise.all([v.tex(`${A}/trees/fir_diff.jpg`, true), v.tex(`${A}/trees/fir_alpha.jpg`, false), v.tex(`${A}/trees/fir_nor.jpg`, false)]).then(([d, a, n]) => {
-      for (const t of [d, a, n]) {
+    const foliage = crownMaterial();
+    const stem = new THREE.MeshStandardMaterial({ color: 0x6b5a48, roughness: 0.95 });
+    const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: 0.42, side: THREE.DoubleSide });
+    void Promise.all([v.tex(`${A}/trees/fir_branch_diff.jpg`, true), v.tex(`${A}/trees/fir_branch_alpha.jpg`, false)]).then(([d, a]) => {
+      for (const t of [d, a]) {
         t.wrapS = THREE.ClampToEdgeWrapping;
         t.wrapT = THREE.ClampToEdgeWrapping;
+        t.anisotropy = 4;
       }
-      mat.map = d;
-      mat.alphaMap = a;
-      mat.normalMap = n;
-      mat.needsUpdate = true;
+      foliage.map = d;
+      foliage.alphaMap = a;
+      foliage.needsUpdate = true;
       depth.alphaMap = a;
       depth.needsUpdate = true;
     });
-    const taken = new Map<number, number[]>();
-    // tall stand: bare bark trunk 15-27 m with a crown on the upper half
-    const tall = this.spots(101, 2600, 2.6, 60, 3.4, taken);
-    // young firs and saplings filling in between, denser near the road edge
-    const young = this.spots(202, 2400, 2.2, 45, 2.6, taken);
-    const sap = this.spots(303, 900, 1.8, 14, 1.6, taken);
-    const geos = metas.map((m, i) => this.impostorGeo(i, m));
-    const lists: Place[][] = [[], []];
-    const trunks: { x: number; y: number; z: number; h: number; r: number; ry: number }[] = [];
-    const rng = mulberry32(404);
-    const tint = (k: number) => {
-      const c = new THREE.Color().setRGB(0.78 + 0.3 * k, 0.8 + 0.28 * k, 0.72 + 0.26 * rng(), THREE.SRGBColorSpace);
-      return c.getHex();
-    };
-    for (const t of tall) {
-      const vi = t.r < 0.55 ? 0 : 1;
-      const H = 15 + rng() * 12;
+    const trees = layoutTrees(w, this.stream);
+    const geos = CROWNS.map((_, i) => crownGeometry(i));
+    for (const g of geos) v.keepGeo.add(g);
+    const lists: Place[][] = CROWNS.map(() => []);
+    const trunks: { x: number; y: number; z: number; h: number; r: number; ry: number; tiltX: number; tiltZ: number }[] = [];
+    for (const t of trees) {
       const y = this.groundY(t.x, t.z);
-      trunks.push({ x: t.x, y, z: t.z, h: H * 0.8, r: 0.17 + rng() * 0.2, ry: rng() * 6 });
-      const crownH = H * (0.42 + rng() * 0.12);
-      const s = crownH / metas[vi]!.height;
-      lists[vi]!.push({ x: t.x, y: y + H - crownH, z: t.z, s, ry: rng() * 6.28, tint: tint(rng()) });
-    }
-    for (const t of young) {
-      const vi = t.r < 0.5 ? 0 : 1;
-      const H = 4 + rng() * 8;
-      lists[vi]!.push({ x: t.x, y: this.groundY(t.x, t.z) - 0.1, z: t.z, s: H / metas[vi]!.height, ry: rng() * 6.28, tint: tint(rng()) });
-    }
-    for (const t of sap) {
-      const vi = t.r < 0.5 ? 0 : 1;
-      const H = 1.2 + rng() * 2.6;
-      lists[vi]!.push({ x: t.x, y: this.groundY(t.x, t.z) - 0.05, z: t.z, s: H / metas[vi]!.height, ry: rng() * 6.28, tint: tint(rng()) });
+      const tint = new THREE.Color().setRGB(t.tint[0], t.tint[1], t.tint[2], THREE.SRGBColorSpace).getHex();
+      lists[t.variant]!.push({ x: t.x, y: y + t.crownY, z: t.z, s: t.crownH, ry: t.ry, tint });
+      if (t.trunk) trunks.push({ x: t.x, y, z: t.z, ...t.trunk });
     }
     lists.forEach((places, i) => {
-      const mesh = this.instanced(`woods-fir-${i}`, geos[i]!, mat, places);
+      const mesh = this.instanced(`woods-fir-${i}`, geos[i]!, [foliage, stem], places);
       if (mesh) mesh.customDepthMaterial = depth;
     });
     // trunks
@@ -703,6 +734,8 @@ export class WoodsV2 {
       bark.map = d;
       bark.normalMap = n;
       bark.needsUpdate = true;
+      stem.map = d;
+      stem.needsUpdate = true;
     });
     const tm = new THREE.InstancedMesh(trunkGeo, bark, trunks.length);
     tm.castShadow = true;
@@ -710,7 +743,7 @@ export class WoodsV2 {
     const dummy = new THREE.Object3D();
     trunks.forEach((t, i) => {
       dummy.position.set(t.x, t.y - 0.2, t.z);
-      dummy.rotation.set((rng() - 0.5) * 0.04, t.ry, (rng() - 0.5) * 0.04);
+      dummy.rotation.set(t.tiltX, t.ry, t.tiltZ);
       dummy.scale.set(t.r, t.h, t.r);
       dummy.updateMatrix();
       tm.setMatrixAt(i, dummy.matrix);
@@ -721,7 +754,7 @@ export class WoodsV2 {
     v.keepGeo.add(trunkGeo);
   }
 
-  private instanced(name: string, geo: THREE.BufferGeometry, mat: THREE.Material, places: Place[]) {
+  private instanced(name: string, geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], places: Place[]) {
     if (!places.length) return null;
     const mesh = new THREE.InstancedMesh(geo, mat, places.length);
     mesh.name = name;
@@ -785,69 +818,27 @@ export class WoodsV2 {
 
   private placeModels(lib: Map<string, { geo: THREE.BufferGeometry; mat: THREE.Material; size: THREE.Vector3 }[]>) {
     const w = this.world;
-    const rng = mulberry32(505);
-    const taken = new Map<number, number[]>();
-    const put = (name: string, part: number, places: Place[]) => {
-      const p = lib.get(name)?.[part];
-      if (p) this.instanced(`woods-${name}-${part}`, p.geo, p.mat, places);
-    };
-    // the two physics logs (hazard kind "log": radius r, half-length span, long axis = yaw), same footprint as the
-    // default look's cylinders, drawn with the scanned trunk
     const logA = lib.get("dead_tree_trunk")?.[0];
-    if (logA) {
-      const phys: Place[] = [];
-      for (const h of w.hazards) {
-        if (h.kind !== "log") continue;
-        const len = (h.span ?? 1.2) * 2;
-        phys.push({ x: h.x, y: heightAt(w, h.x, h.z) - 0.04, z: h.z, s: 1, wide: len / logA.size.x, flat: (h.radius * 2.1) / logA.size.y, deep: (h.radius * 2.1) / logA.size.z, ry: h.yaw ?? 0 });
-      }
-      put("dead_tree_trunk", 0, phys);
+    const layout = layoutModels(w, this.stream, (x, z) => heightAt(w, x, z), {
+      logA: logA ? { x: logA.size.x, y: logA.size.y, z: logA.size.z } : null,
+      rockParts: (lib.get("rock_moss_set_01") ?? []).map((p) => ({ y: p.size.y })),
+      branchParts: (lib.get("dry_branches_medium_01") ?? []).length,
+    });
+    for (const [key, parts] of Object.entries(layout)) {
+      // the two physics logs are drawn with the scanned trunk (same footprint as the default look's cylinders)
+      const name = key === "dead_tree_trunk_phys" ? "dead_tree_trunk" : key;
+      parts.forEach((places, part) => {
+        const p = lib.get(name)?.[part];
+        if (p && places) this.instanced(`woods-${name}-${part}`, p.geo, p.mat, places.map((q) => this.place(q, key.startsWith("dead_tree_trunk") && !q.exact ? 0xf0f0f0 : undefined)));
+      });
     }
-    // fallen logs along the verge, mostly parallel to the road, some angled into the stand
-    for (const [name, count, scale] of [["dead_tree_trunk", 70, [1.0, 1.9]], ["dead_tree_trunk_02", 45, [0.9, 1.6]]] as const) {
-      const places: Place[] = [];
-      for (const s of this.spots(name.length * 31 + 7, count, 1.9, 16, 3.5, taken)) {
-        const q = projectGeom(w, s.x, s.z);
-        const yaw = Math.atan2(q.tz, q.tx);
-        const ang = rng() < 0.6 ? (rng() - 0.5) * 0.5 : (rng() - 0.5) * 2.6;
-        const k = scale[0] + rng() * (scale[1] - scale[0]);
-        places.push({ x: s.x, y: this.groundY(s.x, s.z) - 0.06 * k, z: s.z, s: k, ry: -yaw + ang + (rng() < 0.5 ? Math.PI : 0), tint: 0xf0f0f0 });
-      }
-      put(name, 0, places);
-    }
-    // stumps
-    {
-      const places: Place[] = [];
-      for (const s of this.spots(606, 60, 2.0, 22, 3, taken)) places.push({ x: s.x, y: this.groundY(s.x, s.z) - 0.05, z: s.z, s: 0.7 + rng() * 0.6, ry: rng() * 6.28 });
-      put("tree_stump_01", 0, places);
-    }
-    // mossy rocks: clusters on the stony floor patches (same mask as the shader) plus some along the stream banks
-    const rocks = lib.get("rock_moss_set_01") ?? [];
-    if (rocks.length) {
-      const per: Place[][] = rocks.map(() => []);
-      const cand = this.spots(707, 900, 1.7, 30, 1.2, taken);
-      let n = 0;
-      for (const s of cand) {
-        const stony = stoneMask(s.x, s.z);
-        const bank = this.streamGap(s.x, s.z) < 2.5;
-        if (stony < 0.3 && !bank && rng() > 0.06) continue;
-        const k = rng() < 0.15 ? 0.45 + rng() * 0.5 : 0.12 + rng() * 0.25;
-        const i = Math.floor(rng() * rocks.length);
-        per[i]!.push({ x: s.x, y: this.groundY(s.x, s.z) - rocks[i]!.size.y * k * 0.3, z: s.z, s: k, ry: rng() * 6.28, flat: 0.8 + rng() * 0.4 });
-        n++;
-      }
-      per.forEach((pl, i) => put("rock_moss_set_01", i, pl));
-    }
-    // dead branches on the verge (flat, < 0.35 m tall), never on the drivable track
-    const br = lib.get("dry_branches_medium_01") ?? [];
-    if (br.length) {
-      const per: Place[][] = br.map(() => []);
-      for (const s of this.spots(808, 260, 1.0, 12, 1.0, taken)) {
-        const i = Math.floor(rng() * br.length);
-        per[i]!.push({ x: s.x, y: this.groundY(s.x, s.z) - 0.03, z: s.z, s: 0.9 + rng() * 1.2, ry: rng() * 6.28 });
-      }
-      per.forEach((pl, i) => put("dry_branches_medium_01", i, pl));
-    }
+  }
+
+  /** woods-layout place -> instance: `exact` places carry their absolute height in yOff, others sit on groundY. */
+  private place(q: LayoutPlace, tint?: number): Place {
+    const y = q.exact ? q.yOff : this.groundY(q.x, q.z) + q.yOff;
+    const t = q.tint ? new THREE.Color().setRGB(q.tint[0], q.tint[1], q.tint[2]).getHex() : tint;
+    return { x: q.x, y, z: q.z, s: q.s, ry: q.ry, wide: q.wide, flat: q.flat, deep: q.deep, tint: t };
   }
 
   // --------------------------------------------------------------------------------------------- ferns and shrubs
@@ -861,29 +852,15 @@ export class WoodsV2 {
       if (o.name.startsWith("woods-plant")) drop.push(o);
     });
     for (const o of drop) o.parent?.remove(o);
-    const rng = mulberry32(909);
-    const taken = new Map<number, number[]>();
-    // the physics bushes (hazard kind "bush") exactly as the default look draws them
     const bushGeo = v.bushGeo ?? v.shrubGeo;
     const bushMat = v.bushMat ?? v.shrubMat;
-    const phys: Place[] = [];
-    for (const h of w.hazards) if (h.kind === "bush") phys.push({ x: h.x, y: heightAt(w, h.x, h.z), z: h.z, s: 0.85 + (h.x % 0.3), ry: h.z });
-    this.instanced("woods-plant-bush-phys", bushGeo, bushMat, phys);
-    const ferns: Place[] = [];
-    for (const s of this.spots(910, 1400, 1.0, 26, 0.9, taken)) {
-      const edge = projectGeom(w, s.x, s.z).dist - w.halfWidth;
-      const k = edge < 2 ? 0.8 + rng() * 0.6 : 1.0 + rng() * 1.0;
-      ferns.push({ x: s.x, y: this.groundY(s.x, s.z) - 0.03, z: s.z, s: k, ry: rng() * 6.28, tint: new THREE.Color().setRGB(0.75 + 0.3 * rng(), 0.85 + 0.2 * rng(), 0.7 + 0.2 * rng()).getHex() });
-    }
-    this.instanced("woods-plant-fern", v.fernGeo, v.fernMat, ferns);
-    const shrubs: Place[] = [];
-    for (const s of this.spots(911, 500, 1.7, 30, 1.6, taken)) shrubs.push({ x: s.x, y: this.groundY(s.x, s.z) - 0.05, z: s.z, s: 1.0 + rng() * 1.8, ry: rng() * 6.28, tint: 0xd8e0c8 });
-    this.instanced("woods-plant-bush", bushGeo, bushMat, shrubs);
-    if (v.shrubGeo && v.shrubMat && v.bushGeo) {
-      const more: Place[] = [];
-      for (const s of this.spots(912, 300, 1.8, 30, 1.6, taken)) more.push({ x: s.x, y: this.groundY(s.x, s.z) - 0.05, z: s.z, s: 0.9 + rng() * 1.4, ry: rng() * 6.28 });
-      this.instanced("woods-plant-shrub", v.shrubGeo, v.shrubMat, more);
-    }
+    const more = Boolean(v.shrubGeo && v.shrubMat && v.bushGeo);
+    const lay = layoutPlants(w, this.stream, (x, z) => heightAt(w, x, z), more);
+    // the physics bushes (hazard kind "bush") exactly as the default look draws them
+    this.instanced("woods-plant-bush-phys", bushGeo, bushMat, lay.phys.map((q) => this.place(q)));
+    this.instanced("woods-plant-fern", v.fernGeo, v.fernMat, lay.ferns.map((q) => this.place(q)));
+    this.instanced("woods-plant-bush", bushGeo, bushMat, lay.shrubs.map((q) => this.place(q, 0xd8e0c8)));
+    if (more) this.instanced("woods-plant-shrub", v.shrubGeo, v.shrubMat, lay.extra.map((q) => this.place(q)));
     this.plantsDone = true;
   }
 }

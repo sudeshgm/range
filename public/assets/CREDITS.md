@@ -21,7 +21,12 @@ Ground source frames. Albedo comes from the frame itself. Normal and roughness c
 ## Underwood "woods_v2" look (woods/*)
 
 `?woodslook=woods_v2` uses the CC0 Poly Haven sets in `woods/` (forest_leaves_04, brown_mud_leaves_01, muddy_tracks,
-rocky_trail, river_small_rocks, fir_sapling_medium as baked impostors, dead_tree_trunk, dead_tree_trunk_02,
+rocky_trail, river_small_rocks, fir_sapling_medium (its colours drive the procedural branch atlas of the 3D crowns), dead_tree_trunk, dead_tree_trunk_02,
 tree_stump_01, rock_moss_set_01, dry_branches_medium_01, and the niederwihl_forest HDRI). Per-file sources, authors and
 how each was processed are in `woods/ASSETS.md`. The default Underwood look is unchanged.
+
+## SUV "suv_v2" look
+
+`?suvlook=suv_v2` draws a procedural SUV built in code (`src/range/suv.ts`): no model or texture assets. The default
+vehicle (Kenney Car Kit `truck.glb`, CC0) is unchanged.
 

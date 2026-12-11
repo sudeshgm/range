@@ -35,7 +35,12 @@ import numpy as np
 
 JOB = Path(__file__).resolve().parent
 ROOT = JOB.parents[1]
-WORLD_JSON = JOB / "mars" / "hellas.json"
+# RANGE_WORLD selects the baked world: "hellas" (default, Mars) or "underwood" (the woods; woods_scene.py renders it
+# with the woods_v2 look, WOODS_LOOK env). Unset = Hellas, byte for byte as before.
+WORLD_ID = os.environ.get("RANGE_WORLD", "hellas").strip() or "hellas"
+if WORLD_ID not in ("hellas", "underwood"):
+    raise SystemExit(f"RANGE_WORLD must be hellas or underwood, not {WORLD_ID!r}")
+WORLD_JSON = JOB / "mars" / f"{WORLD_ID}.json"
 TEXTURE = ROOT / "public" / "assets" / "ground" / "slabs_diff.jpg"  # view.ts dress(), classic look: ground = road = "slabs"
 GROUND_DIR = ROOT / "public" / "assets" / "ground"
 SKY_DIR = ROOT / "public" / "assets" / "sky"
@@ -748,6 +753,14 @@ ACES_OUT = np.array([[1.60475, -0.10208, -0.00327], [-0.53108, 1.10813, -0.07276
 class Renderer:
     """Ray-marches the Hellas heightfield (+ ellipsoid stand-ins for the viewer's rocks, hills and regolith)."""
 
+    def __new__(cls, world: World, *args, **kwargs):
+        # the woods world has its own renderer (woods_scene.WoodsRenderer, a subclass); Hellas is unchanged
+        if cls is Renderer and world.spec.get("id") == "underwood":
+            import woods_scene
+
+            return super().__new__(woods_scene.WoodsRenderer)
+        return super().__new__(cls)
+
     def __init__(self, world: World, cache: Path, device: str | None = None, res: float = 0.25,
                  look: str | None = None) -> None:
         import torch
@@ -784,7 +797,7 @@ class Renderer:
         z0, z1 = w.s["z"].min() - pad, w.s["z"].max() + pad
         nx = int(math.ceil((x1 - x0) / self.res)) + 1
         nz = int(math.ceil((z1 - z0) / self.res)) + 1
-        path = cache / f"hellas_grid_{w.digest}_{self.res}.npz"
+        path = cache / f"{w.spec.get('id', 'hellas')}_grid_{w.digest}_{self.res}.npz"
         if path.exists():
             blob = np.load(path)
             h, lateral, road_h = blob["h"], blob["lateral"], blob["roadH"]

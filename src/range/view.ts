@@ -7,6 +7,7 @@ import { DRIVERS } from "./drivers";
 import { basis, type Car } from "./plant";
 import { heightAt, projectGeom, type World } from "./worlds";
 import { readWoodsLook, WoodsV2, type WoodsLook } from "./woods";
+import { makeSuvV2, readSuvLook, type SuvLook } from "./suv";
 
 export type ViewCar = Pick<Car, "id" | "x" | "z" | "yaw" | "h" | "pitch" | "roll" | "v" | "wheel" | "brake">;
 
@@ -305,7 +306,9 @@ export class CourseView {
   private readonly sun: THREE.DirectionalLight;
   private readonly hemi: THREE.HemisphereLight;
   private dome: THREE.Mesh | null = null;
-  private cars = new Map<DriverId, ReturnType<typeof makeVehicle>>();
+  // spinPerMetre (suv_v2 only): wheels roll by distance travelled, angle = ds / wheel radius
+  private cars = new Map<DriverId, ReturnType<typeof makeVehicle> & { spinPerMetre?: number }>();
+  private rolled = new Map<DriverId, { x: number; z: number }>();
   private vehicleTemplates = new Map<string, THREE.Group>();
   private spin = new Map<DriverId, number>();
   /** Trace rovers beyond DRIVERS (ltf, hydra_mdp_turn, ...): id -> paint. */
@@ -347,6 +350,8 @@ export class CourseView {
   readonly marsLook: MarsLook = readMarsLook();
   /** Underwood look: "default" (original) or "woods_v2" (src/range/woods.ts); `?woodslook=` overrides. */
   readonly woodsLook: WoodsLook = readWoodsLook();
+  /** Underwood cars: "default" (Kenney truck.glb) or "suv_v2" (src/range/suv.ts procedural SUV); `?suvlook=` overrides. */
+  readonly suvLook: SuvLook = readSuvLook();
   private woods: WoodsV2 | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -500,6 +505,7 @@ export class CourseView {
 
     this.cars.clear();
     this.spin.clear();
+    this.rolled.clear();
     this.mountCars(world);
     this.currentWorld(world);
     this.ready = true;
@@ -992,6 +998,7 @@ export class CourseView {
 
   sync(cars: ViewCar[], focusId: DriverId, mode: CameraMode, dt: number, time = 0) {
     if (!this.ready) return;
+    this.woods?.tick(time); // woods_v2 river ripples (visual clock only)
     let focus: ViewCar | undefined;
     for (const car of cars) {
       const built = this.cars.get(car.id);
@@ -1002,7 +1009,22 @@ export class CourseView {
       built.group.rotation.y = car.yaw;
       built.group.rotation.x = car.pitch;
       built.group.rotation.z = -car.roll;
-      const spin = (this.spin.get(car.id) ?? 0) + (car.v / 0.33) * dt;
+      let spin: number;
+      if (built.spinPerMetre !== undefined) {
+        // visual only: ds = car displacement along its heading since the last frame (read from the state, never written)
+        const last = this.rolled.get(car.id);
+        let ds = 0;
+        if (last) {
+          const dx = car.x - last.x;
+          const dz = car.z - last.z;
+          const b = basis(car.yaw);
+          if (dx * dx + dz * dz < 25) ds = dx * b.fx + dz * b.fz; // a reset / teleport does not spin the wheels
+        }
+        this.rolled.set(car.id, { x: car.x, z: car.z });
+        spin = ((this.spin.get(car.id) ?? 0) + ds * built.spinPerMetre) % (Math.PI * 2);
+      } else {
+        spin = (this.spin.get(car.id) ?? 0) + (car.v / 0.33) * dt;
+      }
       this.spin.set(car.id, spin);
       for (const w of built.wheels) w.rotation.x = spin;
       for (const s of built.steered) s.rotation.y = car.wheel;
@@ -1485,7 +1507,12 @@ export class CourseView {
     for (const d of all) {
       const prev = this.cars.get(d.id);
       if (prev) this.stage.remove(prev.group);
-      const built = template ? this.fromTemplate(template, d.paint, kind === "rover" ? 0.12 : 0.62) : makeVehicle(d.paint, fallback);
+      const built =
+        kind === "truck" && this.suvLook === "suv_v2"
+          ? makeSuvV2(d.paint)
+          : template
+            ? this.fromTemplate(template, d.paint, kind === "rover" ? 0.12 : 0.62)
+            : makeVehicle(d.paint, fallback);
       this.stage.add(built.group);
       built.group.visible = !this.hidden.has(d.id);
       this.cars.set(d.id, built);

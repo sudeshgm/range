@@ -1,10 +1,12 @@
 // Woods (underwood) screenshot harness: the real CourseView scene, the in-app rover eye camera (view.renderEye(), the
 // frame game.ts sends to the models via captureEye()) and the viewer chase / high / field cameras, at fixed lap poses.
-// Driven by shoot.mjs; not part of the app bundle. ?woodslook=default|woods_v2 picks the look (view.ts readWoodsLook).
+// Driven by shoot.mjs; not part of the app bundle. ?woodslook=default|woods_v2 picks the look (view.ts readWoodsLook),
+// ?suvlook=default|suv_v2 the car (suv.ts).
 import { CourseView } from "../../src/range/view.ts";
 import { createRace } from "../../src/range/simulate.ts";
 import { heightAt } from "../../src/range/worlds.ts";
 import { pitchAt } from "../../src/range/plant.ts";
+import { traceStreams } from "../../src/range/woods-layout.ts";
 
 const canvas = document.getElementById("c") as HTMLCanvasElement;
 canvas.width = 960;
@@ -19,9 +21,9 @@ view.setWorld(race.world);
 // Woods lap poses. The built-in scripted drivers all stop in front of the first stream ford (s ~ 120 m) and never get
 // further, so the "lap" here is a fixed centreline follow at 5 m/s, 1.7 m left of centre, one step = 0.5 s:
 // step k sits at s = 38 + 2.5 k m (step 0 = start straight, 64 = first mud stretch, 128 = second mud stretch),
-// plus "ford" (s = 112 m, looking at the first stream crossing). Same poses for every look.
+// plus "ford" (s = 108 m, looking at the first stream crossing, centre s = 124 m) and "ford2" (s = 636 m, the second, 653 m). Same poses for every look.
 const world = race.world;
-const STEPS: Record<string, number> = { "0": 38, "64": 198, "128": 358, ford: 108 };
+const STEPS: Record<string, number> = { "0": 38, "64": 198, "128": 358, ford: 108, ford2: 636 };
 function poseAt(sm: number, lat: number) {
   const n = world.samples.length;
   let best = 0;
@@ -74,4 +76,75 @@ function top(step: string, h: number, back = 0) {
   return canvas.toDataURL("image/png");
 }
 
-Object.assign(window, { woods: { ready, shoot, top, view: v, look: v.woodsLook ?? "default", steps: Object.keys(STEPS) } });
+/** Close-up of the car at a pose: camera `dist` m away at azimuth `az` deg (0 = straight ahead of the car), `h` m up. */
+function car(step: string, az: number, dist: number, h: number) {
+  const c = poses.get(step)![0];
+  view.sync([c], c.id, "chase" as any, 50, 0);
+  const fx = -Math.sin(c.yaw);
+  const fz = -Math.cos(c.yaw);
+  const a = (az * Math.PI) / 180;
+  const dx = fx * Math.cos(a) - fz * Math.sin(a);
+  const dz = fz * Math.cos(a) + fx * Math.sin(a);
+  v.camera.position.set(c.x + dx * dist, c.h + h, c.z + dz * dist);
+  v.camera.lookAt(c.x, c.h + 0.75, c.z);
+  if (v.dome) v.dome.position.copy(v.camera.position);
+  v.renderer.render(v.scene, v.camera);
+  return canvas.toDataURL("image/png");
+}
+
+/**
+ * Wheel roll / steer check: from step 0 the car advances `ds` m per frame along its heading with steering angle
+ * `wheels[k]` (rad, + = left); the camera stays where `car()` would put it for the first frame and follows the car.
+ */
+function roll(az: number, dist: number, h: number, ds: number, wheels: number[]) {
+  const c0 = poses.get("0")![0];
+  const fx = -Math.sin(c0.yaw);
+  const fz = -Math.cos(c0.yaw);
+  const a = (az * Math.PI) / 180;
+  const dx = fx * Math.cos(a) - fz * Math.sin(a);
+  const dz = fz * Math.cos(a) + fx * Math.sin(a);
+  view.sync([c0], c0.id, "chase" as any, 0.05, 0);
+  return wheels.map((w, k) => {
+    const x = c0.x + fx * ds * k;
+    const z = c0.z + fz * ds * k;
+    const c = { ...c0, x, z, h: heightAt(world, x, z), wheel: w };
+    view.sync([c], c.id, "chase" as any, 0.05, 0);
+    v.camera.position.set(c0.x + dx * dist, c0.h + h, c0.z + dz * dist);
+    v.camera.lookAt(x, c.h + 0.5, z);
+    if (v.dome) v.dome.position.copy(v.camera.position);
+    v.renderer.render(v.scene, v.camera);
+    return canvas.toDataURL("image/png");
+  });
+}
+
+/**
+ * River close-up: stand on the bank of stream `k` (0 = first ford) at |lat| = t m from the road on `side`, 2.5 m off the
+ * centreline, eye height `h`, looking back along the stream to the ford centre (shows the channel meeting the road).
+ * `time` (s) is the race clock the ripples advect with.
+ */
+function river(k: number, side: number, t: number, h: number, time = 0) {
+  const c = poses.get("ford")![0];
+  view.sync([c], c.id, "chase" as any, 0.05, time); // time drives the water ripples
+  const line = traceStreams(world)[k]!;
+  const fx = line.filter((p) => p.ford);
+  const cx = fx.reduce((a, p) => a + p.x, 0) / fx.length;
+  const cz = fx.reduce((a, p) => a + p.z, 0) / fx.length;
+  let best = line[0]!;
+  for (const p of line) {
+    const lat = Math.hypot(p.x - cx, p.z - cz);
+    const sgn = Math.sign((p.x - cx) * (line[line.length - 1]!.x - line[0]!.x) + (p.z - cz) * (line[line.length - 1]!.z - line[0]!.z));
+    if (sgn === side && Math.abs(lat - t) < Math.abs(Math.hypot(best.x - cx, best.z - cz) - t)) best = p;
+  }
+  const dx = cx - best.x;
+  const dz = cz - best.z;
+  const m = Math.hypot(dx, dz) || 1;
+  const x = best.x + (-dz / m) * 2.5;
+  const z = best.z + (dx / m) * 2.5;
+  v.camera.position.set(x, heightAt(world, x, z) + h, z);
+  v.camera.lookAt(cx, heightAt(world, cx, cz) + 0.3, cz);
+  if (v.dome) v.dome.position.copy(v.camera.position);
+  v.renderer.render(v.scene, v.camera);
+  return canvas.toDataURL("image/png");
+}
+
+Object.assign(window, { woods: { ready, shoot, top, car, roll, river, view: v, look: v.woodsLook ?? "default", steps: Object.keys(STEPS) } });
