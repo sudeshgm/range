@@ -314,7 +314,9 @@ export function fordWaters(w: World, stream: StreamPoint[][], heightAt: (x: numb
       const s = w.samples[(i + n) % n]!;
       outside = Math.min(outside, heightAt(s.x, s.z));
     }
-    const level = Math.max(Math.min(rim / cnt - 0.06, outside - 0.05), floor + 0.08);
+    // the shallow ford (worlds.ts FORD_DIP 0.11) is only ~0.1 m deep, so the old 8 cm minimum depth put the level above
+    // the road at the ford ends (ford 2: a sheet on the approach); 5 cm keeps it inside the dip
+    const level = Math.max(Math.min(rim / cnt - 0.06, outside - 0.05), floor + 0.05);
     const line = stream[k] ?? [];
     const e0 = line[0];
     const e1 = line[line.length - 1];

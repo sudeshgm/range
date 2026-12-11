@@ -260,6 +260,27 @@ class World:
         for i, (x, z) in enumerate(zip(self.sx, self.sz)):
             self.hash.setdefault(math.floor(x / CELL) * 8192 + math.floor(z / CELL), []).append(i)
         self.spawn = {c["id"]: c for c in data["spawn"]}
+        # ford spans (worlds.ts fordAlong): for each ground-2 sample, the s of the first and last sample of its span
+        g = [int(v) for v in self.s["ground"]]
+        n = self.n
+        self.ford_a = [0.0] * n
+        self.ford_b = [0.0] * n
+        self.ford_wrap = [False] * n
+        if 2 in g and not all(v == 2 for v in g):
+            ss = self.s["s"]
+            for i in range(n):
+                if g[i] != 2:
+                    continue
+                a = i
+                while g[(a - 1) % n] == 2 and a != (i + 1) % n:
+                    a = (a - 1) % n
+                b = i
+                while g[(b + 1) % n] == 2 and b != (i - 1 + n) % n:
+                    b = (b + 1) % n
+                self.ford_a[i], self.ford_b[i], self.ford_wrap[i] = float(ss[a]), float(ss[b]), a > b
+        self.ford_a_v = np.asarray(self.ford_a)
+        self.ford_b_v = np.asarray(self.ford_b)
+        self.ford_wrap_v = np.asarray(self.ford_wrap, dtype=bool)
         self.props = data["props"]
 
     # worlds.ts projectGeom (exact, scalar)
@@ -297,6 +318,20 @@ class World:
                 "tx": float(s["tx"][i]), "tz": float(s["tz"][i]), "lx": float(s["lx"][i]), "lz": float(s["lz"][i]),
                 "roadH": float(s["roadH"][i]), "ground": int(s["ground"][i])}
 
+    # worlds.ts fordAlong (exact, scalar)
+    def ford_along(self, index: int, x: float, z: float) -> float:
+        s = self.s
+        along = float(s["s"][index]) + (x - float(s["x"][index])) * float(s["tx"][index]) + (z - float(s["z"][index])) * float(s["tz"][index])
+        entry = self.ford_a[index] - 1
+        exit_ = self.ford_b[index] + 1
+        t = along
+        if self.ford_wrap[index]:
+            exit_ += self.length
+            if t < entry:
+                t += self.length
+        u = max(0.0, min(1.0, (t - (entry - FORD_RAMP / 2)) / FORD_RAMP, (exit_ + FORD_RAMP / 2 - t) / FORD_RAMP))
+        return u * u * (3 - 2 * u)
+
     # worlds.ts heightAt (exact, scalar)
     def height(self, x: float, z: float) -> float:
         q = self.project(x, z)
@@ -315,7 +350,7 @@ class World:
         ground = q["ground"]
         if ground == 2 and dist < self.half + 0.6:
             e = max(0.0, 1 - dist / (self.half + 0.2))
-            h -= 0.28 * e
+            h -= FORD_DIP * e * self.ford_along(q["index"], x, z)
         elif ground == 1 and dist < self.half:
             h -= 0.07
         if self.curbs and abs(dist - self.half) < 0.4:
@@ -357,7 +392,16 @@ class World:
         e2 = np.maximum(0.0, 1 - dist / (self.half + 0.2))
         m2 = (ground == 2) & (dist < self.half + 0.6)
         m1 = (~m2) & (ground == 1) & (dist < self.half)
-        h = h - np.where(m2, 0.28 * e2, 0.0) - np.where(m1, 0.07, 0.0)
+        along = s["s"][idx] + (x - s["x"][idx]) * s["tx"][idx] + (z - s["z"][idx]) * s["tz"][idx]
+        entry = self.ford_a_v[idx] - 1
+        exit_ = self.ford_b_v[idx] + 1
+        wrap = self.ford_wrap_v[idx]
+        exit_w = np.where(wrap, exit_ + self.length, exit_)
+        t_al = np.where(wrap & (along < entry), along + self.length, along)
+        u_al = np.maximum(0.0, np.minimum(1.0, np.minimum((t_al - (entry - FORD_RAMP / 2)) / FORD_RAMP,
+                                                          (exit_w + FORD_RAMP / 2 - t_al) / FORD_RAMP)))
+        ford_al = u_al * u_al * (3 - 2 * u_al)
+        h = h - np.where(m2, FORD_DIP * e2 * ford_al, 0.0) - np.where(m1, 0.07, 0.0)
         if self.curbs:
             e = 1 - np.abs(dist - self.half) / 0.4
             h = h + np.where(np.abs(dist - self.half) < 0.4, 0.06 * e, 0.0)
@@ -444,7 +488,7 @@ def mu_here(world: World, dist: float, h: float, road_h: float, ground: int = 0)
     if in_lane and ground == 1:
         mu *= 0.5
     if in_lane and ground == 2:
-        mu *= 0.32
+        mu *= FORD_GRIP
     return mu, in_lane
 
 
@@ -487,6 +531,15 @@ def grip_accel(throttle: float, brake: float, mu: float, g: float) -> tuple[floa
 # c1 |v| plus the existing 0.011 v|v| term caps off-road top speed at ≈ 3.5 m/s
 # at full throttle on flat ground. The penalty ramps linearly across the shoulder
 # (0 at the lane edge, full at halfWidth + shoulder and beyond).
+
+# Underwood river fords (ground 2): shallow wet crossing. Keep identical to worlds.ts FORD_DIP / FORD_RAMP and
+# plant.ts FORD_GRIP / FORD_BLEED / FORD_BLEED_FULL_V (was a 0.28 m dip with square ends, grip x0.32, flat 7 m/s^2).
+FORD_DIP = 0.11
+FORD_RAMP = 4.0
+FORD_GRIP = 0.6
+FORD_BLEED = 2.0
+FORD_BLEED_FULL_V = 3.0
+
 OFF_ROAD_DRAG_C0 = 0.2
 OFF_ROAD_DRAG_C1 = 0.033
 
@@ -530,7 +583,7 @@ def step_car(car: Car, world: World, steer: float, throttle: float, brake: float
     car.slip = lerp_exp(car.slip, slip, dt, 0.18)
     car.v = max(0.0, car.v - car.slip * 5 * dt)
     if q["ground"] == 2 and q["dist"] < world.half + 0.4:
-        car.v = max(0.0, car.v - 7 * dt)
+        car.v = max(0.0, car.v - FORD_BLEED * min(1.0, car.v / FORD_BLEED_FULL_V) * dt)
     elif q["ground"] == 1 and q["dist"] < world.half:
         car.v = max(0.0, car.v - 1.6 * dt)
     car.yaw += yaw_rate * dt

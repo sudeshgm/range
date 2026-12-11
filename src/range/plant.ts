@@ -1,6 +1,16 @@
 import type { Command, DriverId } from "./types";
 import { heightAt, projectGeom, type World } from "./worlds";
 
+/**
+ * Underwood river fords (ground 2), shallow wet crossing (was grip x0.32 and a flat 7 m/s^2 speed bleed, which stalled
+ * cars in the ford). Grip factor on the road in a ford. Ground 2 is only painted in underwood.
+ */
+export const FORD_GRIP = 0.6;
+/** Speed bleed in a ford (m/s^2) at FORD_BLEED_FULL_V and above; it scales down linearly with speed below that, so a
+ * car crawling in from near standstill can still pull through at full throttle (a flat 2 m/s^2 held it at v = 0). */
+export const FORD_BLEED = 2;
+export const FORD_BLEED_FULL_V = 3;
+
 export const WHEELBASE = 2.8;
 const TRACK = 1.6;
 
@@ -78,7 +88,7 @@ export function muHere(world: World, dist: number, h: number, roadH: number, gro
   const drop = Math.max(0, roadH - h);
   if (drop > 0.15) mu *= clamp(1 - drop * 0.28, 0.5, 1);
   if (inLane && ground === 1) mu *= 0.5;
-  if (inLane && ground === 2) mu *= 0.32;
+  if (inLane && ground === 2) mu *= FORD_GRIP;
   return { mu, onRoad: inLane, drop };
 }
 
@@ -155,7 +165,7 @@ export function stepCar(car: Car, world: World, cmd: Command, dt: number, manual
   }
   car.slip = lerpExp(car.slip, slip, dt, 0.18);
   car.v = Math.max(0, car.v - car.slip * 5 * dt);
-  if (q.ground === 2 && q.dist < world.halfWidth + 0.4) car.v = Math.max(0, car.v - 7 * dt);
+  if (q.ground === 2 && q.dist < world.halfWidth + 0.4) car.v = Math.max(0, car.v - FORD_BLEED * Math.min(1, car.v / FORD_BLEED_FULL_V) * dt);
   else if (q.ground === 1 && q.dist < world.halfWidth) car.v = Math.max(0, car.v - 1.6 * dt);
   car.yaw += yawRate * dt;
 
