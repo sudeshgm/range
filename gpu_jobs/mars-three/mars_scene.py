@@ -1238,7 +1238,10 @@ LIDAR_KEY = "lidar_pc"  # frame dict entry: (N, 3) float32 ray-cast NAVSIM merge
 def render_frame(renderer, car: Car, cams: list[Cam], lidar_kind: str = "") -> dict:
     """One NAVSIM frame: every camera image, plus the synthesized LiDAR cloud when the rover's registry entry asks
     for one (RoverSpec.lidar)."""
-    frame = {cam.name: renderer.render(car, cam) for cam in cams}
+    if hasattr(renderer, "render_cams"):  # woods: all cameras of the frame in one pass (woods_scene.py)
+        frame = renderer.render_cams(car, cams)
+    else:
+        frame = {cam.name: renderer.render(car, cam) for cam in cams}
     if lidar_kind:
         if lidar_kind != "navsim_merged":
             raise ValueError(f"unknown lidar kind {lidar_kind!r}")

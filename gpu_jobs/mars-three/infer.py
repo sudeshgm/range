@@ -489,6 +489,8 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
                 if not v2:
                     j = max(j, 0)   # before t = 0 the rover was parked at its spawn (v2: the pre-roll snaps)
                 if j not in frame_cache:
+                    if hasattr(renderer, "water_time"):  # woods river ripples on the race clock (view.sync time)
+                        renderer.water_time = j * dt
                     frame_cache[j] = ms.render_frame(renderer, snaps[j], cams, spec.lidar)
                 history.append(frame_cache[j])
             render_s += time.time() - t1
@@ -590,6 +592,8 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     last_k = len(rows) - 1
     if last_k >= 0 and last_k not in saved_steps:
         t1 = time.time()
+        if hasattr(renderer, "water_time"):
+            renderer.water_time = sim_time
         last_frames = ms.render_frame(renderer, car, cams, spec.lidar)
         render_s += time.time() - t1
         ms.save_frame_images(last_frames, frames_dir, f"{tag}_step{last_k:02d}")

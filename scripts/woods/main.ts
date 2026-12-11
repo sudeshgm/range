@@ -51,8 +51,14 @@ async function ready(timeoutMs = 120000) {
   return false;
 }
 
+/** Lap pose by step key; "s<metres>" is any arc length (lat -1.7, like STEPS) for the Python parity shots. */
+function pose(step: string) {
+  if (!poses.has(step) && step.startsWith("s")) poses.set(step, [poseAt(Number(step.slice(1)), -1.7)]);
+  return poses.get(step)!;
+}
+
 function shoot(step: string, mode: string, orbit = 0) {
-  const cars = poses.get(step)!;
+  const cars = pose(step);
   const focus = cars[0].id;
   view.setOrbit(orbit, mode === "high" ? 4 : 0);
   // big dt: the camera lerps converge in one call
@@ -147,4 +153,4 @@ function river(k: number, side: number, t: number, h: number, time = 0) {
   return canvas.toDataURL("image/png");
 }
 
-Object.assign(window, { woods: { ready, shoot, top, car, roll, river, view: v, look: v.woodsLook ?? "default", steps: Object.keys(STEPS) } });
+Object.assign(window, { woods: { ready, shoot, pose, top, car, roll, river, view: v, look: v.woodsLook ?? "default", steps: Object.keys(STEPS) } });

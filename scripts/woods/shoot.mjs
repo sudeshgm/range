@@ -27,6 +27,15 @@ try {
   console.log("ready", await page.evaluate(() => window.woods.ready()), "look", await page.evaluate(() => window.woods.look));
   if (process.env.HIDE) // debugging: HIDE=name-prefix,... hides those meshes
     await page.evaluate((names) => window.woods.view.stage.traverse((o) => { if (names.some((n) => o.name.startsWith(n))) o.visible = false; }), process.env.HIDE.split(","));
+  if (process.env.PARITY) { // PARITY=step,...: eye frames + poses.json only (gpu_jobs/mars-three/woods_parity.py)
+    const poses = {};
+    for (const step of process.env.PARITY.split(",")) {
+      save(`eye_step${step}`, (await page.evaluate((s) => window.woods.shoot(s, "chase"), step)).eye);
+      poses[step] = await page.evaluate((s) => window.woods.pose(s)[0], step);
+    }
+    writeFileSync(`${out}/poses.json`, JSON.stringify(poses, null, 1));
+    process.exit(0);
+  }
   const FORD = Boolean(process.env.FORD_ONLY); // FORD_ONLY=1: the two stream crossings only
   for (const step of process.env.CAR_ONLY ? [] : FORD ? ["ford", "ford2"] : ["0", "64", "128", "ford", "ford2"]) {
     const a = await page.evaluate((s) => window.woods.shoot(s, "chase"), step);

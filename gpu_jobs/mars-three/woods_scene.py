@@ -2,6 +2,10 @@
 """Underwood (woods) world for the headless camera renderer: the viewer's woods_v2 look, ported to mars_scene's
 ray-marched torch renderer so the rovers can drive the forest.
 
+Camera images come from woods_three.py by default (WOODS_RENDERER=three): the viewer's own three.js scene in headless
+Chrome, identical to the app's rover eye camera at the same pose. This torch port (WOODS_RENDERER=torch) remains the
+fallback camera path and always provides the LiDAR geometry.
+
 Select it with RANGE_WORLD=underwood (mars_scene.World then loads mars/underwood.json, baked by
 scripts/mars-world/export.ts underwood from worlds.ts / plant.ts / woods-layout.ts; mars_scene.Renderer(...) returns a
 WoodsRenderer for that world). Unset RANGE_WORLD keeps Hellas and every Hellas look exactly as before. The physics is
@@ -18,7 +22,7 @@ What the cameras see (view.ts + woods.ts woods_v2, same layout via the baked woo
     ferns and shrubs as ragged foliage ellipsoids; the physics stones, bushes and logs at their hazard footprints;
   - light: overcast sun + hemisphere + the Niederwihl HDRI as ambient / reflection probe, canopy shadows from a baked
     sun-projected crown density map, ACES (exposure 0.95), FogExp2 0.017 in display space, the woods_sky dome.
-Not ported: dead branches (<0.35 m, verge only), the finish posts, per-needle detail and the shadow-map penumbrae.
+Not in the torch port (woods_three has everything): dead branches (<0.35 m, verge only), the finish posts, per-needle detail and the shadow-map penumbrae.
 Objects are traced only where their projected bounding sphere covers the pixel, so the cost scales with what is in view.
 """
 from __future__ import annotations
@@ -35,6 +39,9 @@ import mars_scene as ms
 
 WOODS_DIR = ms.ROOT / "public" / "assets" / "woods"
 LOOK = os.environ.get("WOODS_LOOK", "woods_v2")
+# camera images: "three" = the viewer's own three.js scene in headless Chrome (woods_three.py, parity with the app eye
+# camera by construction); "torch" = this module's ray-marched port. LiDAR always uses the torch port's geometry.
+BACKEND = os.environ.get("WOODS_RENDERER", "three")
 # woods.ts WOODS_V2 + view.ts, number for number where the port uses them
 WOODS = {
     "fog": (0.6441, 0.6416, 0.5795),  # display values (three applies fog after tone mapping + sRGB)
@@ -89,6 +96,10 @@ class WoodsRenderer(ms.Renderer):
         self.woods = world.data["woods"]
         self.fords = self.woods.get("fords", [])
         self.water_time = 0.0  # river ripple clock (s); set it from the sim time to animate, like view.ts sync(time)
+        self.backend = BACKEND
+        if self.backend not in ("three", "torch"):
+            raise ValueError(f"WOODS_RENDERER must be three or torch, not {self.backend!r}")
+        self.three = None  # woods_three.ThreeWoods, started on the first camera image
         n_l = max(1, round(world.length / WOODS["track"][1]))
         self.track_l = world.length / n_l
         self._grid(cache)
@@ -924,7 +935,21 @@ class WoodsRenderer(ms.Renderer):
         depth = ((pos - o[None]) @ cfz).clamp(min=0.05)
         return under * (1 - alpha) + self._display(rad, depth) * alpha
 
+    def render_cams(self, car: "ms.Car", cams: list) -> dict:
+        """Every camera image of one frame (mars_scene.render_frame), at race time self.water_time."""
+        if self.backend == "three":
+            if self.three is None:
+                import woods_three
+
+                self.three = woods_three.ThreeWoods()
+                print(f"woods cameras: {self.three.describe()}", flush=True)
+            return dict(zip([c.name for c in cams], self.three.render_many(car, cams, self.water_time)))
+        return {cam.name: self.render_torch(car, cam) for cam in cams}
+
     def render(self, car: "ms.Car", cam: "ms.Cam") -> np.ndarray:
+        return self.render_cams(car, [cam])[cam.name]
+
+    def render_torch(self, car: "ms.Car", cam: "ms.Cam") -> np.ndarray:
         torch = self.torch
         o, d = self.rays(car, cam)
         n = d.shape[0]
