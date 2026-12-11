@@ -146,3 +146,7 @@ Earth-trained grip belief and leaves the road.
 `?world=`) at the viewer's shot poses (`scripts/space/shoot.mjs`) and writes the pixel difference. Both sides run the
 same `SpaceScene` code in headless Chrome. LiDAR uses the shared `ms.Renderer._grid` of `heightAt`, so it sees exactly
 what the wheels drive on.
+
+Result: the Python eye frame (512×288, `navsim_cam cam_f0`) was byte-identical to the viewer's eye frame (MAD 0, max
+difference 0) at Moon poses s = 40, 330, 690 and Europa poses s = 40, 330. LiDAR returns 72–80 k points per scan.
+Hellas, Underwood and the circuit give byte-identical grids and default frames before and after this change.
