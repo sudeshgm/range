@@ -53,6 +53,10 @@ output is shipped: every normal, roughness and AO map is a photogrammetry scan m
 `suv_v3` is `suv_v2` plus a procedural mud / dust shader (`src/range/suv.ts` `dirtMaterial`): no texture or model. The woods_v3 contact
 shadows, bark moss, foliage glow, puddle ripples and wet-sheen changes are shader code in `src/range/woods.ts`.
 
+`suv_v3` body (off-road rework): a different, fully procedural body (`suv.ts` `makeOffroad`, three.js primitives and shapes in code; no model,
+texture or licence): 56 cm sill, 35-inch block-tread tyres on beadlock-style steel wheels (visual radius 0.44 m, so `spinPerMetre = -1 / 0.44`),
+track 1.72 m on the plant's 2.8 m wheelbase, fender flares, rock sliders, skid plates, recovery shackles, roof rack with light bar, snorkel, tailgate spare.
+
 Second pass (still no new asset): shadow fill (stronger hemisphere / HDR probe fill, warm floor bounce, scanned-AO strength 0.25, ground
 specular scale 0.4), darker greenish-brown ford / river water with Fresnel reflection of the HDRI and stronger ripples, softened
 sun shadow and less glow on the fir crowns (`woods-crown.ts`), a 1024 shadow map, and a soft contact shadow pad under the SUV

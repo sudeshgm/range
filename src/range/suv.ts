@@ -3,7 +3,8 @@
  * "suv_v2" vehicle look for the Underwood (woods) cars: a procedural mid-size SUV (no external asset, so nothing to
  * license), replacing the low-poly Kenney truck.glb only when `?suvlook=suv_v2` is set (SUV_LOOK_DEFAULT = "default"
  * keeps the truck). `?suvlook=suv_v3` is the same SUV muddied (dirtMaterial: splashed mud, caked tyres, trail dust, no clear
- * coat on muddy parts). Visual only: the plant (plant.ts WHEELBASE 2.8 m, TRACK 1.6 m, BODY / SKIN collision radii) and
+ * coat on muddy parts); since the off-road rework suv_v3 is a different body (makeOffroad: 56 cm sill, 35" tyres, rack, snorkel,
+ * skid plates, tailgate spare; track 1.72 m, wheel radius 0.44 m, same plant axles). Visual only: the plant (plant.ts WHEELBASE 2.8 m, TRACK 1.6 m, BODY / SKIN collision radii) and
  * the eye camera pose (view.ts renderEye: 1.05 m forward, 1.45 m up) are untouched; the visual wheelbase is the
  * physics wheelbase, so the wheels sit where the plant puts its axles.
  *
@@ -216,7 +217,7 @@ float dn(vec3 p) {
  * suv_v3 contact shadow: a soft dark pad under the body and darker blobs under the four tyres, so the SUV sits on the
  * ground instead of hovering above its (offset) sun shadow. Alpha-blended black, no depth write, fogged like the ground.
  */
-function contactShadow() {
+function contactShadow(track = L.track, axleF = L.axleF, axleR = L.axleR) {
   const W = 128;
   const H = 256;
   const c = document.createElement("canvas");
@@ -237,8 +238,8 @@ function contactShadow() {
     g.fillRect(-1, -1, 2, 2);
     g.restore();
   };
-  blob(0, 0, 1.3, 2.6, 0.5);
-  for (const sx of [-1, 1]) for (const z of [L.axleF, L.axleR]) blob(sx * (L.track / 2), z, 0.5, 0.75, 0.55);
+  blob(0, 0, 1.4, 2.7, 0.5);
+  for (const sx of [-1, 1]) for (const z of [axleF, axleR]) blob(sx * (track / 2), z, 0.5, 0.75, 0.55);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.MeshBasicMaterial({
@@ -253,8 +254,308 @@ function contactShadow() {
   return m;
 }
 
-/** Same return shape as view.ts makeVehicle(): wheels spin about x, `steered` pivots turn about y. `mud` = suv_v3. */
+// ---------------------------------------------------------------------------------------------------------------------
+// suv_v3 off-roader body. Same plant axles (wheelbase 2.8 m); track widened to 1.72 m for the chunkier tyres (visual only).
+const O = { axleF: -1.4, axleR: 1.4, wheelR: 0.44, track: 1.72, sill: 0.56, arch: 0.47, belt: 1.16, roof: 1.92 };
+
+function offSideShape() {
+  const s = new THREE.Shape();
+  const y0 = O.sill;
+  // (x = along the car, front negative; y = up): upright nose, flat bonnet, vertical tail, raised sill
+  s.moveTo(-2.26, y0);
+  s.lineTo(-2.3, 0.7);
+  s.lineTo(-2.3, 0.89);
+  s.quadraticCurveTo(-2.3, 0.95, -2.22, 0.96);
+  s.lineTo(-1.7, 1.02);
+  s.lineTo(-1.1, 1.1);
+  s.lineTo(-0.98, O.belt);
+  s.lineTo(2.2, O.belt);
+  s.quadraticCurveTo(2.3, O.belt, 2.32, 1.06);
+  s.lineTo(2.34, 0.7);
+  s.lineTo(2.28, y0);
+  s.lineTo(O.axleR + O.arch, y0);
+  s.absarc(O.axleR, y0, O.arch, 0, Math.PI, false);
+  s.lineTo(O.axleF + O.arch, y0);
+  s.absarc(O.axleF, y0, O.arch, 0, Math.PI, false);
+  s.lineTo(-2.26, y0);
+  return s;
+}
+
+function offGlassShape() {
+  const s = new THREE.Shape();
+  s.moveTo(-0.98, O.belt - 0.01);
+  s.lineTo(-0.62, 1.9);
+  s.lineTo(2.08, 1.9);
+  s.lineTo(2.14, O.belt - 0.01);
+  return s;
+}
+
+/** Cylinder between two points (car frame). */
+function tube(a: [number, number, number], b: [number, number, number], r: number, mat: THREE.Material, seg = 10) {
+  const va = new THREE.Vector3(...a);
+  const vb = new THREE.Vector3(...b);
+  const len = va.distanceTo(vb);
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, seg), mat);
+  m.position.copy(va).add(vb).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vb.clone().sub(va).normalize());
+  return m;
+}
+
+/** 35" all-terrain tyre (block tread, shoulder lugs, tall sidewall) on a steel beadlock-style wheel. Axle along x, face +x. */
+function offWheel(mats: { tyre: THREE.Material; rim: THREE.Material; disc: THREE.Material; hub: THREE.Material; bolt: THREE.Material }) {
+  const g = new THREE.Group();
+  const R = O.wheelR;
+  const hw = 0.15;
+  const base = R - 0.034; // tread base; the lugs stand 3.4 cm proud of it
+  const prof: [number, number][] = [
+    [0.235, -hw * 0.7], [0.27, -hw * 0.98], [0.34, -hw * 1.06], [base - 0.03, -hw * 1.0], [base, -hw * 0.84], [base + 0.006, -hw * 0.6],
+    [base + 0.006, hw * 0.6], [base, hw * 0.84], [base - 0.03, hw * 1.0], [0.34, hw * 1.06], [0.27, hw * 0.98], [0.235, hw * 0.7],
+  ];
+  const tyreGeo = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 56);
+  tyreGeo.rotateZ(Math.PI / 2);
+  g.add(new THREE.Mesh(tyreGeo, mats.tyre));
+  const m4 = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const ax = new THREE.Vector3(1, 0, 0);
+  const one = new THREE.Vector3(1, 1, 1);
+  // tread: three staggered rows of blocks across the face
+  const N = 30;
+  const rows = [-0.085, 0, 0.085];
+  const treadG = new THREE.BoxGeometry(0.066, 0.04, 0.078);
+  const tread = new THREE.InstancedMesh(treadG, mats.tyre, N * rows.length);
+  let k = 0;
+  rows.forEach((x, ri) => {
+    for (let i = 0; i < N; i++) {
+      const a = ((i + (ri % 2) * 0.5) / N) * Math.PI * 2;
+      q.setFromAxisAngle(ax, a);
+      m4.compose(new THREE.Vector3(x, Math.cos(a) * (base + 0.012), Math.sin(a) * (base + 0.012)), q, one);
+      tread.setMatrixAt(k++, m4);
+    }
+  });
+  // shoulder / sidewall lugs: wrap round the edge so the tread reads from the side
+  const lugG = new THREE.BoxGeometry(0.05, 0.075, 0.062);
+  const lugs = new THREE.InstancedMesh(lugG, mats.tyre, N * 2);
+  k = 0;
+  for (const sx of [-1, 1])
+    for (let i = 0; i < N; i++) {
+      const a = ((i + (sx > 0 ? 0.5 : 0)) / N) * Math.PI * 2;
+      q.setFromAxisAngle(ax, a);
+      m4.compose(new THREE.Vector3(sx * (hw * 0.86), Math.cos(a) * (R - 0.034), Math.sin(a) * (R - 0.034)), q, one);
+      lugs.setMatrixAt(k++, m4);
+    }
+  g.add(tread, lugs);
+  // steel wheel: dished face, beadlock ring with bolts, hub cap with lug nuts; dark barrel and brake disc behind
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.236, 0.236, 0.26, 36, 1, true), mats.disc);
+  barrel.rotation.z = Math.PI / 2;
+  g.add(barrel);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.03, 28), mats.disc);
+  disc.rotation.z = Math.PI / 2;
+  disc.position.x = -0.04;
+  g.add(disc);
+  const face = new THREE.Mesh(new THREE.CylinderGeometry(0.222, 0.222, 0.026, 40), mats.rim);
+  face.rotation.z = Math.PI / 2;
+  face.position.x = 0.07;
+  g.add(face);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.236, 0.022, 10, 48), mats.rim);
+  ring.rotation.y = Math.PI / 2;
+  ring.position.x = 0.12;
+  g.add(ring);
+  const boltG = new THREE.CylinderGeometry(0.0125, 0.0125, 0.026, 8);
+  const bolts = new THREE.InstancedMesh(boltG, mats.bolt, 24);
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    q.setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
+    m4.compose(new THREE.Vector3(0.138, Math.cos(a) * 0.236, Math.sin(a) * 0.236), q, one);
+    bolts.setMatrixAt(i, m4);
+  }
+  g.add(bolts);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.03, 6), mats.bolt);
+    nut.rotation.z = Math.PI / 2;
+    nut.position.set(0.1, Math.cos(a) * 0.09, Math.sin(a) * 0.09);
+    g.add(nut);
+  }
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.066, 0.04, 20), mats.hub);
+  hub.rotation.z = Math.PI / 2;
+  hub.position.x = 0.1;
+  g.add(hub);
+  return g;
+}
+
+/**
+ * suv_v3 body: a high-clearance off-roader on the same plant axles. Raised sill (56 cm) with rock sliders, skid plates,
+ * recovery shackles, chunky tyres on beadlock steel wheels, fender flares, boxy upright cabin, roof rack with light bar,
+ * snorkel and a tailgate spare. The bonnet slopes down to 0.96 m at the nose (crossover: 0.94 m), so the rover eye camera (unchanged,
+ * view.ts renderEye, 1.05 m forward / 1.45 m up) loses only a few percent of the frame to it.
+ */
+function makeOffroad(paint: number) {
+  const group = new THREE.Group();
+  const body = new THREE.MeshPhysicalMaterial({ color: paint, metalness: 0.55, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06 });
+  const plastic = new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.78, metalness: 0.0 });
+  const gloss = new THREE.MeshPhysicalMaterial({ color: 0x0d0e10, roughness: 0.25, metalness: 0.2, clearcoat: 0.6 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0x0f1418, roughness: 0.04, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.02, reflectivity: 0.6 });
+  const chrome = new THREE.MeshStandardMaterial({ color: 0xd8dade, roughness: 0.12, metalness: 1.0 });
+  const lens = new THREE.MeshPhysicalMaterial({ color: 0xc9d2d8, roughness: 0.05, metalness: 0.85, clearcoat: 1 });
+  const drl = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf4f6ff, emissiveIntensity: 1.4 });
+  const amber = new THREE.MeshStandardMaterial({ color: 0xc87818, roughness: 0.3, emissive: 0x2a1404 });
+  const tail = new THREE.MeshStandardMaterial({ color: 0x6a0a08, roughness: 0.18, metalness: 0.1, emissive: 0x1a0504, emissiveIntensity: 0.35 });
+  const plate = new THREE.MeshStandardMaterial({ color: 0xe8e6de, roughness: 0.5 });
+  const tyre = new THREE.MeshStandardMaterial({ color: 0x1a1a1b, roughness: 0.92, metalness: 0 });
+  const rim = new THREE.MeshStandardMaterial({ color: 0x8c9094, roughness: 0.42, metalness: 0.85 });
+  const disc = new THREE.MeshStandardMaterial({ color: 0x33353a, roughness: 0.6, metalness: 0.7 });
+  const bolt = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.5, metalness: 0.8 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0x6d7175, roughness: 0.5, metalness: 0.85 });
+  const rack = new THREE.MeshStandardMaterial({ color: 0x1d1e21, roughness: 0.55, metalness: 0.5 });
+  const olive = new THREE.MeshStandardMaterial({ color: 0x5b6a3a, roughness: 0.6, metalness: 0.2 });
+  const red = new THREE.MeshStandardMaterial({ color: 0xc4231a, roughness: 0.45, metalness: 0.3 });
+  const yellow = new THREE.MeshStandardMaterial({ color: 0xd9a21b, roughness: 0.4, metalness: 0.4 });
+  const add = (m: THREE.Object3D) => {
+    group.add(m);
+    return m;
+  };
+  const y0 = O.sill;
+
+  // body shell and glasshouse
+  add(new THREE.Mesh(extrudeSide(offSideShape(), 1.94, 0.07), body));
+  const gh = extrudeSide(offGlassShape(), 1.7, 0.05);
+  const p = gh.getAttribute("position") as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const t = Math.min(1, Math.max(0, (p.getY(i) - O.belt) / 0.74));
+    p.setX(i, p.getX(i) * (1 - 0.06 * t));
+  }
+  gh.computeVertexNormals();
+  add(new THREE.Mesh(gh, glass));
+  add(rbox(1.62, 0.07, 2.84, 0.03, body, 0, O.roof, 0.74)); // flat roof
+  for (const sx of [-1, 1]) {
+    const a = rbox(0.06, 0.82, 0.07, 0.015, gloss, sx * 0.83, 1.53, -0.8); // A pillar
+    a.rotation.x = 0.46;
+    add(a);
+    add(rbox(0.06, 0.76, 0.1, 0.015, gloss, sx * 0.855, 1.54, 0.55)); // B pillar
+    add(rbox(0.06, 0.78, 0.22, 0.02, body, sx * 0.84, 1.54, 2.06)); // D pillar
+    // doors: seams, handles, mirrors on arms
+    for (const z of [-0.86, 0.38, 1.38]) add(rbox(0.012, 0.52, 0.008, 0.003, plastic, sx * 0.975, 0.9, z));
+    for (const z of [-0.2, 0.95]) add(rbox(0.03, 0.035, 0.16, 0.012, chrome, sx * 0.985, 1.05, z));
+    add(rbox(0.05, 0.04, 0.16, 0.015, plastic, sx * 0.99, 1.19, -0.9));
+    add(rbox(0.1, 0.17, 0.11, 0.035, body, sx * 1.12, 1.3, -0.9));
+    add(rbox(0.12, 0.03, 0.03, 0.01, plastic, sx * 1.04, 1.2, -0.9));
+    // rock sliders and body mounts
+    add(tube([sx * 1.0, 0.47, -0.95], [sx * 1.0, 0.47, 0.95], 0.052, steel));
+    for (const z of [-0.85, 0, 0.85]) add(rbox(0.05, 0.12, 0.06, 0.012, steel, sx * 0.97, 0.52, z));
+    // fender flares
+    for (const az of [O.axleF, O.axleR]) {
+      const flare = new THREE.Mesh(new THREE.TorusGeometry(O.arch + 0.02, 0.05, 8, 28, Math.PI), plastic);
+      flare.rotation.y = Math.PI / 2;
+      flare.position.set(sx * 1.0, y0, az);
+      flare.scale.set(1, 1, 1.9);
+      add(flare);
+    }
+    // round headlamps with LED rings, indicators, fog lamps; vertical tail lamps
+    const hl = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.06, 28), lens);
+    hl.rotation.x = Math.PI / 2;
+    hl.position.set(sx * 0.7, 0.8, -2.32);
+    add(hl);
+    const ringL = new THREE.Mesh(new THREE.TorusGeometry(0.097, 0.01, 8, 28), drl);
+    ringL.position.set(sx * 0.7, 0.8, -2.35);
+    add(ringL);
+    add(rbox(0.1, 0.05, 0.05, 0.02, amber, sx * 0.93, 0.74, -2.28));
+    add(rbox(0.13, 0.07, 0.05, 0.02, lens, sx * 0.62, 0.64, -2.5)); // fog lamps in the bumper
+    add(rbox(0.12, 0.36, 0.08, 0.035, tail, sx * 0.93, 0.98, 2.3));
+  }
+  // front: grille, steel bumper with winch plate, skid plate, plate
+  add(rbox(0.9, 0.22, 0.08, 0.04, gloss, 0, 0.78, -2.3));
+  for (const y of [0.72, 0.78, 0.84]) add(rbox(0.84, 0.018, 0.03, 0.008, plastic, 0, y, -2.34));
+  add(rbox(2.0, 0.2, 0.2, 0.06, plastic, 0, 0.64, -2.4));
+  add(rbox(0.62, 0.14, 0.16, 0.03, steel, 0, 0.64, -2.5)); // winch housing
+  add(rbox(1.5, 0.05, 0.62, 0.02, steel, 0, 0.5, -2.0)); // front skid plate
+  // rear: bumper, skid plate, plate, tailgate spare
+  add(rbox(2.0, 0.22, 0.2, 0.06, plastic, 0, 0.64, 2.4));
+  add(rbox(1.3, 0.05, 0.5, 0.02, steel, 0, 0.5, 2.0)); // rear skid plate
+  add(rbox(0.5, 0.11, 0.02, 0.008, plate, 0.55, 0.7, 2.51));
+  // recovery shackles: red D-rings on bolted plates, front and rear
+  for (const [z, s] of [[-2.52, -1], [2.52, 1]] as const)
+    for (const sx of [-1, 1]) {
+      add(rbox(0.1, 0.16, 0.04, 0.01, steel, sx * 0.72, 0.62, z));
+      const ringR = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.014, 8, 20), red);
+      ringR.position.set(sx * 0.72, 0.56, z + s * 0.035);
+      add(ringR);
+    }
+  // underbody: skid, axles, diffs, driveshaft, dampers (all visible through the raised gap)
+  add(rbox(1.2, 0.06, 2.2, 0.02, plastic, 0, 0.5, 0));
+  for (const az of [O.axleF, O.axleR]) {
+    add(tube([-O.track / 2, O.wheelR, az], [O.track / 2, O.wheelR, az], 0.05, plastic, 12));
+    const diff = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), disc);
+    diff.position.set(0.08, O.wheelR, az + (az < 0 ? 0.05 : -0.05));
+    diff.scale.set(1, 0.9, 0.85);
+    add(diff);
+    for (const sx of [-1, 1]) add(tube([sx * 0.58, O.wheelR + 0.06, az + 0.14], [sx * 0.62, 1.0, az + 0.14], 0.03, yellow, 8));
+  }
+  add(tube([0, 0.5, O.axleF], [0, 0.48, O.axleR], 0.035, plastic, 8));
+  // roof rack with light bar, cargo box and jerry can
+  const rz0 = -0.4;
+  const rz1 = 2.0;
+  for (const sx of [-1, 1]) add(rbox(0.04, 0.04, rz1 - rz0, 0.012, rack, sx * 0.72, 2.07, (rz0 + rz1) / 2));
+  for (const z of [rz0, rz1]) add(rbox(1.48, 0.04, 0.04, 0.012, rack, 0, 2.07, z));
+  for (let i = 0; i < 9; i++) add(rbox(1.44, 0.024, 0.03, 0.008, rack, 0, 2.065, rz0 + 0.15 + i * 0.26));
+  for (const sx of [-1, 1]) for (const z of [rz0 + 0.1, 0.75, rz1 - 0.1]) add(rbox(0.05, 0.1, 0.05, 0.012, rack, sx * 0.72, 1.99, z));
+  add(rbox(1.0, 0.07, 0.07, 0.02, gloss, 0, 2.14, rz0 + 0.04));
+  add(rbox(0.96, 0.04, 0.02, 0.01, drl, 0, 2.14, rz0 - 0.005));
+  add(rbox(0.9, 0.3, 0.55, 0.05, plastic, -0.2, 2.25, 1.15));
+  add(rbox(0.36, 0.46, 0.18, 0.03, olive, 0.45, 2.32, 1.72));
+  // snorkel up the right A pillar to a forward-facing ram head
+  add(tube([0.97, 0.98, -1.3], [0.97, 1.2, -0.96], 0.045, plastic, 10));
+  add(tube([0.97, 1.18, -0.97], [0.97, 1.96, -0.62], 0.045, plastic, 10));
+  add(tube([0.97, 1.98, -0.62], [0.97, 2.0, -0.8], 0.062, plastic, 12));
+  add(rbox(0.12, 0.2, 0.14, 0.03, plastic, 0.97, 1.05, -1.33));
+  if (true) tagDirt(group, 0);
+
+  // spare wheel on the tailgate (static, face outward)
+  const mats = { tyre, rim, disc, hub: chrome, bolt };
+  const spare = offWheel(mats);
+  tagDirt(spare, 1);
+  spare.rotation.y = -Math.PI / 2;
+  spare.position.set(0, 1.28, 2.6);
+  add(spare);
+  add(rbox(0.3, 0.1, 0.12, 0.02, steel, 0, 1.28, 2.42));
+
+  // wheels: plant axles (wheelbase 2.8 m), widened track
+  const wheels: THREE.Object3D[] = [];
+  const steered: THREE.Group[] = [];
+  for (const sx of [-1, 1])
+    for (const [az, front] of [[O.axleF, true], [O.axleR, false]] as const) {
+      const w = offWheel(mats);
+      tagDirt(w, 1);
+      if (sx < 0) w.rotation.y = Math.PI;
+      const spin = new THREE.Group();
+      spin.add(w);
+      if (front) {
+        const pivot = new THREE.Group();
+        pivot.position.set(sx * (O.track / 2), O.wheelR, az);
+        pivot.add(spin);
+        group.add(pivot);
+        steered.push(pivot);
+      } else {
+        spin.position.set(sx * (O.track / 2), O.wheelR, az);
+        group.add(spin);
+      }
+      wheels.push(spin);
+    }
+  for (const m of [body, plastic, gloss, glass, chrome, tyre, rim, disc, plate, steel, rack, olive, red, yellow, bolt]) dirtMaterial(m);
+  group.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh) {
+      m.castShadow = true;
+      m.receiveShadow = true;
+    }
+  });
+  group.add(contactShadow(O.track, O.axleF, O.axleR));
+  // view.ts sync(): rotation.x += ds * spinPerMetre, so the roll stays consistent with the visual radius
+  return { group, wheels, steered, lampMat: new THREE.MeshStandardMaterial(), brakeMats: [tail], spinPerMetre: -1 / O.wheelR };
+}
+
+/** Same return shape as view.ts makeVehicle(): wheels spin about x, `steered` pivots turn about y. suv_v3 (`mud`) is the off-roader. */
 export function makeSuvV2(paint: number, mud = false) {
+  if (mud) return makeOffroad(paint);
   const group = new THREE.Group();
   const body = new THREE.MeshPhysicalMaterial({ color: paint, metalness: 0.55, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06 });
   const plastic = new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.78, metalness: 0.0 });
