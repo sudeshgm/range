@@ -876,3 +876,16 @@ are computed and their end-point gap is logged). Import-time stand-ins only (mmc
 EVA / InternImage / Swin / DAViT classes); none changes a weight or the vov computation. CPU (4 threads): load 1.7 s
 (mmap), 4.7 s per call, peak RSS 4.2 GB. `python3 gpu_jobs/mars-three/test_drivesuprim.py` (DRIVESUPRIM_CPU_FORWARD=1
 for the real checkpoint).
+
+### SimScale DiffusionDrive, camera only (OpenDriveLab/SimScale) - ROVER=simscale_dd
+
+Code: OpenDriveLab/SimScale @07c3305c (Apache-2.0) navsim/agents/diffusiondrive (hustvl's DiffusionDrive with
+latent=True: the LiDAR branch reads a learned constant `lidar_latent`, no LiDAR input; SimScale's feature builder
+stitches l0 | f0 | r0 at 2048x512 = hydra_mdp's rig and stitch). Weights: HF dataset OpenDriveLab/SimScale
+SimScale_ckpts/DiffusionDrive/diffusiondrive_sim_navtest.ckpt (243,596,717 B, sha256 c8cdb6c5...1d24), strict 764/764
+(hustvl's 763 + lidar_latent; the 20 plan anchors equal SimScale's traj_final/kmeans_navsim_traj_20.npy). Trained on
+NAVSIM navtrain + SimScale's simulated pseudo-expert scenes (README EPDMS 85.9 on NAVSIM v2 navtest). Status =
+command(4) + velocity(2) + acceleration(2). Plan 8 x 0.5 s (truncated diffusion, 2 DDIM steps, seed 0 per call as for
+diffusiondrive). Needs diffusers 0.30.3 in cache/dddeps (the diffusiondrive adapter's ensure_deps). CPU (4 threads): load
+0.8 s, 0.41 s per call, peak RSS 1.4 GB. `python3 gpu_jobs/mars-three/test_simscale_dd.py` (SIMSCALE_DD_CPU_FORWARD=1 for
+the real checkpoint).

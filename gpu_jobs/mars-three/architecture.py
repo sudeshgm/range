@@ -156,6 +156,12 @@ ARCH: dict[str, Arch] = {
                                "then a coarse-to-fine refinement decoder re-scores the top 256; DINO-style teacher/student "
                                "self-distillation with rotation augmentation in training, teacher used at inference",
                         source="DriveSuprim arXiv 2506.06659; William-Yao-2000/DriveSuprim @80fe792d navsim/agents/drivesuprim (code)"),
+    "simscale_dd": Arch("navsim_navtrain", "diffusion", "ResNet-34 (TransFuser, camera only: learned LiDAR latent)", "yes", "no",
+                        detail="DiffusionDrive truncated diffusion from 20 anchors, camera-only (latent=True) on a 2048x512 "
+                               "stitch; trained on navtrain plus SimScale's simulated pseudo-expert scenes",
+                        extra_data="SimScale simulated scenes (3D-reconstruction re-renders of navtrain with pseudo-expert "
+                                   "trajectories); size not recorded here",
+                        source="SimScale arXiv 2511.23369; OpenDriveLab/SimScale @07c3305c navsim/agents/diffusiondrive (code)"),
     # ---------------------------------------------------------------- Bench2Drive
     "tcp": Arch("bench2drive", "waypoints + control", "ResNet-34", "no", "no",
                 detail="trajectory branch + control branch, conditioned on a target point (so NOT a fair entry; kept "

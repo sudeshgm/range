@@ -685,6 +685,28 @@ ROVERS: dict[str, RoverSpec] = {
         spawn_back=16.0,
         plan=PlanSpec(poses=40, dt=0.1),
     ),
+    # SimScale DiffusionDrive, camera only (Tian, Yang, Li et al., SimScale, arXiv 2511.23369; OpenDriveLab/SimScale
+    # @07c3305c, Apache-2.0): hustvl's DiffusionDrive re-trained on NAVSIM navtrain + SimScale's simulated pseudo-expert
+    # scenes with latent=True (a learned constant in place of the LiDAR BEV: no LiDAR input) and SimScale's 2048x512
+    # stitch. diffusiondrive_sim_navtest.ckpt from the HF dataset OpenDriveLab/SimScale (linked from the README;
+    # 243,596,717 B): 764 tensors (hustvl's 763 + lidar_latent). README EPDMS 85.9 (NAVSIM v2 navtest).
+    # Inputs = hydra_mdp's rig + command(4) + velocity(2) + acceleration(2); no target point. Plan 8 x 0.5 s.
+    "simscale_dd": RoverSpec(
+        name="simscale_dd",
+        adapter="adapters.simscale_dd:SimscaleDdAdapter",
+        repo="https://github.com/OpenDriveLab/SimScale.git",
+        repo_sha="07c3305c5cd4c4d517ce913749bb6f713b81e9b1",
+        weights=(WeightSource(kind="hf", subdir="simscale_dd", repo="OpenDriveLab/SimScale", repo_type="dataset",
+                              files=("SimScale_ckpts/DiffusionDrive/diffusiondrive_sim_navtest.ckpt",),
+                              # HF LFS sha256 from the dataset tree API, verified on a full download (2026-12-12)
+                              known_sha256=(("SimScale_ckpts/DiffusionDrive/diffusiondrive_sim_navtest.ckpt",
+                                             "c8cdb6c5c26421a134a62754f0a122957699c2acad346d523c481192f2301d24"),)),),
+        cams=(navsim_rig_cam("cam_l0", 544, 512, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 960, 512, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 544, 512, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
 }
 
 

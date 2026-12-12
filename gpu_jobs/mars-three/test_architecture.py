@@ -33,7 +33,7 @@ def test_known_facts():
     # the NAVSIM navtrain group is the like-for-like comparison set
     group = {n for n, x in a.items() if x.training_data == "navsim_navtrain" and x.state == "built"}
     assert {"hydra_mdp", "gtrs_dense", "ltf", "diffusiondrive", "prix", "ego_mlp", "ipad", "djepa", "sgdrive", "recogdrive",
-            "drivor", "gtrs_aug", "gtrs_dp", "ztrs", "drivesuprim"} == group
+            "drivor", "gtrs_aug", "gtrs_dp", "ztrs", "drivesuprim", "simscale_dd"} == group
     assert {n for n, x in a.items() if x.training_data == "nuscenes" and x.state == "built"} == {"vad", "uniad", "law", "ssr", "sparsedrive"}
     assert a["tcp"].training_data == "bench2drive"
     # history frames in the registry agree with the temporal flag (a model reading more than one frame says yes);
