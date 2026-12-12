@@ -37,10 +37,15 @@ export const SPACE = {
     sunE: 1, // solar irradiance / 1 AU value (the Moon is at ~1 AU)
     sunI: 15, // three.js light intensity for 1 AU: the photographic scale shared by both worlds
     exposure: 0.38, // camera exposure: sunlit mare ground lands at ~0.45 display, like a well-exposed Apollo Hasselblad frame
-    albedo: 0.12, // mare regolith normal albedo ~0.07-0.12 (Lunar Sourcebook ch. 9): 0.12 incl. mature soil at this phase
-    tint: [1.05, 1.0, 0.9] as const, // Apollo soil reflectance rises gently to the red (Lunar Sourcebook ch. 9)
+    albedo: 0.095, // mare soil normal albedo 0.07-0.12 (Lunar Sourcebook ch. 9); 0.095 = Apollo 11 / 12 / 17 frames after the round-1 side-by-side
+    tint: [1.03, 1.0, 0.96] as const, // lunar soil is only gently red-sloped; Apollo film scans read R/B 0.96-1.07 (round 1)
+    texSat: 0.3, // share of the photo tile's own colour cast kept
+    fade: [2, 12, 0.85, 0.8] as const, // photo-tile contrast / normal strength fade out between 2 m and 12 m from the camera (round 2)
+    texClamp: [0.3, 0.35] as const, // soft limits of the tile's relative luminance: 1 - 0.45 .. 1 + 0.5
+    craterStr: 0.4, // craterlet normal-map strength (was 0.85: at 14 deg sun a 12 deg rms slope turns half the ground black; round 3)
+    texK: 0.3, // photo-tile contrast kept (round 3: Apollo 11 soil at 1-6 m is smooth and low-contrast; the bootprint crop is a disturbed, rougher patch)
     rockAlbedo: 0.16,
-    trackDark: 0.84, // disturbed regolith (wheel and boot tracks) is darker: LROC NAC views of the Apollo sites
+    trackDark: 0.9, // disturbed regolith (wheel and boot tracks) is darker: LROC NAC views of the Apollo sites
     phot: { lunar: 1, B0: 1.0, h: 0.06, k: 0.68 }, // McEwen L(g); Hapke B0, h (Helfenstein & Veverka 1987); k: flat ground ~ Lambert
     ambient: 0.002, // lens flare / scatter floor, fraction of the sun (shadows on Apollo film are not quite black)
     regolithTile: 0.45, // m: the photo tile (the Apollo 11 bootprint photo crop spans ~0.35 m of ground: the bootprint is ~0.32 m long)
@@ -52,9 +57,14 @@ export const SPACE = {
     sunE: 1 / 27.04, // 5.2 AU
     sunI: 15,
     exposure: 0.38 * 2 ** 3.0, // +3.0 EV over the Moon: ice at 0.65 albedo under 1/27 sun is 0.20x the lunar regolith radiance (+2.3 EV equalises them); +0.7 EV more exposes for white ice, as a photographer would
-    albedo: 0.65, // Europa normal albedo 0.6-0.7 (Buratti & Veverka 1983): bright water-ice plains
-    tint: [0.98, 0.99, 1.0] as const,
-    nonIce: [0.62, 0.47, 0.34] as const, // reddish-brown lineae / chaos material relative to ice (Galileo SSI colour)
+    albedo: 0.58, // trailing hemisphere (75E) normal albedo ~0.55-0.6, darker than the leading side (0.65-0.7; Buratti & Veverka 1983) because of the radiolytic sulfur-rich dark material (Juno PIA25696 / Galileo PIA00502)
+    tint: [1.04, 1.0, 0.9] as const,
+    texSat: 0.4,
+    fade: [10, 60, 0.3, 0.3] as const,
+    texK: 0.55,
+    craterStr: 0.3, // round 2: sub-metre craterlets far sparser than the Moon (young surface); the normal map is the Moon's equilibrium population, so scale it down
+    texClamp: [0.5, 0.6] as const,
+    nonIce: [0.74, 0.62, 0.5] as const, // reddish-brown lineae / chaos material relative to ice (Galileo SSI colour)
     rockAlbedo: 0.7,
     trackDark: 0.9,
     phot: { lunar: 0, B0: 0.5, h: 0.02, k: 1.0 }, // bright icy surface ~ Lambert; narrow opposition surge (Domingue et al. 1991)
@@ -102,6 +112,16 @@ const PHOT_PARS = `
   uniform sampler2D uLineae;
   uniform float uLinK;
   uniform vec3 uNonIce;
+  uniform float uSat;
+  uniform float uFadeA;
+  uniform float uFadeB;
+  uniform float uFadeTex;
+  uniform float uFadeNor;
+  uniform float uTexK;
+  uniform float uCraterStr;
+  uniform float uTexLo;
+  uniform float uTexHi;
+  float spFd = 0.0;
   varying vec2 vWorldXZ;
   varying vec3 vLane;
   float spHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -155,6 +175,15 @@ function photometric(mat: THREE.Material, look: Look, sunDir: THREE.Vector3, cra
     uLineae: { value: null as THREE.Texture | null },
     uLinK: { value: 0 },
     uNonIce: { value: new THREE.Vector3(1, 1, 1) },
+    uSat: { value: look.texSat },
+    uFadeA: { value: look.fade[0] },
+    uFadeB: { value: look.fade[1] },
+    uFadeTex: { value: look.fade[2] },
+    uFadeNor: { value: look.fade[3] },
+    uTexK: { value: look.texK },
+    uCraterStr: { value: look.craterStr },
+    uTexLo: { value: look.texClamp[0] },
+    uTexHi: { value: look.texClamp[1] },
   };
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -168,20 +197,36 @@ function photometric(mat: THREE.Material, look: Look, sunDir: THREE.Vector3, cra
       .replace("#include <common>", "#include <common>\n" + PHOT_PARS)
       .replace(
         "#include <map_fragment>",
-        `#ifdef USE_MAP
+        `spFd = smoothstep(uFadeA, uFadeB, length(vViewPosition));
+         #ifdef USE_MAP
          {
            // anti-tiling: the photo tile blended with a rotated, rescaled copy of itself on a world-space noise mask
            vec2 uvB = mat2(0.8, -0.6, 0.6, 0.8) * vMapUv * 0.43 + vec2(0.37, 0.71);
            float nB = smoothstep(0.3, 0.7, spNoise(vWorldXZ * 0.21 + 3.0));
            vec4 tA = texture2D(map, vMapUv);
            vec4 tB = texture2D(map, uvB);
-           diffuseColor *= mix(tA, tB, nB);
+           vec4 tx = mix(tA, tB, nB);
+           // film scans carry their colour cast: keep uSat of the chroma, and let the tile's pebble-scale contrast die
+           // out with distance (a 0.45 m tile seen at 20 m is sub-pixel noise in a real photograph, not gravel)
+           float lm = dot(tx.rgb, vec3(0.2126, 0.7152, 0.0722));
+           // the bootprint photo has its own cast shadows and glints baked in (low sun): soft-limit them to about 0.6-1.45 x the tile mean (tanh, no plateaus)
+           // so the scene's own sun does the shading (otherwise every pebble has two shadows, one of them in the wrong direction)
+           float rl = lm / 0.214 - 1.0;
+           rl = rl > 0.0 ? uTexHi * tanh(rl / uTexHi) : -uTexLo * tanh(-rl / uTexLo);
+           tx.rgb *= (1.0 + rl) / max(lm / 0.214, 1e-3);
+           lm = dot(tx.rgb, vec3(0.2126, 0.7152, 0.0722));
+           tx.rgb = mix(vec3(lm), tx.rgb, uSat);
+           tx.rgb = mix(vec3(0.214), tx.rgb, uTexK);
+           tx.rgb = mix(tx.rgb, vec3(0.214), uFadeTex * spFd);
+           diffuseColor *= tx;
          }
          #endif
          {
            // macro albedo variation (breaks the photo tile; +-7 %) and the darker disturbed regolith of wheel tracks
            float mac = 0.93 + 0.14 * (spNoise(vWorldXZ * 0.045) * 0.6 + spNoise(vWorldXZ * 0.17) * 0.4);
            diffuseColor.rgb *= mix(1.0, mac, uMacro);
+           // soil grain: +-5 % at 1-3 cm (Apollo soil is fine-grained and low contrast at 1-6 m); fades with distance like the tile
+           diffuseColor.rgb *= mix(1.0, 0.95 + 0.1 * (spNoise(vWorldXZ * 37.0) * 0.5 + spNoise(vWorldXZ * 131.0) * 0.5), uMacro * (1.0 - spFd));
            diffuseColor.rgb *= mix(1.0, uTrackDark, trackMask());
            if (uLinK > 0.0) {
              // Europa: patchy reddish-brown non-ice material (ice / non-ice mask from Galileo SSI colour, PIA01127)
@@ -192,11 +237,11 @@ function photometric(mat: THREE.Material, look: Look, sunDir: THREE.Vector3, cra
       )
       .replace(
         "#include <normal_fragment_maps>",
-        `#include <normal_fragment_maps>
+        `${THREE.ShaderChunk.normal_fragment_maps.replace(/normalScale/g, "(normalScale * (1.0 - uFadeNor * spFd))")}
          if (uCraterK > 0.0) {
            // sub-metre craterlets (equilibrium population, make_space_assets.py), UDN-blended on top of the photo normal
            vec3 cn = texture2D(uCraterNor, vWorldXZ * uCraterK).xyz * 2.0 - 1.0;
-           cn.xy *= 0.85;
+           cn.xy *= uCraterStr * (1.0 - 0.5 * spFd);
            #ifdef USE_NORMALMAP_TANGENTSPACE
            normal = normalize(normal + tbn * vec3(cn.xy, 0.0));
            #endif
@@ -229,14 +274,14 @@ function photometric(mat: THREE.Material, look: Look, sunDir: THREE.Vector3, cra
  */
 export function makeLRV(paint: number, tyre: THREE.Texture | null) {
   const group = new THREE.Group();
-  const alu = new THREE.MeshStandardMaterial({ color: 0xb9bcc0, metalness: 0.75, roughness: 0.38 });
-  const aluDark = new THREE.MeshStandardMaterial({ color: 0x6d7074, metalness: 0.6, roughness: 0.5 });
+  const alu = new THREE.MeshStandardMaterial({ color: 0xc4c6c8, metalness: 0.15, roughness: 0.55 });
+  const aluDark = new THREE.MeshStandardMaterial({ color: 0x9a9da0, metalness: 0.1, roughness: 0.6 });
   const fender = new THREE.MeshStandardMaterial({ color: 0x8e98a2, metalness: 0.05, roughness: 0.55, side: THREE.DoubleSide });
   const blanket = new THREE.MeshStandardMaterial({ color: 0xe8e6e0, metalness: 0.0, roughness: 0.7 });
-  const foil = new THREE.MeshStandardMaterial({ color: 0xc8a050, metalness: 0.85, roughness: 0.3 });
+  const foil = new THREE.MeshStandardMaterial({ color: 0xc8a050, metalness: 0.3, roughness: 0.45 });
   const black = new THREE.MeshStandardMaterial({ color: 0x18191b, metalness: 0.2, roughness: 0.6 });
   const seat = new THREE.MeshStandardMaterial({ color: new THREE.Color(paint).lerp(new THREE.Color(0x9aa4b0), 0.55), roughness: 0.8 });
-  const tyreMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: tyre, metalness: 0.55, roughness: 0.5, side: THREE.DoubleSide });
+  const tyreMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: tyre, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide });
   const lampMat = new THREE.MeshStandardMaterial({ color: 0x202020, emissive: 0x000000 });
   const add = (mesh: THREE.Mesh, parent: THREE.Object3D = group) => {
     mesh.castShadow = true;
@@ -376,6 +421,18 @@ export class SpaceScene {
 
   dispose() {
     this.gone = true;
+    // give the shared sun shadow its constructor frustum back (view.ts: +-55 m, 1024 map); applyRenderLook resets bias / size
+    const sh = this.v.sun.shadow;
+    sh.camera.left = -55;
+    sh.camera.right = 55;
+    sh.camera.top = 55;
+    sh.camera.bottom = -55;
+    sh.camera.updateProjectionMatrix();
+    if (sh.mapSize.x !== 1024) {
+      sh.mapSize.set(1024, 1024);
+      sh.map?.dispose();
+      sh.map = null;
+    }
   }
 
   private stale() {
@@ -412,7 +469,20 @@ export class SpaceScene {
     // eye-camera sun shadows (hard shadows are the look of an airless world)
     v.eyeShadows = true;
     if (v.eyeRenderer) v.eyeRenderer.shadowMap.enabled = true;
-    v.sun.shadow.radius = 1;
+    // Grazing sun (10-25 deg) makes a 110 m / 1024 map (11 cm texels) alias into camouflage blotches on the ground itself:
+    // a tight 2048 map (+-24 m = 2.3 cm texels) with a larger normal bias instead (round 3 of the tuning pass)
+    const sh = v.sun.shadow;
+    sh.radius = 1;
+    sh.mapSize.set(2048, 2048);
+    sh.map?.dispose();
+    sh.map = null;
+    sh.camera.left = -24;
+    sh.camera.right = 24;
+    sh.camera.top = 24;
+    sh.camera.bottom = -24;
+    sh.camera.updateProjectionMatrix();
+    sh.bias = -0.0003;
+    sh.normalBias = 0.09;
     for (const cam of [v.camera, v.eyeCam]) {
       cam.far = 3200;
       cam.updateProjectionMatrix();
@@ -737,10 +807,10 @@ export class SpaceScene {
           const f = w.relief![i]!;
           if (f.kind !== "crater") continue;
           const fresh = Math.max(0, (f.d / (2 * f.r) - 0.04) / 0.16);
-          if (fresh < 0.2) continue;
+          if (fresh < 0.55) continue;
           const u = Math.hypot(x - f.x, z - f.z) / f.r;
           if (u > 3) continue;
-          br = Math.max(br, fresh * fresh * (u < 1 ? 0.3 : 0.3 * Math.max(0, (3 - u) / 2)));
+          br = Math.max(br, fresh * fresh * (u < 1 ? 0.2 : 0.2 * Math.max(0, (3 - u) / 2)));
         }
       }
       r = g = b = 1 + br;
@@ -791,8 +861,9 @@ export class SpaceScene {
         const rr = Math.sqrt(rng()) * outer;
         const x = cx + Math.cos(a) * rr;
         const z = cz + Math.sin(a) * rr;
-        const fresh = rng() ** 4;
-        const dd = 0.05 + 0.15 * fresh;
+        const young = rng() < 0.03;
+        const fresh = young ? 0.55 + 0.45 * rng() : 0.45 * rng() ** 2;
+        const dd = 0.04 + 0.16 * fresh;
         if (inside(x, z, D * 1.1)) continue;
         feats.push({ kind: "crater", x, z, r: D / 2, d: dd * D, rim: dd * D * (0.1 + 0.3 * fresh) });
       }
@@ -875,7 +946,7 @@ export class SpaceScene {
       const m = mat as THREE.MeshStandardMaterial;
       m.map = diff;
       m.normalMap = nor;
-      m.normalScale.set(this.moon ? 1.0 : 0.8, this.moon ? 1.0 : 0.8);
+      m.normalScale.set(this.moon ? 0.55 : 0.8, this.moon ? 0.55 : 0.8);
       const u = (m as THREE.Material & { userData: Record<string, any> }).userData.phot;
       u.uCraterNor.value = crater;
       const far = (m as THREE.Material & { userData: Record<string, any> }).userData.far;
@@ -927,39 +998,66 @@ export class SpaceScene {
       // the Poly Haven moon_rock_01 scan albedo (~0.35) scaled to a lunar basalt (~0.16)
       mat.color.copy(lin(SPACE.moon.rockAlbedo / 0.35, SPACE.moon.rockAlbedo / 0.35 * 0.97, SPACE.moon.rockAlbedo / 0.35 * 0.92));
       mat.envMapIntensity = 0;
-      const place = (list: { x: number; z: number; s: number; ry: number; flat: number; sink: number }[], name: string) => {
-        const mesh = new THREE.InstancedMesh(v.rockGeo, mat, list.length);
-        list.forEach((p, i) => {
-          dummy.position.set(p.x, heightAt(w, p.x, p.z) - p.s * p.sink, p.z);
-          dummy.rotation.set(0, p.ry, 0);
-          dummy.scale.set(p.s, p.s * p.flat, p.s);
-          dummy.updateMatrix();
-          mesh.setMatrixAt(i, dummy.matrix);
-        });
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        mesh.name = name;
-        mesh.instanceMatrix.needsUpdate = true;
-        v.stage.add(mesh);
+      type P = { x: number; z: number; s: number; ry: number; flat: number; sink: number };
+      // chunked by 48 m cell so frustum culling drops the far ones (thousands of instances in one mesh cannot be culled)
+      const place = (list: P[], name: string, geo: THREE.BufferGeometry, cast = true) => {
+        const cells = new Map<string, P[]>();
+        for (const p of list) {
+          const key = `${Math.floor(p.x / 48)},${Math.floor(p.z / 48)}`;
+          const arr = cells.get(key);
+          if (arr) arr.push(p);
+          else cells.set(key, [p]);
+        }
+        for (const part of cells.values()) {
+          const mesh = new THREE.InstancedMesh(geo, mat, part.length);
+          part.forEach((p, i) => {
+            dummy.position.set(p.x, heightAt(w, p.x, p.z) - p.s * p.sink, p.z);
+            dummy.rotation.set(0, p.ry, 0);
+            dummy.scale.set(p.s, p.s * p.flat, p.s);
+            dummy.updateMatrix();
+            mesh.setMatrixAt(i, dummy.matrix);
+          });
+          mesh.castShadow = cast;
+          mesh.receiveShadow = true;
+          mesh.name = name;
+          mesh.instanceMatrix.needsUpdate = true;
+          mesh.computeBoundingSphere();
+          v.stage.add(mesh);
+        }
       };
-      place(stones.map((h, i) => ({ x: h.x, z: h.z, s: h.radius * 2, ry: h.x * 0.7 + i, flat: 0.62 + hash1(i) * 0.25, sink: 0.12 })), "space-stone");
+      // pebble shape: a low-poly lumpy ellipsoid (80 faces): thousands of them must stay cheap
+      const pebGeo = new THREE.IcosahedronGeometry(0.5, 1);
+      {
+        const pp = pebGeo.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < pp.count; i++) {
+          const x = pp.getX(i), y = pp.getY(i), z = pp.getZ(i);
+          const j = 1 + 0.28 * (hash1(Math.round(x * 997) + Math.round(y * 463) * 7 + Math.round(z * 211) * 13) - 0.5);
+          pp.setXYZ(i, x * j, y * j, z * j);
+        }
+        pebGeo.computeVertexNormals();
+      }
+      place(stones.map((h, i) => ({ x: h.x, z: h.z, s: h.radius * 2, ry: h.x * 0.7 + i, flat: 0.62 + hash1(i) * 0.25, sink: 0.12 })), "space-stone", v.rockGeo);
       const rng = mulberry32(97);
       const peb: { x: number; z: number; s: number; ry: number; flat: number; sink: number }[] = [];
-      // Surveyor N(>D) = 3.7e-5 D^-2.11 per m^2 for 4 cm < D < 30 cm, over the ribbon (+-22 m) off the lane
-      const dA = 0.04;
-      const dB = 0.3;
-      const density = 3.7e-5 * (dA ** -2.11 - dB ** -2.11);
-      const tries = Math.round(density * w.length * 44);
+      // visual-only rocks 3 cm < D < 0.5 m off the lane, N(>=D) as the hazard rocks in worlds.ts buildSpace (LRO NAC
+      // Surveyor VI fit above 0.8 m, slope -2.5 below, tuned on Apollo 11/12/16 frame counts): ~2.2 /m^2 above 3 cm, 0.6 /m^2 above 5 cm, 0.1 /m^2 above 10 cm
+      const nAt = (D: number) => (D >= 0.8 ? 2.7e-4 * D ** -3.68 : 2.7e-4 * 0.8 ** -3.68 * (D / 0.8) ** -2.5);
+      const dA = 0.03;
+      const dB = 0.5;
+      const tries = Math.round((nAt(dA) - nAt(dB)) * w.length * 44);
       for (let i = 0; i < tries; i++) {
         const s = w.samples[Math.floor(rng() * w.samples.length)]!;
         const lat = (rng() * 2 - 1) * 22;
         const x = s.x + s.lx * lat + s.tx * (rng() - 0.5) * 2;
         const z = s.z + s.lz * lat + s.tz * (rng() - 0.5) * 2;
-        const D = (dA ** -2.11 - rng() * (dA ** -2.11 - dB ** -2.11)) ** (-1 / 2.11);
-        if (projectGeom(w, x, z).dist < w.halfWidth + 0.4) continue;
-        peb.push({ x, z, s: D, ry: rng() * 6, flat: 0.55 + rng() * 0.35, sink: 0.25 });
+        const D = dA * (1 - rng() * (1 - (nAt(dB) / nAt(dA)))) ** (-1 / 2.5);
+        if (D > 0.12 && projectGeom(w, x, z).dist < w.halfWidth + 0.4) continue; // pebbles (<12 cm, harmless) also lie on the lane, as on every Apollo traverse
+        peb.push({ x, z, s: D, ry: rng() * 6, flat: 0.5 + rng() * 0.3, sink: 0.3 });
       }
-      place(peb, "space-pebble");
+      // rocks under 9 cm do not cast shadows: a 2.3 cm shadow-map texel turns their shadows into pixel blotches, and
+      // the Apollo frames show them as small dark-faced stones with short shadows anyway
+      place(peb.filter((q) => q.s >= 0.09), "space-pebble", pebGeo, true);
+      place(peb.filter((q) => q.s < 0.09), "space-pebble", pebGeo, false);
     } else {
       const mat = this.iceMat!;
       const geo = new THREE.BoxGeometry(1, 1, 1, 3, 2, 3);

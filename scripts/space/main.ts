@@ -104,8 +104,63 @@ function roll(sm: number, lat: number, az: number, dist: number, h: number, ds: 
   });
 }
 
+/**
+ * Reference-matching shot (docs/WORLDS_MOON_EUROPA.md, tuning pass): the sun is put at `sunEl` degrees elevation and
+ * `sunAz` degrees to the right of the view direction (0 = looking into the sun, 180 = sun behind the camera), the free
+ * camera stands `camH` m above the ground at route position (sm, lat), turned `yawOff` deg from the route direction,
+ * pitched `pitch` deg, vertical FOV `fov`. Rebuilds the scene, so every case starts clean. car = keep the rover visible.
+ */
+function matched(c: { sm: number; lat?: number; camH?: number; yawOff?: number; pitch?: number; fov?: number; sunEl: number; sunAz: number; car?: boolean; carAt?: number[]; noRebuild?: boolean; dbg?: string }) {
+  const p0 = poseAt(c.sm, c.lat ?? 0, 0);
+  const yaw = p0.yaw + ((c.yawOff ?? 0) * Math.PI) / 180;
+  const fx = -Math.sin(yaw);
+  const fz = -Math.cos(yaw);
+  // sun azimuth: rotate the view direction to the right (clockwise seen from above: +x east, +z south)
+  const a = (c.sunAz * Math.PI) / 180;
+  const sx = fx * Math.cos(a) - fz * Math.sin(a);
+  const sz = fz * Math.cos(a) + fx * Math.sin(a);
+  const el = (c.sunEl * Math.PI) / 180;
+  world.sun = [sx * Math.cos(el), Math.sin(el), sz * Math.cos(el)];
+  if (!c.noRebuild) view.setWorld(world);
+  view.setHidden(c.car ? (["vla", "safety", "apex", "djepa", "ipad", "sgdrive"] as any) : (["vla", "safety", "apex", "djepa", "ipad", "sgdrive", "jepa"] as any));
+  const pc = c.car ? poseAt(c.carAt?.[0] ?? c.sm + 6, c.carAt?.[1] ?? c.lat ?? 0, 0) : p0;
+  view.sync([pc] as any, "jepa", "chase" as any, 50, 0);
+  const h = heightAt(world, p0.x, p0.z) + (c.camH ?? 1.7);
+  const pitch = ((c.pitch ?? 0) * Math.PI) / 180;
+  v.camera.fov = c.fov ?? 49;
+  v.camera.updateProjectionMatrix();
+  v.camera.position.set(p0.x, h, p0.z);
+  v.camera.lookAt(p0.x + fx * Math.cos(pitch), h + Math.sin(pitch), p0.z + fz * Math.cos(pitch));
+  if (v.dome) v.dome.position.copy(v.camera.position);
+  if (c.dbg) {
+    // debugging switches: which layer makes the ground pattern
+    v.scene.traverse((o: any) => {
+      if (c.dbg!.includes("noshadow") && o.receiveShadow) o.receiveShadow = false;
+      if (c.dbg!.includes("redpeb") && o.name === "space-pebble") { o.material = new (o.material.constructor)({ color: 0xff0000 }); }
+      const u = o.material?.userData?.phot;
+      if (u) {
+        if (c.dbg!.includes("nocn")) u.uCraterStr.value = 0;
+        if (c.dbg!.includes("notex")) u.uTexK.value = 0;
+        if (c.dbg!.includes("nomac")) u.uMacro.value = 0;
+        if (c.dbg!.includes("nonor")) u.uFadeNor.value = 1, u.uFadeA.value = -1, u.uFadeB.value = 0;
+      }
+      if (c.dbg!.includes("nonormal") && o.material?.normalMap) o.material.normalMap = null, (o.material.needsUpdate = true);
+    });
+  }
+  v.renderer.render(v.scene, v.camera);
+  const url = canvas.toDataURL("image/png");
+  v.camera.fov = 42;
+  v.camera.updateProjectionMatrix();
+  return url;
+}
+
 function info() {
   return { world: id, sky: world.sky, sun: world.sun, ground: (window as any).__spaceGround, length: world.length, hazards: world.hazards.length };
 }
 
-Object.assign(window, { space: { ready, shoot, free, car, roll, info, poseAt, view, world } });
+function countPeb() {
+  let n = 0, m = 0, vis = 0, ex: any = null;
+  v.stage.traverse((o: any) => { if (o.name === "space-pebble") { m++; n += o.count; if (o.visible) vis++; ex = ex ?? { pos: o.position.toArray(), bs: o.boundingSphere?.center?.toArray(), r: o.boundingSphere?.radius, mat: o.material.type }; } });
+  return { meshes: m, instances: n, vis, ex };
+}
+Object.assign(window, { space: { countPeb, ready, shoot, free, car, roll, info, poseAt, view, world, matched } });

@@ -88,3 +88,7 @@ credit NASA, imply no endorsement, and use no insignia.
 The Moon vehicle is a procedural LRV-proportioned stand-in built in code (`src/range/space.ts`). No free LRV model was
 found. The Europa vehicle is a hypothetical rover made from the NASA/JPL-Caltech Curiosity glTF (public domain) with
 its arm and mast removed. Lunar stones reuse Poly Haven `moon_rock_01` (CC0).
+
+### Reference images for the Moon and Europa tuning pass
+
+NASA public-domain images from the NASA Image and Video Library were used for side-by-side comparison only (viewed, measured and deleted; nothing derived or shipped): Apollo Hasselblad frames AS11-40-5903, AS11-40-5931, AS12-47-6897, AS12-48-7121, AS14-66-9233, AS15-82-11057, AS15-85-11425, AS15-85-11514, AS15-86-11603, AS16-107-17436, AS16-113-18339, AS16-114-18421, AS16-114-18439, AS16-117-18825, AS17-137-20989, AS17-140-21497, AS17-145-22183, AS17-147-22526, AS17-147-22527 (NASA/JSC); Galileo SSI and Juno JunoCam frames PIA00275, PIA00502, PIA01403, PIA03878, PIA21431, PIA23166, PIA23872, PIA23873, PIA25330, PIA25334, PIA25696, PIA26331 (NASA/JPL-Caltech, NASA/JPL/University of Arizona, NASA/JPL-Caltech/SwRI/MSSS); Jupiter images PIA04866, PIA21775, GSFC_20171208_ARCHIVE_E000537 (NASA/JPL-Caltech, NASA/ESA/Hubble via NASA/GSFC). Details in `docs/WORLDS_MOON_EUROPA.md`.

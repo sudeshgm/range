@@ -37,5 +37,5 @@ def site(name, lat, lon, sub_solar_lon, planet, planet_radius_km, distance_km):
 if __name__ == "__main__":
     # Mare Undarum (IAU feature centre 7.5 N 68.7 E); Earth mean radius 6371 km, mean distance 384 400 km (NASA fact sheets)
     site("Moon / Mare Undarum", 7.0, 68.95, 134.75, "Earth", 6371.0, 384400.0)
-    # Europa: a ridged-plains site on the leading hemisphere; Jupiter equatorial radius 71 492 km, orbit 670 900 km
+    # Europa: a ridged-plains site on the trailing hemisphere (75 E; the trailing apex is 90 E); Jupiter equatorial radius 71 492 km, orbit 670 900 km
     site("Europa / ridged plains", 8.0, 75.13, 134.83, "Jupiter", 71492.0, 670900.0)

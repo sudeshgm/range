@@ -328,7 +328,7 @@ const SPECS: Record<
     horizon: "#000000",
     zenith: "#000000",
     sun: [0.9122, 0.4067, 0.0499],
-    sunColor: "#fff6ee",
+    sunColor: "#fffcf8", // sunlight outside an atmosphere is ~white (5772 K blackbody, no Rayleigh reddening): round 1
     fog: 0,
     exposure: 1,
     berm: false,
@@ -355,7 +355,7 @@ const SPECS: Record<
     horizon: "#000000",
     zenith: "#000000",
     sun: [0.8632, 0.5, 0.0703],
-    sunColor: "#fff6ee",
+    sunColor: "#fffcf8",
     fog: 0,
     exposure: 1,
     berm: false,
@@ -720,8 +720,11 @@ function buildSpace(world: World): World {
     for (let i = 0; i < total; i++) ds.push((dMin ** -2 - rng() * (dMin ** -2 - dMax ** -2)) ** -0.5);
     ds.sort((a, b) => b - a);
     for (const D of ds) {
-      const fresh = rng() ** 3;
-      let dd = 0.04 + 0.16 * fresh;
+      // Tuning pass (docs/WORLDS_MOON_EUROPA.md, round 1): 3 % young craters (d/D 0.13-0.2, bright ejecta), the rest
+      // degraded and soft (d/D 0.025-0.08, wall slopes < ~15 deg): Apollo mare frames show shallow, rounded depressions, few crisp bowls
+      const young = rng() < 0.03;
+      const fresh = young ? 0.55 + 0.45 * rng() : 0.45 * rng() ** 2;
+      let dd = young ? 0.04 + 0.16 * fresh : 0.025 + 0.055 * rng() ** 1.3;
       for (let guard = 0; guard < 8; guard++) {
         const p = at();
         const q = projectGeom(world, p.x, p.z);
@@ -745,11 +748,26 @@ function buildSpace(world: World): World {
       if (!clearOf(world, x, z, radius, lane)) continue;
       world.hazards.push({ x, z, radius, depth: 0.5, kind: "stone" });
     }
-    // boulders >= 0.8 m diameter: Surveyor distribution (solid); smaller rocks are visual only (view, space.ts)
-    const big = Math.round(3.7e-5 * area * 0.8 ** -2.11);
+    // rocks >= 0.5 m (solid; smaller ones are visual only, space.ts addRocks). Cumulative number per m^2, from the LRO NAC
+    // counts at the Surveyor VI mare site, N(>=D) = 2.7e-4 D^-3.68 for D >= 0.8 m (Li et al. 2017, LPSC 48 abstract 1800,
+    // Table 1), continued below 0.8 m with the shallower slope -2.3 that the same abstract reports for small sizes.
+    // Round-1 replacement of the earlier 3.7e-5 D^-2.11, which gave ~10-70x too few rocks against the Apollo photographs.
+    const nAt = (D: number) => (D >= 0.8 ? 2.7e-4 * D ** -3.68 : 2.7e-4 * 0.8 ** -3.68 * (D / 0.8) ** -2.3);
+    const dLo = 0.5;
+    const dHi = 3;
+    const big = Math.round(area * (nAt(dLo) - nAt(dHi)));
+    const cdf = (D: number) => (nAt(dLo) - nAt(D)) / (nAt(dLo) - nAt(dHi));
     for (let i = 0; i < big; i++) {
       const p = at();
-      const D = (0.8 ** -2.11 - rng() * (0.8 ** -2.11 - 3 ** -2.11)) ** (-1 / 2.11);
+      const u = rng();
+      let lo = dLo;
+      let hi = dHi;
+      for (let it = 0; it < 40; it++) {
+        const mid = 0.5 * (lo + hi);
+        if (cdf(mid) < u) lo = mid;
+        else hi = mid;
+      }
+      const D = 0.5 * (lo + hi);
       if (!clearOf(world, p.x, p.z, D / 2, world.halfWidth + 0.8)) continue;
       world.hazards.push({ x: p.x, z: p.z, radius: D / 2, depth: 0.5, kind: "stone" });
     }
@@ -782,6 +800,8 @@ function buildSpace(world: World): World {
       const D = 1.5 + rng() ** 2 * 14;
       if (projectGeom(world, p.x, p.z).dist < lane + D * 1.2) continue;
       const dd = 0.06 + rng() * 0.1;
+      // round 2: keep 2 in 5 (Europa's 10-100 m craters are far sparser than the lunar equilibrium: crater-retention age 40-90 Myr, Bierhaus et al. 2005; the draws above are kept so every later hazard stays where it was)
+      if (i % 5 >= 2) continue;
       relief.push({ kind: "crater", x: p.x, z: p.z, r: D / 2, d: dd * D, rim: dd * D * 0.25 });
     }
     // chaos patch: tilted ice blocks inside the loop, beside the far straight
