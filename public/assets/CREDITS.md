@@ -47,3 +47,7 @@ https://opengameart.org/content/lowpoly-soviet-jeep, licence CC0, about 20k tria
 The converter only scales it to the plant's 2.8 m wheelbase (body stretched 1.355 along z, 1.15 in width and height, wheels 1.15 round),
 puts the tyres on the ground, squeezes the body above 0.5 m to 0.92 of its height and lowers it 0.06 m (so the bonnet takes about 16 % of the eye frame height, like suv_v2 / suv_v3) and swaps the material types; paint, glass and chrome are set in code (`suv.ts` makeSuvV4). The GLB is
 a derived file under the same CC0 terms.
+
+`suv_v4` surface detail (scratches, paint chips, seat leather, tyre tread, dust): textures in `cars/gaz/` made from ambientCG CC0 materials
+`PaintedMetal004`, `PaintedMetal006`, `PaintedMetal013` and `Leather037` (https://ambientcg.com, CC0 1.0) plus a procedural tread map; per-file sources in
+`woods/ASSETS.md`. `scripts/woods/gaz_textures.py` rebuilds them.

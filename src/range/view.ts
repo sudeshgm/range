@@ -7,7 +7,7 @@ import { DRIVERS } from "./drivers";
 import { basis, type Car } from "./plant";
 import { heightAt, projectGeom, type World } from "./worlds";
 import { readWoodsLook, WoodsV2, type WoodsLook } from "./woods";
-import { makeSuvV2, makeSuvV4, readSuvLook, SUV_V4_URL, type SuvLook } from "./suv";
+import { loadSuvV4Tex, makeSuvV2, makeSuvV4, readSuvLook, SUV_V4_URL, type SuvLook, type SuvV4Tex } from "./suv";
 
 export type ViewCar = Pick<Car, "id" | "x" | "z" | "yaw" | "h" | "pitch" | "roll" | "v" | "wheel" | "brake">;
 
@@ -352,6 +352,7 @@ export class CourseView {
   readonly woodsLook: WoodsLook = readWoodsLook();
   /** Underwood cars: "default" (Kenney truck.glb), "suv_v2" (src/range/suv.ts procedural SUV) or "suv_v3" (the same SUV, muddy); `?suvlook=` overrides. */
   readonly suvLook: SuvLook = readSuvLook();
+  suvV4Tex: SuvV4Tex | null = null;
   private woods: WoodsV2 | null = null;
   private eyeV3 = false;
 
@@ -1542,7 +1543,7 @@ export class CourseView {
       if (prev) this.stage.remove(prev.group);
       const built =
         kind === "truck" && this.suvLook === "suv_v4" && this.vehicleTemplates.has("suv_v4")
-          ? makeSuvV4(this.vehicleTemplates.get("suv_v4")!, d.paint, this.woodsLook === "woods_v3")
+          ? makeSuvV4(this.vehicleTemplates.get("suv_v4")!, d.paint, this.woodsLook === "woods_v3", this.suvV4Tex)
           : kind === "truck" && (this.suvLook === "suv_v2" || this.suvLook === "suv_v3")
             ? makeSuvV2(d.paint, this.suvLook === "suv_v3")
             : template
@@ -1825,7 +1826,8 @@ export class CourseView {
       ["race", "/assets/cars/race.glb", 4.6],
     ];
     if (this.suvLook === "suv_v4")
-      void loader.loadAsync(SUV_V4_URL).then((gltf) => {
+      void Promise.all([loader.loadAsync(SUV_V4_URL), loadSuvV4Tex()]).then(([gltf, tex]) => {
+        this.suvV4Tex = tex;
         this.vehicleTemplates.set("suv_v4", gltf.scene);
         if (this.world && this.vehicleKind(this.world) === "truck") this.mountCars(this.world);
       }).catch(fail("suv_v4"));

@@ -34,6 +34,19 @@ window.convert = async () => {
   const ground = info.reduce((a, w) => a + (w.c.y - w.r), 0) / 4; // mean tyre bottom, lowered to y = 0
   const SQUEEZE = 0.92, LOWER = 0.06;
   const KXY = 1.15 / 100, KZ = 2.8 / (zR - zF);
+  // UVs (the FBX has none): body parts get a box projection by dominant normal axis, 1 UV unit = 0.8 m (the wear / normal textures tile at
+  // that size); wheels are un-indexed and get cylindrical UVs about their axle (x): u = 3 tyre-tread tiles round the circumference, v across.
+  const boxUV = (g) => { const n = g.attributes.normal, p = g.attributes.position, uv = new Float32Array(p.count * 2);
+    for (let i = 0; i < p.count; i++) { const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i)); let u, v;
+      if (ay >= ax && ay >= az) { u = p.getX(i); v = p.getZ(i); } else if (ax >= az) { u = p.getZ(i); v = p.getY(i); } else { u = p.getX(i); v = p.getY(i); }
+      uv[i * 2] = u / 0.8; uv[i * 2 + 1] = v / 0.8; }
+    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); };
+  const cylUV = (g0) => { const g = g0.index ? g0.toNonIndexed() : g0, p = g.attributes.position, uv = new Float32Array(p.count * 2);
+    g.computeBoundingBox(); const wx = g.boundingBox.max.x - g.boundingBox.min.x;
+    for (let t = 0; t < p.count; t += 3) { const a = [0, 1, 2].map((k) => Math.atan2(p.getY(t + k), p.getZ(t + k)));
+      if (Math.max(...a) - Math.min(...a) > Math.PI) for (let k = 0; k < 3; k++) if (a[k] < 0) a[k] += 2 * Math.PI;
+      for (let k = 0; k < 3; k++) { uv[(t + k) * 2] = (a[k] / (2 * Math.PI)) * 3; uv[(t + k) * 2 + 1] = p.getX(t + k) / wx + 0.5; } }
+    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); return g; };
   const root = new THREE.Group(); root.name = "gaz67_v4";
   for (const m of meshes) {
     if (/^wheel_/.test(m.name)) continue;
@@ -43,11 +56,12 @@ window.convert = async () => {
     // fender crest fill 29-36 % of the frame (suv_v2 13-22 %, suv_v3 14-18 %). Everything but the frame and the wheels is squeezed to
     // SQUEEZE (0.92) of its height above y = 0.5 m and lowered by LOWER (0.06 m), so the nose top drops from 1.28 m to about 1.16 m.
     if (m.name !== "frame") { const pos = g.attributes.position; for (let i = 0; i < pos.count; i++) pos.setY(i, 0.5 + (pos.getY(i) - 0.5) * SQUEEZE - LOWER); g.computeBoundingBox(); g.computeBoundingSphere(); }
+    boxUV(g);
     const mesh = new THREE.Mesh(g, Array.isArray(m.material) ? m.material.map(swap) : swap(m.material)); mesh.name = m.name; root.add(mesh);
   }
   for (const w of info) {
     const g = w.g.clone(); g.translate(-w.c.x, -w.c.y, -w.c.z); g.scale(KXY, KXY, KXY);
-    const mesh = new THREE.Mesh(g, w.m.material.map(swap)); mesh.name = w.m.name;
+    const mesh = new THREE.Mesh(cylUV(g), w.m.material.map(swap)); mesh.name = w.m.name;
     mesh.position.set((w.c.x - xc) * KXY, w.r * KXY, (w.c.z - zc) * KZ); root.add(mesh);
   }
   root.updateMatrixWorld(true);

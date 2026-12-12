@@ -72,5 +72,17 @@ Evaluated and not used (so nothing from them is in the repo):
 
 ## suv_v4 open jeep (preview)
 `public/assets/cars/gaz67_v4.glb` (2.0 MB) = OpenGameArt "Lowpoly Soviet jeep" (GAZ-67) by artie31 (Artie31 / TheFrostedSpirit / Artyom Shebunin),
-https://opengameart.org/content/lowpoly-soviet-jeep, licence CC0 (as stated on the page); download `gaz67.zip` (451 KB FBX `GAZ 67.fbx`),
+https://opengameart.org/content/lowpoly-soviet-jeep, licence CC0 (as stated on the page); download `gaz-67_lowpoly_1.zip` (451 KB FBX `GAZ 67.fbx`),
 converted with `scripts/woods/gaz_v4_convert.mjs` (scaled to the plant wheelbase, body squeezed/lowered for the eye camera). The model carries no logos or brand names.
+
+### suv_v4 surface textures (`public/assets/cars/gaz/`, 0.8 MB)
+Built by `scripts/woods/gaz_textures.py` from [ambientCG](https://ambientcg.com) 1K-JPG downloads (all **CC0 1.0**, https://docs.ambientcg.com/license/;
+sources are not committed). The model's UVs are replaced in the converter (box projection for the body, 1 UV = 0.8 m; cylindrical for the wheels).
+| File | Source (ambientCG id) | Licence | Use |
+|---|---|---|---|
+| `paint_wear.jpg` (1024) | R: scratches from `PaintedMetal004` Color; G: paint chips down to rust from `PaintedMetal006` Color; B: roughness variation from `PaintedMetal013` Roughness | CC0 | scratches show bare metal, chips show rust, roughness varies; also the noise that shapes the dust / mud |
+| `paint_nor.jpg` (1024) | `PaintedMetal004` NormalGL | CC0 | scratch relief on paint, bumper, grille, chassis |
+| `leather_diff.jpg`, `leather_nor.jpg` (512) | `Leather037` Color, NormalGL | CC0 | seats |
+| `tread_nor.jpg` (256 x 512) | procedural (this repo, `gaz_textures.py`) | CC0 (ours) | tyre tread normal map |
+Dust / dried mud on the lower body, the wheel arches, the chassis and the tyres, and the tyre sidewall rings are procedural shader code in `suv.ts`
+(`wearShader`): no texture, nothing random or time-dependent. No AI-generated mesh or texture is used.

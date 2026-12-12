@@ -685,26 +685,137 @@ export function makeSuvV2(paint: number, mud = false) {
  */
 export const SUV_V4_URL = "/assets/cars/gaz67_v4.glb";
 const V4 = { wheelR: 0.4167, track: 1.67, axleF: -1.4, axleR: 1.4 };
-export function makeSuvV4(template: THREE.Object3D, paint: number, soft = false) {
+
+/** suv_v4 surface textures (public/assets/cars/gaz/, CC0, see ASSETS.md); loaded with the GLB so the first frame already has them. */
+export type SuvV4Tex = { wear: THREE.Texture; paintNor: THREE.Texture; leather: THREE.Texture; leatherNor: THREE.Texture; tread: THREE.Texture };
+export function loadSuvV4Tex(): Promise<SuvV4Tex> {
+  const loader = new THREE.TextureLoader();
+  const get = async (f: string, srgb: boolean, repeat = 1) => {
+    const t = await loader.loadAsync(`/assets/cars/gaz/${f}`);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.repeat.set(repeat, repeat);
+    t.anisotropy = 4;
+    return t;
+  };
+  return Promise.all([get("paint_wear.jpg", false), get("paint_nor.jpg", false), get("leather_diff.jpg", true, 3), get("leather_nor.jpg", false, 3), get("tread_nor.jpg", false)]).then(
+    ([wear, paintNor, leather, leatherNor, tread]) => ({ wear, paintNor, leather, leatherNor, tread }),
+  );
+}
+
+type Wear = { wear: THREE.Texture; body: boolean; dirt: number; scratch: number; chip: number; dirtCol: number; rings?: boolean };
+/**
+ * Worn, dusty surface for the GAZ materials: the wear texture (ambientCG PaintedMetal 004 / 006 / 013 channels, see gaz_textures.py) gives
+ * scratches that show bare metal, a few chips down to rust, and a roughness variation; dirt (dust / dried mud) climbs the lower body, the wheel
+ * arches and the whole chassis, and covers the tyres thinly. Object-space height and wheel positions are the model's own (metres, origin
+ * between the axles on the ground); wheels use a noise mask instead. Everything is a function of the model and its textures: nothing random or
+ * time dependent, so the viewer and the Python camera renderer draw the same pixels.
+ */
+function wearShader(mat: THREE.MeshStandardMaterial, w: Wear, key: string) {
+  mat.customProgramCacheKey = () => `gaz-${key}`;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.tWear = { value: w.wear };
+    sh.uniforms.uBody = { value: w.body ? 1 : 0 };
+    sh.uniforms.uDirt = { value: w.dirt };
+    sh.uniforms.uScratch = { value: w.scratch };
+    sh.uniforms.uChip = { value: w.chip };
+    sh.uniforms.uRing = { value: w.rings ? 1 : 0 };
+    sh.uniforms.uDirtCol = { value: new THREE.Color(w.dirtCol) };
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vGuv;\nvarying vec3 vGp;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGuv = uv;\nvGp = position;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nvarying vec2 vGuv;\nvarying vec3 vGp;\nuniform sampler2D tWear;\nuniform float uBody, uDirt, uScratch, uChip, uRing;\nuniform vec3 uDirtCol;",
+      )
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+        vec3 gw = texture2D(tWear, vGuv).rgb;
+        vec3 gw2 = texture2D(tWear, vGuv * 0.37 + vec2(0.31, 0.57)).rgb;
+        float gDirt;
+        if (uBody > 0.5) {
+          float gh = vGp.y + (gw2.b - 0.5) * 0.55 + (gw.b - 0.5) * 0.2;
+          float gArch = 1.0 - smoothstep(0.45, 0.95, length(vec2(abs(vGp.z) - 1.4, vGp.y - 0.417)));
+          gDirt = max(1.0 - smoothstep(0.12, 0.62, gh), gArch * 0.85);
+        } else {
+          gDirt = smoothstep(0.25, 0.8, gw2.b + 0.25 * gw.b);
+        }
+        gDirt = clamp(gDirt * uDirt, 0.0, 1.0);
+        float gScr = gw.r * uScratch * (1.0 - gDirt);
+        float gChip = smoothstep(0.35, 0.75, gw.g * (0.5 + gw2.g)) * uChip * (1.0 - gDirt);
+        diffuseColor.rgb *= 0.88 + 0.24 * gw.b;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.31, 0.31), gScr * 0.9);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.075, 0.04), gChip * 0.8);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uDirtCol * (0.7 + 0.6 * gw.b), gDirt * 0.8);
+        float gR = length(vGp.yz);
+        diffuseColor.rgb *= 1.0 - uRing * step(gR, 0.39) * (0.3 * smoothstep(0.55, 0.9, sin(gR * 150.0)) * step(0.2, gR) + 0.35 * (1.0 - smoothstep(0.0, 0.03, abs(gR - 0.33))));`,
+      )
+      .replace(
+        "#include <roughnessmap_fragment>",
+        `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor * (0.75 + 0.55 * gw.b), 0.05, 1.0);
+        roughnessFactor = mix(roughnessFactor, 0.34, gScr * 0.6);
+        roughnessFactor = mix(roughnessFactor, 0.97, gDirt * 0.85);`,
+      )
+      .replace(
+        "#include <metalnessmap_fragment>",
+        `#include <metalnessmap_fragment>
+        metalnessFactor = mix(metalnessFactor, 0.8, gScr * 0.6);
+        metalnessFactor = mix(metalnessFactor, 0.0, gDirt * 0.85);`,
+      );
+  };
+}
+
+export function makeSuvV4(template: THREE.Object3D, paint: number, soft = false, tex: SuvV4Tex | null = null) {
   const group = new THREE.Group();
   const car = template.clone(true);
   group.add(car);
   group.updateMatrixWorld(true);
-  const paintMat = new THREE.MeshStandardMaterial({ color: paint, metalness: 0.12, roughness: 0.58 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x1a2226, roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.35, depthWrite: false });
-  const chrome = new THREE.MeshStandardMaterial({ color: 0xb4b8bc, roughness: 0.28, metalness: 0.9 });
-  const rubber = new THREE.MeshStandardMaterial({ color: 0x1a1a1b, roughness: 0.92, metalness: 0 });
-  const black = new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.72, metalness: 0.15 });
-  const metal = new THREE.MeshStandardMaterial({ color: 0x232426, roughness: 0.55, metalness: 0.6 });
-  const leather = new THREE.MeshStandardMaterial({ color: 0x3b2c20, roughness: 0.82, metalness: 0 });
-  const lamp = new THREE.MeshStandardMaterial({ color: 0xe6e3d4, roughness: 0.2, metalness: 0.1, emissive: 0x2b2a22, emissiveIntensity: 0.4 });
-  const tail = new THREE.MeshStandardMaterial({ color: 0x8a0d08, roughness: 0.25, metalness: 0.1, emissive: 0x1a0504, emissiveIntensity: 0.35 });
-  const swap = (m: THREE.Material) => {
+  const mk = (p: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(p);
+  const paintMat = mk({ color: paint, metalness: 0.12, roughness: 0.58 });
+  const paintRim = mk({ color: paint, metalness: 0.12, roughness: 0.58 });
+  const glass = mk({ color: 0x1a2226, roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.35, depthWrite: false });
+  const chrome = mk({ color: 0x9a9da0, roughness: 0.42, metalness: 0.85 });
+  const rubber = mk({ color: 0x1a1a1b, roughness: 0.92, metalness: 0 });
+  const tyre = mk({ color: 0x1a1a1b, roughness: 0.92, metalness: 0 });
+  const black = mk({ color: 0x17181a, roughness: 0.72, metalness: 0.15 });
+  const metal = mk({ color: 0x232426, roughness: 0.55, metalness: 0.6 });
+  const leather = mk({ color: 0x3b2c20, roughness: 0.82, metalness: 0 });
+  const lamp = mk({ color: 0xe6e3d4, roughness: 0.2, metalness: 0.1, emissive: 0x2b2a22, emissiveIntensity: 0.4 });
+  const tail = mk({ color: 0x8a0d08, roughness: 0.25, metalness: 0.1, emissive: 0x1a0504, emissiveIntensity: 0.35 });
+  if (tex) {
+    paintMat.normalMap = tex.paintNor;
+    paintMat.normalScale.set(1.1, 1.1);
+    paintRim.normalMap = tex.paintNor;
+    paintRim.normalScale.set(1.1, 1.1);
+    chrome.normalMap = tex.paintNor;
+    chrome.normalScale.set(0.4, 0.4);
+    metal.normalMap = tex.paintNor;
+    metal.normalScale.set(0.4, 0.4);
+    tyre.normalMap = tex.tread;
+    tyre.normalScale.set(2.0, 2.0);
+    leather.color.set(0x7a6a5c);
+    leather.map = tex.leather;
+    leather.normalMap = tex.leatherNor;
+    leather.normalScale.set(0.8, 0.8);
+    leather.roughness = 0.7;
+    const body = (dirt: number, scratch: number, chip: number) => ({ wear: tex.wear, body: true, dirt, scratch, chip, dirtCol: 0x7b6a52 });
+    wearShader(paintMat, body(1.0, 0.9, 0.55), "paint");
+    wearShader(paintRim, { wear: tex.wear, body: false, dirt: 0.8, scratch: 0.7, chip: 0.4, dirtCol: 0x7b6a52 }, "rim");
+    wearShader(chrome, body(0.55, 0.5, 0), "chrome");
+    wearShader(metal, body(1.0, 0.6, 0), "metal");
+    wearShader(tyre, { wear: tex.wear, body: false, dirt: 0.4, scratch: 0, chip: 0, dirtCol: 0x5d5043, rings: true }, "tyre");
+    wearShader(rubber, body(0.6, 0, 0), "rubber");
+    wearShader(black, body(0.7, 0, 0), "black");
+  }
+  const swap = (m: THREE.Material, wheel: boolean) => {
     const n = m.name;
-    if (/khaki/.test(n)) return paintMat;
+    if (/khaki/.test(n)) return wheel ? paintRim : paintMat;
     if (/glass/.test(n)) return glass;
     if (/clear metal/.test(n)) return chrome;
-    if (/rubber/.test(n)) return rubber;
+    if (/rubber/.test(n)) return wheel ? tyre : rubber;
     if (/black plastic/.test(n)) return black;
     if (/black metal/.test(n)) return metal;
     if (/leather/.test(n)) return leather;
@@ -718,8 +829,9 @@ export function makeSuvV4(template: THREE.Object3D, paint: number, soft = false)
     if (!m.isMesh) return;
     m.castShadow = true;
     m.receiveShadow = true;
-    m.material = Array.isArray(m.material) ? m.material.map(swap) : swap(m.material);
-    if (/wheel_/i.test(m.name)) wheelMeshes.push(m);
+    const wheel = /wheel_/i.test(m.name);
+    m.material = Array.isArray(m.material) ? m.material.map((x) => swap(x, wheel)) : swap(m.material, wheel);
+    if (wheel) wheelMeshes.push(m);
   });
   const wheels: THREE.Object3D[] = [];
   const steered: THREE.Group[] = [];
