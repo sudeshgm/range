@@ -819,6 +819,27 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         spawn_back=16.0,
     ),
+    # LTFv7 (BeyondDrive, wjl2244/BeyondDrive @f0c6abe7 navsim/agents/transfuser, Apache-2.0): NAVSIM's Latent
+    # TransFuser (latent=True: a learned constant in place of the LiDAR BEV, no LiDAR input) with BeyondDrive's delta
+    # trajectory head and negative-sample training, NAVSIM navtrain, camera only (README PDMS 89.8 navtest).
+    # LTFv7-PDMS_89.841.ckpt from Google Drive (README link, 223,716,515 B, 669 tensors). Inputs = ltf's rig and
+    # 1024x256 stitch + command(4) + velocity(2) + acceleration(2); no target point. Plan 8 x 0.5 s (adapters/ltfv7.py).
+    "ltfv7": RoverSpec(
+        name="ltfv7",
+        adapter="adapters.ltfv7:Ltfv7Adapter",
+        repo="https://github.com/wjl2244/BeyondDrive.git",
+        repo_sha="f0c6abe74c77c114f6084e528f0fde3c0b79d0f5",
+        weights=(WeightSource(kind="gdrive_file", subdir="ltfv7", files=("LTFv7-PDMS_89.841.ckpt",),
+                              url="https://drive.google.com/uc?id=1ctVDgZf5yAr0oHiUKUe0CSOWWv3fRdZA",
+                              # sha256 of the file downloaded 2026-12-12 (a quota page would not match)
+                              known_sha256=(("LTFv7-PDMS_89.841.ckpt",
+                                             "ae772b368376e137318d0027df75ed3d12349efb2dec9c1854003e43832d3da7"),)),),
+        cams=(navsim_rig_cam("cam_l0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 480, 256, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
 }
 
 

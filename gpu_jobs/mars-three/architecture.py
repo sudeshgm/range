@@ -190,6 +190,10 @@ ARCH: dict[str, Arch] = {
                          extra_data="SimScale simulated scenes (3D-reconstruction re-renders of navtrain with pseudo-expert "
                                     "trajectories); size not recorded here",
                          source="SimScale arXiv 2511.23369; OpenDriveLab/SimScale @07c3305c navsim/agents/transfuser (code)"),
+    "ltfv7": Arch("navsim_navtrain", "single regression", "ResNet-34 (TransFuser, camera only: learned LiDAR latent)", "yes", "no",
+                  detail="Latent TransFuser with a delta-trajectory head regressing 8 poses on a 1024x256 stitch; "
+                         "trained on navtrain with BeyondDrive's negative samples",
+                  source="BeyondDrive wjl2244/BeyondDrive @f0c6abe7 navsim/agents/transfuser (code; README PDMS 89.8)"),
     # ---------------------------------------------------------------- Bench2Drive
     "tcp": Arch("bench2drive", "waypoints + control", "ResNet-34", "no", "no",
                 detail="trajectory branch + control branch, conditioned on a target point (so NOT a fair entry; kept "

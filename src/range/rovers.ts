@@ -31,6 +31,7 @@ export const ROVER_NAMES: Record<string, string> = {
   veteranad: "VeteranAD+",
   simscale_gtrs: "SimScale GTRS-Dense",
   simscale_ltf: "SimScale LTF (camera)",
+  ltfv7: "LTFv7 (BeyondDrive)",
 };
 
 /** Suffix on the trace key -> what the UI prints. An unsuffixed key is the route-rule lap. */

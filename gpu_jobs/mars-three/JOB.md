@@ -962,3 +962,14 @@ OpenDriveLab/SimScale SimScale_ckpts/LTF/ltf_sim_navtest.ckpt (224,560,669 B, sh
 README EPDMS 84.4 navtest. Rig and inputs = hydra_mdp's 2048x512 rig + status = command(4) + velocity(2) +
 acceleration(2); no LiDAR, no target point. Plan 8 x 0.5 s x, y, heading. CPU: strict 669/669 weights, 2.3-4.5 s per call (4 threads).
 `python3 gpu_jobs/mars-three/test_simscale_ltf.py` (SIMSCALE_LTF_CPU_FORWARD=1 for the real checkpoint).
+
+### LTFv7 (wjl2244/BeyondDrive) - ROVER=ltfv7
+
+Code: wjl2244/BeyondDrive @f0c6abe7 (navsim/agents/transfuser). NAVSIM's Latent TransFuser (latent=True: a learned
+constant replaces the LiDAR BEV, no LiDAR input) with BeyondDrive's delta-trajectory head (use_delta_traj=True, the
+official scripts/evaluation/run_evaluation_transfuser.sh settings) and negative-sample training on NAVSIM navtrain.
+Weights: Google Drive LTFv7-PDMS_89.841.ckpt (README link, id 1ctVDgZf5yAr0oHiUKUe0CSOWWv3fRdZA, 223,716,515 B, sha256
+ae772b36...d3da7, epoch 37), strict 669/669. README PDMS 89.8 (NAVSIM v1 navtest). Rig and inputs = the ltf adapter's
+(l0 | f0 | r0 cropped, 1024x256 stitch; status = command(4) + velocity(2) + acceleration(2)); no LiDAR, no target point.
+Plan 8 x 0.5 s x, y, heading. CPU: strict 669/669 weights, 1.6-2.5 s per call (4 threads).
+`python3 gpu_jobs/mars-three/test_ltfv7.py` (LTFV7_CPU_FORWARD=1 for the real checkpoint).
