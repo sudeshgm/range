@@ -146,6 +146,11 @@ ARCH: dict[str, Arch] = {
                        "no detection / map / motion head at test time and no ego-history or target-point input; the latent "
                        "world model (next-BEV loss) is a training loss only",
                 source="SSR arXiv 2409.18341; PeidongLi/SSR @9b17910 projects/configs/SSR/SSR_e2e.py (code)"),
+    "ztrs": Arch("navsim_navtrain", "vocabulary scoring", "V2-99 VoVNet (DD3D-pretrained init)", "no", "no",
+                 detail="Hydra trunk + 16384-trajectory vocabulary trained by RL only (Exhaustive Policy Optimization on "
+                        "rule-based PDM rewards, no imitation target); vocabulary embedded with its step differences "
+                        "(extra_feat), rl policy head + sub-score heads",
+                 source="ZTRS arXiv 2510.24108; woxihuanjiangguo/ZTRS @50a52f26 navsim/agents/ztrs (code)"),
     # ---------------------------------------------------------------- Bench2Drive
     "tcp": Arch("bench2drive", "waypoints + control", "ResNet-34", "no", "no",
                 detail="trajectory branch + control branch, conditioned on a target point (so NOT a fair entry; kept "

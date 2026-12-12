@@ -831,3 +831,32 @@ cd ../.. && SETUP=v2 RANGE_WORLD=underwood MODE=mars STEPS=finish SAME_START=1 R
   python3 gpu_jobs/mars-three/infer.py 2>&1 | tee -a /kaggle/working/gpu_job.log
 echo "rc=${PIPESTATUS[0]} paid=0" > /kaggle/working/run_meta.txt
 ```
+
+## New adapters from Idea Creator's top-10 list (2026-12-12; range_100_models_20261212.md)
+
+Built on CPU only (no GPU run yet), one adapter per commit. Every one: cameras + ego status (+ the turn-level command)
+only, no LiDAR, no target / goal / route point; strict weight load (all tensors matched); the model's own trajectory is
+followed by the existing tracker (nothing here computes a control). Lap command (Hellas, SETUP=v3), one rover per Kaggle job:
+
+```bash
+cd /kaggle/working && rm -rf range && git clone https://github.com/sudeshgm/range.git
+cd range && git checkout generic-adapters && git log -1 --format=%H > /kaggle/working/commit.txt
+ROVER=<rover> bash gpu_jobs/mars-three/download_weights.sh 2>&1 | tee /kaggle/working/gpu_job.log
+SETUP=v3 MODE=mars STEPS=finish SAME_START=1 ROVER=<rover> python3 gpu_jobs/mars-three/infer.py 2>&1 | tee -a /kaggle/working/gpu_job.log
+echo "rc=${PIPESTATUS[0]} paid=0" > /kaggle/working/run_meta.txt
+```
+
+### ZTRS (woxihuanjiangguo/ZTRS, RL-only Hydra) - ROVER=ztrs
+
+Code: woxihuanjiangguo/ZTRS @50a52f26 (Apache-2.0; NVlabs/GTRS + navsim/agents/ztrs), official class
+`ztrs.hydra_model.HydraRLModel` with ztrs_vov.yaml. Weights: HF Zzxxxxxxxx/ZTRS ztrs_vov.ckpt (revision ec9216f1,
+958,286,509 B, sha256 26d45c0e...3415, epoch 12, step 3120). Strict 801/801 (800 + the stored 16384-trajectory
+vocabulary, == traj_final/16384.npy). Trained on NAVSIM navtrain by RL only (EPO on rule-based PDM rewards, no imitation).
+Rig / inputs / plan = hydra_mdp's: l0 | f0 | r0 stitch 2048x512, status = command(4) + velocity(2) + acceleration(2), plan
+40 x 0.1 s vocabulary argmax (ZTRS score: 0.05 log softmax(rl) + PDM sub-scores). Two choices, both in adapters/ztrs.py:
+vocabulary 16384 (the checkpoint's own, the yaml and the paper default; docs/ztrs_inference.md's navhard command swaps in
+traj_final/8192.npy, a different set); ec_target=False (with the yaml's no_cond=True the previous-frame pass only fills the
+unused prev_trajs output; test_ztrs.py shows all 14 outputs identical with ec_target=True fed another previous frame).
+diffusers is not needed (dp_model.diff_traj is loaded from the pinned source alone). CPU (box under load, 4 threads):
+load 4.8 s, 49.8 s per call, peak RSS 9.9 GB (CUDA's fused SDPA keeps the 16384-token self-attention small on the T4,
+as for hydra_mdp). `python3 gpu_jobs/mars-three/test_ztrs.py` (ZTRS_CPU_FORWARD=1 for the real checkpoint).

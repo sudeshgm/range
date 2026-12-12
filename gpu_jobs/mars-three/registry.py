@@ -641,6 +641,27 @@ ROVERS: dict[str, RoverSpec] = {
         plan=PlanSpec(poses=6, dt=0.5, fields="xy"),  # final_planning: 6 positions, LiDAR frame (x right / y forward)
         ego_can_bus=True,  # only the pose fields (pos / yaw / pitch / roll) of the snapshots are read, for T_global
     ),
+    # ZTRS (woxihuanjiangguo/ZTRS @50a52f26, Apache-2.0; Li, Yao, Wang et al., ECCV 2026, arXiv 2510.24108): the Hydra /
+    # GTRS trunk (V2-99, 16384-trajectory vocabulary, 2048x512 l0 | f0 | r0 stitch) trained by reinforcement learning only
+    # (Exhaustive Policy Optimization, no imitation target). ztrs_vov.ckpt from HF Zzxxxxxxxx/ZTRS (linked from the README;
+    # revision ec9216f1, 958,286,509 B; epoch 12, step 3120): 801 tensors incl. the 16384 vocabulary. README EPDMS 45.5
+    # (navhard). Inputs = hydra_mdp's: the stitch + command(4) + velocity(2) + acceleration(2); lidar_pc=[], no target point.
+    "ztrs": RoverSpec(
+        name="ztrs",
+        adapter="adapters.ztrs:ZtrsAdapter",
+        repo="https://github.com/woxihuanjiangguo/ZTRS.git",
+        repo_sha="50a52f2616641a254c18e1f54d23be6770e8fd9a",
+        weights=(WeightSource(kind="hf", subdir="ztrs", repo="Zzxxxxxxxx/ZTRS", files=("ztrs_vov.ckpt",),
+                              # HF x-linked-etag (sha256) at revision ec9216f1, verified on a full download (2026-12-12)
+                              known_sha256=(("ztrs_vov.ckpt",
+                                             "26d45c0efc47f1823896ed9fe909d84e3c1f483f56ee49274c09de0838fa3415"),)),),
+        cams=(navsim_rig_cam("cam_l0", 544, 512, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 960, 512, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 544, 512, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,  # ec_target's previous-frame pass is unused at inference with no_cond=True (adapters/ztrs.py)
+        spawn_back=16.0,
+        plan=PlanSpec(poses=40, dt=0.1),
+    ),
 }
 
 
