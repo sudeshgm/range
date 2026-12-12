@@ -6,7 +6,7 @@
   "src/range/drivers.ts": "34f14542eb44e0f6956714b97694ecf3c01187beb186998a00a45c5eb71fdd66",
   "src/range/plant.ts": "e396c4c822985c2061a65e86dc0d20c0bb421dbca87b5805238a8503b6432fd8",
   "src/range/policies.ts": "494d4aaa0af2fa62bacc599dc7a0b6414905fef0c348e475c74369c3e268e8be",
-  "src/range/rovers.ts": "c666bb24160fa08a917df03309428f72d17418f99694be180d25f7608a7acc63",
+  "src/range/rovers.ts": "b78217b2d3a1ac9edb7ec8975026846098604f81cf25cfcfb09dfff7a5906963",
   "src/range/sense.ts": "fa62f1af4a691c4c617862330e47663d4fbed6ebbd456935cc4f6f019c071843",
   "src/range/simulate.ts": "5cf75387c9cb3b9a2b589d515543e428b524bca0db74658b4aa8ff3bbf5fa666",
   "src/range/suv.ts": "770e503db2de7008429779f14741acdc7fcff7b642618d69a4b588917158c5f9",
