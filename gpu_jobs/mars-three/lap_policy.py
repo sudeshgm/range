@@ -11,6 +11,10 @@ A lap ends only at one of these:
                 accelerate [IMMOBILE_S, IMMOBILE_M]: physically blocked, not a planning choice
   out_of_bounds the rover is more than BOUNDARY_M metres from the road centreline [BOUNDARY_M]
   max_steps     MAX_STEPS safety cap (infer.default_max_steps)
+  crawl         SETUP=v3 only [CRAWL_M, CRAWL_S]: the rover's net displacement over the last CRAWL_S = 120 s is under
+                CRAWL_M = 30 m (0.25 m/s on average). Stops a rover that creeps or limit-cycles around 0.1-0.2 m/s,
+                which neither "stalled" (needs v < 0.05 and no plan acceleration) nor "immobile" (< 1 m in 90 s) catches
+                and which burned 11.6 T4-hours on one sgdrive v2 lap. Off (crawl_m = 0) for v1 and v2.
 
 Being off the road, hitting a stone and driving back are NOT stops. They are logged as `events` and summarised in
 `lap_events` of mars_<rover>.json. The off-road drag in plant.ts / mars_scene.py is recoverable (net +0.25 m/s^2 at
@@ -29,6 +33,8 @@ STALL_ACCEL_MPS2 = 0.1
 IMMOBILE_S = 90.0
 IMMOBILE_M = 1.0
 BOUNDARY_M = 25.0
+CRAWL_M = 30.0   # SETUP=v3
+CRAWL_S = 120.0
 
 
 @dataclass(frozen=True)
@@ -39,18 +45,24 @@ class LapPolicy:
     immobile_s: float = IMMOBILE_S
     immobile_m: float = IMMOBILE_M
     boundary_m: float = BOUNDARY_M
+    crawl_m: float = 0.0   # 0 = no crawl rule (v1 / v2); SETUP=v3 sets CRAWL_M
+    crawl_s: float = 0.0
 
     @classmethod
-    def from_env(cls) -> "LapPolicy":
+    def from_env(cls, crawl: bool = False) -> "LapPolicy":
         def f(name: str, default: float) -> float:
             raw = os.environ.get(name, "").strip()
             return float(raw) if raw else default
+        extra = {"crawl_m": f("CRAWL_M", CRAWL_M), "crawl_s": f("CRAWL_S", CRAWL_S)} if crawl else {}
         return cls(stall_s=f("STALL_S", STALL_S), immobile_s=f("IMMOBILE_S", IMMOBILE_S),
-                   immobile_m=f("IMMOBILE_M", IMMOBILE_M), boundary_m=f("BOUNDARY_M", BOUNDARY_M))
+                   immobile_m=f("IMMOBILE_M", IMMOBILE_M), boundary_m=f("BOUNDARY_M", BOUNDARY_M), **extra)
 
     def as_dict(self) -> dict:
-        return {"stall_s": self.stall_s, "stall_speed_mps": self.stall_speed, "stall_accel_mps2": self.stall_accel,
-                "immobile_s": self.immobile_s, "immobile_m": self.immobile_m, "boundary_m": self.boundary_m}
+        d = {"stall_s": self.stall_s, "stall_speed_mps": self.stall_speed, "stall_accel_mps2": self.stall_accel,
+             "immobile_s": self.immobile_s, "immobile_m": self.immobile_m, "boundary_m": self.boundary_m}
+        if self.crawl_m > 0:
+            d.update({"crawl_m": self.crawl_m, "crawl_s": self.crawl_s})
+        return d
 
 
 class LapMonitor:
@@ -104,6 +116,12 @@ class LapMonitor:
             # that happens to close would pass an end-to-end test, so the whole window is checked)
             if all(math.hypot(x - x0, z - z0) < p.immobile_m for x, z in self.positions[-window:]):
                 return "immobile"
+        if p.crawl_m > 0:
+            cwin = int(round(p.crawl_s / self.dt))
+            if len(self.positions) > cwin:
+                x0, z0 = self.positions[-(cwin + 1)]
+                if math.hypot(car.x - x0, car.z - z0) < p.crawl_m:
+                    return "crawl"
         return None
 
     def summary(self) -> dict:

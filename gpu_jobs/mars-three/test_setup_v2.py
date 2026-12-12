@@ -179,7 +179,7 @@ def test_output_names():
         assert route.output_tag("ltf", "route") == "ltf_route_v2"
     with env(SETUP="v2", START_V="8", WARMUP_S="3"):
         assert route.output_tag("ltf", "auto") == "ltf_openscene_v2_sv8_wu3"
-    for bad in ({"SETUP": "v3"}, {"SETUP": "v2", "START_V": "9"}, {"SETUP": "v2", "WARMUP_S": "1"}):
+    for bad in ({"SETUP": "v4"}, {"SETUP": "v2", "START_V": "9"}, {"SETUP": "v2", "WARMUP_S": "1"}):
         with env(**bad):
             try:
                 route.output_tag("ltf", "auto")

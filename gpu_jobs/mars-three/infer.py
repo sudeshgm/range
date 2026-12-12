@@ -22,6 +22,8 @@ SETUP=v2 (opt-in, setup_v2.py): OpenScene / nuScenes command rule per rover (ROU
 with 10 Hz path tracking (tracking.py), the NAVSIM camera rig for djepa / sgdrive, and a warm start at START_V with an
 unscored WARMUP_S warm-up. Outputs "<rover>_<rule>_v2" (mars_<tag>.json, frames, out/trace_v2.json); unset = all of
 the above exactly as before.
+SETUP=v3 (opt-in): v2 plus the v2-review fixes (interpolated road height, 2 s speed reference, straight-line look-ahead,
+crawl stop, plan_follow metric, brake/steer coordination, START_V 0..8). Outputs "<rover>_<rule>_v3", out/trace_v3.json.
 """
 
 from __future__ import annotations
@@ -299,15 +301,16 @@ def plan_hold_rows(dt: float, horizon_s: float = 8 * NAVSIM_DT) -> int:
 
 
 def _v2_row(k, dt, plan, car, world, ms, track, monitor, ctrl_ticks, rows, log, calls, errors, rover, limit,
-            until_finish, sim_time):
+            until_finish, sim_time, v3=False):
     """One 0.5 s row under SETUP=v2: the latest plan's path is followed, the control re-evaluated every ctrl_ticks
     plant ticks (10 Hz, tracking.path_action). The tick loop is v1's (simulate.ts tick on the accumulated 1/60 clock)."""
     start = (car.x, car.z, car.yaw, car.v)
     ticks, contact, controls = 0, False, []
+    exec_m = 0.0  # v3: path length the rover covered in this row
     steer = throttle = brake = 0.0
     while math.floor(sim_time / dt) <= k:
         if ticks % ctrl_ticks == 0:
-            act = tracking.path_action(plan["path"], world, car)
+            act = tracking.path_action(plan["path"], world, car, v3=v3)
             steer, throttle, brake = act["applied"]
             controls.append({**act, "tick": ticks, "v": round(car.v, 3)})
         before = (car.x, car.z, car.yaw)
@@ -317,6 +320,7 @@ def _v2_row(k, dt, plan, car, world, ms, track, monitor, ctrl_ticks, rows, log, 
         contact = contact or (car.x, car.z) != at
         ms.update_progress(car, world, sim_time)
         track.tick(before, car, ms.TICK)
+        exec_m += math.hypot(car.x - before[0], car.z - before[1])
         sim_time += ms.TICK
         ticks += 1
     track.end_step(car, dt)
@@ -341,17 +345,56 @@ def _v2_row(k, dt, plan, car, world, ms, track, monitor, ctrl_ticks, rows, log, 
                   "finished": None if car.finished is None else round(car.finished, 3)},
         "tracking_error_m": round(err, 3),
     })
+    if v3:
+        log[-1]["plan_follow"] = _plan_follow(plan, car, k, dt, exec_m)
+        for c_log, c in zip(log[-1]["controls"], controls):
+            c_log.update({"lookahead_kind": c["lookahead_kind"], "lookahead_dist_m": c["lookahead_dist_m"],
+                          "horizon_s": c["horizon_s"], "brake_cap": c["brake_cap"]})
     cap_note = f"finish cap {limit}" if until_finish else str(limit)
-    print(f"[mars v2] {rover} step {k + 1}/{cap_note} call {plan['call']} pose ({car.x:.2f}, {car.z:.2f}) "
+    print(f"[mars {'v3' if v3 else 'v2'}] {rover} step {k + 1}/{cap_note} call {plan['call']} pose ({car.x:.2f}, {car.z:.2f}) "
           f"v {car.v:.2f} m/s traveled {car.traveled:.2f}/{car.need:.1f} m cross-track {err:.2f} m "
           f"cmd {controls[0]['applied']}", flush=True)
     verdict = monitor.update(k, car, world.project(car.x, car.z), a_need, contact)
     return k, {"verdict": verdict, "sim_time": sim_time}
 
 
-def _v2_summary(scored: dict | None, car, world, warm_rows: int) -> dict:
+def _plan_follow(plan: dict, car, k: int, dt: float, exec_m: float) -> dict:
+    """SETUP=v3 plan-following metric for one row: where the rover is at the end of the row against the plan's own pose
+    for that time. err_m = distance; lon_m / lat_m = the error along / across the plan's direction of travel at that
+    time (lon < 0: the rover is short of the plan, lat > 0: left of it); exec_m / plan_m = the path length the rover
+    covered in the row against the plan's arc length for it. tracking_error_m (cross-track to the plan just made, ~0
+    by construction since every plan is anchored at the rover) cannot show this."""
+    t_plan = (k - plan["step"] + 1) * dt
+    path = plan["path"]
+    tx, tz = tracking.point_at_time(path, t_plan)
+    ux, uz = tracking.tangent_at_time(path, t_plan, plan["anchor"][2])
+    dx, dz = car.x - tx, car.z - tz
+    lon, lat = dx * ux + dz * uz, dx * uz - dz * ux  # lat: along the left normal (uz, -ux) of the plant frame (left +)
+    return {"err_m": round(math.hypot(dx, dz), 4), "lon_m": round(lon, 4), "lat_m": round(lat, 4),
+            "exec_m": round(exec_m, 4), "plan_m": round(tracking.arc_at_time(path, t_plan), 4)}
+
+
+def plan_follow_summary(log: list, from_row: int = 0) -> dict:
+    """Summary of the per-row plan_follow records from row `from_row` on (the scored rows)."""
+    pf = [r["plan_follow"] for r in log if r["step"] >= from_row and "plan_follow" in r]
+    if not pf:
+        return {"rows": 0}
+    errs = sorted(r["err_m"] for r in pf)
+    n = len(pf)
+    plan_total = sum(r["plan_m"] for r in pf)
+    return {"rows": n, "mean_err_m": round(sum(errs) / n, 4), "median_err_m": round(errs[n // 2], 4),
+            "p90_err_m": round(errs[min(n - 1, int(0.9 * n))], 4), "max_err_m": round(errs[-1], 4),
+            "mean_lon_m": round(sum(r["lon_m"] for r in pf) / n, 4),
+            "mean_abs_lat_m": round(sum(abs(r["lat_m"]) for r in pf) / n, 4),
+            "frac_short_gt_0p1m": round(sum(r["lon_m"] < -0.1 for r in pf) / n, 4),
+            "exec_over_plan": round(sum(r["exec_m"] for r in pf) / plan_total, 4) if plan_total > 1e-9 else None}
+
+
+def _v2_summary(scored: dict | None, car, world, warm_rows: int, log: list | None = None) -> dict:
     """SETUP=v2 result keys: setup parameters, the scored start and the progress made from it."""
     out = {**setup_v2.params(), "warmup_rows": warm_rows}
+    if setup_v2.is_v3() and log is not None:
+        out["plan_follow"] = plan_follow_summary(log, warm_rows)
     if scored is None:  # the lap stopped inside the unscored warm-up
         out.update({"scored_start": None, "stopped_in_warmup": True, "scored_progress_m": 0.0,
                     "scored_need_m": None})
@@ -395,7 +438,8 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     world_name = route.world_id()
     if ms.WORLD_ID != world_name:
         raise SystemExit(f"RANGE_WORLD={world_name!r} but mars_scene loaded {ms.WORLD_ID!r}")
-    trace_name, trace_v2_name = route.world_file("trace.json"), route.world_file("trace_v2.json")
+    trace_name = route.world_file("trace.json")
+    trace_v2_name = route.world_file("trace_v3.json" if setup_v2.is_v3() else "trace_v2.json")
     trace = read_json(out / trace_name, {"world": world_name, "dt": 0.5, "cars": {}})
     if trace.get("world") != world_name:
         raise SystemExit(f"out/{trace_name} is for world {trace.get('world')!r}, not {world_name}")
@@ -412,8 +456,11 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     world = ms.World()
     limit, until_finish = mars_step_limit(world.length, dt)
     every = frame_every(until_finish)
-    monitor = lap_policy.LapMonitor(lap_policy.LapPolicy.from_env(), dt)
+    v3 = setup_v2.is_v3()
+    monitor = lap_policy.LapMonitor(lap_policy.LapPolicy.from_env(crawl=v3), dt)
     port = ms.check_port(world)
+    if v3:
+        world.road_h_interp = True  # after check_port (which compares the viewer's stepped roadH); see World.project
     if renderer is None:
         renderer = ms.Renderer(world, cache / "mars")
     cams = ms.rover_cams(rover, v2)
@@ -536,7 +583,7 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
         t_plan = (m + 1) * dt      # the plan pose this row must reach by its end
         if v2:
             k, stop = _v2_row(k, dt, plan, car, world, ms, track, monitor, ctrl_ticks, rows, log, calls, errors,
-                              rover, limit, until_finish, sim_time)
+                              rover, limit, until_finish, sim_time, v3)
             sim_time = stop["sim_time"]
             if stop["verdict"] is not None:
                 stop_reason = stop["verdict"]
@@ -595,7 +642,7 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     else:
         stop_reason = "max_steps" if until_finish else "steps"
 
-    last_k = len(rows) - 1
+    last_k = (len(log) - 1) if v3 else (len(rows) - 1)  # v3: the row index (v2 counted 10 Hz controls here)
     if last_k >= 0 and last_k not in saved_steps:
         t1 = time.time()
         if hasattr(renderer, "water_time"):
@@ -612,7 +659,7 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
         "commands_fed": [c.get("command_fed") for c in calls],  # ego command handed to the adapter at each call
         **turn_params}  # ROUTE_CMD=turn: look-ahead window (m) and threshold (deg) used
     if v2:
-        straight_extra.update(_v2_summary(scored, car, world, warm_rows))
+        straight_extra.update(_v2_summary(scored, car, world, warm_rows, log))
     (out / f"mars_{tag}.json").write_text(json.dumps({
         "rover": rover, **straight_extra, "same_start": same_start, "spawn": spawn, "call0_command": call0_command,
         "dt": dt, "plan_hold_rows": hold, "model_call_steps": [c["step"] for c in calls],
@@ -622,7 +669,7 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     if v2:
         # 10 Hz controls + the warm initial state: not replayable by the viewer's 0.5 s cold-start trace, so a
         # separate file; out/trace.json is never touched by a v2 lap
-        trace_v2 = read_json(out / trace_v2_name, {"world": world_name, "setup": "v2", "cars": {}})
+        trace_v2 = read_json(out / trace_v2_name, {"world": world_name, "setup": setup_v2.setup(), "cars": {}})
         if trace_v2.get("world") != world_name:
             raise SystemExit(f"out/{trace_v2_name} is for world {trace_v2.get('world')!r}, not {world_name}")
         trace_v2.setdefault("cars", {})[tag] = {
@@ -644,8 +691,9 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
         "input": f"rendered {world_name.capitalize()} frames ({cam_text}), ego status from the simulated plant, route command",
         "control": (f"replan every {hold * dt:g} s; follow the latest plan's path at "
                     f"{1 / setup_v2.CONTROL_DT:g} Hz (pure pursuit max({setup_v2.LOOKAHEAD_MIN_M:g} m, "
-                    f"{setup_v2.LOOKAHEAD_S:g} s x v) for steer, plan time + {setup_v2.TRACK_HORIZON_S:g} s for speed) "
-                    f"through the inverted plant" if v2 else
+                    f"{setup_v2.LOOKAHEAD_S:g} s x v) for steer, plan time + {setup_v2.track_horizon_s():g} s for speed) "
+                    f"through the inverted plant" + (", straight-line look-ahead, brake/steer friction-circle "
+                                                     "coordination, interpolated road height" if v3 else "") if v2 else
                     f"hold the model's {hold * dt:g} s plan, track it per {dt} s row through the inverted plant, "
                     f"call again every {hold} rows"),
         "steps": len(rows), "dt": dt, "plan_hold_rows": hold, "model_calls": len(calls),

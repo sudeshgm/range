@@ -255,6 +255,10 @@ class World:
         self.sz = self.s["z"].tolist()
         self.hazards = data["hazards"]
         self.pits = [h for h in self.hazards if h["kind"] == "pit"]
+        # SETUP=v3 only (infer.run_mars sets it after check_port): interpolate roadH along the centreline instead of
+        # taking the nearest 2 m sample, which is a staircase of 0.04-0.09 m steps on the Hellas start hill (each
+        # crossing costs the plant 0.3-0.95 m/s). Off = project() is exactly the viewer port.
+        self.road_h_interp = False
         self.soft_pits = spec.get("id") == "underwood"  # worlds.ts UW_PIT_MAX / UW_PIT_SLOPE soft pits
         self.solids = [h for h in self.hazards if h["kind"] != "pit"]
         self.hash: dict[int, list[int]] = {}
@@ -311,13 +315,28 @@ class World:
                 consider(i)
         return best
 
+    def road_h_along(self, i: int, x: float, z: float) -> float:
+        """roadH linearly interpolated along the centreline between the samples either side of the projection of
+        (x, z) (sample i is the nearest one). Closed loop: the neighbours wrap."""
+        s, n = self.s, self.n
+        along = float((x - s["x"][i]) * s["tx"][i] + (z - s["z"][i]) * s["tz"][i])
+        a, b = (i, (i + 1) % n) if along >= 0 else ((i - 1) % n, i)
+        ds = float(s["s"][b] - s["s"][a])
+        if ds <= 0:
+            ds += self.length
+        pos = along if along >= 0 else ds + along
+        u = min(1.0, max(0.0, pos / ds))
+        ha, hb = float(s["roadH"][a]), float(s["roadH"][b])
+        return ha + (hb - ha) * u
+
     def project(self, x: float, z: float) -> dict:
         i = self.project_index(x, z)
         s = self.s
         lateral = (x - s["x"][i]) * s["lx"][i] + (z - s["z"][i]) * s["lz"][i]
+        road_h = self.road_h_along(i, x, z) if self.road_h_interp else float(s["roadH"][i])
         return {"index": i, "s": float(s["s"][i]), "lateral": float(lateral), "dist": abs(float(lateral)),
                 "tx": float(s["tx"][i]), "tz": float(s["tz"][i]), "lx": float(s["lx"][i]), "lz": float(s["lz"][i]),
-                "roadH": float(s["roadH"][i]), "ground": int(s["ground"][i])}
+                "roadH": road_h, "ground": int(s["ground"][i])}
 
     # worlds.ts fordAlong (exact, scalar)
     def ford_along(self, index: int, x: float, z: float) -> float:

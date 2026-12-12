@@ -138,6 +138,32 @@ MODE=mars STEPS=finish ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # or R
   non-default START_V / WARMUP_S) in `out/mars_<tag>.json`, `frames/<tag>_step*.png`, `manifest.json` `rovers.<tag>`,
   `out/run_meta_<tag>.txt`, and the 10 Hz controls in `out/trace_v2.json` (`out/trace.json` is never written by v2).
   `SETUP=v2 MODE=mars STEPS=finish SAME_START=1 ROVER=<rover> python3 gpu_jobs/mars-three/infer.py`
+- Setup v3 (2026-12-12, opt-in `SETUP=v3`, MODE=mars only, Hellas and the woods; everything in v2 plus the fixes from Idea
+  Creator's v2 review `mars_v2_review_20261211.md`; details in `setup_v2.py` / `tracking.py`). v1 and v2 are unchanged
+  (checked bit for bit). Gravity 3.71, grip 0.72, the 0.45 drive factor and the CAN-bus gravity are untouched; the model
+  inputs are still cameras + ego status + the turn command. Seven changes:
+  1. Road height: `World.road_h_interp` linearly interpolates `roadH` along the centreline instead of the viewer's 2 m
+     staircase (28 steps of 0.04-0.09 m in s = 0-56, each costing speed: full throttle from 6 m/s reached s = 52 at 3.3 m/s
+     instead of 8.0). Physics only; the renderer's height grid keeps the stepped value (< 9 cm).
+  2. Speed reference 2.0 s ahead of the projected plan time (v2: 0.5 s), clamped to the plan's end (min 0.5 s). Steering
+     keeps its 0.5 s lag inversion.
+  3. Steering look-ahead is a straight-line distance max(4 m, 1 s x v) from the rover (circle crossing the plan polyline),
+     not an arc length; plan too short: its farthest point; plan parked at the rover: no steer.
+  4. Crawl stop: `stop_reason` "crawl" when the rover's net displacement over the last `CRAWL_S` (120 s) is under
+     `CRAWL_M` (30 m). v1 / v2 never apply it. A plan that crawls costs ~2 simulated minutes, not the whole step budget.
+  5. `plan_follow` metric (per row in the log, summary in `mars_<tag>.json`): the rover's pose at the end of each row vs
+     the pose the plan gave for that time: err / lon / lat (left +) in the plan frame, executed vs planned path length;
+     summary over scored rows: mean / median / p90 / max err, mean lon, mean |lat|, share of rows more than 0.1 m short,
+     exec_over_plan.
+  6. Brake / steer coordination: friction circle. The tracker's own brake / throttle is capped so that
+     |ax| <= sqrt(a_max^2 - a_lat^2) for the lateral acceleration the steering asks for (above 0.4 m/s). It only ever
+     reduces the tracker's brake / throttle; steer values and plan values are never altered.
+  7. `START_V` 0..8 (v2: 5..8). `START_V=0` is the cold-start arm: spawn at the usual s = 32 slot, stationary, stationary
+     history, 2 s unscored warm-up (`_sv0`).
+  Outputs: `<rover>_openscene_v3` / `<rover>_nusc3s_v3` (+ `_sv..` `_wu..`, `_underwood` in the woods) in `out/mars_<tag>.json`,
+  frames, manifest, `run_meta_<tag>.txt`, controls in `out/trace_v3.json` (`trace_v3_underwood.json`).
+  `SETUP=v3 MODE=mars STEPS=finish SAME_START=1 ROVER=<rover> python3 gpu_jobs/mars-three/infer.py`
+  (woods: add `RANGE_WORLD=underwood`; cold-start arm: add `START_V=0`). Tests: `test_setup_v3.py`, `test_setup_v3_underwood.py`.
 - Weights: manifest `weights_matched` is `n/total` tensors (djepa 396/396, ipad 423/423, sgdrive vlm + planner).
   Anything under 100%, or extra checkpoint tensors, fails the run.
 - `scripts/mars-world/replay.ts out/trace.json` replays a trace through the viewer's own simulate.ts.
