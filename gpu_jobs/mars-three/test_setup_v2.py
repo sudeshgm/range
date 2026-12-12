@@ -2,7 +2,7 @@
 """Local CPU tests for SETUP=v2 (setup_v2.py): command rule, replanning cadence + path tracking, warm-start history,
 camera pose, output names, and that v1 (SETUP unset) is unchanged. Stand-in planners only; nothing in out/ is touched.
 
-  /workspace/range-video/venv/bin/python gpu_jobs/mars-three/test_setup_v2.py
+  /workspace/range-venv/bin/python gpu_jobs/mars-three/test_setup_v2.py
 """
 from __future__ import annotations
 

@@ -2,7 +2,7 @@
 """Local CPU test: SETUP=v3 on the woods world (RANGE_WORLD=underwood), stub model, blank frames. Own process
 (RANGE_WORLD is read when mars_scene is imported).
 
-  PYTHONPATH=/workspace/range-plans/setup-v2/overlay /workspace/range-video/venv/bin/python gpu_jobs/mars-three/test_setup_v3_underwood.py
+  PYTHONPATH=/workspace/range-plans/setup-v2/overlay /workspace/range-venv/bin/python gpu_jobs/mars-three/test_setup_v3_underwood.py
 
 Checks that v3 works on the underwood loop: names carry "_v3" and "_underwood" (trace_v3_underwood.json, Hellas files
 never touched), the interpolated road height is continuous on the woods centreline, the cold-start arm and the

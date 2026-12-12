@@ -2,7 +2,7 @@
 """Local CPU tests for SETUP=v3 (setup_v2.py, tracking.py, lap_policy.py, infer.py): the seven review fixes, that Mars
 physics / gravity / the 0.45 drive factor are unchanged, and that v1 / v2 are unchanged by it. Stand-in planners only.
 
-  PYTHONPATH=/workspace/range-plans/setup-v2/overlay /workspace/range-video/venv/bin/python gpu_jobs/mars-three/test_setup_v3.py
+  PYTHONPATH=/workspace/range-plans/setup-v2/overlay /workspace/range-venv/bin/python gpu_jobs/mars-three/test_setup_v3.py
 (the underwood world is tested by test_setup_v3_underwood.py, its own process)"""
 from __future__ import annotations
 

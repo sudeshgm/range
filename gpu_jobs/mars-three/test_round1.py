@@ -4,7 +4,7 @@ infer.py / route.py / adapters/hydra_mdp.py / registry.py). Stand-in planners an
 test_toad_real_scorer (the real TOAD DrivoR scorer on CPU, skipped when cache/TOAD or the checkpoint is missing) and
 test_oracle_real_render (one real Hellas frame, saved for a visual check).
 
-  PYTHONPATH=/workspace/range-plans/setup-v2/overlay:<timm/omegaconf overlay> /workspace/range-video/venv/bin/python \
+  PYTHONPATH=/workspace/range-plans/setup-v2/overlay:<timm/omegaconf overlay> /workspace/range-venv/bin/python \
       gpu_jobs/mars-three/test_round1.py [name ...]
 Bit-identity of the default / v1 / v2 / v3 outputs is checked separately against the parent commit (see JOB.md)."""
 from __future__ import annotations

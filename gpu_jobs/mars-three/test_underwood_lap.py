@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Local CPU test: a SETUP=v2 closed-loop lap in the woods world (RANGE_WORLD=underwood), stub model, blank frames.
 
-  /workspace/range-video/venv/bin/python gpu_jobs/mars-three/test_underwood_lap.py
+  /workspace/range-venv/bin/python gpu_jobs/mars-three/test_underwood_lap.py
 
 Checks that the woods lap uses the underwood centreline / start / finish everywhere (route commands, warm start, progress,
 finish, lap policy), that every output name carries "_underwood" (Hellas names stay as they are, Hellas traces are never
