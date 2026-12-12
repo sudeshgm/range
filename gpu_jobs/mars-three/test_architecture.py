@@ -34,7 +34,7 @@ def test_known_facts():
     group = {n for n, x in a.items() if x.training_data == "navsim_navtrain" and x.state == "built"}
     assert {"hydra_mdp", "gtrs_dense", "ltf", "diffusiondrive", "prix", "ego_mlp", "ipad", "djepa", "sgdrive", "recogdrive",
             "drivor", "gtrs_aug", "gtrs_dp", "ztrs", "drivesuprim", "simscale_dd"} == group
-    assert {n for n, x in a.items() if x.training_data == "nuscenes" and x.state == "built"} == {"vad", "uniad", "law", "ssr", "sparsedrive"}
+    assert {n for n, x in a.items() if x.training_data == "nuscenes" and x.state == "built"} == {"vad", "uniad", "law", "ssr", "sparsedrive", "diffusiondrive_nusc"}
     assert a["tcp"].training_data == "bench2drive"
     # history frames in the registry agree with the temporal flag (a model reading more than one frame says yes);
     # recogdrive reads past ego poses only (4 poses in the prompt), vad / uniad / djepa / sgdrive read past camera frames

@@ -136,6 +136,12 @@ ARCH: dict[str, Arch] = {
                                "4-keyframe clip per call",
                         source="SparseDrive arXiv 2405.19620; swc-17/SparseDrive @fbadea6 "
                                "projects/configs/sparsedrive_small_stage2.py (code)"),
+    "diffusiondrive_nusc": Arch("nuscenes", "diffusion", "ResNet-50 (4 FPN levels, 704x256)", "no", "yes",
+                                detail="SparseDrive trunk (sparse detection / map instance banks, 4-instance temporal "
+                                       "queue) + truncated diffusion planner: the command's 6 k-means plan anchors noised "
+                                       "to t=8, 2 DDIM steps of a trajectory decoder pooling image features along each "
+                                       "path, collision rescoring; Range replays a 4-keyframe clip per call",
+                                source="DiffusionDrive arXiv 2411.15139; hustvl/DiffusionDrive branch nusc @ae54fd87 (code)"),
     "momad": Arch("nuscenes", "sparse scene", "ResNet-50", "no", "yes", state="queued",
                   detail="SparseDrive + momentum-aware planning (reuses its own previous plans)",
                   source="MomAD arXiv 2503.03125; adept-thu/MomAD (paper)"),

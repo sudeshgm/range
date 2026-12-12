@@ -707,6 +707,29 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         spawn_back=16.0,
     ),
+    # DiffusionDrive on nuScenes (Liao, Chen, Yin et al., CVPR 2025, arXiv 2411.15139): hustvl/DiffusionDrive branch nusc
+    # @ae54fd87 (MIT), projects/configs/diffusiondrive_configs/diffusiondrive_small_stage2.py; HF hustvl/DiffusionDrive
+    # diffusiondrive_nusc_stage2.pth (1,104,646,785 bytes, 1434 tensors + optimizer state). SparseDrive's trunk (ResNet-50
+    # + FPN, sparse detection / map instance banks, six cameras at 704x256) with a truncated-diffusion planning head (the
+    # command's 6 plan anchors noised to t=8, 2 DDIM steps, collision rescoring). Camera only, same inputs as sparsedrive:
+    # six cameras, calibration, the rover's own pose + timestamps and the 3-way command (adapters/diffusiondrive_nusc.py).
+    "diffusiondrive_nusc": RoverSpec(
+        name="diffusiondrive_nusc",
+        adapter="adapters.diffusiondrive_nusc:DiffusionDriveNuscAdapter",
+        repo="https://github.com/hustvl/DiffusionDrive.git",
+        repo_sha="ae54fd87b32b3762f20e63ffd0af91d343cade85",  # branch nusc
+        weights=(WeightSource(kind="hf", subdir="diffusiondrive_nusc", repo="hustvl/DiffusionDrive",
+                              files=("diffusiondrive_nusc_stage2.pth",),
+                              # HF LFS sha256 from the model tree API, verified on a full download (2026-12-12)
+                              known_sha256=(("diffusiondrive_nusc_stage2.pth",
+                                             "632eb413f24548373f083ef99144467e03aef1d56bf618e90154887d8871f203"),)),),
+        cams=tuple(nuscenes_rig_crop_cam(ch, 0.44, 704, 256, 140) for ch in NUSCENES_RIG),  # = sparsedrive's
+        history_frames=4,
+        spawn_back=16.0,
+        route="navsim4",
+        plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
+        ego_can_bus=True,  # pose fields only (T_global), as sparsedrive
+    ),
 }
 
 

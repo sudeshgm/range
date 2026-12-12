@@ -32,7 +32,7 @@ import tracking  # noqa: E402
 from test_mars_finish import env  # noqa: E402
 
 LEFT, STRAIGHT, RIGHT, UNKNOWN = route.LEFT, route.STRAIGHT, route.RIGHT, route.UNKNOWN
-NUSC_ROVERS = ("vad", "uniad", "ssr", "law", "sparsedrive")
+NUSC_ROVERS = ("vad", "uniad", "ssr", "law", "sparsedrive", "diffusiondrive_nusc")
 
 
 def centreline_plan(speed: float):

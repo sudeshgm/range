@@ -889,3 +889,17 @@ command(4) + velocity(2) + acceleration(2). Plan 8 x 0.5 s (truncated diffusion,
 diffusiondrive). Needs diffusers 0.30.3 in cache/dddeps (the diffusiondrive adapter's ensure_deps). CPU (4 threads): load
 0.8 s, 0.41 s per call, peak RSS 1.4 GB. `python3 gpu_jobs/mars-three/test_simscale_dd.py` (SIMSCALE_DD_CPU_FORWARD=1 for
 the real checkpoint).
+
+### DiffusionDrive on nuScenes (hustvl/DiffusionDrive branch nusc) - ROVER=diffusiondrive_nusc
+
+Code: hustvl/DiffusionDrive @ae54fd87 (branch nusc, MIT), projects/configs/diffusiondrive_configs/
+diffusiondrive_small_stage2.py: SparseDrive's trunk (ResNet-50 + FPN, sparse detection and map instance banks, six
+cameras at 704x256, 4-frame temporal replay) with DiffusionDrive's truncated-diffusion planning head
+(V13MotionPlanningHead: the command's plan anchors noised to a truncated step, 2 DDIM steps, then rescored). Weights: HF
+hustvl/DiffusionDrive diffusiondrive_nusc_stage2.pth (1,104,646,785 B, sha256 632eb413...f203), strict 1434/1434 (the
+file also holds optimizer state, ignored). Trained on nuScenes (train split). Inputs are sparsedrive's (adapters/
+sparsedrive.py, reused unchanged): six cameras, calibration, the rover's own pose + timestamps (ego can-bus) and the
+3-way command; no target point. Plan 6 x 0.5 s x, y (heading from the path tangent). torch.manual_seed(0) before every
+forward (diffusion noise). CPU (4 threads, box shared with other jobs): load 21 s, 187 s per call (4-frame replay),
+peak RSS 2.1 GB. `python3 gpu_jobs/mars-three/test_diffusiondrive_nusc.py` (DDNUSC_CPU_FORWARD=1 for the real
+checkpoint).
