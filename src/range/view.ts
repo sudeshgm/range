@@ -350,7 +350,7 @@ export class CourseView {
   readonly marsLook: MarsLook = readMarsLook();
   /** Underwood look: "default" (original), "woods_v2" or "woods_v3" (src/range/woods.ts); `?woodslook=` overrides. */
   readonly woodsLook: WoodsLook = readWoodsLook();
-  /** Underwood cars: "default" (Kenney truck.glb), "suv_v2" (src/range/suv.ts procedural SUV) or "suv_v3" (the same SUV, muddy); `?suvlook=` overrides. */
+  /** Underwood cars: "suv_v4" (default: CC0 GAZ-67 open jeep, src/range/suv.ts), "default" (Kenney truck.glb), "suv_v2" (procedural SUV) or "suv_v3" (the muddy off-road SUV); `?suvlook=` overrides. */
   readonly suvLook: SuvLook = readSuvLook();
   suvV4Tex: SuvV4Tex | null = null;
   private woods: WoodsV2 | null = null;

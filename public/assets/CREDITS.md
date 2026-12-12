@@ -37,9 +37,9 @@ vehicle (Kenney Car Kit `truck.glb`, CC0) is unchanged.
 brown_mud_leaves_01, muddy_tracks, rocky_trail, river_small_rocks; models dead_tree_trunk, dead_tree_trunk_02, tree_stump_01,
 rock_moss_set_01, dry_branches_medium_01) and the 1k HDR of the CC0 HDRI niederwihl_forest (Adrian Kubasa) as light probe. Per-file
 sources, authors and processing: `woods/ASSETS.md`. No AI model output is used. `?suvlook=suv_v3` is the procedural SUV of suv_v2
-with a procedural mud shader (no assets). The default looks and woods_v2 / suv_v2 are unchanged.
+with a procedural mud shader (no assets). The default looks and woods_v2 are unchanged in scenery; the default Underwood car is now suv_v4 (below).
 
-## "suv_v4" open jeep (preview, not default)
+## "suv_v4" open jeep (default Underwood car)
 
 `?suvlook=suv_v4` draws `cars/gaz67_v4.glb`, converted by `scripts/woods/gaz_v4_convert.mjs` from the CC0 OpenGameArt model
 "Lowpoly Soviet jeep" (GAZ-67) by artie31 (credited in the pack as Artie31 / TheFrostedSpirit / Artyom Shebunin;

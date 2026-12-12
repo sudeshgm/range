@@ -65,7 +65,8 @@ The page opens on Hellas. Click the **Underwood** tab for the woods; the look pa
 |---|---|
 | default (Hellas, Mars look `nasa`) | `http://<host>:<port>/` |
 | Mars look `classic` | `http://<host>:<port>/?marslook=classic` |
-| woods_v2 | `http://<host>:<port>/?woodslook=woods_v2` (then click Underwood) |
+| woods_v2 (default Underwood car: suv_v4, the GAZ-67 open jeep) | `http://<host>:<port>/?woodslook=woods_v2` (then click Underwood) |
+| woods_v2 + the old Kenney truck | `http://<host>:<port>/?woodslook=woods_v2&suvlook=default` (then click Underwood) |
 | woods_v2 + suv_v2 | `http://<host>:<port>/?woodslook=woods_v2&suvlook=suv_v2` (then click Underwood) |
 | woods_v3 + suv_v3 (CGI-style lighting, shadows on the rover camera, muddy SUV) | `http://<host>:<port>/?woodslook=woods_v3&suvlook=suv_v3` (then click Underwood); Python: `WOODS_LOOK=woods_v3 SUV_LOOK=suv_v3` with `WOODS_RENDERER=three` |
 

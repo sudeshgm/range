@@ -19,7 +19,8 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
 export type SuvLook = "default" | "suv_v2" | "suv_v3" | "suv_v4";
-export const SUV_LOOK_DEFAULT: SuvLook = "default";
+/** suv_v4 (the CC0 GAZ-67 open jeep) is the default Underwood car since 12 Dec 2026; ?suvlook=default picks the old Kenney truck, suv_v2 / suv_v3 the procedural SUV. */
+export const SUV_LOOK_DEFAULT: SuvLook = "suv_v4";
 
 export function readSuvLook(): SuvLook {
   try {

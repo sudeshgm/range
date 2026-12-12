@@ -228,7 +228,7 @@ links() {
   local base="$1"
   printf '    %-34s %s\n' "default (Hellas, Mars look nasa)" "$base/"
   printf '    %-34s %s\n' "Mars look classic" "$base/?marslook=classic"
-  printf '    %-34s %s\n' "woods_v2 (then click Underwood)" "$base/?woodslook=woods_v2"
+  printf '    %-34s %s\n' "woods_v2 (then click Underwood; car suv_v4)" "$base/?woodslook=woods_v2"
   printf '    %-34s %s\n' "woods_v2 + suv_v2" "$base/?woodslook=woods_v2&suvlook=suv_v2"
 }
 echo

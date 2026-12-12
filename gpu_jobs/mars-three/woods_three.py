@@ -14,7 +14,7 @@ Cameras
     centre, 1.45 m up, aimed 40 m ahead at h + 0.85 - 10 pitch, horizon level) and the eye lens (62 deg vertical FOV
     at 16:9 = f 898.7 px at 1920x1080, principal point at the centre), cut and resized exactly as the rig's
     navsim_cam crop / resize; the car body (bonnet) is drawn as in the eye view (SUV_LOOK=default|suv_v2|suv_v3|suv_v4 picks the car
-    like ?suvlook). WOODS_CAM_F0=navsim keeps the NAVSIM lens and pose for cam_f0, without the body.
+    like ?suvlook; unset = suv_v4, the GAZ-67 open jeep). WOODS_CAM_F0=navsim keeps the NAVSIM lens and pose for cam_f0, without the body.
   - every other camera (multi-camera rigs keep one consistent lens set; CARLA / nuScenes rigs): its own intrinsics
     and mars_scene.cam_frame pose, without the body.
 
@@ -107,7 +107,7 @@ class ThreeWoods:
         self.woods_look = woods_look or os.environ.get("WOODS_LOOK", "woods_v2")
         if self.woods_look not in ("woods_v2", "woods_v3"):
             raise ValueError(f"WOODS_LOOK must be woods_v2 or woods_v3, not {self.woods_look!r}")
-        self.suv_look = suv_look or os.environ.get("SUV_LOOK", "default")
+        self.suv_look = suv_look or os.environ.get("SUV_LOOK", "suv_v4")  # default Underwood car: the GAZ-67 open jeep (suv_v4)
         if self.suv_look not in ("default", "suv_v2", "suv_v3", "suv_v4"):
             raise ValueError(f"SUV_LOOK must be default, suv_v2, suv_v3 or suv_v4, not {self.suv_look!r}")
         self.cam_f0 = cam_f0 or os.environ.get("WOODS_CAM_F0", "eye")
