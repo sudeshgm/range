@@ -940,3 +940,15 @@ LiDAR, no target point. Plan 8 x 0.5 s x, y, heading. Needs iPad's deps (mmcv 1.
 and runs on CPU fp32 like ipad (mmcv's compiled ops are not built). CPU (4 threads, shared box): load 5.6 s, ~10.6 s
 per call. Repo cloned sparse (navsim/ only, 11 MB). `python3 gpu_jobs/mars-three/test_veteranad.py`
 (VETERANAD_CPU_FORWARD=1 for the real checkpoint).
+
+### SimScale GTRS-Dense (OpenDriveLab/SimScale) - ROVER=simscale_gtrs
+
+Code: OpenDriveLab/SimScale @07c3305c (navsim/agents/gtrs_dense; SimScale, arXiv 2511.23369). GTRS-Dense: V2-99-eSE
+(VoVNet) image encoder on the hydra_mdp 2048x512 stitch (l0 | f0 | r0) + ego status, a transformer that scores a fixed
+vocabulary of 16384 trajectories (40 x 0.1 s) with 7 PDM sub-score heads + imitation; plan = the best-scored vocabulary
+trajectory. Weights: HF dataset OpenDriveLab/SimScale SimScale_ckpts/GTRS_Dense/gtrs_dense_vov_sim_reward_navtest.ckpt
+(332,348,155 B, sha256 df64a02c...9091288; the vocabulary is stored in the checkpoint), strict 796/796. Trained on NAVSIM
+navtrain + SimScale's simulated pseudo-expert scenes with the reward-based data (README EPDMS 84.8 navtest, the best
+navtest GTRS-Dense variant). Rig and inputs = hydra_mdp's (status = command(4) + velocity(2) + acceleration(2)); no
+LiDAR, no target point. Plan 40 x 0.1 s x, y, heading. CPU: strict 796/796 weights, 48-83 s per call on a loaded 8-core box (4 threads), peak 9.6 GB RAM.
+`python3 gpu_jobs/mars-three/test_simscale_gtrs.py` (SIMSCALE_GTRS_CPU_FORWARD=1 for the real checkpoint).

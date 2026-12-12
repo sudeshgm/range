@@ -774,6 +774,29 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         spawn_back=16.0,
     ),
+    # SimScale GTRS-Dense, V2-99 (Tian, Yang, Li et al., SimScale, arXiv 2511.23369; OpenDriveLab/SimScale @07c3305c
+    # navsim/agents/gtrs_dense, Apache-2.0): NVlabs' GTRS-Dense Hydra scorer (V2-99-eSE, 16384-trajectory vocabulary)
+    # re-trained on NAVSIM navtrain + SimScale's simulated scenes with reward-model pseudo-labels.
+    # gtrs_dense_vov_sim_reward_navtest.ckpt from the HF dataset OpenDriveLab/SimScale (332,348,155 B, 796 tensors incl.
+    # the vocabulary). README EPDMS 84.8 (NAVSIM v2 navtest). Inputs = hydra_mdp's rig + command(4) + velocity(2) +
+    # acceleration(2); no target point. Plan 40 x 0.1 s (adapters/simscale_gtrs.py).
+    "simscale_gtrs": RoverSpec(
+        name="simscale_gtrs",
+        adapter="adapters.simscale_gtrs:SimscaleGtrsAdapter",
+        repo="https://github.com/OpenDriveLab/SimScale.git",
+        repo_sha="07c3305c5cd4c4d517ce913749bb6f713b81e9b1",
+        weights=(WeightSource(kind="hf", subdir="simscale_gtrs", repo="OpenDriveLab/SimScale", repo_type="dataset",
+                              files=("SimScale_ckpts/GTRS_Dense/gtrs_dense_vov_sim_reward_navtest.ckpt",),
+                              # HF LFS sha256 (x-linked-etag), verified on a full download (2026-12-12)
+                              known_sha256=(("SimScale_ckpts/GTRS_Dense/gtrs_dense_vov_sim_reward_navtest.ckpt",
+                                             "df64a02c671acc0fef50c3f54976e4c2881df4d8de24d3e46515bd5919091288"),)),),
+        cams=(navsim_rig_cam("cam_l0", 544, 512, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 960, 512, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 544, 512, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        spawn_back=16.0,
+        plan=PlanSpec(poses=40, dt=0.1),
+    ),
 }
 
 

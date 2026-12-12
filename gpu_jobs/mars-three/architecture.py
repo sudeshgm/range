@@ -178,6 +178,12 @@ ARCH: dict[str, Arch] = {
                              "by VeteranAD's autoregressive perceive-plan decoder on a lift-splat BEV of f0, l0, r0",
                       extra_data="ImageNet-1k (ResNet-34 init)",
                       source="VeteranAD (LogosIntelligenceLab/VeteranAD @5f4efb5d navsim/agents/pad, on Kguo-cs/iPad)"),
+    "simscale_gtrs": Arch("navsim_navtrain", "vocabulary scoring", "V2-99-eSE (VoVNet, DD3D init)", "no", "no",
+                          detail="GTRS-Dense: 16384-trajectory vocabulary scored by imitation + 7 PDM sub-score heads "
+                                 "on a 2048x512 stitch; re-trained with SimScale's simulated scenes (reward pseudo-labels)",
+                          extra_data="SimScale simulated scenes (3D-reconstruction re-renders of navtrain, pseudo-expert "
+                                     "/ reward labels); DD3D depth-pretrained V2-99",
+                          source="SimScale arXiv 2511.23369; OpenDriveLab/SimScale @07c3305c navsim/agents/gtrs_dense (code)"),
     # ---------------------------------------------------------------- Bench2Drive
     "tcp": Arch("bench2drive", "waypoints + control", "ResNet-34", "no", "no",
                 detail="trajectory branch + control branch, conditioned on a target point (so NOT a fair entry; kept "
