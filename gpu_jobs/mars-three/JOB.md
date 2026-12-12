@@ -952,3 +952,13 @@ navtrain + SimScale's simulated pseudo-expert scenes with the reward-based data 
 navtest GTRS-Dense variant). Rig and inputs = hydra_mdp's (status = command(4) + velocity(2) + acceleration(2)); no
 LiDAR, no target point. Plan 40 x 0.1 s x, y, heading. CPU: strict 796/796 weights, 48-83 s per call on a loaded 8-core box (4 threads), peak 9.6 GB RAM.
 `python3 gpu_jobs/mars-three/test_simscale_gtrs.py` (SIMSCALE_GTRS_CPU_FORWARD=1 for the real checkpoint).
+
+### SimScale LTF, camera only (OpenDriveLab/SimScale) - ROVER=simscale_ltf
+
+Code: OpenDriveLab/SimScale @07c3305c (navsim/agents/transfuser; SimScale, arXiv 2511.23369). NAVSIM's Latent
+TransFuser (latent=True: a learned constant replaces the LiDAR BEV, no LiDAR input) regressing 8 poses, re-trained on
+NAVSIM navtrain + SimScale's simulated pseudo-expert scenes on SimScale's 2048x512 stitch. Weights: HF dataset
+OpenDriveLab/SimScale SimScale_ckpts/LTF/ltf_sim_navtest.ckpt (224,560,669 B, sha256 9c1a1765...2c69), strict 669/669.
+README EPDMS 84.4 navtest. Rig and inputs = hydra_mdp's 2048x512 rig + status = command(4) + velocity(2) +
+acceleration(2); no LiDAR, no target point. Plan 8 x 0.5 s x, y, heading. CPU: strict 669/669 weights, 2.3-4.5 s per call (4 threads).
+`python3 gpu_jobs/mars-three/test_simscale_ltf.py` (SIMSCALE_LTF_CPU_FORWARD=1 for the real checkpoint).
