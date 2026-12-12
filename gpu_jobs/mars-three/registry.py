@@ -754,6 +754,26 @@ ROVERS: dict[str, RoverSpec] = {
         spawn_back=16.0,
         plan=PlanSpec(poses=8, dt=0.5, fields="xy"),
     ),
+    # VeteranAD+ (Zhang et al., "Perception in Plan", AAAI 2026, arXiv 2508.11488; the 2025-12 "+" release on iPad's code: LogosIntelligenceLab/
+    # VeteranAD @5f4efb5d, navsim/agents/pad): iPad's PadModel (ResNet-34, 4 proposal refiners, 20 proposals, PDM-score
+    # scorer) + VeteranAD's lift-splat BEV from f0, l0, r0 and its autoregressive perceive-plan decoder that refines the
+    # proposals. NAVSIM navtrain, camera only (README PDMS 91.1 navtest). VeteranAD.ckpt from Google Drive (README link,
+    # 502,575,236 B, 771 tensors). Inputs = iPad's 4-camera rig and ego status (+ the LSS rig of 3 of those cameras);
+    # no target point. Plan 8 x 0.5 s x, y, heading (adapters/veteranad.py).
+    "veteranad": RoverSpec(
+        name="veteranad",
+        adapter="adapters.veteranad:VeteranadAdapter",
+        repo="https://github.com/LogosIntelligenceLab/VeteranAD.git",
+        repo_sha="5f4efb5d035c95fc00efd30aaf3567427282213c",
+        weights=(WeightSource(kind="gdrive_file", subdir="veteranad", files=("VeteranAD.ckpt",),
+                              url="https://drive.google.com/uc?id=1yCTnnkZeF1oCxNSL8fjV2zcDMCYflLEA",
+                              # sha256 of the file downloaded 2026-12-12 (a quota page would not match)
+                              known_sha256=(("VeteranAD.ckpt",
+                                             "aedde4a2ed6e5e8a07b444bb9da19669644c1f9388222b82dc0d43e452c6e03d"),)),),
+        cams=tuple(navsim_rig_cam(n, 768, 432) for n in ("cam_b0", "cam_f0", "cam_l0", "cam_r0")),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
 }
 
 

@@ -28,6 +28,7 @@ export const ROVER_NAMES: Record<string, string> = {
   simscale_dd: "SimScale DiffusionDrive (camera)",
   diffusiondrive_nusc: "DiffusionDrive (nuScenes)",
   clapad: "CLAP-AD (LTFv6)",
+  veteranad: "VeteranAD+",
 };
 
 /** Suffix on the trace key -> what the UI prints. An unsuffixed key is the route-rule lap. */

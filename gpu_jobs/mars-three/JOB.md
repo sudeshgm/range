@@ -922,3 +922,21 @@ numba, torchmetrics, jaxtyping / beartype annotations). Precision: bf16 autocast
 otherwise fp32 (T4: fp32). CPU (4 threads, shared box): load 2.7 s, 0.4-1.0 s per call. Repo cloned sparse
 (lead/ + the two agent files, ~114 MB). `python3 gpu_jobs/mars-three/test_clapad.py` (CLAPAD_CPU_FORWARD=1 for the real
 checkpoint).
+
+
+### VeteranAD+ (LogosIntelligenceLab/VeteranAD, iPad-based) - ROVER=veteranad
+
+Code: LogosIntelligenceLab/VeteranAD @5f4efb5d (navsim/agents/pad; "Perception in Plan", AAAI 2026, arXiv 2508.11488;
+the 2025-12 VeteranAD+ release built on Kguo-cs/iPad). iPad's PadModel (ResNet-34 image encoder on b0 | f0 | l0 | r0,
+4 proposal refiners, 20 proposals x 8 poses, PDM-score scorer) + VeteranAD's lift-splat BEV (the encoder's own ResNet
+features of f0, l0, r0 through the camera intrinsics / extrinsics) and autoregressive perceive-plan decoder that
+refines the proposals; plan = the refined proposal with the best predicted PDM score. Weights: Google Drive
+VeteranAD.ckpt (README link, id 1yCTnnkZeF1oCxNSL8fjV2zcDMCYflLEA, 502,575,236 B, sha256 aedde4a2...e03d, epoch 17),
+strict 771/771 (the ImageNet ResNet-34 file the encoder loads first is skipped; the checkpoint overwrites it).
+Trained on NAVSIM navtrain (README PDMS 91.1 navtest). Rig and inputs = the ipad adapter's (768x432 per camera, pad to
+448, ego_status = pose 0 + velocity + acceleration + command) + status(8) + the f0 / l0 / r0 intrinsics (f 1545 px x
+0.4) and sensor2lidar extrinsics of the rendered rig + future_egomotion = 0 (official value with one frame). No
+LiDAR, no target point. Plan 8 x 0.5 s x, y, heading. Needs iPad's deps (mmcv 1.7.2 source, mmdet 2.28.2; ensure_ipad_deps)
+and runs on CPU fp32 like ipad (mmcv's compiled ops are not built). CPU (4 threads, shared box): load 5.6 s, ~10.6 s
+per call. Repo cloned sparse (navsim/ only, 11 MB). `python3 gpu_jobs/mars-three/test_veteranad.py`
+(VETERANAD_CPU_FORWARD=1 for the real checkpoint).

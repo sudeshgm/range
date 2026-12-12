@@ -173,6 +173,11 @@ ARCH: dict[str, Arch] = {
                           "speed and a 0.7/1.4 m/s^2 ramp place 8 points along the path; 4-camera 1920x270 JPEG stitch",
                    extra_data="ImageNet-1k (timm regnety_032.ra_in1k init)",
                    source="CLAP-AD arXiv 2610.36079; clap-ad/clap-ad @207cc22a lead/tfv6 + navsimv2.2 carla_transfuser_agent"),
+    "veteranad": Arch("navsim_navtrain", "proposal scoring", "ResNet-34 (iPad image encoder + lift-splat BEV)", "yes", "no",
+                      detail="iPad's 20 iteratively refined BEV proposals, scored by predicted PDM sub-scores, re-refined "
+                             "by VeteranAD's autoregressive perceive-plan decoder on a lift-splat BEV of f0, l0, r0",
+                      extra_data="ImageNet-1k (ResNet-34 init)",
+                      source="VeteranAD (LogosIntelligenceLab/VeteranAD @5f4efb5d navsim/agents/pad, on Kguo-cs/iPad)"),
     # ---------------------------------------------------------------- Bench2Drive
     "tcp": Arch("bench2drive", "waypoints + control", "ResNet-34", "no", "no",
                 detail="trajectory branch + control branch, conditioned on a target point (so NOT a fair entry; kept "
