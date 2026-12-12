@@ -10,6 +10,7 @@ infer.py, mars_scene.py, adapters/ and download_weights.sh read it. A new model 
   python3 gpu_jobs/mars-three/registry.py expect ROVER|all    # weight paths that must exist (relative to cache/weights)
   python3 gpu_jobs/mars-three/registry.py known               # path<TAB>sha256 of every pinned digest
   python3 gpu_jobs/mars-three/registry.py fetch ROVER|all     # one download line per weight source (see download_weights.sh)
+  python3 gpu_jobs/mars-three/registry.py addons              # weight sets that are no rover (toad), for ROVER=<addon>
 """
 
 from __future__ import annotations
@@ -643,8 +644,27 @@ ROVERS: dict[str, RoverSpec] = {
 }
 
 
+# Round-1 add-ons (round1.py): weights that belong to no rover, so they are not in names() or ROVER=all.
+# "ROVER=toad bash download_weights.sh" fetches them. toad: TOAD's default DrivoR scorer (toad_refiner.py), the DrivoR
+# GitHub release "Scaling" asset (sha256 from the GitHub API, checked against the bytes on 2026-12-12).
+ADDONS = {
+    "toad": (WeightSource(kind="url_file", subdir="toad", files=("nav2_30_epochs_with_134k_simscale_85ktrain_54.6.pth",),
+                          url="https://github.com/valeoai/DrivoR/releases/download/Scaling/"
+                              "nav2_30_epochs_with_134k_simscale_85ktrain_54.6.pth",
+                          known_sha256=(("nav2_30_epochs_with_134k_simscale_85ktrain_54.6.pth",
+                                         "fecabf4cecae5dee09387f242f139280b13facfea51ab3697af9dd07ae3a1b71"),)),),
+}
+
+
 def names() -> list[str]:
     return list(ROVERS)
+
+
+def _weights(rover: str) -> list[tuple[str, WeightSource]]:
+    if rover in ADDONS:
+        return [(rover, w) for w in ADDONS[rover]]
+    picked = ROVERS.values() if rover == "all" else [get(rover)]
+    return [(spec.name, w) for spec in picked for w in spec.weights]
 
 
 def get(name: str) -> RoverSpec:
@@ -654,29 +674,26 @@ def get(name: str) -> RoverSpec:
 
 
 def expected_files(rover: str = "all") -> list[str]:
-    picked = ROVERS.values() if rover == "all" else [get(rover)]
-    return [f"{w.subdir}/{f}" for spec in picked for w in spec.weights for f in w.files]
+    return [f"{w.subdir}/{f}" for _, w in _weights(rover) for f in w.files]
 
 
 def known_digests() -> dict[str, str]:
-    return {f"{w.subdir}/{path}": digest for spec in ROVERS.values() for w in spec.weights
-            for path, digest in w.known_sha256}
+    sources = [w for spec in ROVERS.values() for w in spec.weights] + [w for ws in ADDONS.values() for w in ws]
+    return {f"{w.subdir}/{path}": digest for w in sources for path, digest in w.known_sha256}
 
 
 def fetch_lines(rover: str = "all") -> list[str]:
     """Tab-separated lines download_weights.sh turns into hf / gdown calls (no shell code here)."""
-    picked = ROVERS.values() if rover == "all" else [get(rover)]
     lines = []
-    for spec in picked:
-        for w in spec.weights:
-            if w.kind == "hf":
-                lines.append("\t".join(["hf", spec.name, w.subdir, w.repo, w.repo_type, *w.files]))
-            elif w.kind == "gdrive_folder":
-                lines.append("\t".join(["gdrive_folder", spec.name, w.subdir, w.url, w.sentinel]))
-            elif w.kind in ("gdrive_file", "url_file"):
-                lines.append("\t".join([w.kind, spec.name, w.subdir, w.url, w.files[0]]))
-            else:
-                raise SystemExit(f"{spec.name}: unknown weight source kind {w.kind!r}")
+    for name, w in _weights(rover):
+        if w.kind == "hf":
+            lines.append("\t".join(["hf", name, w.subdir, w.repo, w.repo_type, *w.files]))
+        elif w.kind == "gdrive_folder":
+            lines.append("\t".join(["gdrive_folder", name, w.subdir, w.url, w.sentinel]))
+        elif w.kind in ("gdrive_file", "url_file"):
+            lines.append("\t".join([w.kind, name, w.subdir, w.url, w.files[0]]))
+        else:
+            raise SystemExit(f"{name}: unknown weight source kind {w.kind!r}")
     return lines
 
 
@@ -688,6 +705,8 @@ def _cli(argv: list[str]) -> int:
     rover = rest[0] if rest else "all"
     if cmd == "names":
         print(" ".join(names()))
+    elif cmd == "addons":
+        print(" ".join(ADDONS))
     elif cmd == "expect":
         print("\n".join(expected_files(rover)))
     elif cmd == "known":

@@ -164,6 +164,47 @@ MODE=mars STEPS=finish ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # or R
   frames, manifest, `run_meta_<tag>.txt`, controls in `out/trace_v3.json` (`trace_v3_underwood.json`).
   `SETUP=v3 MODE=mars STEPS=finish SAME_START=1 ROVER=<rover> python3 gpu_jobs/mars-three/infer.py`
   (woods: add `RANGE_WORLD=underwood`; cold-start arm: add `START_V=0`). Tests: `test_setup_v3.py`, `test_setup_v3_underwood.py`.
+- Round 1 arms (2026-12-12, opt-in, SETUP=v3 + MODE=mars only, one arm per lap; Idea Creator's
+  range_iter/ROUNDS.md R1.1-R1.3, approved by Sudesh; code in round1.py, ego_cf.py, toad_refiner.py, oracle_edges.py).
+  With every switch unset, all v1 / v2 / v3 outputs are bit-identical to c65a7fb (stand-in laps on Hellas and the woods,
+  every output file hashed). Physics (g 3.71, grip 0.72, hellas.json, the 0.45 drive factor, CAN-bus gravity) and the
+  tracker are untouched; no arm computes steer / throttle / brake, they only change which model plan is tracked or what
+  the cameras show. Results carry round1_arm, round1_label, diagnostic, round1_params and round1_summary.
+  1. R1.1 method, EGO_CF=pick (or 1), ROVER=sgdrive|ltf|hydra_mdp, tag "_egocf": at every replan the planner runs on the
+     same frames and command with ego velocity {actual, (2,0), (4,0), (6,0)} m/s and acceleration 0 (4 forwards). A plan
+     is forward when its x at 0.5 / 1 / 1.5 / 2 s never drops by more than 5 cm and reaches 0.5 m; among the forward
+     ones the one with the smallest mean 2 s-prefix distance to the other three drives (ties: earlier); none forward:
+     the actual-speed plan. Every candidate is logged in calls[i].ego_cf (inputs fed, 8 poses at 0.5 s, prefix,
+     forward, stability, adapter extras). Only the ego-status channel changes: no route / target / goal / road input.
+  2. R1.1 / A8 diagnostic, EGO_CF=sweep [EGO_CF_CALLS=N], tag "_a8sweep_diag[_nN]": speed {actual, 2, 4, 6} x
+     acceleration {measured, 0} = 8 forwards per swept call, all logged, none chosen; the rover drives the unmodified
+     (actual, measured) plan, so the lap equals the v3 baseline lap (checked: identical controls). diagnostic: true.
+  3. R1.2 method, TOAD=1, ROVER=hydra_mdp|gtrs_dense, tag "_toad": TOAD (valeoai/TOAD @cfa88e0, Apache-2.0)
+     drivor_cem_portable CEM (5 iterations x 64 samples, TOAD defaults, vote on) over the planner's own top-64
+     vocabulary candidates (official combined score, argmax checked) with the DrivoR scorer
+     nav2_30_epochs_with_134k_simscale_85ktrain_54.6.pth (DrivoR release "Scaling", 305,583,881 B, sha256 fecabf4c...,
+     467/467 strict, num_lidar 0; checkpoint licence not stated). The scorer reads its own 4 cameras (f0 b0 l0 r0, NAVSIM
+     rig, rendered at TOAD_RENDER_SCALE=0.5 of 1148x672 and resized) and ego status (pose of the previous frame, velocity,
+     acceleration, command). No LiDAR, target, goal or route input. When TOAD wins, the refined 8 x 0.5 s plan is
+     tracked, else the planner's own plan; calls[i].toad logs both, the scores and the shift. Weights:
+     ROVER=toad bash gpu_jobs/mars-three/download_weights.sh; the TOAD repo is cloned into cache/TOAD at run time.
+  4. R1.3 DIAGNOSTIC ONLY, ORACLE_EDGES=1 [ORACLE_EDGE_W=0.25], ROVER=hydra_mdp, Hellas, tag "_oracleedges_diag":
+     both true edge lines (|lat| = halfWidth - 0.55 m, from the centreline samples and ground height) are drawn as white
+     0.25 m ground strips on every rendered camera frame (same pinhole as the renderer, 0.3-90 m, no occlusion test).
+     This is privileged road geometry: the result says diagnostic: true and privileged_input; never a fair result.
+  GPU laps (Kaggle T4, Hellas, one rover at a time; add MAX_STEPS=N for a capped first look):
+    SETUP=v3 EGO_CF=pick MODE=mars STEPS=finish SAME_START=1 ROVER=hydra_mdp python3 gpu_jobs/mars-three/infer.py
+    SETUP=v3 EGO_CF=pick MODE=mars STEPS=finish SAME_START=1 ROVER=ltf python3 gpu_jobs/mars-three/infer.py
+    SETUP=v3 EGO_CF=pick MODE=mars STEPS=finish SAME_START=1 ROVER=sgdrive python3 gpu_jobs/mars-three/infer.py
+    SETUP=v3 EGO_CF=sweep EGO_CF_CALLS=20 MODE=mars STEPS=40 SAME_START=1 ROVER=sgdrive python3 gpu_jobs/mars-three/infer.py
+    ROVER=toad bash gpu_jobs/mars-three/download_weights.sh   # once, before the TOAD lap (plus ROVER=hydra_mdp as usual)
+    SETUP=v3 TOAD=1 MODE=mars STEPS=finish SAME_START=1 ROVER=hydra_mdp python3 gpu_jobs/mars-three/infer.py
+    SETUP=v3 ORACLE_EDGES=1 MODE=mars STEPS=finish SAME_START=1 ROVER=hydra_mdp python3 gpu_jobs/mars-three/infer.py
+  Cost per replan on a T4 (from the v2 laps: hydra render 6.3 s + forward 1.44 s, ltf 6.55 + 0.15 s, sgdrive
+  2.87 + 13.9 s): EGO_CF=pick hydra ~12 s (4 forwards), ltf ~7 s, sgdrive ~59 s; sweep 8 forwards (sgdrive ~114 s per
+  swept call); TOAD hydra ~13 s (1 forward + 4 extra half-size cameras ~4.6 s + scorer / CEM < 1 s); ORACLE_EDGES ~ the
+  plain hydra lap (overlay < 0.1 s on CPU). A lap is up to 2481 replans (MAX_STEPS default), fewer when it ends early.
+  Tests: test_round1.py (CPU, stand-ins + one real TOAD scorer refine + one real Hellas render).
 - Weights: manifest `weights_matched` is `n/total` tensors (djepa 396/396, ipad 423/423, sgdrive vlm + planner).
   Anything under 100%, or extra checkpoint tensors, fails the run.
 - `scripts/mars-world/replay.ts out/trace.json` replays a trace through the viewer's own simulate.ts.

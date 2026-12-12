@@ -24,6 +24,8 @@ unscored WARMUP_S warm-up. Outputs "<rover>_<rule>_v2" (mars_<tag>.json, frames,
 the above exactly as before.
 SETUP=v3 (opt-in): v2 plus the v2-review fixes (interpolated road height, 2 s speed reference, straight-line look-ahead,
 crawl stop, plan_follow metric, brake/steer coordination, START_V 0..8). Outputs "<rover>_<rule>_v3", out/trace_v3.json.
+Round 1 (round1.py, SETUP=v3 only, opt-in): EGO_CF=pick|sweep (ego_cf.py), TOAD=1 (toad_refiner.py), ORACLE_EDGES=1
+(oracle_edges.py, diagnostic); tags "_egocf", "_a8sweep_diag", "_toad", "_oracleedges_diag"; unset = no change.
 """
 
 from __future__ import annotations
@@ -46,6 +48,7 @@ if str(JOB) not in sys.path:
 import navsim_path  # noqa: E402,F401  (kept importable from infer for older callers)
 import lap_policy  # noqa: E402
 import registry  # noqa: E402
+import round1  # noqa: E402
 import route  # noqa: E402
 import setup_v2  # noqa: E402
 import tracking  # noqa: E402
@@ -407,7 +410,7 @@ def _v2_summary(scored: dict | None, car, world, warm_rows: int, log: list | Non
 
 
 def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
-             route_cmd_mode: str | None = None) -> dict:
+             route_cmd_mode: str | None = None, toad_scorer=None) -> dict:
     """Option A (NAVSIM style): the model is called at rows 0, H, 2H ... from the simulated state at that moment; its
     full 4 s plan is held (anchored in the world at that moment) and every row until the next call drives the plant
     to the held plan's pose for that row's end time, re-anchored to where the rover actually is.
@@ -457,12 +460,18 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     limit, until_finish = mars_step_limit(world.length, dt)
     every = frame_every(until_finish)
     v3 = setup_v2.is_v3()
+    # Round 1 (round1.py): EGO_CF / TOAD / ORACLE_EDGES, opt-in, SETUP=v3 only; NONE = this function exactly as before
+    r1 = round1.check(rover)
     monitor = lap_policy.LapMonitor(lap_policy.LapPolicy.from_env(crawl=v3), dt)
     port = ms.check_port(world)
     if v3:
         world.road_h_interp = True  # after check_port (which compares the viewer's stepped roadH); see World.project
     if renderer is None:
         renderer = ms.Renderer(world, cache / "mars")
+    if r1.name == "oracle_edges":  # R1.3 DIAGNOSTIC: the true edge lines drawn on every camera frame
+        import oracle_edges
+
+        renderer = oracle_edges.OracleEdgeRenderer(renderer, world, round1.oracle_edge_w())
     cams = ms.rover_cams(rover, v2)
     car = ms.Car.spawn(world, rover)
     same_start = ms.same_start()
@@ -510,6 +519,33 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
         return trajectory, NAVSIM_DT, extra, None
 
     model_info = getattr(model, "info", {"plan_source": "standin"})
+    plan_shapes = {(spec.plan.poses, 3)}
+    toad = None
+    if r1.name in ("egocf", "a8sweep"):  # R1.1: the same frames + command, counterfactual ego speed / acceleration
+        import ego_cf
+
+        call_planner = ego_cf.EgoCF(call_planner, "pick" if r1.name == "egocf" else "sweep", round1.ego_cf_calls())
+    elif r1.name == "toad":  # R1.2: TOAD CEM refinement of the planner's own top-64 with the DrivoR scorer
+        import toad_refiner
+
+        target = getattr(model, "adapter", model)
+        target.export_topk = toad_refiner.TOPK
+        if toad_scorer is None:
+            toad_deps = toad_refiner.ensure_deps(cache)
+            toad_repo = toad_refiner.ensure_repo(cache / "TOAD")
+            toad_ckpt = toad_refiner.ensure_weights(cache / "weights" / toad_refiner.WEIGHTS_SUBDIR)
+            toad_dev = "cuda" if torch.cuda.is_available() else "cpu"
+            t_load = time.time()
+            toad_model, toad_dcs, toad_info = toad_refiner.load_scorer(toad_repo, toad_ckpt, toad_dev)
+            toad_info = {**toad_info, **{f"toad_dep_{k}": v for k, v in toad_deps.items()},
+                         "toad_load_s": round(time.time() - t_load, 1)}
+        else:  # local tests: (scorer model, dcs module, info, device)
+            toad_model, toad_dcs, toad_info, toad_dev = toad_scorer
+        toad_cams = toad_refiner.scorer_cams(ms)
+        toad = toad_refiner.Toad(call_planner, lambda: getattr(target, "topk_out", None),
+                                 lambda: ms.render_frame(renderer, car, toad_cams), toad_model, toad_dcs, toad_dev)
+        call_planner = toad
+        plan_shapes.add((8, 3))  # a refined plan: DrivoR's 8 poses at 0.5 s
     frames_dir = out / "frames"
     frames_dir.mkdir(parents=True, exist_ok=True)
     for old in frames_dir.glob(f"{tag}_step*.png"):
@@ -556,7 +592,7 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
             t2 = time.time()
             trajectory, plan_dt, extra, prov = call_planner(history, ego)
             forward_s += time.time() - t2
-            if trajectory.shape[-2:] != (poses, 3) or not torch.isfinite(trajectory).all():
+            if tuple(trajectory.shape[-2:]) not in plan_shapes or not torch.isfinite(trajectory).all():
                 raise RuntimeError(f"{rover} trajectory {tuple(trajectory.shape)} is not finite (B, {poses}, 3)")
             anchor = (car.x, car.z, car.yaw)
             plan = {"call": len(calls), "step": k, "trajectory": trajectory, "dt": plan_dt, "anchor": anchor}
@@ -660,6 +696,12 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
         **turn_params}  # ROUTE_CMD=turn: look-ahead window (m) and threshold (deg) used
     if v2:
         straight_extra.update(_v2_summary(scored, car, world, warm_rows, log))
+    if r1.name:
+        straight_extra.update(round1.result_fields(r1))
+        straight_extra["round1_summary"] = round1.summary(r1, calls)
+        if toad is not None:
+            straight_extra["toad_info"] = {**toad_info, "render_s": round(toad.render_s, 1),
+                                           "refine_s": round(toad.refine_s, 1)}
     (out / f"mars_{tag}.json").write_text(json.dumps({
         "rover": rover, **straight_extra, "same_start": same_start, "spawn": spawn, "call0_command": call0_command,
         "dt": dt, "plan_hold_rows": hold, "model_call_steps": [c["step"] for c in calls],
@@ -753,6 +795,7 @@ def main() -> None:
     if rc_mode != "route" and mode != "mars":
         raise SystemExit(f"ROUTE_CMD={rc_mode} is only for MODE=mars (got MODE={mode})")
     rc_mode = route.resolve_mode(rc_mode, rover)  # "auto" -> openscene | nusc3s
+    r1 = round1.check(rover, mode)
     tag = route.output_tag(rover, rc_mode)
     # the original (Hellas v1 route-rule) outputs: manifest rovers.<rover>, run_meta.txt; a woods lap never uses them
     legacy = rc_mode == "route" and not v2 and route.world_id() == "hellas"
@@ -789,6 +832,9 @@ def main() -> None:
     meta_extra += "".join(f"{k}={v:g}\n" for k, v in turn_params.items())
     if v2:
         meta_extra += "".join(f"{k}={v}\n" for k, v in setup_v2.params().items())
+    if r1.name:
+        meta_extra += f"round1_arm={r1.name}\ndiagnostic={int(r1.diagnostic)}\n"
+        meta_extra += "".join(f"{k}={v}\n" for k, v in r1.params.items())
     meta_path.write_text(f"paid=0\nrover={rover}\nmode={mode}\n{meta_extra}sha={sha}\n\n{gpu_text()}\n")
     print(json.dumps({tag: rovers[tag]}, indent=2))
     if rovers[tag].get("state") != "loaded":

@@ -211,7 +211,35 @@ def camera_feature(images: list[np.ndarray]) -> torch.Tensor:
     return (torch.from_numpy(stitched.copy()).float().permute(2, 0, 1) / 255.0)[None]
 
 
-def forward(model: torch.nn.Module, camera: torch.Tensor, status: torch.Tensor) -> tuple[torch.Tensor, dict]:
+def combined_scores(out: dict) -> torch.Tensor:
+    """(B, 16384) the official HydraTrajHead.forward combined score (GTRS hydra_model.py, inference branch), recomputed
+    from the head outputs it returns; its argmax is the model's selected_indices (checked in export_topk)."""
+    return (0.03 * out["imi"].softmax(-1).log() +
+            0.1 * out["traffic_light_compliance"].sigmoid().log() +
+            0.1 * out["no_at_fault_collisions"].sigmoid().log() +
+            0.9 * out["drivable_area_compliance"].sigmoid().log() +
+            0.2 * out["driving_direction_compliance"].sigmoid().log() +
+            6.0 * (7.0 * out["time_to_collision_within_bound"].sigmoid() +
+                   7.0 * out["ego_progress"].sigmoid() +
+                   3.0 * out["lane_keeping"].sigmoid()).log())
+
+
+def export_topk(out: dict, topk: int, sink: dict) -> None:
+    """R1.2 TOAD (TOAD=1 only): the top-k vocabulary trajectories by the combined score, best first, into sink."""
+    scores = combined_scores(out)[0]
+    best = torch.topk(scores, topk)
+    idx = best.indices
+    if int(idx[0]) != int(out["selected_indices"][0]):
+        raise RuntimeError(f"recomputed Hydra score argmax {int(idx[0])} != selected {int(out['selected_indices'][0])}")
+    vocab = out["trajectory_vocab"]
+    sink.clear()
+    sink.update({"indices": idx.detach().cpu(), "scores": best.values.detach().float().cpu(),
+                 "trajectories": vocab[idx].detach().float().cpu()[None]})
+
+
+def forward(model: torch.nn.Module, camera: torch.Tensor, status: torch.Tensor, topk: int = 0,
+            sink: dict | None = None) -> tuple[torch.Tensor, dict]:
+    """topk > 0 (TOAD=1 only): also put the top-k candidates into sink (export_topk); the return is unchanged."""
     device = next(model.parameters()).device
     cuda = device.type == "cuda"
     if cuda:
@@ -225,6 +253,8 @@ def forward(model: torch.nn.Module, camera: torch.Tensor, status: torch.Tensor) 
     idx = int(out["selected_indices"][0])
     extra = {"selected_index": idx, "imi_logit": round(float(out["imi"][0, idx]), 4)}
     extra.update({f"p_{k}": round(float(out[k][0, idx].sigmoid()), 4) for k in HEADS})
+    if topk:
+        export_topk(out, topk, sink)
     if cuda:
         extra["cuda_max_mem_gib"] = round(torch.cuda.max_memory_allocated(device) / 2**30, 3)
     return trajectory, extra
@@ -254,7 +284,14 @@ class HydraMdpAdapter(Adapter):
         return {"camera_feature": camera_feature([frames[-1][n] for n in CAMS]),
                 "status_feature": torch.cat([cmd, vel, acc])[None]}
 
+    # R1.2 TOAD: infer.run_mars sets export_topk = toad_refiner.TOPK; 0 (default) = the forward is exactly as before
+    export_topk = 0
+
     def forward(self, inputs: dict) -> tuple[torch.Tensor, dict]:
+        if self.export_topk:
+            self.topk_out = {}
+            return forward(self.model, inputs["camera_feature"], inputs["status_feature"], topk=self.export_topk,
+                           sink=self.topk_out)
         return forward(self.model, inputs["camera_feature"], inputs["status_feature"])
 
     def single(self) -> dict:

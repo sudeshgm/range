@@ -14,7 +14,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 W="$ROOT/cache/weights"
 ROVER="${ROVER:-all}"
-NAMES="$(python3 "$ROOT/registry.py" names)"
+NAMES="$(python3 "$ROOT/registry.py" names) $(python3 "$ROOT/registry.py" addons)"  # addons: ROVER=toad (R1.2)
 if [ "$ROVER" != all ] && ! [[ " $NAMES " == *" $ROVER "* ]]; then
   echo "unknown ROVER=$ROVER (${NAMES// /|}|all)" >&2; exit 2
 fi

@@ -157,12 +157,15 @@ def output_tag(rover: str, mode: str) -> str:
     RANGE_WORLD=underwood appends "_underwood" last (<rover>_openscene_v2_underwood, <rover>_underwood); Hellas never."""
     import setup_v2
 
+    import round1
+
     mode = resolve_mode(mode, rover)
     v2 = setup_v2.suffix()
     tag = rover if mode == "route" and not v2 else f"{rover}_{mode}"
     if mode == "turn":
         tag += turn_param_suffix()
-    return tag + v2 + world_suffix()
+    # Round-1 arms (round1.py, SETUP=v3 only): "_egocf", "_a8sweep_diag", "_toad", "_oracleedges_diag"; "" when unset
+    return tag + v2 + round1.suffix() + world_suffix()
 
 
 def _centreline_headings(world):
