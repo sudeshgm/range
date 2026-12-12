@@ -903,3 +903,22 @@ sparsedrive.py, reused unchanged): six cameras, calibration, the rover's own pos
 forward (diffusion noise). CPU (4 threads, box shared with other jobs): load 21 s, 187 s per call (4-frame replay),
 peak RSS 2.1 GB. `python3 gpu_jobs/mars-three/test_diffusiondrive_nusc.py` (DDNUSC_CPU_FORWARD=1 for the real
 checkpoint).
+
+### CLAP-AD on LTFv6 (clap-ad/clap-ad, NAVSIM checkpoint) - ROVER=clapad
+
+Code: clap-ad/clap-ad @207cc22a (MIT; lead/ = LEAD's TransFuser v6, plus 3rd_party/navsim_workspace/navsimv2.2
+carla_transfuser_agent.py, the official NAVSIM agent). Weights: HF clap-ad/clap-ad-ltfv6-navsim model_0060.pth
+(475,697,248 B, sha256 30bfab05...03a1) + config.json (sha256 00064182...c322), strict 1349/1349. Trained on NAVSIM
+navtrain only (config use_navsim_data, use_carla_data false; model card: NAVSIM v2.2 navhard two-stage EPDMS 38.0).
+LTF mode: the LiDAR branch reads a fixed x/y positional grid built inside the backbone, never a sensor; use_tp /
+previous / next target points all false. Rig: l0 | f0 | r0 | b0, uncropped, each 480x270 (= 1920x1080 / 4, the
+feature builder's resize), stitched 1920x270, JPEG quality 30 encode + decode as the feature builder does. Inputs:
+command(4), |velocity|, |acceleration| (the agent passes norms). Output: the CLAP-AD path (48 points, 1 m apart, CARLA
+y-right, flipped to NAVSIM y-left by the agent's own code) + speed-bin safety scores -> the agent's traj_from_clapad
+(soft safe speed, 0.7 / 1.4 m/s^2 ramp from the current speed, 8 points 0.5 s apart), executed from the agent file's
+source. Plan 8 x 0.5 s x, y; the heading is the path tangent (the agent's own headings are its tangent times
+hand-tuned LQR factors, not a model output). Import-time stand-ins only when missing (carla, agents.navigation,
+numba, torchmetrics, jaxtyping / beartype annotations). Precision: bf16 autocast only on GPUs with native bf16,
+otherwise fp32 (T4: fp32). CPU (4 threads, shared box): load 2.7 s, 0.4-1.0 s per call. Repo cloned sparse
+(lead/ + the two agent files, ~114 MB). `python3 gpu_jobs/mars-three/test_clapad.py` (CLAPAD_CPU_FORWARD=1 for the real
+checkpoint).

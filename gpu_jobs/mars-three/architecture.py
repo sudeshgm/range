@@ -168,6 +168,11 @@ ARCH: dict[str, Arch] = {
                         extra_data="SimScale simulated scenes (3D-reconstruction re-renders of navtrain with pseudo-expert "
                                    "trajectories); size not recorded here",
                         source="SimScale arXiv 2511.23369; OpenDriveLab/SimScale @07c3305c navsim/agents/diffusiondrive (code)"),
+    "clapad": Arch("navsim_navtrain", "single regression", "RegNetY-032 (LEAD TransFuser v6, LTF: no LiDAR)", "yes", "no",
+                   detail="CLAP-AD head: imitation-learned arc-length path plus speed-bin safety scores; a soft safe "
+                          "speed and a 0.7/1.4 m/s^2 ramp place 8 points along the path; 4-camera 1920x270 JPEG stitch",
+                   extra_data="ImageNet-1k (timm regnety_032.ra_in1k init)",
+                   source="CLAP-AD arXiv 2610.36079; clap-ad/clap-ad @207cc22a lead/tfv6 + navsimv2.2 carla_transfuser_agent"),
     # ---------------------------------------------------------------- Bench2Drive
     "tcp": Arch("bench2drive", "waypoints + control", "ResNet-34", "no", "no",
                 detail="trajectory branch + control branch, conditioned on a target point (so NOT a fair entry; kept "

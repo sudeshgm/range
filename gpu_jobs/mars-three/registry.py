@@ -730,6 +730,30 @@ ROVERS: dict[str, RoverSpec] = {
         plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
         ego_can_bus=True,  # pose fields only (T_global), as sparsedrive
     ),
+    # CLAP-AD on LTFv6 (Aghajanzadeh et al., "Closed-Loop Aware Planning via Imitation-Free Speed Scoring", WACV 2027,
+    # arXiv 2610.36079; clap-ad/clap-ad @207cc22a, MIT): LEAD's TransFuser v6 in LTF mode (no LiDAR: a fixed positional
+    # grid in the LiDAR branch), RegNetY-032, CLAP-AD head = arc-length path + speed-bin safety scores. Trained on NAVSIM
+    # navtrain only (config use_navsim_data, not CARLA). HF clap-ad/clap-ad-ltfv6-navsim model_0060.pth (475,697,248 B,
+    # 1349 tensors) + config.json. Inputs: l0|f0|r0|b0 uncropped at 1/4 (480x270 each), JPEG q30 round trip, the
+    # command(4), |velocity| and |acceleration|; no target point. CARLA y-right path -> NAVSIM y-left (the agent's flip).
+    # Plan 8 x 0.5 s positions (adapters/clapad.py; heading from the path tangent).
+    "clapad": RoverSpec(
+        name="clapad",
+        adapter="adapters.clapad:ClapadAdapter",
+        repo="https://github.com/clap-ad/clap-ad.git",
+        repo_sha="207cc22af3b6bd0d8458672b7838aea3c2ee7e60",
+        weights=(WeightSource(kind="hf", subdir="clapad", repo="clap-ad/clap-ad-ltfv6-navsim",
+                              files=("model_0060.pth", "config.json"),
+                              # sha256 of the files downloaded 2026-12-12 (model = HF LFS oid)
+                              known_sha256=(("model_0060.pth",
+                                             "30bfab05de7c1b0cad79d07a83ed26bf0231da5aaaffddb9a19445e16e7903a1"),
+                                            ("config.json",
+                                             "000641828a6c0e3df0e229266caa35066235c16e34bc0e626e3619976503c322"))),),
+        cams=tuple(navsim_rig_cam(n, 480, 270) for n in ("cam_l0", "cam_f0", "cam_r0", "cam_b0")),
+        history_frames=1,
+        spawn_back=16.0,
+        plan=PlanSpec(poses=8, dt=0.5, fields="xy"),
+    ),
 }
 
 
