@@ -151,6 +151,11 @@ ARCH: dict[str, Arch] = {
                         "rule-based PDM rewards, no imitation target); vocabulary embedded with its step differences "
                         "(extra_feat), rl policy head + sub-score heads",
                  source="ZTRS arXiv 2510.24108; woxihuanjiangguo/ZTRS @50a52f26 navsim/agents/ztrs (code)"),
+    "drivesuprim": Arch("navsim_navtrain", "vocabulary scoring", "V2-99 VoVNet (DD3D-pretrained init)", "no", "no",
+                        detail="Hydra trunk scoring an 8192-trajectory vocabulary (8 PDM sub-score heads + imitation), "
+                               "then a coarse-to-fine refinement decoder re-scores the top 256; DINO-style teacher/student "
+                               "self-distillation with rotation augmentation in training, teacher used at inference",
+                        source="DriveSuprim arXiv 2506.06659; William-Yao-2000/DriveSuprim @80fe792d navsim/agents/drivesuprim (code)"),
     # ---------------------------------------------------------------- Bench2Drive
     "tcp": Arch("bench2drive", "waypoints + control", "ResNet-34", "no", "no",
                 detail="trajectory branch + control branch, conditioned on a target point (so NOT a fair entry; kept "

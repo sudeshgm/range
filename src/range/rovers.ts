@@ -24,6 +24,7 @@ export const ROVER_NAMES: Record<string, string> = {
   ssr: "SSR",
   sparsedrive: "SparseDrive",
   ztrs: "ZTRS (RL-only Hydra)",
+  drivesuprim: "DriveSuprim (V2-99)",
 };
 
 /** Suffix on the trace key -> what the UI prints. An unsuffixed key is the route-rule lap. */

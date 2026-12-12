@@ -662,6 +662,29 @@ ROVERS: dict[str, RoverSpec] = {
         spawn_back=16.0,
         plan=PlanSpec(poses=40, dt=0.1),
     ),
+    # DriveSuprim (Yao, Li, Lan et al., AAAI 2026, arXiv 2506.06659; William-Yao-2000/DriveSuprim @80fe792d, Apache-2.0):
+    # Hydra trunk (V2-99, 2048x512 l0 | f0 | r0 stitch) scoring an 8192-trajectory vocabulary, then a coarse-to-fine
+    # refinement head re-scores the top 256. drivesuprim_vov.ckpt from HF alkaid-2000/DriveSuprim model_ckpt/ (linked from
+    # the README; revision bd58ece0, 1,370,514,646 B; epoch 9, step 13300): SSLMetaArch student + teacher, 846 tensors each;
+    # the official inference runs the teacher (adapters/drivesuprim.py). README EPDMS 86.0 (NAVSIM v2 navhard two-stage).
+    # Inputs = hydra_mdp's: the stitch + command(4) + velocity(2) + acceleration(2); no lidar, no target point.
+    "drivesuprim": RoverSpec(
+        name="drivesuprim",
+        adapter="adapters.drivesuprim:DriveSuprimAdapter",
+        repo="https://github.com/William-Yao-2000/DriveSuprim.git",
+        repo_sha="80fe792d7654a596d92e20d030d1650f6f605c02",
+        weights=(WeightSource(kind="hf", subdir="drivesuprim", repo="alkaid-2000/DriveSuprim",
+                              files=("model_ckpt/drivesuprim_vov.ckpt",),
+                              # HF x-linked-etag (sha256) at revision bd58ece0, verified on a full download (2026-12-12)
+                              known_sha256=(("model_ckpt/drivesuprim_vov.ckpt",
+                                             "4be6312fc5d7a587ac5edd33723f3c9b3a4d5345196e0bdc7218251b36d59467"),)),),
+        cams=(navsim_rig_cam("cam_l0", 544, 512, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 960, 512, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 544, 512, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        spawn_back=16.0,
+        plan=PlanSpec(poses=40, dt=0.1),
+    ),
 }
 
 

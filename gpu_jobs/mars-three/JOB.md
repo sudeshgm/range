@@ -860,3 +860,19 @@ unused prev_trajs output; test_ztrs.py shows all 14 outputs identical with ec_ta
 diffusers is not needed (dp_model.diff_traj is loaded from the pinned source alone). CPU (box under load, 4 threads):
 load 4.8 s, 49.8 s per call, peak RSS 9.9 GB (CUDA's fused SDPA keeps the 16384-token self-attention small on the T4,
 as for hydra_mdp). `python3 gpu_jobs/mars-three/test_ztrs.py` (ZTRS_CPU_FORWARD=1 for the real checkpoint).
+
+### DriveSuprim (William-Yao-2000/DriveSuprim, V2-99) - ROVER=drivesuprim
+
+Code: William-Yao-2000/DriveSuprim @80fe792d (Apache-2.0), official `drivesuprim_model.DriveSuprimModel` with
+drivesuprim_agent_vov.yaml (training=false; the yaml's inference block: model=teacher, use_first_stage_traj_in_infer=false).
+Weights: HF alkaid-2000/DriveSuprim model_ckpt/drivesuprim_vov.ckpt (revision bd58ece0, 1,370,514,646 B, sha256
+4be6312f...9467, epoch 9, step 13300). The checkpoint is a DINO-style SSLMetaArch (student + EMA teacher, 846 tensors
+each); official inference runs the teacher, loaded strictly 846/846 (its stored 8192-trajectory vocabulary is the file
+traj_final/test_8192_kmeans.npy plus EMA float drift <= 0.0007 m; the student copy equals the file exactly). Trained on
+NAVSIM navtrain (README EPDMS 86.0, NAVSIM v2). Rig / inputs = hydra_mdp's: l0 | f0 | r0 stitch 2048x512, status =
+command(4) + velocity(2) + acceleration(2). Plan: 40 x 0.1 s = final_traj, the best of the top-256 first-stage vocabulary
+trajectories re-scored by the 3-layer refinement decoder (DRIVESUPRIM_PLAN=first_stage gives the first-stage argmax; both
+are computed and their end-point gap is logged). Import-time stand-ins only (mmcv BaseModule / mmdet registry, unused
+EVA / InternImage / Swin / DAViT classes); none changes a weight or the vov computation. CPU (4 threads): load 1.7 s
+(mmap), 4.7 s per call, peak RSS 4.2 GB. `python3 gpu_jobs/mars-three/test_drivesuprim.py` (DRIVESUPRIM_CPU_FORWARD=1
+for the real checkpoint).
