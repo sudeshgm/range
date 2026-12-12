@@ -205,6 +205,8 @@ MODE=mars STEPS=finish ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # or R
   swept call); TOAD hydra ~13 s (1 forward + 4 extra half-size cameras ~4.6 s + scorer / CEM < 1 s); ORACLE_EDGES ~ the
   plain hydra lap (overlay < 0.1 s on CPU). A lap is up to 2481 replans (MAX_STEPS default), fewer when it ends early.
   Tests: test_round1.py (CPU, stand-ins + one real TOAD scorer refine + one real Hellas render).
+  Own T4 / A100: `bash gpu_jobs/mars-three/run_all_local.sh setup|plan|run|status` runs every pending lap back to back and pushes each lap's predictions, trace,
+  metrics and last frames to the `results-local` branch (RUN_LOCAL.md). Same commands and env as above; physics, fairness and models untouched.
 - Weights: manifest `weights_matched` is `n/total` tensors (djepa 396/396, ipad 423/423, sgdrive vlm + planner).
   Anything under 100%, or extra checkpoint tensors, fails the run.
 - `scripts/mars-world/replay.ts out/trace.json` replays a trace through the viewer's own simulate.ts.
