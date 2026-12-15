@@ -94,10 +94,10 @@ def FROZEN_command(trajectory):
 FROZEN_SPAWN_BACK = {"djepa": 16.0, "ipad": 16.0, "sgdrive": 16.0, "ltf": 16.0, "recogdrive": 16.0,
                      "hydra_mdp": 16.0, "diffusiondrive": 16.0, "tcp": 16.0, "vad": 16.0, "uniad": 16.0,
                      "gtrs_dense": 16.0, "ego_mlp": 16.0, "prix": 16.0, "drivor": 16.0,
-                     "gtrs_aug": 16.0, "gtrs_dp": 16.0, "law": 16.0, "ssr": 16.0, "sparsedrive": 16.0, "ztrs": 16.0, "drivesuprim": 16.0, "simscale_dd": 16.0, "diffusiondrive_nusc": 16.0, "clapad": 16.0, "veteranad": 16.0, "simscale_gtrs": 16.0, "simscale_ltf": 16.0, "ltfv7": 16.0, "openpilot": 16.0, "rapdino": 16.0, "rapdino_waymo": 16.0, "vira": 16.0}  # plant.ts spawnCars since 57d4cb9
+                     "gtrs_aug": 16.0, "gtrs_dp": 16.0, "law": 16.0, "ssr": 16.0, "sparsedrive": 16.0, "ztrs": 16.0, "drivesuprim": 16.0, "simscale_dd": 16.0, "diffusiondrive_nusc": 16.0, "clapad": 16.0, "veteranad": 16.0, "simscale_gtrs": 16.0, "simscale_ltf": 16.0, "ltfv7": 16.0, "openpilot": 16.0, "rapdino": 16.0, "rapdino_waymo": 16.0, "vira": 16.0, "argus_plus": 16.0, "alpamayo2_edge": 16.0, "mirror_tied": 16.0, "alpamayo15": 16.0, "simwam_waymo_rl": 16.0, "simwam_waymo_il": 16.0}  # plant.ts spawnCars since 57d4cb9
 FROZEN_HISTORY_FRAMES = {"djepa": 2, "ipad": 1, "sgdrive": 4, "ltf": 1, "recogdrive": 1, "hydra_mdp": 1,
                          "diffusiondrive": 1, "tcp": 1, "vad": 4, "uniad": 3, "gtrs_dense": 1, "ego_mlp": 1, "prix": 1, "drivor": 1,
-                         "gtrs_aug": 1, "gtrs_dp": 1, "law": 1, "ssr": 3, "sparsedrive": 4, "ztrs": 1, "drivesuprim": 1, "simscale_dd": 1, "diffusiondrive_nusc": 4, "clapad": 1, "veteranad": 1, "simscale_gtrs": 1, "simscale_ltf": 1, "ltfv7": 1, "openpilot": 1, "rapdino": 1, "rapdino_waymo": 1, "vira": 1}
+                         "gtrs_aug": 1, "gtrs_dp": 1, "law": 1, "ssr": 3, "sparsedrive": 4, "ztrs": 1, "drivesuprim": 1, "simscale_dd": 1, "diffusiondrive_nusc": 4, "clapad": 1, "veteranad": 1, "simscale_gtrs": 1, "simscale_ltf": 1, "ltfv7": 1, "openpilot": 1, "rapdino": 1, "rapdino_waymo": 1, "vira": 1, "argus_plus": 1, "alpamayo2_edge": 1, "mirror_tied": 1, "alpamayo15": 1, "simwam_waymo_rl": 1, "simwam_waymo_il": 1}
 FROZEN_SHAS = {"djepa": "548bb8215e3aae18e162a0f12f1ba83b4d3eb57e", "ipad": "78f990a20cf07d4eebe301399c1161ce7fdb4b59",
                "sgdrive": "d25cdce3f12e2dc8828d5db6a6add2f5dcad87f8", "ltf": "0811876c274e8b058ab2be9b3dcd4d37bd23f177",
                "recogdrive": "cdf669afb02f0e04dd9c089f4ef5cf4c8d572842",
@@ -127,10 +127,16 @@ FROZEN_SHAS = {"djepa": "548bb8215e3aae18e162a0f12f1ba83b4d3eb57e", "ipad": "78f
                "openpilot": "64dce15d2592b306701995c1ab32ed09e2802be0",
                "rapdino": "5fd8630ae54442dd41827de4a9afe1690e3f02bb",
                "rapdino_waymo": "5fd8630ae54442dd41827de4a9afe1690e3f02bb",
-               "vira": "1b8eb654a628e9b572077e71cbd1d9d7e9bc1c08"}
+               "vira": "1b8eb654a628e9b572077e71cbd1d9d7e9bc1c08",
+               "argus_plus": "b85aed614e9731565ae64a8fe02f80a39b9bbb5b",
+               "alpamayo2_edge": "02f55a7aeabc1a2b9f7a80445c08e40bddc89f5e",
+               "mirror_tied": "4610ca143709d58a633b6397a74412c2c3842454",  # the DINOv2-S trunk (timm HF repo); the head is ours
+               "alpamayo15": "36aeb4c5938cbc2eb2aed33b22434773da4ab639",
+               "simwam_waymo_rl": "1433ee7e06a62bd8b89da74455df0d82bda7b726",
+               "simwam_waymo_il": "1433ee7e06a62bd8b89da74455df0d82bda7b726"}
 FROZEN_LIDAR = {"diffusiondrive": "navsim_merged"}  # every other rover: cameras only
-FROZEN_PLANS = {"hydra_mdp": (40, 0.1), "gtrs_dense": (40, 0.1), "gtrs_aug": (40, 0.1), "tcp": (4, 0.5), "vad": (6, 0.5), "uniad": (6, 0.5), "law": (6, 0.5), "ssr": (6, 0.5), "sparsedrive": (6, 0.5), "ztrs": (40, 0.1), "drivesuprim": (40, 0.1), "diffusiondrive_nusc": (6, 0.5), "clapad": (8, 0.5), "simscale_gtrs": (40, 0.1), "rapdino": (10, 0.5), "rapdino_waymo": (10, 0.5)}  # (poses, dt); every other rover (8, 0.5)
-FROZEN_FIELDS = {"tcp": "xy", "vad": "xy", "uniad": "xy", "law": "xy", "ssr": "xy", "sparsedrive": "xy", "diffusiondrive_nusc": "xy", "clapad": "xy"}  # every other rover "xyh"
+FROZEN_PLANS = {"hydra_mdp": (40, 0.1), "gtrs_dense": (40, 0.1), "gtrs_aug": (40, 0.1), "tcp": (4, 0.5), "vad": (6, 0.5), "uniad": (6, 0.5), "law": (6, 0.5), "ssr": (6, 0.5), "sparsedrive": (6, 0.5), "ztrs": (40, 0.1), "drivesuprim": (40, 0.1), "diffusiondrive_nusc": (6, 0.5), "clapad": (8, 0.5), "simscale_gtrs": (40, 0.1), "rapdino": (10, 0.5), "rapdino_waymo": (10, 0.5), "argus_plus": (10, 0.3), "alpamayo2_edge": (64, 0.1), "alpamayo15": (64, 0.1), "simwam_waymo_rl": (20, 0.25), "simwam_waymo_il": (20, 0.25)}  # (poses, dt); every other rover (8, 0.5)
+FROZEN_FIELDS = {"tcp": "xy", "vad": "xy", "uniad": "xy", "law": "xy", "ssr": "xy", "sparsedrive": "xy", "diffusiondrive_nusc": "xy", "clapad": "xy", "simwam_waymo_rl": "xy", "simwam_waymo_il": "xy"}  # every other rover "xyh"
 FROZEN_ROUTE_TARGET = {"tcp": "carla"}  # every other rover ""
 FROZEN_DIGESTS = {
     "ipad/navsim.ckpt": "aa0c6eb493c9641070829732df51da0ecfc7ace0b0dc974682f241d2594db82d",
@@ -152,11 +158,46 @@ FROZEN_DIGESTS = {
     "rapdino/RAP_DINO_navsimv1.ckpt": "4823cc6c1dcb7801138eef2dd835287380817741d88d0c9e02b2b93cc4baf4da",
     "rapdino_waymo/RAP_DINO_waymo_seed1.ckpt": "3e8a884eed17353cf06ee466e33aba87c5c38b14d7c11ddfb1b2c242086a796f",
     "vira/ViRA_Diffusion.ckpt": "004aff8659782088729c5c89c64bd636a354ebf6161bdd089fafa6fff4dffd55",
+    "argus_plus/argus_dinov2_vitb14.pth": "81553e07b58f8f40791c51191c2300a8bfc092fe20fc2b18365a7801538a30b8",
+    "argus_plus/vit_base_patch14_reg4_dinov2.lvd142m.safetensors": "c24ecfb4a1d8ca79193f6b9efcffc461872a09ddac43a0931357e4802931a006",
+    "alpamayo2_edge/00000.safetensors": "d13c1a427218baf7b7d365098c0f5496c0e5e6a6bf662836b8eebbe7eb7cfe7f",
+    "alpamayo2_edge/00001.safetensors": "cfe424a7320ce729cd927b5ceaab4323a62443b50f461a2f5c0dd0b10634e0b5",
+    "alpamayo2_edge/tokenizer.json": "06a854e66144d6675e604d22ccb5a39c35645d5caf651dee9ec78f5aa28ff615",
+    "mirror_tied/vit_small_patch14_dinov2.lvd142m.safetensors": "04d27f3400d059fc0cfd7d17dd1909a75bf3ea8fb3eeb48b97cb99e57ee20081",
+    "alpamayo15/model-00001-of-00005.safetensors": "537259bb56815f9dfdcb028d5606e84dff5ab0c8e0e559782d63d91b6671d15c",
+    "alpamayo15/model-00002-of-00005.safetensors": "18841e5049b7836c16c034123ae6d40b2ff0414f9f77008bc7ca72490302a47b",
+    "alpamayo15/model-00003-of-00005.safetensors": "e8953b27fe827a60604a006b07ab1216fe766375f9926d1c3bd5ecee84ecef78",
+    "alpamayo15/model-00004-of-00005.safetensors": "604f0c0f19986f363a23a1e0b5736eedadd231ca285beab28d5db968a1d37602",
+    "alpamayo15/model-00005-of-00005.safetensors": "9d889c09634e5a21b4c957957ede2cdab4418c268ee1d870c1f942d04242adf6",
+    "simwam_waymo_rl/weights/SimWAM-Waymo-RL.pt": "fbca08c1b2f08b723c5b65ff2ad1541935cac09e28b65354bb843c3c3e888aaf",
+    "simwam_waymo_rl/data/waymo_dataset_stats.json": "122d88719ffb8b8b5f4b1ab2839e8a9c48605e68ea1ba23b8665dfd4912236ff",
+    "simwam_waymo_il/weights/SimWAM-Waymo-IL.pt": "98a57522e546919a4810bcfbb00dc1dab62c289939c8531df923f738b31c8172",
+    "simwam_waymo_il/data/waymo_dataset_stats.json": "122d88719ffb8b8b5f4b1ab2839e8a9c48605e68ea1ba23b8665dfd4912236ff",
+    "simwam_base/DiffSynth-Studio/Wan-Series-Converted-Safetensors/Wan2.2_VAE.safetensors": "0e913a2ca571c75fcb63385a8edadcca73454af5842596cb1ad11e4142590996",  # shared by RL and IL
 }
 
 
 def FROZEN_rover_cams(rover):
     nc = ms.navsim_cam
+    if rover == "argus_plus":  # NAVSIM rig (ipad's extrinsics), the full 1920x1080 image stretched to 1148x672
+        return [ms.Cam(n, 1148, 672, 923.78125, 961.3333333333334, 574.0, 348.44444444444446, y, f, u, p, lt)
+                for n, f, lt, u, y, p in (("cam_f0", 1.656, -0.012, 1.523 + 0.35, -0.02, 1.45),
+                                          ("cam_b0", -0.487, 0.012, 1.478 + 0.35, 179.79, 0.04),
+                                          ("cam_l0", 1.641, 0.146, 1.521 + 0.35, 54.90, 0.84),
+                                          ("cam_r0", 1.626, -0.162, 1.525 + 0.35, -55.46, 0.41))]
+    if rover in ("alpamayo2_edge", "alpamayo15"):  # approximate NVIDIA Hyperion rig (UNVERIFIED), 640x360 per camera
+        wide = (("cam_cross_left", 184.7520861406803, 70.0, 1.5, 1.4, 0.8),
+                ("cam_front_wide", 184.7520861406803, 0.0, 1.7, 1.45, 0.0),
+                ("cam_cross_right", 184.7520861406803, -70.0, 1.5, 1.4, -0.8))
+        rear = (("cam_rear_left", 457.0073621574767, 150.0, 1.0, 1.3, 1.0),
+                ("cam_rear_right", 457.0073621574767, -150.0, 1.0, 1.3, -1.0))
+        tele = (("cam_front_tele", 1194.2562584220407, 0.0, 1.7, 1.45, 0.0),)
+        rows = wide + (rear if rover == "alpamayo2_edge" else ()) + tele
+        return [ms.Cam(n, 640, 360, f, f, 320.0, 180.0, y, fw, u, 0.0, lt) for n, f, y, fw, u, lt in rows]
+    if rover in ("simwam_waymo_rl", "simwam_waymo_il"):  # approximate Waymo FRONT (UNVERIFIED), 0.5 x 1920x1280
+        return [ms.Cam("cam_front", 960, 640, 1029.3633218445882, 1029.3633218445882, 480.0, 320.0, 0.0, 1.6, 1.9, 0.0, 0.0)]
+    if rover == "mirror_tied":  # ltfv7's cameras (B1 spec)
+        return FROZEN_rover_cams("ltfv7")
     if rover == "ego_mlp":  # blind baseline: no sensor
         return []
     if rover == "djepa":
@@ -554,9 +595,9 @@ def check_spawn_slots_vs_plant_ts():
 
 def test_registry_matches_old():
     assert registry.names() == ["djepa", "ipad", "sgdrive", "ltf", "recogdrive", "hydra_mdp", "diffusiondrive", "tcp",
-                                "vad", "uniad", "gtrs_dense", "ego_mlp", "prix", "drivor", "gtrs_aug", "gtrs_dp", "law", "ssr", "sparsedrive", "ztrs", "drivesuprim", "simscale_dd", "diffusiondrive_nusc", "clapad", "veteranad", "simscale_gtrs", "simscale_ltf", "ltfv7", "openpilot", "rapdino", "rapdino_waymo", "vira"]
+                                "vad", "uniad", "gtrs_dense", "ego_mlp", "prix", "drivor", "gtrs_aug", "gtrs_dp", "law", "ssr", "sparsedrive", "ztrs", "drivesuprim", "simscale_dd", "diffusiondrive_nusc", "clapad", "veteranad", "simscale_gtrs", "simscale_ltf", "ltfv7", "openpilot", "rapdino", "rapdino_waymo", "vira", "argus_plus", "alpamayo2_edge", "mirror_tied", "alpamayo15", "simwam_waymo_rl", "simwam_waymo_il"]
     assert list(infer.DEFAULT_ROVERS) == ["djepa", "ipad", "sgdrive", "ltf", "recogdrive", "hydra_mdp", "diffusiondrive",
-                                          "tcp", "vad", "uniad", "gtrs_dense", "ego_mlp", "prix", "drivor", "gtrs_aug", "gtrs_dp", "law", "ssr", "sparsedrive", "ztrs", "drivesuprim", "simscale_dd", "diffusiondrive_nusc", "clapad", "veteranad", "simscale_gtrs", "simscale_ltf", "ltfv7", "openpilot", "rapdino", "rapdino_waymo", "vira"]
+                                          "tcp", "vad", "uniad", "gtrs_dense", "ego_mlp", "prix", "drivor", "gtrs_aug", "gtrs_dp", "law", "ssr", "sparsedrive", "ztrs", "drivesuprim", "simscale_dd", "diffusiondrive_nusc", "clapad", "veteranad", "simscale_gtrs", "simscale_ltf", "ltfv7", "openpilot", "rapdino", "rapdino_waymo", "vira", "argus_plus", "alpamayo2_edge", "mirror_tied", "alpamayo15", "simwam_waymo_rl", "simwam_waymo_il"]
     assert ms.SPAWN_BACK == FROZEN_SPAWN_BACK
     check_spawn_slots_vs_plant_ts()
     assert infer.HISTORY_FRAMES == FROZEN_HISTORY_FRAMES
@@ -794,7 +835,7 @@ def test_single_dispatch():
                                       ("tcp", "TcpAdapter"), ("vad", "VadAdapter"), ("uniad", "UniadAdapter"), ("gtrs_dense", "GtrsDenseAdapter"),
                                       ("ego_mlp", "EgoMlpAdapter"), ("prix", "PrixAdapter"), ("drivor", "DrivorAdapter"),
                                       ("gtrs_aug", "GtrsAugAdapter"), ("gtrs_dp", "GtrsDpAdapter"), ("law", "LawAdapter"), ("ssr", "SsrAdapter"),
-                                      ("sparsedrive", "SparseDriveAdapter"), ("ztrs", "ZtrsAdapter"), ("drivesuprim", "DriveSuprimAdapter"), ("simscale_dd", "SimscaleDdAdapter"), ("diffusiondrive_nusc", "DiffusionDriveNuscAdapter"), ("clapad", "ClapadAdapter"), ("veteranad", "VeteranadAdapter"), ("simscale_gtrs", "SimscaleGtrsAdapter"), ("simscale_ltf", "SimscaleLtfAdapter"), ("ltfv7", "Ltfv7Adapter"), ("openpilot", "OpenpilotAdapter"), ("rapdino", "RapdinoAdapter"), ("rapdino_waymo", "RapdinoAdapter"), ("vira", "ViraAdapter")]
+                                      ("sparsedrive", "SparseDriveAdapter"), ("ztrs", "ZtrsAdapter"), ("drivesuprim", "DriveSuprimAdapter"), ("simscale_dd", "SimscaleDdAdapter"), ("diffusiondrive_nusc", "DiffusionDriveNuscAdapter"), ("clapad", "ClapadAdapter"), ("veteranad", "VeteranadAdapter"), ("simscale_gtrs", "SimscaleGtrsAdapter"), ("simscale_ltf", "SimscaleLtfAdapter"), ("ltfv7", "Ltfv7Adapter"), ("openpilot", "OpenpilotAdapter"), ("rapdino", "RapdinoAdapter"), ("rapdino_waymo", "RapdinoAdapter"), ("vira", "ViraAdapter"), ("argus_plus", "ArgusPlusAdapter"), ("alpamayo2_edge", "Alpamayo2EdgeAdapter"), ("mirror_tied", "MirrorTiedAdapter"), ("alpamayo15", "Alpamayo15Adapter"), ("simwam_waymo_rl", "SimWamWaymoAdapter"), ("simwam_waymo_il", "SimWamWaymoAdapter")]
     assert all(c[2] == "cache" for c in calls)
 
 
@@ -986,6 +1027,21 @@ def vad_command_as_navsim(inputs) -> list[float]:
     return {0: [0.0, 0.0, 1.0, 0.0], 1: [1.0, 0.0, 0.0, 0.0], 2: [0.0, 1.0, 0.0, 0.0]}[int(inputs[key][0])]
 
 
+def batch2_command(rover, inputs):
+    """The command each batch-2 adapter's preprocess really hands on, as the NAVSIM one-hot (None: not a batch-2 rover).
+    argus_plus: logged only (its goal is the constant straight-ahead point); alpamayo*: the index behind the fixed nav text
+    (alpamayo15 sends it only with ALPAMAYO_NAV=command); mirror_tied: status[:4]; simwam: state[4:8]."""
+    if rover == "argus_plus":
+        return inputs["command"][0, :4].tolist()
+    if rover in ("alpamayo2_edge", "alpamayo15"):
+        return [1.0 if i == inputs["command_index"] else 0.0 for i in range(4)]
+    if rover == "mirror_tied":
+        return inputs["status"][0, :4].tolist()
+    if rover in ("simwam_waymo_rl", "simwam_waymo_il"):
+        return inputs["state"][4:8].tolist()
+    return None
+
+
 def hold_env(rover: str) -> str:
     """PLAN_HOLD for the loop tests: the full plan (8 poses; tcp's plan is 4 poses = 2 s)."""
     p = registry.get(rover).plan
@@ -997,6 +1053,8 @@ def test_route_cmd_straight_flag():
     unset: the route rule, unchanged. Straight-mode outputs use the "<rover>_straight" tag."""
     straight = [0.0, 1.0, 0.0, 0.0]
     def command_in_inputs(rover, inputs):
+        if batch2_command(rover, inputs) is not None:
+            return batch2_command(rover, inputs)
         if rover == "djepa":
             return inputs["status"][0, :4].tolist()
         if rover in ("ltf", "recogdrive", "hydra_mdp", "diffusiondrive", "gtrs_dense", "prix", "gtrs_aug", "gtrs_dp", "ztrs", "drivesuprim", "simscale_dd", "vira", "veteranad", "simscale_gtrs", "simscale_ltf", "ltfv7"):
@@ -1133,7 +1191,9 @@ def test_route_cmd_turn_profile():
 
                 def preprocess(frames, ego):
                     inputs = real(frames, ego)
-                    if rover == "djepa":
+                    if batch2_command(rover, inputs) is not None:
+                        seen.append(batch2_command(rover, inputs))
+                    elif rover == "djepa":
                         seen.append(inputs["status"][0, :4].tolist())
                     elif rover in ("ltf", "recogdrive", "hydra_mdp", "diffusiondrive", "gtrs_dense", "prix", "gtrs_aug", "gtrs_dp", "ztrs", "drivesuprim", "simscale_dd", "vira", "veteranad", "simscale_gtrs", "simscale_ltf", "ltfv7"):
                         seen.append(inputs["status_feature"][0, :4].tolist())

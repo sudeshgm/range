@@ -925,6 +925,167 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         spawn_back=16.0,
     ),
+    # Argus+ (valeoai/Argus @b85aed61, Apache-2.0; release argus_dinov2_vitb14 = the paper's Argus+): a DINOv2-B/14 (reg4)
+    # camera policy whose driving head was trained by self-play RL in simulation (5M h) and whose image encoder was aligned
+    # on PhysicalAI-AV / NuRec reconstructions and nuPlan (25 h of camera views). Reads the "nuplan" rig: CAM_F0, CAM_B0,
+    # CAM_L0, CAM_R0 = the NAVSIM rig, whole 1920x1080 frames stretched to 1148x672. ego block + a CONSTANT straight-ahead
+    # goal (40, 60, 80 m ahead; Sudesh 16 Dec 00:31 IST). No command input, no route. Plan 10 poses at 0.3 s.
+    # Weights: GitHub release v1.0.0 asset (93,230,101 B) + timm's DINOv2-B reg4 safetensors (346,344,168 B, pinned revision).
+    "argus_plus": RoverSpec(
+        name="argus_plus",
+        adapter="adapters.argus_plus:ArgusPlusAdapter",
+        repo="https://github.com/valeoai/Argus.git",
+        repo_sha="b85aed614e9731565ae64a8fe02f80a39b9bbb5b",
+        weights=(WeightSource(kind="url_file", subdir="argus_plus", files=("argus_dinov2_vitb14.pth",),
+                              url="https://github.com/valeoai/Argus/releases/download/v1.0.0/argus_dinov2_vitb14.pth",
+                              known_sha256=(("argus_dinov2_vitb14.pth",
+                                             "81553e07b58f8f40791c51191c2300a8bfc092fe20fc2b18365a7801538a30b8"),)),
+                 WeightSource(kind="url_file", subdir="argus_plus", files=("vit_base_patch14_reg4_dinov2.lvd142m.safetensors",),
+                              url="https://huggingface.co/timm/vit_base_patch14_reg4_dinov2.lvd142m/resolve/"
+                                  "3b06466a5548c52b8b98822e1390987695fcbf82/model.safetensors",
+                              known_sha256=(("vit_base_patch14_reg4_dinov2.lvd142m.safetensors",
+                                             "c24ecfb4a1d8ca79193f6b9efcffc461872a09ddac43a0931357e4802931a006"),))),
+        cams=tuple(navsim_rig_cam(n, 1148, 672) for n in ("cam_f0", "cam_b0", "cam_l0", "cam_r0")),
+        history_frames=1,
+        spawn_back=16.0,
+        plan=PlanSpec(poses=10, dt=0.3),
+        single_input="uniform grey x4 cams (f0 b0 l0 r0) at 1148x672, zero speed, constant straight-ahead goal",
+    ),
+    # Alpamayo 2 Edge (NVlabs/alpamayo2-edge @02f55a7a, Apache-2.0; nvidia/Alpamayo2-Edge, OpenMDW-1.1, not gated, 2.65 B,
+    # 5.3 GB bf16; README revision f8951d09 has the same LFS files as main). Six cameras x 22 frames at 10 Hz (sub_hz=10: the
+    # adapter keeps the 2 s buffer), 20 ego poses, a REQUIRED navigation text that adapters/nav_text.py fills from the turn-level
+    # command only ("Turn left" / "Go straight" / "Turn right"). Plan 64 poses at 0.1 s (6.4 s). The PhysicalAI-AV camera rig
+    # is gated, so the six pinholes below use the camera names' fields of view and GUESSED mounting yaws (unverified);
+    # one common 640x360 render that the official code resizes into each camera's pixel budget.
+    "alpamayo2_edge": RoverSpec(
+        name="alpamayo2_edge",
+        adapter="adapters.alpamayo2_edge:Alpamayo2EdgeAdapter",
+        repo="https://github.com/NVlabs/alpamayo2-edge.git",
+        repo_sha="02f55a7aeabc1a2b9f7a80445c08e40bddc89f5e",
+        weights=(WeightSource(kind="hf", subdir="alpamayo2_edge", repo="nvidia/Alpamayo2-Edge",
+                              files=("00000.safetensors", "00001.safetensors", "config.json", "model.safetensors.index.json",
+                                     "tokenizer.json", "tokenizer_config.json", "processor_config.json", "chat_template.jinja",
+                                     "generation_config.json"),
+                              known_sha256=(("00000.safetensors",
+                                             "d13c1a427218baf7b7d365098c0f5496c0e5e6a6bf662836b8eebbe7eb7cfe7f"),
+                                            ("00001.safetensors",
+                                             "cfe424a7320ce729cd927b5ceaab4323a62443b50f461a2f5c0dd0b10634e0b5"),
+                                            ("tokenizer.json",
+                                             "06a854e66144d6675e604d22ccb5a39c35645d5caf651dee9ec78f5aa28ff615"))),),
+        cams=(CamSpec("cam_cross_left", 640, 360, yaw_deg=70.0, forward=1.5, left=0.8, up=1.4, fov_deg=120.0),
+              CamSpec("cam_front_wide", 640, 360, yaw_deg=0.0, forward=1.7, up=1.45, fov_deg=120.0),
+              CamSpec("cam_cross_right", 640, 360, yaw_deg=-70.0, forward=1.5, left=-0.8, up=1.4, fov_deg=120.0),
+              CamSpec("cam_rear_left", 640, 360, yaw_deg=150.0, forward=1.0, left=1.0, up=1.3, fov_deg=70.0),
+              CamSpec("cam_rear_right", 640, 360, yaw_deg=-150.0, forward=1.0, left=-1.0, up=1.3, fov_deg=70.0),
+              CamSpec("cam_front_tele", 640, 360, yaw_deg=0.0, forward=1.7, up=1.45, fov_deg=30.0)),
+        history_frames=1,
+        spawn_back=16.0,
+        plan=PlanSpec(poses=64, dt=0.1),
+        sub_hz=10,
+        single_input="uniform grey x6 cams (22 frames), 'Go straight', zero speed",
+    ),
+    # B1 mirror-tied planner (Idea Creator, range_iter/r4_b1_mirror_spec_20261216.md; Sudesh 16 Dec 00:31 IST: a mirror-symmetric
+    # architecture counts as in the model). Frozen DINOv2 ViT-S/14 (timm/vit_small_patch14_dinov2.lvd142m @4610ca14, Apache-2.0,
+    # not gated, 88,240,510 B) on the ltfv7 stitch and its flip + ONE shared trainable head, symmetrised inside forward(). The head is
+    # trained on public OpenScene mini (kaggle_b1/train_b1.py) and put in cache/weights/mirror_tied/head.pt by hand (no download
+    # source). ltfv7's cameras, 8 poses at 0.5 s. Not in run_all_local.py's automatic laps until a head exists.
+    "mirror_tied": RoverSpec(
+        name="mirror_tied",
+        adapter="adapters.mirror_tied:MirrorTiedAdapter",
+        repo="https://huggingface.co/timm/vit_small_patch14_dinov2.lvd142m",  # the only external part; the model code is mirror_tied_model.py
+        repo_sha="4610ca143709d58a633b6397a74412c2c3842454",
+        weights=(WeightSource(kind="url_file", subdir="mirror_tied", files=("vit_small_patch14_dinov2.lvd142m.safetensors",),
+                              url="https://huggingface.co/timm/vit_small_patch14_dinov2.lvd142m/resolve/"
+                                  "4610ca143709d58a633b6397a74412c2c3842454/model.safetensors",
+                              known_sha256=(("vit_small_patch14_dinov2.lvd142m.safetensors",
+                                             "04d27f3400d059fc0cfd7d17dd1909a75bf3ea8fb3eeb48b97cb99e57ee20081"),)),),
+        cams=(navsim_rig_cam("cam_l0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 480, 256, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
+    # Alpamayo 1.5 (NVlabs/alpamayo1.5 @36aeb4c5, Apache-2.0; nvidia/Alpamayo-1.5-10B @b12f9671, OpenMDW-1.1, not gated, 10 B parameters,
+    # 22.2 GB bf16 in 5 shards; the model code also reads the GATED nvidia/Cosmos-Reason2-8B config/tokenizer (auto-approved licence)).
+    # A100 job. Four cameras x four frames at 10 Hz (sub_hz=10), 16 ego poses; navigation text empty unless ALPAMAYO_NAV=command
+    # (adapters/nav_text.py strings). Plan 64 poses at 0.1 s. Same unverified pinhole stand-ins as alpamayo2_edge for the four cameras.
+    "alpamayo15": RoverSpec(
+        name="alpamayo15",
+        adapter="adapters.alpamayo15:Alpamayo15Adapter",
+        repo="https://github.com/NVlabs/alpamayo1.5.git",
+        repo_sha="36aeb4c5938cbc2eb2aed33b22434773da4ab639",
+        weights=(WeightSource(kind="hf", subdir="alpamayo15", repo="nvidia/Alpamayo-1.5-10B",
+                              files=("model-00001-of-00005.safetensors", "model-00002-of-00005.safetensors", "model-00003-of-00005.safetensors",
+                                     "model-00004-of-00005.safetensors", "model-00005-of-00005.safetensors", "model.safetensors.index.json", "config.json"),
+                              known_sha256=(("model-00001-of-00005.safetensors",
+                                             "537259bb56815f9dfdcb028d5606e84dff5ab0c8e0e559782d63d91b6671d15c"),
+                                            ("model-00002-of-00005.safetensors",
+                                             "18841e5049b7836c16c034123ae6d40b2ff0414f9f77008bc7ca72490302a47b"),
+                                            ("model-00003-of-00005.safetensors",
+                                             "e8953b27fe827a60604a006b07ab1216fe766375f9926d1c3bd5ecee84ecef78"),
+                                            ("model-00004-of-00005.safetensors",
+                                             "604f0c0f19986f363a23a1e0b5736eedadd231ca285beab28d5db968a1d37602"),
+                                            ("model-00005-of-00005.safetensors",
+                                             "9d889c09634e5a21b4c957957ede2cdab4418c268ee1d870c1f942d04242adf6"))),),
+        cams=(CamSpec("cam_cross_left", 640, 360, yaw_deg=70.0, forward=1.5, left=0.8, up=1.4, fov_deg=120.0),
+              CamSpec("cam_front_wide", 640, 360, yaw_deg=0.0, forward=1.7, up=1.45, fov_deg=120.0),
+              CamSpec("cam_cross_right", 640, 360, yaw_deg=-70.0, forward=1.5, left=-0.8, up=1.4, fov_deg=120.0),
+              CamSpec("cam_front_tele", 640, 360, yaw_deg=0.0, forward=1.7, up=1.45, fov_deg=30.0)),
+        history_frames=1,
+        spawn_back=16.0,
+        plan=PlanSpec(poses=64, dt=0.1),
+        sub_hz=10,
+        single_input="uniform grey x4 cams (16 frames), empty navigation text, zero speed",
+    ),
+    # SimWAM on Waymo E2E (H-EmbodVis/SimWAM @1433ee7e, MIT code; weights card "other"; base Wan2.2-TI2V-5B). One front camera, 480 x 512
+    # after a plain squash of a 3:2 image, [vx, vy, ax, ay, command(4)], fixed-prompt T5 context, 20 XY points at 0.25 s (no heading:
+    # derived_tangent). A100 job. Each checkpoint is 12.04 GB; the Wan2.2 VAE (safetensors, 1.41 GB) comes from ModelScope.
+    # The front camera is a stand-in: Waymo's FRONT is 1920 x 1280 at roughly 50 deg horizontal field of view (unverified here), mount guessed.
+    "simwam_waymo_rl": RoverSpec(
+        name="simwam_waymo_rl",
+        adapter="adapters.simwam:SimWamWaymoAdapter",
+        repo="https://github.com/H-EmbodVis/SimWAM.git",
+        repo_sha="1433ee7e06a62bd8b89da74455df0d82bda7b726",
+        weights=(WeightSource(kind="hf", subdir="simwam_waymo_rl", repo="H-EmbodVis/SimWAM",
+                              files=("weights/SimWAM-Waymo-RL.pt", "data/waymo_dataset_stats.json"),
+                              known_sha256=(("weights/SimWAM-Waymo-RL.pt",
+                                             "fbca08c1b2f08b723c5b65ff2ad1541935cac09e28b65354bb843c3c3e888aaf"),
+                                            ("data/waymo_dataset_stats.json",
+                                             "122d88719ffb8b8b5f4b1ab2839e8a9c48605e68ea1ba23b8665dfd4912236ff"))),
+                 WeightSource(kind="url_file", subdir="simwam_base/DiffSynth-Studio/Wan-Series-Converted-Safetensors",
+                              files=("Wan2.2_VAE.safetensors",),
+                              url="https://modelscope.cn/models/DiffSynth-Studio/Wan-Series-Converted-Safetensors/resolve/master/Wan2.2_VAE.safetensors",
+                              known_sha256=(("Wan2.2_VAE.safetensors",
+                                             "0e913a2ca571c75fcb63385a8edadcca73454af5842596cb1ad11e4142590996"),))),
+        cams=(CamSpec("cam_front", 960, 640, yaw_deg=0.0, forward=1.6, up=1.9, fov_deg=50.0),),
+        history_frames=1,
+        spawn_back=16.0,
+        plan=PlanSpec(poses=20, dt=0.25, fields="xy"),
+        single_input="uniform grey front camera 960x640, straight command, zero speed",
+    ),
+    # The imitation-learning control of simwam_waymo_rl: same code, camera, input and plan; weights/SimWAM-Waymo-IL.pt (supervised, step 52140).
+    "simwam_waymo_il": RoverSpec(
+        name="simwam_waymo_il",
+        adapter="adapters.simwam:SimWamWaymoAdapter",
+        repo="https://github.com/H-EmbodVis/SimWAM.git",
+        repo_sha="1433ee7e06a62bd8b89da74455df0d82bda7b726",
+        weights=(WeightSource(kind="hf", subdir="simwam_waymo_il", repo="H-EmbodVis/SimWAM",
+                              files=("weights/SimWAM-Waymo-IL.pt", "data/waymo_dataset_stats.json"),
+                              known_sha256=(("weights/SimWAM-Waymo-IL.pt",
+                                             "98a57522e546919a4810bcfbb00dc1dab62c289939c8531df923f738b31c8172"),
+                                            ("data/waymo_dataset_stats.json",
+                                             "122d88719ffb8b8b5f4b1ab2839e8a9c48605e68ea1ba23b8665dfd4912236ff"))),
+                 WeightSource(kind="url_file", subdir="simwam_base/DiffSynth-Studio/Wan-Series-Converted-Safetensors",
+                              files=("Wan2.2_VAE.safetensors",),
+                              url="https://modelscope.cn/models/DiffSynth-Studio/Wan-Series-Converted-Safetensors/resolve/master/Wan2.2_VAE.safetensors",
+                              known_sha256=(("Wan2.2_VAE.safetensors",
+                                             "0e913a2ca571c75fcb63385a8edadcca73454af5842596cb1ad11e4142590996"),))),
+        cams=(CamSpec("cam_front", 960, 640, yaw_deg=0.0, forward=1.6, up=1.9, fov_deg=50.0),),
+        history_frames=1,
+        spawn_back=16.0,
+        plan=PlanSpec(poses=20, dt=0.25, fields="xy"),
+        single_input="uniform grey front camera 960x640, straight command, zero speed",
+    ),
 }
 
 

@@ -36,6 +36,12 @@ export const ROVER_NAMES: Record<string, string> = {
   rapdino: "RAP-DINO (NAVSIM)",
   rapdino_waymo: "RAP-DINO (Waymo)",
   vira: "ViRA-Diffusion",
+  argus_plus: "Argus+ (valeo.ai)",
+  alpamayo2_edge: "Alpamayo 2 Edge",
+  mirror_tied: "B1 mirror-tied",
+  alpamayo15: "Alpamayo 1.5",
+  simwam_waymo_rl: "SimWAM (Waymo RL)",
+  simwam_waymo_il: "SimWAM (Waymo IL)",
 };
 
 /** Suffix on the trace key -> what the UI prints. An unsuffixed key is the route-rule lap. */

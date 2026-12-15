@@ -40,7 +40,7 @@ def test_known_facts():
     # recogdrive reads past ego poses only (4 poses in the prompt), vad / uniad / djepa / sgdrive read past camera frames
     for n in registry.names():
         frames = registry.get(n).history_frames
-        if n in ("recogdrive", "openpilot"):  # openpilot streams at 20 Hz (RoverSpec.sub_hz): one NAVSIM frame, its own history
+        if n in ("recogdrive", "openpilot", "alpamayo2_edge", "alpamayo15"):  # sub_hz rovers (10 / 20 Hz): one NAVSIM frame, the adapter keeps its own history
             assert frames == 1 and a[n].temporal == "yes"
         else:
             assert (frames > 1) == (a[n].temporal == "yes"), (n, frames, a[n].temporal)

@@ -50,6 +50,10 @@ MAX_ATTEMPTS = int(os.environ.get("MAX_ATTEMPTS", "2"))   # failed attempts per 
 # Rovers that already existed before the top-10 adapter build: everything else in registry.py is a "new adapter".
 BUILT = {"djepa", "ipad", "sgdrive", "ltf", "recogdrive", "hydra_mdp", "diffusiondrive", "tcp", "vad", "uniad",
          "gtrs_dense", "ego_mlp", "prix", "drivor", "gtrs_aug", "gtrs_dp", "law", "ssr", "sparsedrive"}
+# Batch-2 rovers that only fit an A100-class GPU (VLA / world-action models): always A100-only, on top of --a100-only / A100_ONLY.
+DEFAULT_A100_ONLY = {"alpamayo15", "simwam_waymo_rl", "simwam_waymo_il", "alpamayo2_edge"}
+# Rovers whose trained part has no download source: skipped ("skip-weights") until the file is in cache/weights by hand.
+HAND_PLACED = {"mirror_tied": "mirror_tied/head.pt"}  # B1 head from kaggle_b1/train_b1.py (GPU Bot's Kaggle run)
 TOP10_KEYWORDS = ("ztrs", "drivesuprim", "simscale", "diffusiondrive", "clap", "veteran", "ltfv7", "rap")
 
 
@@ -125,7 +129,7 @@ class Job:
     scene: str
     tag: str
     env: dict
-    status: str = "pending"       # pending | done-results | done-gpubot | claimed | skip-a100 | skip-vram | skip-failed | skip-filter
+    status: str = "pending"       # pending | done-results | done-gpubot | claimed | skip-a100 | skip-weights | skip-vram | skip-failed | skip-filter
     note: str = ""
 
     @property
@@ -144,7 +148,7 @@ def compute_tag(rover: str, env: dict) -> str:
 
 
 def build_jobs(args) -> list[Job]:
-    a100_only = set(filter(None, (args.a100_only or os.environ.get("A100_ONLY", "")).split(",")))
+    a100_only = set(filter(None, (args.a100_only or os.environ.get("A100_ONLY", "")).split(","))) | DEFAULT_A100_ONLY
     jobs: list[Job] = []
     scenes = [s for s in args.scenes.split(",") if s]
     for s in scenes:
@@ -378,6 +382,8 @@ def classify(jobs: list[Job], args, profile: str, gpu: dict, rem: Remote, me: st
             j.status = "skip-filter"; continue
         if any(fnmatch.fnmatch(key, p) or fnmatch.fnmatch(j.tag, p) for p in skip):
             j.status = "skip-filter"; j.note = "--skip"; continue
+        if j.lap.rover in HAND_PLACED and not (JOB / "cache" / "weights" / HAND_PLACED[j.lap.rover]).is_file():
+            j.status = "skip-weights"; j.note = f"cache/weights/{HAND_PLACED[j.lap.rover]} not placed yet (no download source)"; continue
         if j.lap.a100_only and profile != "a100":
             j.status = "skip-a100"; j.note = "needs an A100-class GPU"; continue
         if gpu["vram_gb"] and j.lap.min_vram_gb > gpu["vram_gb"]:

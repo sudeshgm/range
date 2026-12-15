@@ -1052,3 +1052,59 @@ OpenDriveLab-org/ViRA ViRA_Diffusion.ckpt (819,889,356 B, sha256 004aff86...ffd5
 only (latent LiDAR). README: 92.3 EPDMS NAVSIM v2 navtest. Needs diffusers 0.30.3 (adapters.diffusiondrive.ensure_deps). Expected VRAM < 2 GB.
 GPU Bot: ROVER=vira bash gpu_jobs/mars-three/download_weights.sh, then SETUP=v3 MODE=mars STEPS=finish SAME_START=1 ROVER=vira python3 gpu_jobs/mars-three/infer.py
 Tests: python3 gpu_jobs/mars-three/test_vira.py.
+
+
+### Batch 2 (16 Dec 2026): Argus+, Alpamayo 2 Edge, B1 mirror-tied, Alpamayo 1.5, SimWAM Waymo RL / IL
+
+Rulings (Sudesh, 16 Dec 00:31 IST): "Constant straight-ahead goal and navigation text are both fine" (route, target and
+centreline-derived points stay banned); "A mirror-symmetric architecture counts as in the model". All zero-shot except the B1
+head (trained on public OpenScene mini only). Opt-in ROVER names; nothing else changes. VRAM / time figures below are ESTIMATES
+(not measured on a GPU) unless marked CPU.
+
+ROVER=argus_plus (valeoai/Argus @b85aed61, Apache-2.0). DINOv2-B/14-reg4 + LoRA encoder, flow-matching trajectory head trained by
+self-play RL in simulation; encoder aligned on PhysicalAI-AV / NuRec and nuPlan views. Weights: GitHub release v1.0.0
+argus_dinov2_vitb14.pth (93,230,101 B) + timm vit_base_patch14_reg4_dinov2.lvd142m (346,344,168 B). Inputs: NAVSIM f0/b0/l0/r0 at
+1148x672, ego block (speed, acceleration), and the named constant ARGUS_CONSTANT_GOALS = (40,0,0), (60,0,0), (80,0,0) m ahead in
+the box-centre frame (the release's own no-route default), logged every call. No command input (logged only, command_used=False).
+Plan 10 x 0.3 s, box centre -> rear axle. Est. < 3 GB VRAM, < 1 s/call on a T4. Tests: test_argus_plus.py (ARGUS_CPU_FORWARD=1: real weights on CPU).
+
+ROVER=alpamayo2_edge (NVlabs/alpamayo2-edge @02f55a7a; HF nvidia/Alpamayo2-Edge, not gated, 2.65 B params, 5.3 GB bf16). Six
+cameras x 22 frames at 10 Hz (sub_hz=10), 20 ego poses, navigation text from adapters/nav_text.py ONLY: LEFT "Turn left", STRAIGHT
+"Go straight", RIGHT "Turn right" (unknown -> "Go straight"); no distances, nothing from the route; the exact string is in each
+call's provenance (nav_text_exact). Plan 64 x 0.1 s. Camera rig = unverified pinhole stand-ins (PhysicalAI-AV calibration is gated).
+transformers==5.17.0 pinned in place by adapters/pins.py (omegaconf 2.3.0 / hydra-core 1.3.2 / antlr4 4.9.3: the TupleConfig
+meta-build fix). Est. 8-12 GB VRAM; default A100-only in run_all_local.py. Tests: test_alpamayo2_edge.py (ALPAMAYO_META_CHECK=1:
+the official model built on the meta device matches the 907 checkpoint tensors, no weight download).
+
+ROVER=mirror_tied (B1, Idea Creator's range_iter/r4_b1_mirror_spec_20261216.md). Frozen DINOv2 ViT-S/14 (timm @4610ca14, 88,240,510 B)
+on the ltfv7 stitch and its horizontal flip + one shared head, symmetrised in forward() (odd in lateral by construction; control arm
+= untied). ltfv7 cameras, status = command + velocity + acceleration, 8 x 0.5 s. The head (cache/weights/mirror_tied/head.pt,
+format mirror_tied-v1, or MIRROR_TIED_HEAD) comes from the Kaggle kernel below; run_all_local.py skips the lap (skip-weights) until it
+is placed. MIRROR_TIED_CHECK=1 logs the oddness residual. probe_grid.py now takes ROVER (default hydra_mdp: old results reproduce;
+output folder suffix _<rover>). < 1.5 GB VRAM.
+Go/no-go kernel (GPU Bot only, ~2 T4-h, public OpenScene v1.1 mini downloaded INSIDE Kaggle from HF, nothing from our scenes):
+  python3 gpu_jobs/mars-three/kaggle_b1/build_kernel.py      # rebuilds kaggle_b1/kernel/ (test_kaggle_b1.py checks it is current)
+  edit "id" in kaggle_b1/kernel/kernel-metadata.json to <kaggle user>/b1-mirror-tied-gonogo, then: kaggle kernels push -p gpu_jobs/mars-three/kaggle_b1/kernel
+Three arms: A = symmetric S0, B = symmetric S1 (camera-space homography recovery labels), C = untied control S1; results.json
+holds the five offline checks per arm (oddness, command order, straight bias, restoring, overturn ratio) and head_<arm>.pt.
+
+ROVER=alpamayo15 (NVlabs/alpamayo1.5 @36aeb4c5; HF nvidia/Alpamayo-1.5-10B, 22.2 GB bf16 in 5 shards; also reads the GATED
+nvidia/Cosmos-Reason2-8B config/tokenizer: accept its licence and set HF_TOKEN first; setup() checks and stops with a clear message).
+Four cameras x 4 frames at 10 Hz, 16 ego poses, plan 64 x 0.1 s. Navigation text EMPTY by default (ALPAMAYO_NAV=none);
+ALPAMAYO_NAV=command sends the same fixed strings as alpamayo2_edge. transformers==4.57.1 pinned in place. ALPAMAYO_ATTN=auto|sdpa|flash_attention_2.
+Est. 28-34 GB VRAM, a few s/call on an A100. A100-only.
+
+ROVER=simwam_waymo_rl / simwam_waymo_il (H-EmbodVis/SimWAM @1433ee7e, MIT; base Wan2.2-TI2V-5B). RL-tuned and the supervised control;
+12.04 GB each + Wan2.2 VAE safetensors (1.41 GB, ModelScope) + Waymo stats json; first run computes the fixed-prompt T5 context ONCE
+with umt5-xxl (~11 GB download on the A100 machine, cached). One front camera (unverified Waymo-FRONT stand-in) squashed to 480x512,
+state [vx, vy, ax, ay, command one-hot], 20 XY points at 0.25 s, heading from the path tangent. transformers==4.49.0 pinned in place.
+Est. 20-26 GB VRAM, several s/call on an A100. A100-only.
+
+Note: the pins switch transformers inside the shared venv for that rover's process; each adapter re-pins its own version at setup().
+A100 (Sudesh, run-all; DEFAULT_A100_ONLY = alpamayo15, simwam_waymo_rl, simwam_waymo_il, alpamayo2_edge):
+  bash gpu_jobs/mars-three/run_all_local.sh plan
+  bash gpu_jobs/mars-three/run_all_local.sh run --only 'alpamayo2_edge.*,alpamayo15.*,simwam_waymo_rl.*,simwam_waymo_il.*'
+  single lap: ROVER=<r> bash gpu_jobs/mars-three/download_weights.sh; SETUP=v3 MODE=mars STEPS=finish SAME_START=1 ROVER=<r> python3 gpu_jobs/mars-three/infer.py
+GPU Bot (Kaggle T4): ROVER=argus_plus bash gpu_jobs/mars-three/download_weights.sh, then
+  SETUP=v3 MODE=mars STEPS=finish SAME_START=1 ROVER=argus_plus python3 gpu_jobs/mars-three/infer.py
+Tests: test_argus_plus.py, test_alpamayo2_edge.py, test_mirror_tied.py, test_kaggle_b1.py, test_a100_adapters.py (stubbed forwards, no weights).

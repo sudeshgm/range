@@ -231,6 +231,52 @@ ARCH: dict[str, Arch] = {
                                  "the mix of the shipped checkpoint is not published)",
                       unverified=("training_data", "backbone", "extra_data"),
                       source="commaai/openpilot @64dce15d openpilot/selfdrive/modeld (modeld.py, parse_model_outputs.py) + the ONNX graph"),
+    "argus_plus": Arch("other", "diffusion", "DINOv2-B/14-reg4 + LoRA (16 scene tokens per camera)", "no", "no",
+                       detail="valeoai Argus+ : 4 cameras (front, back, left, right) read by a LoRA-tuned DINOv2 into 16 scene tokens each, a "
+                              "frozen read-out transformer from the self-play-RL Argus-Raster and a flow-matching trajectory head (10 poses at 0.3 s); "
+                              "a goal input exists: Range feeds ONE named constant straight-ahead point (ARGUS_CONSTANT_GOALS, Sudesh 16 Dec "
+                              "00:31 IST), never a route point; the turn command is not an input",
+                       extra_data="reinforcement learning in simulation (self-play) + encoder alignment on PhysicalAI-AV / NuRec and nuPlan",
+                       unverified=("training_data",),
+                       source="valeoai/Argus @b85aed61 (code, strict load of the release); Argus release asset + timm DINOv2-reg4 weights pinned by sha256"),
+    "alpamayo2_edge": Arch("other", "VLM + diffusion", "Cosmos 3 Edge VLM (2.65 B with the action expert)", "no", "yes",
+                           detail="NVIDIA Alpamayo 2 Edge: 6 cameras x 22 frames at 10 Hz and 20 ego poses into a VLM that writes a short reasoning "
+                                  "text, then a 0.2 B flow-matching action expert emits 64 poses at 0.1 s; a navigation text is REQUIRED: Range "
+                                  "sends only the fixed 'Turn left' / 'Go straight' / 'Turn right' of the turn command (Sudesh 16 Dec 00:31 IST)",
+                           extra_data="about 115,000 h of multi-camera driving data with chain-of-causation reasoning and RL (model card)",
+                           unverified=("training_data", "extra_data"),
+                           source="NVlabs/alpamayo2-edge @02f55a7a (code); nvidia/Alpamayo2-Edge (OpenMDW-1.1; 907 / 907 tensors checked against the "
+                                  "checkpoint headers)"),
+    "alpamayo15": Arch("other", "VLM + diffusion", "Cosmos-Reason2 8.2 B (Qwen3-VL architecture) + 2.3 B action expert", "no", "yes",
+                       detail="NVIDIA Alpamayo 1.5 (10 B): 4 cameras x 4 frames at 10 Hz and 16 ego poses into a VLM that writes chain-of-causation "
+                              "reasoning, then a flow-matching action expert emits 64 poses at 0.1 s; navigation text is optional: EMPTY by default, "
+                              "ALPAMAYO_NAV=command sends only the fixed turn-command strings",
+                       extra_data="80,000 h of multi-camera driving data, 3 M chain-of-causation traces, Cosmos-Reason physical-AI data and public "
+                                  "driving / VQA sets (NAVSIM-ReCogDrive, NAVSIM-Traj among them)",
+                       unverified=("training_data",),
+                       source="NVlabs/alpamayo1.5 @36aeb4c5 (code); nvidia/Alpamayo-1.5-10B @b12f9671 (card: 24 GB+ VRAM, tested on H100)"),
+    "simwam_waymo_rl": Arch("other", "world model", "Wan2.2-TI2V-5B video DiT (30 layers) + 1024-d action DiT", "no", "no",
+                            detail="SimWAM world-action model on Waymo end-to-end driving: ONE front frame (480 x 512) and [vx, vy, ax, ay, command(4)]; a "
+                                   "video expert and an action expert flow-match jointly in training, action-only at inference (10 steps, 20 XY "
+                                   "points at 0.25 s, no heading); this checkpoint is FlowGRPO fine-tuned on the official Rater Feedback Score",
+                            extra_data="Wan2.2-TI2V-5B video pretraining (web video); Waymo E2E training scenes (333,537 IL rows) and RFS reinforcement learning",
+                            unverified=("extra_data",),
+                            source="H-EmbodVis/SimWAM @1433ee7e (code, eval_waymo_action_only.py); weights/SimWAM-Waymo-RL.pt"),
+    "simwam_waymo_il": Arch("other", "world model", "Wan2.2-TI2V-5B video DiT (30 layers) + 1024-d action DiT", "no", "no",
+                            detail="the imitation-learning control of simwam_waymo_rl: the same network, supervised on the Waymo end-to-end rows (step "
+                                   "52140), without the RFS reinforcement-learning stage",
+                            extra_data="Wan2.2-TI2V-5B video pretraining (web video); Waymo E2E training scenes (333,537 IL rows)",
+                            unverified=("extra_data",),
+                            source="H-EmbodVis/SimWAM @1433ee7e (code); weights/SimWAM-Waymo-IL.pt"),
+    "mirror_tied": Arch("other", "single regression", "DINOv2 ViT-S/14 (frozen) + a 4 M-parameter head", "no", "no",
+                        detail="B1: the image and its left-right flip go through the same frozen trunk, one shared head reads both, and the output is "
+                               "averaged inside forward() as 1/2 [g(a, u) + M g(b, M u)] so the plan is odd under the mirror by construction "
+                               "(command left <-> right, vy and ay negated); 8 poses at 0.5 s; counts as in the model (Sudesh 16 Dec 00:31 IST); "
+                               "the checkpoint is trained on public OpenScene mini only",
+                        extra_data="DINOv2 pretraining on LVD-142M (frozen trunk); OpenScene mini (64 logs) with camera-space recovery labels",
+                        unverified=("training_data",),
+                        source="range_iter/r4_b1_mirror_spec_20261216.md (Idea Creator); mirror_tied_model.py; kaggle_b1/train_b1.py; "
+                               "timm/vit_small_patch14_dinov2.lvd142m @4610ca14"),
     # ---------------------------------------------------------------- Bench2Drive
     "tcp": Arch("bench2drive", "waypoints + control", "ResNet-34", "no", "no",
                 detail="trajectory branch + control branch, conditioned on a target point (so NOT a fair entry; kept "

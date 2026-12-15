@@ -24,7 +24,7 @@ arc length over 2 s, peak = largest |heading change| / arc over 0.5 s windows), 
 arc length, their ratio, and the CPU seconds (render / forward / process CPU). Output: out/probe_grid/<tag>.json and .csv
 plus a markdown summary (<tag>.md). Rewritten every few points; a restarted run resumes from the CSV.
 
-  SETUP=v3 PROBE_PRESET=smoke|reduced|full  python3 gpu_jobs/mars-three/probe_grid.py        (ROVER is always hydra_mdp)
+  SETUP=v3 PROBE_PRESET=smoke|reduced|full  python3 gpu_jobs/mars-three/probe_grid.py        (ROVER=<name> picks the rover, default hydra_mdp; any other rover writes to out/probe_grid[_mavg][_gov]_<rover>/)
   PROBE_PRESET=auto (default): time the first point, run the full 324-point grid when it fits PROBE_BUDGET_H (default 2 h of
   CPU), else the reduced grid. PROBE_S / PROBE_LAT / PROBE_HEAD / PROBE_CMD / PROBE_V (comma lists, cmd = STRAIGHT,RIGHT)
   override the full grid's axes. PROBE_TAG names the output (default <preset>), PROBE_MAX_POINTS caps the run (testing).
@@ -63,7 +63,8 @@ import registry  # noqa: E402
 import route  # noqa: E402
 import setup_v2  # noqa: E402
 
-ROVER = "hydra_mdp"
+ROVER = os.environ.get("ROVER", "").strip() or "hydra_mdp"  # default hydra_mdp: the old results reproduce
+HYDRA_DEFAULT = ROVER == "hydra_mdp"
 FULL = {"s": [40, 100, 200, 350, 450, 540], "lat": [-4.0, 0.0, 4.0], "head": [-10.0, 0.0, 10.0],
         "cmd": ["STRAIGHT", "RIGHT"], "v": [2.0, 4.0, 6.0]}
 CMDS = {"STRAIGHT": [0.0, 1.0, 0.0, 0.0], "RIGHT": [0.0, 0.0, 1.0, 0.0]}
@@ -258,7 +259,8 @@ def main() -> None:
         gov_kmax = float(os.environ.get("PROBE_GOV_KMAX", "").strip() or gov_mod.KMAX_DEFAULT_DEG_PER_M)
     budget_s = float(os.environ.get("PROBE_BUDGET_H", str(BUDGET_H_DEFAULT))) * 3600.0
     max_points = int(os.environ.get("PROBE_MAX_POINTS", "0") or 0)
-    cache, folder = JOB / "cache", JOB / "out" / ("probe_grid" + ("_mavg" if mirror_on else "") + ("_gov" if gov_kmax is not None else ""))
+    cache, folder = JOB / "cache", JOB / "out" / ("probe_grid" + ("_mavg" if mirror_on else "") + ("_gov" if gov_kmax is not None else "")
+                                                  + ("" if HYDRA_DEFAULT else "_" + ROVER))
     folder.mkdir(parents=True, exist_ok=True)
 
     world = ms.World()
@@ -271,7 +273,7 @@ def main() -> None:
     adapter = make_adapter(ROVER, cache)
     adapter.open()
     load_s = time.time() - t0
-    print(f"[probe] hydra_mdp loaded in {load_s:.1f}s; threads={torch.get_num_threads()}", flush=True)
+    print(f"[probe] {ROVER} loaded in {load_s:.1f}s; threads={torch.get_num_threads()}", flush=True)
 
     mirror = None
     if mirror_on:
