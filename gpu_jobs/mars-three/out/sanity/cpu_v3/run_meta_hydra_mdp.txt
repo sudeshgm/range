@@ -1,0 +1,7 @@
+paid=0
+rover=hydra_mdp
+mode=sanity
+sha=92a740def80610e4096962d25cc837b21e72ef78
+torch=2.15.0+cpu
+
+nvidia-smi failed: [Errno 2] No such file or directory: 'nvidia-smi'

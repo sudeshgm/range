@@ -207,6 +207,27 @@ MODE=mars STEPS=finish ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # or R
   Tests: test_round1.py (CPU, stand-ins + one real TOAD scorer refine + one real Hellas render).
   Own T4 / A100: `bash gpu_jobs/mars-three/run_all_local.sh setup|plan|run|status` runs every pending lap back to back and pushes each lap's predictions, trace,
   metrics and last frames to the `results-local` branch (RUN_LOCAL.md). Same commands and env as above; physics, fairness and models untouched.
+- Round 2 switches (2026-12-15, opt-in, MODE=mars; Idea Creator's range_iter/ROUNDS.md R2.1-R2.3; tests: test_round2.py).
+  Default outputs are bit-identical to 2b8fae0 (run_mars with stand-in planners, every output file hashed: 19 Hellas +
+  4 woods cases). Physics, fairness (cameras + ego status + turn command only) and the tracker are untouched.
+  1. GOV=1 (SETUP=v3, ROVER=hydra_mdp, tag "_gov"; GOV_KMAX_DEG_PER_M=1.5 default, "_gov_k<K>" otherwise): gov.py clips each
+     plan pose's heading so |h_k| <= KMAX x S_k (S_k = the plan's own cumulative arc length), and re-integrates x, y from the
+     plan's own segment lengths (each segment keeps its chord direction, turned by the change the clip made to its mean
+     heading; an unclipped plan comes back as the same tensor, poses before the first clipped pose are unchanged). Only the plan
+     goes in: no route, goal, centreline or map. Per call it logs calls[i].gov: active, n_clipped, max_clip_deg, max_shift_m,
+     material (>= 5 cm), max_raw_kappa_cum / _window (deg/m), raw_plan (when active); round1_summary has the shares.
+     GOV_STOP_SHARE=0.15 [GOV_STOP_MIN_CALLS=100] ends the lap ("gov_cap_share", tag "_ks15") when the material cap share passes it.
+  2. STOP_AT_S=<m> (tag "_s<m>", stop reason "stop_at_s": the first row with route arc length s >= m; s as in hellas.json, the
+     rover spawns at s = 20) and STOP_GATE=<s>:<lat> (tag "_gate<s>x<lat>", stop reason "gate_lat": at the first row with s >= <s>,
+     |lateral offset| > <lat> m). lap_policy.py; out_of_bounds still wins on the same row. They only end a lap earlier.
+  3. Already existed: ROUTE_CMD=straight (tag "_straight" -> hydra_mdp_straight_v3; the fixed STRAIGHT command is fed at every
+     call, commands_fed in the result) and FRAME_EVERY=<n> (frames on calls 0, n, 2n ...).
+  4. sanity.py: ego_for resolves ROUTE_CMD like infer.run_mars (SETUP=v3 MODE=sanity used to stop with "ROUTE_CMD=auto must be
+     resolved"); v1 behaviour unchanged. CPU sanity, hydra_mdp, SETUP=v3: out/sanity/cpu_v3/hydra_mdp.json (402 s, 16 forwards).
+  5. probe_grid.py (+ probe_report.py): CPU pose-grid probe of hydra_mdp, results in out/probe_grid/.
+  GPU laps (Kaggle T4, Hellas):
+    R2.2  SETUP=v3 MODE=mars STEPS=finish SAME_START=1 ROVER=hydra_mdp ROUTE_CMD=straight STOP_AT_S=400 STOP_GATE=100:3 FRAME_EVERY=4 python3 gpu_jobs/mars-three/infer.py
+    R2.3  SETUP=v3 MODE=mars STEPS=finish SAME_START=1 ROVER=hydra_mdp GOV=1 GOV_STOP_SHARE=0.15 MAX_STEPS=430 FRAME_EVERY=4 python3 gpu_jobs/mars-three/infer.py
 - Weights: manifest `weights_matched` is `n/total` tensors (djepa 396/396, ipad 423/423, sgdrive vlm + planner).
   Anything under 100%, or extra checkpoint tensors, fails the run.
 - `scripts/mars-world/replay.ts out/trace.json` replays a trace through the viewer's own simulate.ts.

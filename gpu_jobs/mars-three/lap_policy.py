@@ -16,6 +16,13 @@ A lap ends only at one of these:
                 which neither "stalled" (needs v < 0.05 and no plan acceleration) nor "immobile" (< 1 m in 90 s) catches
                 and which burned 11.6 T4-hours on one sgdrive v2 lap. Off (crawl_m = 0) for v1 and v2.
 
+Two opt-in diagnostic stops (SETUP-independent, MODE=mars; both off by default, outputs unchanged when unset; they add
+output-tag suffixes via round1.suffix so a cut-short lap never overwrites a full one):
+  stop_at_s     [STOP_AT_S=400]   the first row whose route arc length s (world.project, the coordinate of hellas.json; the
+                                  rover spawns at s = 20 and drives forward) is >= STOP_AT_S: stop reason "stop_at_s"
+  gate          [STOP_GATE=100:3] at the first row with s >= 100 m, |lateral offset| > 3 m: stop reason "gate_lat"
+Both use the sim's road geometry only to END a lap (a harness check, like out_of_bounds); nothing reaches the model.
+
 Being off the road, hitting a stone and driving back are NOT stops. They are logged as `events` and summarised in
 `lap_events` of mars_<rover>.json. The off-road drag in plant.ts / mars_scene.py is recoverable (net +0.25 m/s^2 at
 v = 0, ~3.5 m/s top speed off-road), so an off-road rover can drive back whenever the model plans that.
@@ -37,6 +44,46 @@ CRAWL_M = 30.0   # SETUP=v3
 CRAWL_S = 120.0
 
 
+def stop_at_s_from_env() -> float:
+    raw = os.environ.get("STOP_AT_S", "").strip()
+    if not raw:
+        return 0.0
+    try:
+        v = float(raw)
+    except ValueError:
+        raise SystemExit(f"STOP_AT_S={raw!r}: metres of route arc length") from None
+    if v <= 0:
+        raise SystemExit(f"STOP_AT_S={raw}: must be > 0 (unset = off)")
+    return v
+
+
+def gate_from_env() -> tuple[float, float]:
+    """STOP_GATE=<s>:<lat> -> (s_m, |lateral|_m); (0, 0) when unset."""
+    raw = os.environ.get("STOP_GATE", "").strip()
+    if not raw:
+        return 0.0, 0.0
+    try:
+        a, b = raw.split(":")
+        s, lat = float(a), float(b)
+    except ValueError:
+        raise SystemExit(f"STOP_GATE={raw!r}: use <s metres>:<max |lateral| metres>, e.g. 100:3") from None
+    if s <= 0 or lat <= 0:
+        raise SystemExit(f"STOP_GATE={raw}: both numbers must be > 0")
+    return s, lat
+
+
+def stop_suffix() -> str:
+    """Output-tag suffix of the opt-in stops: "" (none), "_s400", "_gate100x3", "_s400_gate100x3"."""
+    out = ""
+    v = stop_at_s_from_env()
+    if v > 0:
+        out += ("_s" + f"{v:g}").replace(".", "p")
+    s, lat = gate_from_env()
+    if s > 0:
+        out += (f"_gate{s:g}x{lat:g}").replace(".", "p")
+    return out
+
+
 @dataclass(frozen=True)
 class LapPolicy:
     stall_s: float = STALL_S
@@ -47,6 +94,9 @@ class LapPolicy:
     boundary_m: float = BOUNDARY_M
     crawl_m: float = 0.0   # 0 = no crawl rule (v1 / v2); SETUP=v3 sets CRAWL_M
     crawl_s: float = 0.0
+    stop_at_s: float = 0.0   # 0 = off (STOP_AT_S)
+    gate_s: float = 0.0      # 0 = off (STOP_GATE=<s>:<lat>)
+    gate_lat_m: float = 0.0
 
     @classmethod
     def from_env(cls, crawl: bool = False) -> "LapPolicy":
@@ -54,14 +104,20 @@ class LapPolicy:
             raw = os.environ.get(name, "").strip()
             return float(raw) if raw else default
         extra = {"crawl_m": f("CRAWL_M", CRAWL_M), "crawl_s": f("CRAWL_S", CRAWL_S)} if crawl else {}
+        gate_s, gate_lat = gate_from_env()
         return cls(stall_s=f("STALL_S", STALL_S), immobile_s=f("IMMOBILE_S", IMMOBILE_S),
-                   immobile_m=f("IMMOBILE_M", IMMOBILE_M), boundary_m=f("BOUNDARY_M", BOUNDARY_M), **extra)
+                   immobile_m=f("IMMOBILE_M", IMMOBILE_M), boundary_m=f("BOUNDARY_M", BOUNDARY_M), **extra,
+                   stop_at_s=stop_at_s_from_env(), gate_s=gate_s, gate_lat_m=gate_lat)
 
     def as_dict(self) -> dict:
         d = {"stall_s": self.stall_s, "stall_speed_mps": self.stall_speed, "stall_accel_mps2": self.stall_accel,
              "immobile_s": self.immobile_s, "immobile_m": self.immobile_m, "boundary_m": self.boundary_m}
         if self.crawl_m > 0:
             d.update({"crawl_m": self.crawl_m, "crawl_s": self.crawl_s})
+        if self.stop_at_s > 0:
+            d["stop_at_s"] = self.stop_at_s
+        if self.gate_s > 0:
+            d.update({"gate_s": self.gate_s, "gate_lat_m": self.gate_lat_m})
         return d
 
 
@@ -78,6 +134,7 @@ class LapMonitor:
         self._off_open = False
         self._contact_open = False
         self._n_contact_rows = 0
+        self._gate_done = False
 
     def _event(self, kind: str, step: int, car, dist: float, lateral: float, s: float) -> None:
         self.events.append({"kind": kind, "step": step, "t": round(step * self.dt, 3), "s": round(s, 1),
@@ -104,6 +161,13 @@ class LapMonitor:
             return "finished"
         if dist > p.boundary_m:
             return "out_of_bounds"
+        if p.gate_s > 0 and not self._gate_done and s >= p.gate_s:
+            self._gate_done = True
+            self._event("gate", step, car, dist, lateral, s)
+            if abs(lateral) > p.gate_lat_m:
+                return "gate_lat"
+        if p.stop_at_s > 0 and s >= p.stop_at_s:
+            return "stop_at_s"
         at_rest = car.v < p.stall_speed and a_need <= p.stall_accel
         self.rest_rows = self.rest_rows + 1 if at_rest else 0
         if self.rest_rows * self.dt >= p.stall_s:

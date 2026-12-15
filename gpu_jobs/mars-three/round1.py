@@ -17,6 +17,18 @@ of SETUP=v1 / v2 / v3 (checked bit for bit). Each arm needs SETUP=v3 and MODE=ma
                 camera frame (oracle_edges.py). hydra_mdp, Hellas. Output tag "_oracleedges_diag"; the result JSON
                 says diagnostic: true and privileged_input. Never a deployable result.
 
+  GOV=1         R2.3 METHOD (Idea Creator's Round 2). Plan curvature governor (gov.py): every plan's heading change is
+                clipped to GOV_KMAX_DEG_PER_M (default 1.5) deg per metre of the plan's own arc length and x, y are
+                re-integrated from the plan's own segment lengths; the cap activity is logged per call. It uses the
+                plan alone (no route, goal or centreline). hydra_mdp. Output tag "_gov" ("_gov_k<K>" for another cap).
+
+  GOV_STOP_SHARE=0.15  (with GOV=1) end the lap ("gov_cap_share") once at least GOV_STOP_MIN_CALLS (default 100) calls are in
+                and the cap was MATERIAL (moved a plan pose >= 5 cm) on more than that share of them. Tag adds "_ks15".
+
+Lap stop switches (any arm or none, MODE=mars; they only end a lap earlier and add an output suffix, see lap_policy.py):
+  STOP_AT_S=400      end the lap ("stop_at_s") at the first row whose route arc length s is >= 400 m. Tag "_s400".
+  STOP_GATE=100:3    at the first row with s >= 100 m end the lap ("gate_lat") if |lateral offset| > 3 m. Tag "_gate100x3".
+
 Model inputs stay cameras + ego status + the turn command (R1.3 adds drawn road geometry to the cameras, which is why
 it is labelled a diagnostic). Nothing here computes steer, throttle or brake: every arm only changes which model plan
 is tracked (R1.1, R1.2) or what the cameras show (R1.3); infer.py / tracking.py turn the plan into controls as before.
@@ -30,12 +42,14 @@ from dataclasses import dataclass
 EGO_CF_ROVERS = ("sgdrive", "ltf", "hydra_mdp")
 TOAD_ROVERS = ("hydra_mdp", "gtrs_dense")
 ORACLE_ROVERS = ("hydra_mdp",)
+GOV_ROVERS = ("hydra_mdp",)
+GOV_KMAX_DEFAULT = 1.5  # deg per metre of plan arc length (gov.KMAX_DEFAULT_DEG_PER_M)
 ORACLE_EDGE_W_DEFAULT = 0.25  # m, drawn line width (the painted line is 0.16 m, colour #e6e0d6)
 
 
 @dataclass(frozen=True)
 class Arm:
-    name: str            # "", "egocf", "a8sweep", "toad", "oracle_edges"
+    name: str            # "", "egocf", "a8sweep", "toad", "oracle_edges", "gov"
     suffix: str          # appended to the output tag ("" = no arm)
     diagnostic: bool
     label: str
@@ -79,6 +93,32 @@ def oracle_edge_w() -> float:
     return w
 
 
+def gov_kmax() -> float:
+    raw = os.environ.get("GOV_KMAX_DEG_PER_M", "").strip()
+    if not raw:
+        return GOV_KMAX_DEFAULT
+    try:
+        k = float(raw)
+    except ValueError:
+        raise SystemExit(f"GOV_KMAX_DEG_PER_M={raw!r}: degrees per metre") from None
+    if not 0.1 <= k <= 10.0:
+        raise SystemExit(f"GOV_KMAX_DEG_PER_M={k:g}: must be 0.1..10")
+    return k
+
+
+def gov_stop() -> tuple[float, int]:
+    """(share, min calls) of the optional GOV_STOP_SHARE stop rule; (0, 100) = off."""
+    raw, raw_n = os.environ.get("GOV_STOP_SHARE", "").strip(), os.environ.get("GOV_STOP_MIN_CALLS", "").strip()
+    try:
+        share = float(raw) if raw else 0.0
+        n = int(raw_n) if raw_n else 100
+    except ValueError:
+        raise SystemExit(f"GOV_STOP_SHARE={raw!r} / GOV_STOP_MIN_CALLS={raw_n!r}: a fraction and a whole number") from None
+    if not 0.0 <= share < 1.0 or n < 1:
+        raise SystemExit(f"GOV_STOP_SHARE={share:g} must be in [0, 1) (0 = off); GOV_STOP_MIN_CALLS={n} must be >= 1")
+    return share, n
+
+
 def arm() -> Arm:
     """The Round-1 arm the environment asks for (NONE when every switch is unset / "0")."""
     picked = []
@@ -113,18 +153,40 @@ def arm() -> Arm:
                           {"oracle_edges": 1, "oracle_edge_w_m": w}))
     elif os.environ.get("ORACLE_EDGE_W", "").strip():
         raise SystemExit("ORACLE_EDGE_W is only for ORACLE_EDGES=1")
+    gov = _raw("GOV")
+    if gov not in ("", "0"):
+        if gov != "1":
+            raise SystemExit(f"GOV={gov!r}: use 1")
+        k = gov_kmax()
+        share, min_calls = gov_stop()
+        params = {"gov": 1, "gov_kmax_deg_per_m": k}
+        if share > 0:
+            params.update({"gov_stop_share": share, "gov_stop_min_calls": min_calls})
+        picked.append(Arm("gov", "_gov" + ("" if k == GOV_KMAX_DEFAULT else f"_k{_tag(k)}") +
+                          (f"_ks{_tag(share * 100)}" if share > 0 else ""), False,
+                          "R2.3 plan curvature governor (method; clips the model's own plan, no route information)",
+                          params))
+    elif any(os.environ.get(n, "").strip() for n in ("GOV_KMAX_DEG_PER_M", "GOV_STOP_SHARE", "GOV_STOP_MIN_CALLS")):
+        raise SystemExit("GOV_KMAX_DEG_PER_M / GOV_STOP_SHARE / GOV_STOP_MIN_CALLS are only for GOV=1")
     if len(picked) > 1:
-        raise SystemExit("EGO_CF, TOAD and ORACLE_EDGES are separate Round-1 arms: set one per lap")
+        raise SystemExit("EGO_CF, TOAD, ORACLE_EDGES and GOV are separate arms: set one per lap")
     return picked[0] if picked else NONE
 
 
 def suffix() -> str:
-    return arm().suffix
+    """Output-tag suffix: the arm's, then the lap-stop switches' (lap_policy.stop_suffix: "_s400", "_gate100x3")."""
+    import lap_policy
+
+    return arm().suffix + lap_policy.stop_suffix()
 
 
 def check(rover: str, mode: str = "mars") -> Arm:
     """Refuse an arm outside its scope (SETUP=v3, MODE=mars, its rovers, R1.3 Hellas only). Returns the arm."""
     a = arm()
+    import lap_policy
+
+    if lap_policy.stop_suffix() and mode != "mars":
+        raise SystemExit(f"STOP_AT_S / STOP_GATE end a MODE=mars lap early (got MODE={mode})")
     if not a.name:
         return a
     import route
@@ -135,7 +197,7 @@ def check(rover: str, mode: str = "mars") -> Arm:
     if not setup_v2.is_v3():
         raise SystemExit(f"{a.name}: Round-1 arms run on SETUP=v3 only")
     allowed = {"egocf": EGO_CF_ROVERS, "a8sweep": EGO_CF_ROVERS, "toad": TOAD_ROVERS,
-               "oracle_edges": ORACLE_ROVERS}[a.name]
+               "oracle_edges": ORACLE_ROVERS, "gov": GOV_ROVERS}[a.name]
     if rover not in allowed:
         raise SystemExit(f"{a.name}: ROVER={rover} is not one of {', '.join(allowed)}")
     if a.name == "oracle_edges" and route.world_id() != "hellas":
@@ -187,4 +249,17 @@ def summary(a: Arm, calls: list) -> dict:
                 if used else None}
     if a.name == "oracle_edges":
         return {"calls": len(calls)}
+    if a.name == "gov":
+        recs = [c["gov"] for c in calls if c.get("gov")]
+        act = [r for r in recs if r["active"]]
+        mat = [r for r in recs if r["material"]]
+        peaks = sorted(r["max_raw_kappa_cum_deg_per_m"] for r in recs if r["max_raw_kappa_cum_deg_per_m"] is not None)
+        return {"calls": len(calls), "kmax_deg_per_m": a.params["gov_kmax_deg_per_m"],
+                "cap_active_calls": len(act), "cap_active_share": round(len(act) / len(recs), 4) if recs else None,
+                "cap_material_calls": len(mat),
+                "cap_material_share": round(len(mat) / len(recs), 4) if recs else None,
+                "mean_poses_clipped_when_active": round(sum(r["n_clipped"] for r in act) / len(act), 2) if act else None,
+                "max_shift_m": max((r["max_shift_m"] for r in recs), default=0.0),
+                "raw_kappa_cum_deg_per_m_p50_p95_max": [peaks[len(peaks) // 2], peaks[min(len(peaks) - 1, int(0.95 * len(peaks)))],
+                                                        peaks[-1]] if peaks else None}
     return {}

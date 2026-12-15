@@ -26,6 +26,8 @@ SETUP=v3 (opt-in): v2 plus the v2-review fixes (interpolated road height, 2 s sp
 crawl stop, plan_follow metric, brake/steer coordination, START_V 0..8). Outputs "<rover>_<rule>_v3", out/trace_v3.json.
 Round 1 (round1.py, SETUP=v3 only, opt-in): EGO_CF=pick|sweep (ego_cf.py), TOAD=1 (toad_refiner.py), ORACLE_EDGES=1
 (oracle_edges.py, diagnostic); tags "_egocf", "_a8sweep_diag", "_toad", "_oracleedges_diag"; unset = no change.
+Round 2 (opt-in, SETUP=v3, MODE=mars): GOV=1 (gov.py, hydra_mdp, tag "_gov"); STOP_AT_S=<m> / STOP_GATE=<s>:<lat> end a lap
+early (lap_policy.py; tags "_s<m>", "_gate<s>x<lat>"); ROUTE_CMD=straight and FRAME_EVERY=<n> already existed.
 """
 
 from __future__ import annotations
@@ -529,10 +531,17 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     model_info = getattr(model, "info", {"plan_source": "standin"})
     plan_shapes = {(spec.plan.poses, 3)}
     toad = None
+    gov_stop = None  # R2.3: the Governor (its optional GOV_STOP_SHARE stop rule), else None
     if r1.name in ("egocf", "a8sweep"):  # R1.1: the same frames + command, counterfactual ego speed / acceleration
         import ego_cf
 
         call_planner = ego_cf.EgoCF(call_planner, "pick" if r1.name == "egocf" else "sweep", round1.ego_cf_calls())
+    elif r1.name == "gov":  # R2.3: clip the planner's own plan to a curvature cap (gov.py; plan only, no route info)
+        import gov
+
+        gov_share, gov_min_calls = round1.gov_stop()
+        gov_stop = gov.Governor(call_planner, round1.gov_kmax(), gov_share, gov_min_calls)
+        call_planner = gov_stop
     elif r1.name == "toad":  # R1.2: TOAD CEM refinement of the planner's own top-64 with the DrivoR scorer
         import toad_refiner
 
@@ -623,6 +632,9 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
                 "rows": [], "frames": saved, **extra,
                 **({"provenance": prov} if prov is not None else {}),  # full-precision raw plan + input digests
             })
+            if gov_stop is not None and gov_stop.stop_reason:  # R2.3 GOV_STOP_SHARE: the call is logged, no rows driven
+                stop_reason = gov_stop.stop_reason
+                break
         m = k - plan["step"]       # row inside the held plan
         t_plan = (m + 1) * dt      # the plan pose this row must reach by its end
         if v2:

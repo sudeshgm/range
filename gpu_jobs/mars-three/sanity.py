@@ -124,6 +124,9 @@ def ego_for(infer_mod, world, st: dict, command: list[float] | None = None, rout
     track.poses = [(c.x, c.z, c.yaw) for c in st["cars"]]
     track.vel = (st["v"], 0.0)
     track.acc = (0.0, 0.0)
+    # the run's resolved ROUTE_CMD rule (infer.run_mars does the same): unset = "route" (v1), "auto" (SETUP=v2/v3) ->
+    # openscene | nusc3s per rover. Without it, SETUP=v3 stopped here with "ROUTE_CMD=auto must be resolved".
+    track.rc_mode = route.resolve_mode(route.route_cmd_mode(), car.id)
     if can_bus:  # the kinematic states: constant speed along the centreline, no acceleration, no yaw rate
         track.can = [track.can_frame(c, (st["v"], 0.0), (0.0, 0.0), 0.0) for c in st["cars"]]
     ego = track.status(world, car)
