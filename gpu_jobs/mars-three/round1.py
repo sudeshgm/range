@@ -25,6 +25,12 @@ of SETUP=v1 / v2 / v3 (checked bit for bit). Each arm needs SETUP=v3 and MODE=ma
   GOV_STOP_SHARE=0.15  (with GOV=1) end the lap ("gov_cap_share") once at least GOV_STOP_MIN_CALLS (default 100) calls are in
                 and the cap was MATERIAL (moved a plan pose >= 5 cm) on more than that share of them. Tag adds "_ks15".
 
+  MIRROR_AVG=1  R3.1 METHOD (not an arm: it stacks with GOV=1, or runs alone). Mirror-average test-time augmentation
+                (mirror_avg.py): every model call is run twice, on the scene and on its left-right mirror image (cameras
+                flipped, cam_l0 / cam_r0 swapped, LEFT / RIGHT command swapped, lateral ego components negated), and
+                the two plans (the second mirrored back) are averaged; GOV=1 then caps the average. Cameras + ego status
+                + turn command only. hydra_mdp. Output tag "_mavg" before the arm's ("_mavg_gov_ks15").
+
 Lap stop switches (any arm or none, MODE=mars; they only end a lap earlier and add an output suffix, see lap_policy.py):
   STOP_AT_S=400      end the lap ("stop_at_s") at the first row whose route arc length s is >= 400 m. Tag "_s400".
   STOP_GATE=100:3    at the first row with s >= 100 m end the lap ("gate_lat") if |lateral offset| > 3 m. Tag "_gate100x3".
@@ -43,6 +49,7 @@ EGO_CF_ROVERS = ("sgdrive", "ltf", "hydra_mdp")
 TOAD_ROVERS = ("hydra_mdp", "gtrs_dense")
 ORACLE_ROVERS = ("hydra_mdp",)
 GOV_ROVERS = ("hydra_mdp",)
+MIRROR_ROVERS = ("hydra_mdp",)
 GOV_KMAX_DEFAULT = 1.5  # deg per metre of plan arc length (gov.KMAX_DEFAULT_DEG_PER_M)
 ORACLE_EDGE_W_DEFAULT = 0.25  # m, drawn line width (the painted line is 0.16 m, colour #e6e0d6)
 
@@ -119,6 +126,16 @@ def gov_stop() -> tuple[float, int]:
     return share, n
 
 
+def mirror_avg() -> bool:
+    """R3.1 MIRROR_AVG=1 (unset / 0 = off). Stacks with GOV=1; refused with any other arm (see check)."""
+    raw = _raw("MIRROR_AVG")
+    if raw in ("", "0"):
+        return False
+    if raw != "1":
+        raise SystemExit(f"MIRROR_AVG={raw!r}: use 1")
+    return True
+
+
 def arm() -> Arm:
     """The Round-1 arm the environment asks for (NONE when every switch is unset / "0")."""
     picked = []
@@ -177,7 +194,7 @@ def suffix() -> str:
     """Output-tag suffix: the arm's, then the lap-stop switches' (lap_policy.stop_suffix: "_s400", "_gate100x3")."""
     import lap_policy
 
-    return arm().suffix + lap_policy.stop_suffix()
+    return ("_mavg" if mirror_avg() else "") + arm().suffix + lap_policy.stop_suffix()
 
 
 def check(rover: str, mode: str = "mars") -> Arm:
@@ -187,6 +204,17 @@ def check(rover: str, mode: str = "mars") -> Arm:
 
     if lap_policy.stop_suffix() and mode != "mars":
         raise SystemExit(f"STOP_AT_S / STOP_GATE end a MODE=mars lap early (got MODE={mode})")
+    if mirror_avg():
+        import setup_v2 as _setup_v2
+
+        if mode != "mars":
+            raise SystemExit(f"MIRROR_AVG=1 is for MODE=mars only (got MODE={mode})")
+        if not _setup_v2.is_v3():
+            raise SystemExit("MIRROR_AVG=1 runs on SETUP=v3 only")
+        if rover not in MIRROR_ROVERS:
+            raise SystemExit(f"MIRROR_AVG=1: ROVER={rover} is not one of {', '.join(MIRROR_ROVERS)}")
+        if a.name not in ("", "gov"):
+            raise SystemExit(f"MIRROR_AVG=1 stacks with GOV=1 only (got the {a.name} arm)")
     if not a.name:
         return a
     import route

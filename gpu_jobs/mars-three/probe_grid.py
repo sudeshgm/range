@@ -32,7 +32,12 @@ plus a markdown summary (<tag>.md). Rewritten every few points; a restarted run 
   Opt-in R2.3 check (default behaviour unchanged): PROBE_GOV=1 [PROBE_GOV_KMAX=<deg/m>, default 1.5] passes each plan
   through gov.py's curvature governor (the same call infer.py's GOV=1 makes) and measures the GOVERNED plan; the
   ungoverned plan's numbers are logged next to it as raw_* columns. Output then goes to out/probe_grid_gov/. PROBE_PRESET=slice
-  is the 20-point R2.3 slice (s 100 / 200; lat -4, 0, 4 at heading 0; heading -10 / +10 at lat 0; STRAIGHT and RIGHT; v 4)."""
+  is the 20-point R2.3 slice (s 100 / 200; lat -4, 0, 4 at heading 0; heading -10 / +10 at lat 0; STRAIGHT and RIGHT; v 4).
+
+  Opt-in R3.1 check: PROBE_MIRROR=1 runs every point twice (mirror_avg.py: the plain forward and the forward on the mirrored
+  frame + mirrored ego / command) and measures the average of the two plans (mirrored back); the plain and mirrored-back plans'
+  numbers are logged as plain_* / back_* / mavg_* columns. With PROBE_GOV=1 as well the cap is applied to the average (the same
+  order as infer.py's MIRROR_AVG=1 GOV=1). Output: out/probe_grid_mavg/ (mirror alone), out/probe_grid_mavg_gov/ (both)."""
 
 from __future__ import annotations
 
@@ -43,6 +48,7 @@ import math
 import os
 import sys
 import time
+import types
 from pathlib import Path
 
 import torch
@@ -67,6 +73,10 @@ COLUMNS = ["s_req", "s", "lat_req", "lat", "head_deg", "cmd", "v", "natural_cmd"
            "arc2s_m", "plan_h2_deg", "kappa_mean_deg_per_m", "kappa_peak_deg_per_m", "road_kappa_deg_per_m",
            "kappa_ratio", "plan_x4_m", "plan_y4_m", "plan_h4_deg", "selected_index", "p_drivable",
            "render_s", "forward_s", "cpu_s"]
+MIRROR_COLUMNS = ["plain_plan_h1_ego_deg", "plain_plan_h1_rel_road_deg", "plain_kappa_mean_deg_per_m", "plain_plan_y4_m",
+                  "back_plan_h1_ego_deg", "back_plan_h1_rel_road_deg", "back_kappa_mean_deg_per_m", "back_plan_y4_m",
+                  "mavg_plan_h1_ego_deg", "mavg_plan_h1_rel_road_deg", "mavg_kappa_mean_deg_per_m", "mavg_plan_y4_m",
+                  "forward_first_s", "forward_mirror_s"]
 GOV_COLUMNS = ["gov_active", "gov_max_shift_m", "gov_max_clip_deg", "raw_plan_h1_ego_deg", "raw_plan_h1_rel_road_deg",
                "raw_plan_y1_m", "raw_kappa_mean_deg_per_m", "raw_kappa_peak_deg_per_m", "raw_max_kappa_cum_deg_per_m"]
 
@@ -204,7 +214,8 @@ def f(v, nd=4):
 
 
 def write_outputs(folder: Path, tag: str, rows: list[dict], meta: dict) -> None:
-    columns = COLUMNS + (GOV_COLUMNS if meta.get("gov_kmax_deg_per_m") is not None else [])
+    columns = (COLUMNS + (GOV_COLUMNS if meta.get("gov_kmax_deg_per_m") is not None else [])
+               + (MIRROR_COLUMNS if meta.get("mirror_avg") else []))
     (folder / f"{tag}.json").write_text(json.dumps({"meta": meta, "rows": rows}, indent=1) + "\n")
     with open(folder / f"{tag}.csv", "w", newline="") as fh:
         wr = csv.DictWriter(fh, fieldnames=columns, extrasaction="ignore")
@@ -237,13 +248,17 @@ def main() -> None:
     gov_raw = os.environ.get("PROBE_GOV", "").strip()
     if gov_raw not in ("", "0", "1"):
         raise SystemExit(f"PROBE_GOV={gov_raw!r}: use 1")
+    mirror_raw = os.environ.get("PROBE_MIRROR", "").strip()
+    if mirror_raw not in ("", "0", "1"):
+        raise SystemExit(f"PROBE_MIRROR={mirror_raw!r}: use 1")
+    mirror_on = mirror_raw == "1"
     gov_kmax = None
     if gov_raw == "1":
         import gov as gov_mod
         gov_kmax = float(os.environ.get("PROBE_GOV_KMAX", "").strip() or gov_mod.KMAX_DEFAULT_DEG_PER_M)
     budget_s = float(os.environ.get("PROBE_BUDGET_H", str(BUDGET_H_DEFAULT))) * 3600.0
     max_points = int(os.environ.get("PROBE_MAX_POINTS", "0") or 0)
-    cache, folder = JOB / "cache", JOB / "out" / ("probe_grid" if gov_kmax is None else "probe_grid_gov")
+    cache, folder = JOB / "cache", JOB / "out" / ("probe_grid" + ("_mavg" if mirror_on else "") + ("_gov" if gov_kmax is not None else ""))
     folder.mkdir(parents=True, exist_ok=True)
 
     world = ms.World()
@@ -258,6 +273,16 @@ def main() -> None:
     load_s = time.time() - t0
     print(f"[probe] hydra_mdp loaded in {load_s:.1f}s; threads={torch.get_num_threads()}", flush=True)
 
+    mirror = None
+    if mirror_on:
+        import mirror_avg
+
+        def _plain(history, ego):
+            plan_obj, extra, prov = adapter.step(history, ego)
+            return plan_obj.trajectory, plan_obj.dt, extra, prov
+
+        mirror = mirror_avg.MirrorAvg(_plain)
+
     def run_point(p: dict, frames_cache: dict) -> dict:
         i = sample_for_s(world, float(p["s"]))
         pose_key = (p["s"], p["lat"], p["head"])
@@ -271,7 +296,11 @@ def main() -> None:
         q = world.project(car.x, car.z)
         ego, natural = ego_for(infer_mod, world, car, float(p["v"]), p["cmd"])
         t2 = time.time()
-        plan_obj, extra, _prov = adapter.step([frames_cache[pose_key]], ego)
+        if mirror is not None:  # opt-in PROBE_MIRROR=1: the plain forward and the mirrored forward, averaged
+            avg_traj, avg_dt, extra, _prov = mirror([frames_cache[pose_key]], ego)
+            plan_obj = types.SimpleNamespace(trajectory=avg_traj, dt=avg_dt)
+        else:
+            plan_obj, extra, _prov = adapter.step([frames_cache[pose_key]], ego)
         forward_s = time.time() - t2
         traj = plan_obj.trajectory
         raw_traj = traj
@@ -287,6 +316,12 @@ def main() -> None:
                "selected_index": extra.get("selected_index"), "p_drivable": extra.get("p_drivable_area_compliance"),
                "render_s": round(render_s, 2), "forward_s": round(forward_s, 2),
                "cpu_s": round(time.process_time() - c0, 2), "wall_s": round(time.time() - w0, 2)}
+        if mirror is not None:
+            for pre, tj in (("plain", mirror.last_raw), ("back", mirror.last_back), ("mavg", avg_traj)):
+                mm = plan_metrics(world, i, car, tj, plan_obj.dt, float(p["head"]))
+                row.update({f"{pre}_plan_h1_ego_deg": mm["plan_h1_ego_deg"], f"{pre}_plan_h1_rel_road_deg": mm["plan_h1_rel_road_deg"],
+                            f"{pre}_kappa_mean_deg_per_m": mm["kappa_mean_deg_per_m"], f"{pre}_plan_y4_m": mm["plan_y4_m"]})
+            row.update({"forward_first_s": extra["mavg"]["forward_first_s"], "forward_mirror_s": extra["mavg"]["forward_mirror_s"]})
         if gov_rec is not None:
             raw_m = plan_metrics(world, i, car, raw_traj, plan_obj.dt, float(p["head"]))
             row.update({"gov_active": gov_rec["active"], "gov_max_shift_m": gov_rec["max_shift_m"],
@@ -332,7 +367,8 @@ def main() -> None:
             "frames": "SETUP=v3 NAVSIM rig, Mars NASA look, torch CPU ray-march", "dt": 0.1,
             "convention": {"lat": "+ left of travel, - right", "head": "+ turned left", "kappa": "deg/m, + left, - right",
                            "cmd": CMDS}, "load_s": round(load_s, 1), "torch_threads": torch.get_num_threads(),
-            **({"gov_kmax_deg_per_m": gov_kmax} if gov_kmax is not None else {})}
+            **({"gov_kmax_deg_per_m": gov_kmax} if gov_kmax is not None else {}),
+            **({"mirror_avg": 1} if mirror_on else {})}
     print(f"[probe] preset={preset}: {len(points)} points, {len(rows)} already done, {len(todo)} to run", flush=True)
     t_run = time.time()
     for n, p in enumerate(todo):
@@ -348,8 +384,10 @@ def main() -> None:
     write_outputs(folder, tag, rows, meta)
     import probe_report
 
-    (folder / f"{tag}.md").write_text(probe_report.markdown(rows, meta) if gov_kmax is None
-                                      else probe_report.gov_slice_markdown(rows, meta, JOB / "out" / "probe_grid" / "full.json"))
+    full_json = JOB / "out" / "probe_grid" / "full.json"
+    (folder / f"{tag}.md").write_text(probe_report.mirror_slice_markdown(rows, meta, full_json) if mirror_on
+                                      else probe_report.markdown(rows, meta) if gov_kmax is None
+                                      else probe_report.gov_slice_markdown(rows, meta, full_json))
     print(f"[probe] wrote out/{folder.name}/{tag}.json .csv .md ({len(rows)} rows)", flush=True)
 
 

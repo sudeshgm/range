@@ -228,6 +228,14 @@ MODE=mars STEPS=finish ROVER=djepa python3 gpu_jobs/mars-three/infer.py   # or R
   GPU laps (Kaggle T4, Hellas):
     R2.2  SETUP=v3 MODE=mars STEPS=finish SAME_START=1 ROVER=hydra_mdp ROUTE_CMD=straight STOP_AT_S=400 STOP_GATE=100:3 FRAME_EVERY=4 python3 gpu_jobs/mars-three/infer.py
     R2.3  SETUP=v3 MODE=mars STEPS=finish SAME_START=1 ROVER=hydra_mdp GOV=1 GOV_STOP_SHARE=0.15 MAX_STEPS=430 FRAME_EVERY=4 python3 gpu_jobs/mars-three/infer.py
+- Round 3 switch (2026-12-15, opt-in, SETUP=v3, MODE=mars, hydra_mdp; tests: test_round3.py). R3.1 MIRROR_AVG=1 (mirror_avg.py; stacks with GOV=1;
+  tag "_mavg" before the arm's, e.g. "hydra_mdp_openscene_v3_mavg_gov_ks15"): every model call runs twice, plain and on the mirrored scene (every camera
+  image flipped left-right, cam_l0 and cam_r0 swapped, LEFT/RIGHT command swapped, ego vy / ay negated, history poses mirrored); the second plan is mirrored back
+  (y, heading negated) and averaged with the first (x, y mean; heading = a + wrap(b - a) / 2), then GOV (if on) caps the average. Inputs stay cameras + ego status
+  + turn command. Per call calls[i].mavg logs lat_end_raw / mirror_back / avg (m), max |raw - avg| lateral and heading, both passes' forward seconds, the
+  second pass's selected index and both plans; the result has mirror_avg_summary and seconds.forward_first_pass / forward_mirror_pass. T4 cost is about 2x the
+  forward time. Default outputs unchanged: test_round3.py pins hashes of 7 stand-in laps taken on c81d58a. probe_grid.py: PROBE_MIRROR=1 (out/probe_grid_mavg/,
+  with PROBE_GOV=1 out/probe_grid_mavg_gov/); python3 probe_report.py compare <out.md> writes the four-arm table.
 - Weights: manifest `weights_matched` is `n/total` tensors (djepa 396/396, ipad 423/423, sgdrive vlm + planner).
   Anything under 100%, or extra checkpoint tensors, fails the run.
 - `scripts/mars-world/replay.ts out/trace.json` replays a trace through the viewer's own simulate.ts.

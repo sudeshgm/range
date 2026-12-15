@@ -26,6 +26,8 @@ SETUP=v3 (opt-in): v2 plus the v2-review fixes (interpolated road height, 2 s sp
 crawl stop, plan_follow metric, brake/steer coordination, START_V 0..8). Outputs "<rover>_<rule>_v3", out/trace_v3.json.
 Round 1 (round1.py, SETUP=v3 only, opt-in): EGO_CF=pick|sweep (ego_cf.py), TOAD=1 (toad_refiner.py), ORACLE_EDGES=1
 (oracle_edges.py, diagnostic); tags "_egocf", "_a8sweep_diag", "_toad", "_oracleedges_diag"; unset = no change.
+Round 3 (opt-in, SETUP=v3, MODE=mars, hydra_mdp): MIRROR_AVG=1 (mirror_avg.py; stacks with GOV=1; tag "_mavg" before the
+arm's, e.g. "_mavg_gov_ks15"); unset = no change.
 Round 2 (opt-in, SETUP=v3, MODE=mars): GOV=1 (gov.py, hydra_mdp, tag "_gov"); STOP_AT_S=<m> / STOP_GATE=<s>:<lat> end a lap
 early (lap_policy.py; tags "_s<m>", "_gate<s>x<lat>"); ROUTE_CMD=straight and FRAME_EVERY=<n> already existed.
 """
@@ -532,6 +534,12 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     plan_shapes = {(spec.plan.poses, 3)}
     toad = None
     gov_stop = None  # R2.3: the Governor (its optional GOV_STOP_SHARE stop rule), else None
+    mirror = None    # R3.1: the MirrorAvg wrapper (MIRROR_AVG=1; runs under the GOV cap), else None
+    if round1.mirror_avg():
+        import mirror_avg
+
+        mirror = mirror_avg.MirrorAvg(call_planner)
+        call_planner = mirror
     if r1.name in ("egocf", "a8sweep"):  # R1.1: the same frames + command, counterfactual ego speed / acceleration
         import ego_cf
 
@@ -716,6 +724,8 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
         **turn_params}  # ROUTE_CMD=turn: look-ahead window (m) and threshold (deg) used
     if v2:
         straight_extra.update(_v2_summary(scored, car, world, warm_rows, log))
+    if mirror is not None:
+        straight_extra.update(mirror_avg.fields(calls, mirror))
     if r1.name:
         straight_extra.update(round1.result_fields(r1))
         straight_extra["round1_summary"] = round1.summary(r1, calls)
@@ -763,7 +773,9 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
         "renderer": (f"woods_three: {renderer.three.describe()}" if getattr(renderer, "three", None) is not None
                      else f"torch ray-march on {getattr(renderer, 'device', 'cpu')}"),
         "look": getattr(renderer, "look", ms.LOOK),  # MARS_LOOK: "nasa" (Navcam ground / sky) or "classic"
-        "seconds": {"load": round(load_s, 1), "render": round(render_s, 1), "forward": round(forward_s, 1)},
+        "seconds": {"load": round(load_s, 1), "render": round(render_s, 1), "forward": round(forward_s, 1),
+                    **({"forward_first_pass": round(mirror.forward_first_s, 1),
+                        "forward_mirror_pass": round(mirror.forward_mirror_s, 1)} if mirror is not None else {})},
         "distance_m": round(moved, 2), "final_v": round(car.v, 3), "on_road": car.onRoad,
         "tracking_error_m": {"mean": round(sum(errors) / len(errors), 3) if errors else 0.0,
                              "max": round(max(errors), 3) if errors else 0.0},
@@ -852,6 +864,8 @@ def main() -> None:
     meta_extra += "".join(f"{k}={v:g}\n" for k, v in turn_params.items())
     if v2:
         meta_extra += "".join(f"{k}={v}\n" for k, v in setup_v2.params().items())
+    if round1.mirror_avg():
+        meta_extra += "mirror_avg=1\n"
     if r1.name:
         meta_extra += f"round1_arm={r1.name}\ndiagnostic={int(r1.diagnostic)}\n"
         meta_extra += "".join(f"{k}={v}\n" for k, v in r1.params.items())
