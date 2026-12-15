@@ -1,0 +1,16 @@
+{
+ "A_threshold": {
+  "iou_pixels": 0.7646320763760834,
+  "feature": "a_m16",
+  "threshold": 0.07818208426237107,
+  "sign": 1
+ },
+ "logreg": {
+  "final_batch_loss": 0.13758772611618042
+ },
+ "mlp": {
+  "final_batch_loss": 0.04229436814785004
+ },
+ "cnn_params": 7073,
+ "train_cpu_s": 1036.904588146
+}

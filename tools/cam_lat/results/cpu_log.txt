@@ -1,0 +1,37 @@
+render test n=200 cpu_s=5718.5 wall_s=799.9
+render train n=240 cpu_s=6182.0 wall_s=1198.1
+evaluate tr_f15 cpu_s=8.5
+evaluate tr_f15c3 cpu_s=8.2
+evaluate tr_f25 cpu_s=9.1
+evaluate tr_f25c3 cpu_s=9.1
+evaluate t_a cpu_s=7.4
+evaluate t_b cpu_s=6.9
+evaluate t_c cpu_s=6.9
+evaluate t_d cpu_s=6.4
+evaluate t_e cpu_s=8.6
+segment train cpu_s=1036.9
+evaluate g1 cpu_s=7.1
+evaluate g2 cpu_s=9.2
+evaluate g3 cpu_s=8.1
+evaluate g4 cpu_s=8.4
+evaluate g5 cpu_s=9.0
+evaluate h1 cpu_s=8.7
+evaluate h2 cpu_s=8.7
+evaluate h3 cpu_s=9.6
+evaluate h4 cpu_s=8.6
+evaluate h5 cpu_s=8.6
+evaluate i1 cpu_s=8.5
+evaluate i2 cpu_s=8.2
+evaluate i3 cpu_s=8.3
+evaluate i4 cpu_s=7.3
+segment eval cpu_s=57.5
+evaluate main_band25_calib cpu_s=28.6
+evaluate spec_band15_calib cpu_s=20.9
+evaluate j1 cpu_s=9.2
+evaluate band25_nocalib cpu_s=10.0
+evaluate band25_calib_sidecheck cpu_s=8.0
+evaluate main_band25_calib_ov cpu_s=7.8
+evaluate main_band25_calib cpu_s=28.3
+evaluate spec_band15_calib cpu_s=20.9
+evaluate band25_nocalib cpu_s=9.9
+evaluate band25_calib_sidecheck cpu_s=8.4
