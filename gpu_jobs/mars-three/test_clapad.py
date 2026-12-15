@@ -98,6 +98,89 @@ def test_source_and_flip():
     print("  source: l0|f0|r0|b0, /4, JPEG 30, y flip; CARLA y-right bend -> NAVSIM y<0 (right), heading < 0")
 
 
+class _Stored(torch.nn.Module):
+    """Stand-in for the lead modules: remembers the constructor device and re-creates the input on it in forward."""
+
+    def __init__(self, device):
+        super().__init__()
+        self.device = device
+        self.conv = torch.nn.Conv2d(3, 4, 1)
+        self.plain = torch.zeros(1)  # plain (non-buffer) tensor attribute: net.to() does not move it
+
+    def forward(self, x):
+        return self.conv(x.to(self.device)) + self.plain.sum()
+
+
+def test_move_net_toy_meta():
+    """Simulate the T4 failure without a GPU: constructed on cpu, moved to 'meta' (stands in for cuda)."""
+    net = torch.nn.Sequential(_Stored(torch.device("cpu")))
+    net.to("meta")
+    x = torch.zeros(1, 3, 2, 2, device="meta")
+    try:
+        net(x)
+    except NotImplementedError:
+        pass  # the stored cpu device pulled the meta input back to the cpu: the exact bug
+    else:
+        raise AssertionError("bare .to() should have reproduced the stored-device bug")
+    ca.move_net(net, "meta")
+    assert set(ca.stored_devices(net).values()) == {"meta"}, ca.stored_devices(net)
+    assert net(x).device.type == "meta"
+    # on cpu it is a no-op
+    cpu = torch.nn.Sequential(_Stored(torch.device("cpu")))
+    before = cpu(torch.ones(1, 3, 2, 2))
+    ca.move_net(cpu, "cpu")
+    assert torch.equal(before, cpu(torch.ones(1, 3, 2, 2)))
+    print("  move_net toy: bare .to(meta) reproduces the cpu-bounce, move_net fixes it, cpu is a no-op")
+
+
+def test_move_net_real_architecture_meta():
+    """The real TFv6 (lead repo + config.json, random weights) built on cpu like load_model, moved to meta: every
+    stored device attribute / plain tensor / parameter / buffer must follow, and the whole net forward must run there."""
+    cfg_file = CACHE / "weights" / "clapad" / "config.json"
+    if not (REPO / "lead" / "tfv6" / "tfv6.py").exists() or not cfg_file.exists():
+        print("  SKIP real-architecture meta test (needs cache/clapad-repo and cache/weights/clapad/config.json)")
+        return
+    import json
+    import adapters.ltf as ltf
+    ca.install_stubs()
+    if str(REPO) not in sys.path:
+        sys.path.insert(0, str(REPO))
+    from lead.training.config_training import TrainingConfig
+    from lead.tfv6.tfv6 import TFv6
+    cfg = TrainingConfig(json.loads(cfg_file.read_text()))
+    cfg.use_mixed_precision_training = False
+    with ltf.no_pretrained_download():
+        net = TFv6(torch.device("cpu"), cfg)
+    net.float().eval()
+    data = {"rgb": torch.zeros(1, 3, ca.CAM_H, ca.CAM_W * 4), "command": torch.tensor([[0.0, 1.0, 0.0, 0.0]]),
+            "speed": torch.zeros(1, 1), "acceleration": torch.zeros(1, 1)}
+    with torch.inference_mode():
+        ref = net(data).pred_clapad["sdc_traj"].clone()  # cpu reference, before move_net
+    assert set(ca.stored_devices(net).values()) == {"cpu"}
+    ca.move_net(net, "cpu")
+    with torch.inference_mode():
+        assert torch.equal(ref, net(data).pred_clapad["sdc_traj"]), "move_net must not change cpu outputs"
+    net.to("meta")
+    stale = [k for k, v in ca.stored_devices(net).items() if v != "meta"]
+    assert stale and any(k.endswith("backbone.device") for k in stale), stale  # the bug: stored cpu devices after .to()
+    mdata = {k: v.to("meta") for k, v in data.items()}
+    try:
+        with torch.inference_mode():
+            net(mdata)
+    except NotImplementedError:
+        pass
+    else:
+        raise AssertionError("bare .to(meta) should have bounced the image back to the cpu")
+    ca.move_net(net, "meta")
+    left = {k: v for k, v in ca.stored_devices(net).items() if v != "meta"}
+    assert not left, left
+    with torch.inference_mode():
+        out = net(mdata)
+    assert out.pred_clapad["sdc_traj"].device.type == "meta"
+    print(f"  move_net real TFv6: {len(stale)} stale stored devices/tensors after bare .to(), 0 after move_net; "
+          "net forward runs on meta; cpu output bit-identical")
+
+
 def test_real_checkpoint_cpu():
     if os.environ.get("CLAPAD_CPU_FORWARD", "") != "1":
         print("  SKIP real checkpoint (set CLAPAD_CPU_FORWARD=1)")
@@ -108,6 +191,7 @@ def test_real_checkpoint_cpu():
     print(f"  load {time.time() - t0:.1f} s: {ad.info['weights_matched']}, params {ad.info['params']:,}, "
           f"stubs {ad.info['stubbed_imports']}, speed bins {ad.info['speed_bins']}")
     assert ad.info["weights_matched"] == "1349/1349" and ad.info["device"] == "cpu"
+    assert set(ca.stored_devices(ad.net).values()) == {"cpu"}
     world = ms.World()
     with env(SAME_START="1"):
         car = ms.Car.spawn(world, "clapad")
@@ -132,7 +216,8 @@ def test_real_checkpoint_cpu():
 
 
 def main() -> None:
-    tests = [test_registry_entry, test_preprocess_inputs_only, test_source_and_flip, test_real_checkpoint_cpu]
+    tests = [test_registry_entry, test_preprocess_inputs_only, test_source_and_flip, test_move_net_toy_meta,
+             test_move_net_real_architecture_meta, test_real_checkpoint_cpu]
     for t in tests:
         t()
         print(f"OK {t.__name__}")

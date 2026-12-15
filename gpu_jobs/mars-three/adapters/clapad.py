@@ -180,6 +180,39 @@ def load_model(repo: Path, wdir: Path) -> tuple[torch.nn.Module, object, dict]:
     return net, cfg, info
 
 
+def move_net(net: torch.nn.Module, device) -> torch.nn.Module:
+    """net.to(device) AND re-point every device the lead code stored at construction.
+
+    TFv6 / TransfuserBackbone / the planning heads keep the constructor's torch.device in self.device and call
+    data["rgb"].to(self.device) inside forward (transfuser_backbone.py:184), so after a bare net.to("cuda") the image
+    went back to the CPU and hit CUDA weights ("Input type (torch.FloatTensor) and weight type (torch.cuda.FloatTensor)").
+    Parameters and buffers follow net.to(); this also resets each module's stored 'device' attribute and moves any
+    plain (non-buffer) tensor attribute. On CPU it changes nothing."""
+    device = torch.device(device)
+    net.to(device)
+    for m in net.modules():
+        for k, v in list(vars(m).items()):
+            if k == "device" and isinstance(v, (torch.device, str)):
+                m.device = device
+            elif isinstance(v, torch.Tensor) and v.device != device:
+                setattr(m, k, v.to(device))
+    return net
+
+
+def stored_devices(net: torch.nn.Module) -> dict[str, str]:
+    """Every stored device attribute / plain tensor attribute of net's modules, plus all parameters and buffers (for tests)."""
+    out = {}
+    for name, m in net.named_modules():
+        for k, v in vars(m).items():
+            if k == "device" and isinstance(v, (torch.device, str)):
+                out[f"{name}.{k}"] = str(torch.device(v))
+            elif isinstance(v, torch.Tensor):
+                out[f"{name}.{k}"] = str(v.device)
+    for n, t in list(net.named_parameters()) + list(net.named_buffers()):
+        out[n] = str(t.device)
+    return out
+
+
 def camera_feature(images: list[np.ndarray]) -> tuple[torch.Tensor, int]:
     """l0, f0, r0, b0 RGB uint8 480x270 -> stitch, cv2.resize to (1920, 270) (identity here), JPEG q30 encode +
     decode as the agent does -> (1, 3, 270, 1920) float 0..255. Returns the tensor and the JPEG byte count."""
@@ -239,7 +272,7 @@ class ClapadAdapter(Adapter):
         self.net, self.cfg, info = load_model(self.repo, self.wdir)
         self.traj_fn = load_traj_from_clapad(self.repo)
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
-        self.net.to(self.device)
+        move_net(self.net, self.device)
         self.info = {**info, "checkpoint": CKPT_FILE, "checkpoint_bytes": CKPT_BYTES,
                      "checkpoint_sha256": self.sha[CKPT_FILE], "repo_sha": SPEC.repo_sha, "device": self.device}
 
