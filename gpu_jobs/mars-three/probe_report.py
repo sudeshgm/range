@@ -110,3 +110,73 @@ def markdown(rows: list[dict], meta: dict) -> str:
 def r_h(rows, s, cmd):
     a, b = _get(rows, s=s, lat=-4.0, head=0.0, cmd=cmd, v=4.0), _get(rows, s=s, lat=0.0, head=0.0, cmd=cmd, v=4.0)
     return (a["plan_h1_rel_road_deg"] - b["plan_h1_rel_road_deg"]) if a and b else None
+
+# ---------------------------------------------------------------- R2.3 governor slice (probe_grid.py PROBE_GOV=1)
+
+def gov_slice_markdown(rows: list[dict], meta: dict, full_json) -> str:
+    """Comparison of a PROBE_GOV=1 run (rows carry raw_* = the ungoverned plan of the same forward) with the same cells of the
+    non-governed full grid (full_json = out/probe_grid/full.json)."""
+    import json
+    from pathlib import Path
+
+    full = json.loads(Path(full_json).read_text())["rows"] if Path(full_json).exists() else []
+    ss = sorted({r["s_req"] for r in rows})
+    kmax = meta.get("gov_kmax_deg_per_m")
+    out = [f"# hydra_mdp pose-grid probe with the R2.3 governor (GOV kmax {kmax} deg/m, {len(rows)} points, SETUP={meta.get('setup')}, CPU)\n",
+           "Columns: **full** = the same cell of the non-governed full grid (out/probe_grid/full.json); **raw** = the ungoverned plan of this run's own "
+           "forward (a rerun of the full-grid cell: it should match full); **GOV** = the governed plan (what the lap would follow). "
+           "h1 = plan heading at +1 s relative to the road tangent (deg; ego heading + heading error); h1e = in the ego frame; "
+           "kappa = mean plan curvature over the first 2 s (deg/m, - = right). Governor shift = largest pose move of the clip (m).\n"]
+    # --- per-cell table
+    body = []
+    for s in ss:
+        for cmd in ("STRAIGHT", "RIGHT"):
+            for lat, head in ((-4.0, 0.0), (0.0, 0.0), (4.0, 0.0), (0.0, -10.0), (0.0, 10.0)):
+                g = _get(rows, s=s, lat=lat, head=head, cmd=cmd, v=4.0)
+                f0 = _get(full, s=s, lat=lat, head=head, cmd=cmd, v=4.0)
+                if not g:
+                    continue
+                body.append([f"{s:g}", cmd, f"{lat:+g}", f"{head:+g}",
+                             _f(f0["plan_h1_rel_road_deg"]) if f0 else "-", _f(g.get("raw_plan_h1_rel_road_deg")), _f(g["plan_h1_rel_road_deg"]),
+                             _f(f0["kappa_mean_deg_per_m"]) if f0 else "-", _f(g.get("raw_kappa_mean_deg_per_m")), _f(g["kappa_mean_deg_per_m"]),
+                             _f(g.get("raw_max_kappa_cum_deg_per_m")), "yes" if g.get("gov_active") else "no", _f(g.get("gov_max_shift_m"))])
+    out.append("## A. Every cell (v 4 m/s)\n")
+    out.append(table(["s", "cmd", "lat", "head", "h1 full", "h1 raw", "h1 GOV", "kappa full", "kappa raw", "kappa GOV",
+                      "raw max cum kappa", "cap active", "shift m"], body))
+    # --- lateral restoring
+    def d(src, key_, s, cmd, lat, head=0.0):
+        a, b = _get(src, s=s, lat=lat, head=head, cmd=cmd, v=4.0), _get(src, s=s, lat=0.0, head=head, cmd=cmd, v=4.0)
+        return a[key_] - b[key_] if a and b else None
+    body = []
+    for s in ss:
+        for cmd in ("STRAIGHT", "RIGHT"):
+            row = [f"{s:g}", cmd]
+            for lat in (-4.0, 4.0):
+                row += [_f(d(full, "plan_h1_rel_road_deg", s, cmd, lat)), _f(d(rows, "raw_plan_h1_rel_road_deg", s, cmd, lat)),
+                        _f(d(rows, "plan_h1_rel_road_deg", s, cmd, lat))]
+            gv, fv = d(rows, "plan_h1_rel_road_deg", s, cmd, -4.0), d(full, "plan_h1_rel_road_deg", s, cmd, -4.0)
+            gp = d(rows, "plan_h1_rel_road_deg", s, cmd, 4.0)
+            row.append("kept" if (gv is not None and gv > 0) else "LOST")
+            row.append("kept" if (gp is not None and gp < 0) else "lost/none")
+            body.append(row)
+    out.append("## B. Lateral restoring response: h1(lat) - h1(0), heading 0 (restoring = + at lat -4, - at lat +4)\n")
+    out.append(table(["s", "cmd", "lat-4 full", "lat-4 raw", "lat-4 GOV", "lat+4 full", "lat+4 raw", "lat+4 GOV", "GOV left-restoring (lat -4 > 0)", "GOV right-restoring (lat +4 < 0)"], body))
+    # --- heading correction
+    def hc(src, key_, s, cmd, head):
+        a, b = _get(src, s=s, lat=0.0, head=head, cmd=cmd, v=4.0), _get(src, s=s, lat=0.0, head=0.0, cmd=cmd, v=4.0)
+        return a[key_] - b[key_] if a and b else None
+    body = []
+    for s in ss:
+        for cmd in ("STRAIGHT", "RIGHT"):
+            row = [f"{s:g}", cmd]
+            for head in (-10.0, 10.0):
+                row += [_f(hc(full, "plan_h1_ego_deg", s, cmd, head)), _f(hc(rows, "raw_plan_h1_ego_deg", s, cmd, head)),
+                        _f(hc(rows, "plan_h1_ego_deg", s, cmd, head))]
+            body.append(row)
+    out.append("## C. Heading-error correction: h1e(head) - h1e(0) at lat 0 (ego-frame plan heading at +1 s; full correction = +10 for head -10 and -10 for head +10; 0 = keeps its heading)\n")
+    out.append(table(["s", "cmd", "head-10 full", "head-10 raw", "head-10 GOV", "head+10 full", "head+10 raw", "head+10 GOV"], body))
+    shifts = [r.get("gov_max_shift_m") or 0.0 for r in rows]
+    act = sum(1 for r in rows if r.get("gov_active"))
+    out.append(f"Cap active at {act} of {len(rows)} points; largest governor shift {max(shifts):.2f} m.\n")
+    return "\n".join(out)
+

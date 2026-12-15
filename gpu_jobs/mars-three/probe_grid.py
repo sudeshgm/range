@@ -27,7 +27,12 @@ plus a markdown summary (<tag>.md). Rewritten every few points; a restarted run 
   SETUP=v3 PROBE_PRESET=smoke|reduced|full  python3 gpu_jobs/mars-three/probe_grid.py        (ROVER is always hydra_mdp)
   PROBE_PRESET=auto (default): time the first point, run the full 324-point grid when it fits PROBE_BUDGET_H (default 2 h of
   CPU), else the reduced grid. PROBE_S / PROBE_LAT / PROBE_HEAD / PROBE_CMD / PROBE_V (comma lists, cmd = STRAIGHT,RIGHT)
-  override the full grid's axes. PROBE_TAG names the output (default <preset>), PROBE_MAX_POINTS caps the run (testing)."""
+  override the full grid's axes. PROBE_TAG names the output (default <preset>), PROBE_MAX_POINTS caps the run (testing).
+
+  Opt-in R2.3 check (default behaviour unchanged): PROBE_GOV=1 [PROBE_GOV_KMAX=<deg/m>, default 1.5] passes each plan
+  through gov.py's curvature governor (the same call infer.py's GOV=1 makes) and measures the GOVERNED plan; the
+  ungoverned plan's numbers are logged next to it as raw_* columns. Output then goes to out/probe_grid_gov/. PROBE_PRESET=slice
+  is the 20-point R2.3 slice (s 100 / 200; lat -4, 0, 4 at heading 0; heading -10 / +10 at lat 0; STRAIGHT and RIGHT; v 4)."""
 
 from __future__ import annotations
 
@@ -62,6 +67,8 @@ COLUMNS = ["s_req", "s", "lat_req", "lat", "head_deg", "cmd", "v", "natural_cmd"
            "arc2s_m", "plan_h2_deg", "kappa_mean_deg_per_m", "kappa_peak_deg_per_m", "road_kappa_deg_per_m",
            "kappa_ratio", "plan_x4_m", "plan_y4_m", "plan_h4_deg", "selected_index", "p_drivable",
            "render_s", "forward_s", "cpu_s"]
+GOV_COLUMNS = ["gov_active", "gov_max_shift_m", "gov_max_clip_deg", "raw_plan_h1_ego_deg", "raw_plan_h1_rel_road_deg",
+               "raw_plan_y1_m", "raw_kappa_mean_deg_per_m", "raw_kappa_peak_deg_per_m", "raw_max_kappa_cum_deg_per_m"]
 
 
 def reduced_points() -> list[dict]:
@@ -72,6 +79,20 @@ def reduced_points() -> list[dict]:
         for c in FULL["cmd"]:
             pts += [dict(s=s, lat=0.0, head=h, cmd=c, v=4.0) for h in (-10.0, 10.0)]
             pts += [dict(s=s, lat=0.0, head=0.0, cmd=c, v=v) for v in (2.0, 6.0)]
+    return pts
+
+
+SLICE_S = (100.0, 200.0)
+
+
+def slice_points() -> list[dict]:
+    """PROBE_PRESET=slice (R2.3 governor check): per station s100 / s200, lat {-4, 0, 4} at heading 0 and heading {-10, 10} at
+    lat 0, both commands, v = 4: 2 x 5 x 2 = 20 points."""
+    pts = []
+    for s in SLICE_S:
+        for c in FULL["cmd"]:
+            pts += [dict(s=s, lat=lat, head=0.0, cmd=c, v=4.0) for lat in (-4.0, 0.0, 4.0)]
+            pts += [dict(s=s, lat=0.0, head=h, cmd=c, v=4.0) for h in (-10.0, 10.0)]
     return pts
 
 
@@ -183,12 +204,13 @@ def f(v, nd=4):
 
 
 def write_outputs(folder: Path, tag: str, rows: list[dict], meta: dict) -> None:
+    columns = COLUMNS + (GOV_COLUMNS if meta.get("gov_kmax_deg_per_m") is not None else [])
     (folder / f"{tag}.json").write_text(json.dumps({"meta": meta, "rows": rows}, indent=1) + "\n")
     with open(folder / f"{tag}.csv", "w", newline="") as fh:
-        wr = csv.DictWriter(fh, fieldnames=COLUMNS, extrasaction="ignore")
+        wr = csv.DictWriter(fh, fieldnames=columns, extrasaction="ignore")
         wr.writeheader()
         for r in rows:
-            wr.writerow({k: f(r.get(k)) for k in COLUMNS})
+            wr.writerow({k: f(r.get(k)) for k in columns})
 
 
 def load_done(folder: Path, tag: str) -> list[dict]:
@@ -210,11 +232,18 @@ def main() -> None:
     from adapters.base import make_adapter
 
     preset = os.environ.get("PROBE_PRESET", "auto").strip().lower() or "auto"
-    if preset not in ("auto", "full", "reduced", "smoke"):
-        raise SystemExit(f"PROBE_PRESET={preset!r}: auto | full | reduced | smoke")
+    if preset not in ("auto", "full", "reduced", "smoke", "slice"):
+        raise SystemExit(f"PROBE_PRESET={preset!r}: auto | full | reduced | smoke | slice")
+    gov_raw = os.environ.get("PROBE_GOV", "").strip()
+    if gov_raw not in ("", "0", "1"):
+        raise SystemExit(f"PROBE_GOV={gov_raw!r}: use 1")
+    gov_kmax = None
+    if gov_raw == "1":
+        import gov as gov_mod
+        gov_kmax = float(os.environ.get("PROBE_GOV_KMAX", "").strip() or gov_mod.KMAX_DEFAULT_DEG_PER_M)
     budget_s = float(os.environ.get("PROBE_BUDGET_H", str(BUDGET_H_DEFAULT))) * 3600.0
     max_points = int(os.environ.get("PROBE_MAX_POINTS", "0") or 0)
-    cache, folder = JOB / "cache", JOB / "out" / "probe_grid"
+    cache, folder = JOB / "cache", JOB / "out" / ("probe_grid" if gov_kmax is None else "probe_grid_gov")
     folder.mkdir(parents=True, exist_ok=True)
 
     world = ms.World()
@@ -245,6 +274,10 @@ def main() -> None:
         plan_obj, extra, _prov = adapter.step([frames_cache[pose_key]], ego)
         forward_s = time.time() - t2
         traj = plan_obj.trajectory
+        raw_traj = traj
+        gov_rec = None
+        if gov_kmax is not None:  # opt-in PROBE_GOV=1: measure the governed plan, keep the ungoverned numbers as raw_*
+            traj, gov_rec = gov_mod.govern(raw_traj, plan_obj.dt, gov_kmax)
         if not bool(torch.isfinite(traj).all()):
             raise RuntimeError(f"non-finite plan at {p}")
         row = {"s_req": float(p["s"]), "s": q["s"], "lat_req": float(p["lat"]), "lat": q["lateral"],
@@ -254,6 +287,14 @@ def main() -> None:
                "selected_index": extra.get("selected_index"), "p_drivable": extra.get("p_drivable_area_compliance"),
                "render_s": round(render_s, 2), "forward_s": round(forward_s, 2),
                "cpu_s": round(time.process_time() - c0, 2), "wall_s": round(time.time() - w0, 2)}
+        if gov_rec is not None:
+            raw_m = plan_metrics(world, i, car, raw_traj, plan_obj.dt, float(p["head"]))
+            row.update({"gov_active": gov_rec["active"], "gov_max_shift_m": gov_rec["max_shift_m"],
+                        "gov_max_clip_deg": gov_rec["max_clip_deg"], "raw_plan_h1_ego_deg": raw_m["plan_h1_ego_deg"],
+                        "raw_plan_h1_rel_road_deg": raw_m["plan_h1_rel_road_deg"], "raw_plan_y1_m": raw_m["plan_y1_m"],
+                        "raw_kappa_mean_deg_per_m": raw_m["kappa_mean_deg_per_m"],
+                        "raw_kappa_peak_deg_per_m": raw_m["kappa_peak_deg_per_m"],
+                        "raw_max_kappa_cum_deg_per_m": gov_rec["max_raw_kappa_cum_deg_per_m"]})
         if abs(row["lat"] - float(p["lat"])) > 0.2:
             raise RuntimeError(f"pose placement: asked lat {p['lat']}, projected {row['lat']:.2f} at s {p['s']}")
         return row
@@ -266,6 +307,8 @@ def main() -> None:
         points = reduced_points()
     elif preset == "full":
         points = grid_points(full_axes())
+    elif preset == "slice":
+        points = slice_points()
     else:  # auto: time the first point (render + forward), then decide
         first = dict(s=FULL["s"][0], lat=0.0, head=0.0, cmd="STRAIGHT", v=4.0)
         t = time.time()
@@ -288,7 +331,8 @@ def main() -> None:
             "weights_sha256_prefix": getattr(adapter, "info", {}).get("weights_sha256", "")[:12] if isinstance(getattr(adapter, "info", {}), dict) else "",
             "frames": "SETUP=v3 NAVSIM rig, Mars NASA look, torch CPU ray-march", "dt": 0.1,
             "convention": {"lat": "+ left of travel, - right", "head": "+ turned left", "kappa": "deg/m, + left, - right",
-                           "cmd": CMDS}, "load_s": round(load_s, 1), "torch_threads": torch.get_num_threads()}
+                           "cmd": CMDS}, "load_s": round(load_s, 1), "torch_threads": torch.get_num_threads(),
+            **({"gov_kmax_deg_per_m": gov_kmax} if gov_kmax is not None else {})}
     print(f"[probe] preset={preset}: {len(points)} points, {len(rows)} already done, {len(todo)} to run", flush=True)
     t_run = time.time()
     for n, p in enumerate(todo):
@@ -304,8 +348,9 @@ def main() -> None:
     write_outputs(folder, tag, rows, meta)
     import probe_report
 
-    (folder / f"{tag}.md").write_text(probe_report.markdown(rows, meta))
-    print(f"[probe] wrote out/probe_grid/{tag}.json .csv .md ({len(rows)} rows)", flush=True)
+    (folder / f"{tag}.md").write_text(probe_report.markdown(rows, meta) if gov_kmax is None
+                                      else probe_report.gov_slice_markdown(rows, meta, JOB / "out" / "probe_grid" / "full.json"))
+    print(f"[probe] wrote out/{folder.name}/{tag}.json .csv .md ({len(rows)} rows)", flush=True)
 
 
 if __name__ == "__main__":
