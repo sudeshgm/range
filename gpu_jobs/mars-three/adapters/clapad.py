@@ -31,6 +31,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import types
@@ -41,6 +42,10 @@ import numpy as np
 import torch
 
 import plan as plan_mod
+
+# The CLAP-AD (lead) training config reads os.environ['USER'] at load time;
+# Kaggle kernels don't set USER, so give it a harmless default.
+os.environ.setdefault("USER", "range")
 import registry
 from adapters import hydra_mdp as H
 from adapters.base import Adapter, legacy_single_command, run
