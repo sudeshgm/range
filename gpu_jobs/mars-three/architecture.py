@@ -194,6 +194,43 @@ ARCH: dict[str, Arch] = {
                   detail="Latent TransFuser with a delta-trajectory head regressing 8 poses on a 1024x256 stitch; "
                          "trained on navtrain with BeyondDrive's negative samples",
                   source="BeyondDrive wjl2244/BeyondDrive @f0c6abe7 navsim/agents/transfuser (code; README PDMS 89.8)"),
+    "rapdino": Arch("navsim_navtrain", "proposal scoring", "DINOv3 ViT-H+/16 (840 M)", "no", "no",
+                    detail="64 learned proposals x 10 poses refined by 4 BEV-former decoders that cross-attend to the "
+                           "4-camera DINOv3 tokens, then a learned PDM-style scorer picks the plan; single frame, "
+                           "cameras + ego status + turn command only (the LiDAR builder is commented out)",
+                    extra_data="DINOv3-H+ pretrained on LVD-1689M web images (weights bundled in the checkpoint); RAP "
+                               "3D-rasterization-augmented views (counterfactual recoveries, cross-agent views) of the "
+                               "navtrain scenes",
+                    source="RAP arXiv 2510.04333; vita-epfl/RAP @5fd8630 navsim/agents/rap_dino (code); Lanl11/RAP_ckpts "
+                           "RAP_DINO_navsimv1.ckpt (README PDMS 93.8)"),
+    "rapdino_waymo": Arch("other", "proposal scoring", "DINOv3 ViT-H+/16 (840 M)", "no", "no",
+                          detail="the same RAP-DINO network fine-tuned on Waymo Open Dataset end-to-end driving "
+                                 "(1920x1280 front / front-left / front-right / rear cameras, intent command); starts "
+                                 "from the NAVSIM-trained model",
+                          extra_data="NAVSIM navtrain + RAP rasterization augmentation (initialisation); DINOv3-H+ "
+                                     "pretrained on LVD-1689M web images",
+                          unverified=("extra_data",),
+                          source="RAP arXiv 2510.04333; vita-epfl/RAP @5fd8630 (dataset.WaymoDataset); Lanl11/RAP_ckpts "
+                                 "RAP_DINO_waymo_seed1.ckpt (README RFS 8.04; fine-tune schedule read from the "
+                                 "checkpoint's lr_schedulers)"),
+    "vira": Arch("navsim_navtrain", "diffusion", "ResNet-34", "yes", "no",
+                 detail="DiffusionDrive (TransFuser backbone, camera only: latent LiDAR, truncated-diffusion head over 20 "
+                        "anchors) trained with a DINOv3 representation-alignment loss and without auxiliary perception "
+                        "supervision; the alignment is training-only; single frame",
+                 extra_data="DINOv3 teacher features (frozen, training-only alignment target; 198 teacher tensors ship "
+                            "in the checkpoint)",
+                 source="ViRA arXiv 2610.09695; OpenDriveLab/ViRA @1b8eb654 navsim/agents/diffusiondrive (code, README EPDMS 92.3 "
+                        "NAVSIM v2 navtest); OpenDriveLab-org/ViRA ViRA_Diffusion.ckpt"),
+    # ---------------------------------------------------------------- other
+    "openpilot": Arch("other", "single regression", "convolutional + transformer vision backbone (61 Conv, 33 LayerNorm ONNX nodes)",
+                      "no", "yes",
+                      detail="comma.ai's shipped driving model (driving_supercombo.onnx): road + wide-road camera at 20 Hz "
+                             "with a recurrent feature / frame / desire queue, regresses a 33-point 10 s plan (position, "
+                             "velocity, acceleration, orientation), lane lines and road edges; no speed, route or goal input",
+                      extra_data="comma fleet driving logs (the release notes describe on-policy / simulator training; "
+                                 "the mix of the shipped checkpoint is not published)",
+                      unverified=("training_data", "backbone", "extra_data"),
+                      source="commaai/openpilot @64dce15d openpilot/selfdrive/modeld (modeld.py, parse_model_outputs.py) + the ONNX graph"),
     # ---------------------------------------------------------------- Bench2Drive
     "tcp": Arch("bench2drive", "waypoints + control", "ResNet-34", "no", "no",
                 detail="trajectory branch + control branch, conditioned on a target point (so NOT a fair entry; kept "

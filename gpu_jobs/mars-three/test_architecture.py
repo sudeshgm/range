@@ -33,14 +33,14 @@ def test_known_facts():
     # the NAVSIM navtrain group is the like-for-like comparison set
     group = {n for n, x in a.items() if x.training_data == "navsim_navtrain" and x.state == "built"}
     assert {"hydra_mdp", "gtrs_dense", "ltf", "diffusiondrive", "prix", "ego_mlp", "ipad", "djepa", "sgdrive", "recogdrive",
-            "drivor", "gtrs_aug", "gtrs_dp", "ztrs", "drivesuprim", "simscale_dd", "clapad", "veteranad", "simscale_gtrs", "simscale_ltf", "ltfv7"} == group
+            "drivor", "gtrs_aug", "gtrs_dp", "ztrs", "drivesuprim", "simscale_dd", "clapad", "veteranad", "simscale_gtrs", "simscale_ltf", "ltfv7", "rapdino", "vira"} == group
     assert {n for n, x in a.items() if x.training_data == "nuscenes" and x.state == "built"} == {"vad", "uniad", "law", "ssr", "sparsedrive", "diffusiondrive_nusc"}
     assert a["tcp"].training_data == "bench2drive"
     # history frames in the registry agree with the temporal flag (a model reading more than one frame says yes);
     # recogdrive reads past ego poses only (4 poses in the prompt), vad / uniad / djepa / sgdrive read past camera frames
     for n in registry.names():
         frames = registry.get(n).history_frames
-        if n in ("recogdrive",):
+        if n in ("recogdrive", "openpilot"):  # openpilot streams at 20 Hz (RoverSpec.sub_hz): one NAVSIM frame, its own history
             assert frames == 1 and a[n].temporal == "yes"
         else:
             assert (frames > 1) == (a[n].temporal == "yes"), (n, frames, a[n].temporal)

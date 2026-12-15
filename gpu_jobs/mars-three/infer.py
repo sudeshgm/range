@@ -35,6 +35,7 @@ early (lap_policy.py; tags "_s<m>", "_gate<s>x<lat>"); ROUTE_CMD=straight and FR
 from __future__ import annotations
 
 import json
+import copy
 import math
 import os
 import subprocess
@@ -113,6 +114,15 @@ class EgoTrack:
             self.can = [self.can_frame(car, (0.0, 0.0), (0.0, 0.0), 0.0)] * 4
         # the run's resolved ROUTE_CMD mode (run_mars sets it; None = route.command reads ROUTE_CMD itself)
         self.rc_mode: str | None = None
+        # RoverSpec.sub_hz > 0 (openpilot): a copy of the car every sub_every plant ticks (= every 1/sub_hz s), cleared at
+        # every model call; 0 = nothing is recorded (every other rover)
+        self.sub_every = 0
+        self.sub_cars: list = []
+        self._sub_n = 0
+
+    def enable_sub(self, every: int) -> None:
+        self.sub_every = every
+
 
     def warm_start(self, past_cars: list, v0: float) -> None:
         """SETUP=v2: history before t = 0 is the initial state at constant velocity (oldest first, current last):
@@ -135,6 +145,10 @@ class EgoTrack:
                 "yaw_rate": yaw_rate}
 
     def tick(self, before: tuple[float, float, float], car, dt: float) -> None:
+        if self.sub_every:
+            self._sub_n += 1
+            if self._sub_n % self.sub_every == 0:
+                self.sub_cars.append(copy.copy(car))
         fx, fz, lx, lz = -math.sin(car.yaw), -math.cos(car.yaw), -math.cos(car.yaw), math.sin(car.yaw)
         vx, vz = (car.x - before[0]) / dt, (car.z - before[1]) / dt
         self.vel = (vx * fx + vz * fz, vx * lx + vz * lz)
@@ -421,6 +435,31 @@ def _v2_summary(scored: dict | None, car, world, warm_rows: int, log: list | Non
     return out
 
 
+def sub_history(spec, track, car, world, ms, renderer, cams, k: int, dt: float, hold: int) -> list[dict]:
+    """RoverSpec.sub_hz > 0: the frames the model sees between two calls, one per 1/sub_hz s, oldest first, the current
+    one last. Rendered from the rover's own states recorded every plant tick multiple (EgoTrack.sub_cars); at the very
+    first call (nothing driven yet) the rover's past is its constant-velocity pre-roll (parked at the spawn under v1,
+    moving at the warm-start speed under v2: the same history assumption as the NAVSIM rovers' pre-roll)."""
+    n = int(round(hold * dt * spec.sub_hz))
+    cars = track.sub_cars
+    track.sub_cars = []
+    if not cars:
+        fx, fz, _, _ = _basis(car.yaw)
+        for j in range(n - 1, -1, -1):
+            past = copy.copy(car)
+            past.x, past.z = car.x - fx * car.v * j / spec.sub_hz, car.z - fz * car.v * j / spec.sub_hz
+            past.h = past.prevH = world.height(past.x, past.z)
+            cars.append(past)
+    if abs(len(cars) - n) > 1:  # a row is 30 plant ticks (+-1 on the accumulated 1/60 clock): 10 +-1 frames at 20 Hz
+        raise RuntimeError(f"{spec.name}: {len(cars)} sub-frame states since the last call, expected {n}")
+    frames = []
+    for i, c in enumerate(cars):
+        if hasattr(renderer, "water_time"):
+            renderer.water_time = k * dt - (n - 1 - i) / spec.sub_hz
+        frames.append(ms.render_frame(renderer, c, cams, spec.lidar))
+    return frames
+
+
 def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
              route_cmd_mode: str | None = None, toad_scorer=None) -> dict:
     """Option A (NAVSIM style): the model is called at rows 0, H, 2H ... from the simulated state at that moment; its
@@ -508,6 +547,11 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     start_x, start_z = car.x, car.z
     track = EgoTrack(car, spec.route, spec.route_target, spec.ego_can_bus)
     track.rc_mode = rc_mode
+    if spec.sub_hz:  # openpilot: the model runs at sub_hz, so the adapter is fed every sub_hz frame (sub_history above)
+        sub_every = 1.0 / (spec.sub_hz * ms.TICK)
+        if abs(sub_every - round(sub_every)) > 1e-6:
+            raise SystemExit(f"{rover}: sub_hz={spec.sub_hz} is not a whole number of plant ticks ({ms.TICK:.6f} s)")
+        track.enable_sub(int(round(sub_every)))
     if v2:
         track.warm_start([pre_roll[-3], pre_roll[-2], pre_roll[-1], car], v0)
     t0 = time.time()
@@ -600,7 +644,10 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
         if k % hold == 0:           # model call from the simulated state now
             t1 = time.time()
             history = []
-            for j in range(k - need + 1, k + 1):
+            if spec.sub_hz:
+                history = sub_history(spec, track, car, world, ms, renderer, cams, k, dt, hold)
+                frame_cache[k] = history[-1]
+            for j in ([] if spec.sub_hz else range(k - need + 1, k + 1)):
                 if not v2:
                     j = max(j, 0)   # before t = 0 the rover was parked at its spawn (v2: the pre-roll snaps)
                 if j not in frame_cache:

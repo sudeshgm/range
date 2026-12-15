@@ -170,6 +170,10 @@ class RoverSpec:
     # djepa and sgdrive: cam_f0 at the real NAVSIM rig (navsim_rig_cam) like every other NAVSIM rover, instead of the
     # legacy forward 1.05 / up 1.45 / pitch 0 pose. Same size and crops, so the adapters see the same image layout.
     cams_v2: tuple[CamSpec, ...] = ()
+    # Streaming models (openpilot): > 0 = the adapter steps at this camera rate, so infer.py hands it every frame at
+    # sub_hz rendered since the previous call (history = those frames, oldest first, the current one last) instead of
+    # history_frames NAVSIM frames. 0 (every other rover) = this field changes nothing.
+    sub_hz: int = 0
 
 
 ROVERS: dict[str, RoverSpec] = {
@@ -837,6 +841,87 @@ ROVERS: dict[str, RoverSpec] = {
         cams=(navsim_rig_cam("cam_l0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
               navsim_rig_cam("cam_f0", 480, 256, crop_top=28, crop_bottom=28),
               navsim_rig_cam("cam_r0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
+    # openpilot driving model (commaai/openpilot @64dce15d, MIT; openpilot/selfdrive/modeld/models/driving_supercombo.onnx,
+    # git-LFS, 69,699,274 B, sha256 586696c9...; its metadata checkpoint id is 22843c35-.../40960/b387361f-.../1).
+    # A fleet-scale driving-model release that is NOT trained on NAVSIM. Cameras only: the road camera and the wide road
+    # camera as the model sees them after openpilot's warp, i.e. two virtual 512x256 pinholes (model.py: medmodel
+    # focal 910 px, principal point (256, 47.6); sbigmodel focal 455 px, principal point (256, 151.8)), level, no
+    # resampling. No ego speed, no route, no goal. Runs at 20 Hz (sub_hz), plan 33 points over 10 s resampled to 8 x 0.5 s
+    # xyh (adapters/openpilot.py). The camera is 1.45 m above the ground and 1.656 m ahead of the rear axle (the NAVSIM f0 spot).
+    "openpilot": RoverSpec(
+        name="openpilot",
+        adapter="adapters.openpilot:OpenpilotAdapter",
+        repo="https://github.com/commaai/openpilot.git",
+        repo_sha="64dce15d2592b306701995c1ab32ed09e2802be0",
+        weights=(WeightSource(kind="url_file", subdir="openpilot", files=("driving_supercombo.onnx",),
+                              url="https://media.githubusercontent.com/media/commaai/openpilot/"
+                                  "64dce15d2592b306701995c1ab32ed09e2802be0/openpilot/selfdrive/modeld/models/"
+                                  "driving_supercombo.onnx",
+                              # LFS oid = sha256 (the git-lfs pointer in the repo), verified on a full download 2026-12-15
+                              known_sha256=(("driving_supercombo.onnx",
+                                             "586696c9557db8523c1bf47d21e6dcb6bfd7a6076eab39e550dbaa21cf80840c"),)),),
+        cams=(CamSpec("cam_f0", 512, 256, forward=1.656, up=1.45, intrinsics=(910.0, 910.0, 256.0, 47.6)),
+              CamSpec("cam_w0", 512, 256, forward=1.656, up=1.45, intrinsics=(455.0, 455.0, 256.0, 151.8))),
+        history_frames=1,
+        spawn_back=16.0,
+        sub_hz=20,
+    ),
+    # RAP-DINO (vita-epfl/RAP): DINOv3-H+ x 4 cameras -> 64 proposals x 10 poses -> learned PDM scorer. Same NAVSIM
+    # camera pipeline as iPad (b0 f0 l0 r0, 0.4 x 1920x1080 = 768x432, padded to 448) and ego status (pose 0, velocity,
+    # acceleration, command one-hot). Checkpoints: Lanl11/RAP_ckpts (Apache-2.0, not gated).
+    "rapdino": RoverSpec(
+        name="rapdino",
+        adapter="adapters.rapdino:RapdinoAdapter",
+        repo="https://github.com/vita-epfl/RAP.git",
+        repo_sha="5fd8630ae54442dd41827de4a9afe1690e3f02bb",
+        weights=(WeightSource(kind="hf", subdir="rapdino", repo="Lanl11/RAP_ckpts", files=("RAP_DINO_navsimv1.ckpt",),
+                              known_sha256=(("RAP_DINO_navsimv1.ckpt",
+                                             "4823cc6c1dcb7801138eef2dd835287380817741d88d0c9e02b2b93cc4baf4da"),)),),
+        cams=tuple(navsim_rig_cam(n, 768, 432) for n in ("cam_b0", "cam_f0", "cam_l0", "cam_r0")),
+        history_frames=1,
+        spawn_back=16.0,
+        plan=PlanSpec(poses=10, dt=0.5),
+        single_input="uniform grey 768x432 x4 cams (b0 f0 l0 r0), straight command, zero speed",
+    ),
+    # Same architecture, the Waymo Open Dataset end-to-end checkpoint (NAVSIM-pretrained RAP fine-tuned on Waymo E2E).
+    # Waymo's cameras are FRONT_LEFT (l0), FRONT (f0), FRONT_RIGHT (r0) and REAR (b0): 1920x1280 (rear 1920x886 padded
+    # to 1280), scaled 0.4 -> 768x512. Rig numbers are approximate and UNVERIFIED (Waymo calibration is licence-gated).
+    "rapdino_waymo": RoverSpec(
+        name="rapdino_waymo",
+        adapter="adapters.rapdino:RapdinoAdapter",
+        repo="https://github.com/vita-epfl/RAP.git",
+        repo_sha="5fd8630ae54442dd41827de4a9afe1690e3f02bb",
+        weights=(WeightSource(kind="hf", subdir="rapdino_waymo", repo="Lanl11/RAP_ckpts",
+                              files=("RAP_DINO_waymo_seed1.ckpt",),
+                              known_sha256=(("RAP_DINO_waymo_seed1.ckpt",
+                                             "3e8a884eed17353cf06ee466e33aba87c5c38b14d7c11ddfb1b2c242086a796f"),)),),
+        cams=(CamSpec("cam_b0", 768, 354, yaw_deg=180.0, forward=-0.9, up=2.1, intrinsics=(504.0, 504.0, 384.0, 177.0)),
+              CamSpec("cam_f0", 768, 512, forward=1.54, up=2.115, intrinsics=(824.0, 824.0, 384.0, 256.0)),
+              CamSpec("cam_l0", 768, 512, yaw_deg=45.0, forward=1.49, left=0.12, up=2.115,
+                      intrinsics=(824.0, 824.0, 384.0, 256.0)),
+              CamSpec("cam_r0", 768, 512, yaw_deg=-45.0, forward=1.49, left=-0.12, up=2.115,
+                      intrinsics=(824.0, 824.0, 384.0, 256.0))),
+        history_frames=1,
+        spawn_back=16.0,
+        plan=PlanSpec(poses=10, dt=0.5),
+        single_input="uniform grey Waymo-rig images x4 cams (b0 f0 l0 r0), straight command, zero speed",
+    ),
+    # ViRA-Diffusion (OpenDriveLab/ViRA): DiffusionDrive trained with a DINOv3 alignment loss (training only). Its
+    # navsim/agents/diffusiondrive code is byte-identical to SimScale's, so rig, inputs and plan are simscale_dd's.
+    "vira": RoverSpec(
+        name="vira",
+        adapter="adapters.vira:ViraAdapter",
+        repo="https://github.com/OpenDriveLab/ViRA.git",
+        repo_sha="1b8eb654a628e9b572077e71cbd1d9d7e9bc1c08",
+        weights=(WeightSource(kind="hf", subdir="vira", repo="OpenDriveLab-org/ViRA", files=("ViRA_Diffusion.ckpt",),
+                              known_sha256=(("ViRA_Diffusion.ckpt",
+                                             "004aff8659782088729c5c89c64bd636a354ebf6161bdd089fafa6fff4dffd55"),)),),
+        cams=(navsim_rig_cam("cam_l0", 544, 512, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 960, 512, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 544, 512, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
         history_frames=1,
         spawn_back=16.0,
     ),

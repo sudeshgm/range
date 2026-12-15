@@ -1002,3 +1002,53 @@ ae772b36...d3da7, epoch 37), strict 669/669. README PDMS 89.8 (NAVSIM v1 navtest
 (l0 | f0 | r0 cropped, 1024x256 stitch; status = command(4) + velocity(2) + acceleration(2)); no LiDAR, no target point.
 Plan 8 x 0.5 s x, y, heading. CPU: strict 669/669 weights, 1.6-2.5 s per call (4 threads).
 `python3 gpu_jobs/mars-three/test_ltfv7.py` (LTFV7_CPU_FORWARD=1 for the real checkpoint).
+
+
+### openpilot (comma.ai driving_supercombo.onnx) - ROVER=openpilot
+
+Code and weights: commaai/openpilot @64dce15d (MIT), openpilot/selfdrive/modeld/models/driving_supercombo.onnx (LFS, 69,699,274 B,
+sha256 586696c9...0840c; fetched from media.githubusercontent.com by download_weights.sh, kind url_file). onnxruntime CPU (pip
+install onnxruntime), about 30 ms per model step on 4 CPU threads, no GPU needed for the model. Plain zero-shot: a recurrent 20 Hz
+model with NO speed, route, goal or map input. Cameras: road and wide-road, as the model's own virtual pinholes (512x256, f 910 px
+and 455 px; registry renders exactly those, no resampling). RoverSpec.sub_hz=20: infer.py renders and hands the adapter every 20 Hz
+frame since the last call (10 per 0.5 s replan, the first call gets a constant-velocity pre-roll), the adapter steps the model once
+per frame; the last step's plan (33 points to 10 s, device frame x fwd / y right / z down) is converted to NAVSIM ego poses of the
+rear axle at 0.5 .. 4.0 s. Cost per call is dominated by rendering ~20 x 2 camera frames (CPU smoke: 122 s of render for 3 calls;
+a Kaggle T4 renders far faster, expect a few seconds per call). The turn command is NOT fed by default (OPENPILOT_DESIRE=none);
+OPENPILOT_DESIRE=command sends LEFT / RIGHT as openpilot's own turnLeft / turnRight desire pulse (the same signal its UI gives). Env: OPENPILOT_RHD=1
+(right-hand traffic), OPENPILOT_THREADS. Training data: comma fleet driving logs (the mix of this checkpoint is not published).
+GPU Bot: ROVER=openpilot bash gpu_jobs/mars-three/download_weights.sh, then
+  SETUP=v3 MODE=mars STEPS=finish SAME_START=1 ROVER=openpilot python3 gpu_jobs/mars-three/infer.py
+Tests: python3 gpu_jobs/mars-three/test_openpilot.py (OPENPILOT_CPU_FORWARD=1 for the real ONNX).
+
+### RAP-DINO (vita-epfl/RAP, DINOv3-H+) - ROVER=rapdino (NAVSIM) and ROVER=rapdino_waymo (Waymo)
+
+Code: vita-epfl/RAP @5fd8630a (navsim/agents/rap_dino). Checkpoints: HF Lanl11/RAP_ckpts (Apache-2.0, not gated):
+RAP_DINO_navsimv1.ckpt (3,936,976,557 B, sha256 4823cc6c...baf4da; NAVSIM navtrain + RAP rasterization-augmented views, epoch 17) and
+RAP_DINO_waymo_seed1.ckpt (10,618,394,439 B incl. optimizer state, sha256 3e8a884e...a796f; NAVSIM-pretrained, fine-tuned on Waymo Open
+Dataset E2E, 11 epochs / 264 steps). 956.8 M parameters, 926 tensors, identical shapes in both (verified from the checkpoint headers with
+HTTP range requests, no download). 4 cameras (b0 f0 l0 r0) -> DINOv3-H+/16 -> 64 proposals x 10 poses (0.5 s) refined by 4 BEV-former
+decoders -> learned PDM-style scorer, argmax = plan. Inputs: cameras, ego_status = pose (0) + velocity + acceleration + command one-hot
+(left, straight, right, unknown). No LiDAR (commented out in the official builder), no goal / route / text. Plain zero-shot.
+rapdino: iPad's exact NAVSIM rig (768x432 padded to 448). rapdino_waymo: Waymo's FRONT_LEFT / FRONT / FRONT_RIGHT / REAR at 0.4 x 1920x1280
+(rear 1920x886 padded) with an APPROXIMATE rig (Waymo calibration is licence-gated; UNVERIFIED, see registry.py comment).
+Deviations (adapters/rapdino.py docstring): the gated facebook/dinov3 repo is never contacted (the checkpoint already holds the backbone;
+it is rebuilt from DINO_CONFIG and matches 926/926 tensors), mmcv's compiled deformable-attention op is replaced by its own pure PyTorch
+function, nuplan is stubbed. Deps (auto-installed by ensure_deps, pinned to the Kaggle torch / numpy): mmengine, mmcv-lite==2.1.0,
+mmdet==3.3.0, transformers>=4.56,<5 (5.x breaks the key names), shapely, scipy, matplotlib, pycocotools, terminaltables, timm.
+Run download_weights.sh BEFORE infer.py (ensure_deps downgrades huggingface_hub to 0.36 for transformers, the hf CLI step needs >= 1.0).
+Expected VRAM: 3.8 GB fp32 weights + activations, about 6-7 GB; T4 about 2-4 s per call (UNMEASURED on a GPU; CPU runs end to end).
+GPU Bot:
+  ROVER=rapdino_waymo bash gpu_jobs/mars-three/download_weights.sh
+  SETUP=v3 MODE=mars STEPS=finish SAME_START=1 ROVER=rapdino_waymo python3 gpu_jobs/mars-three/infer.py   (and ROVER=rapdino)
+Tests: python3 gpu_jobs/mars-three/test_rapdino.py (RAPDINO_CPU_FORWARD=1: the real architecture, random weights, one CPU forward).
+
+### ViRA-Diffusion (OpenDriveLab/ViRA, DiffusionDrive + DINOv3 alignment) - ROVER=vira
+
+Code: OpenDriveLab/ViRA @1b8eb654 (Apache-2.0); its diffusiondrive agent code is byte-identical to SimScale's, so the adapter reuses
+simscale_dd's rig (2048x512 stitch), status (command, velocity, acceleration), plan (8 x 0.5 s) and forward. Checkpoint: HF
+OpenDriveLab-org/ViRA ViRA_Diffusion.ckpt (819,889,356 B, sha256 004aff86...ffd55, not gated, epoch 99, NAVSIM navtrain only). 962 tensors
+= the 764 of the model + 198 training-only DINOv3 teacher tensors (_backbone.spatial_forcing.*), dropped explicitly; strict 764/764. Camera
+only (latent LiDAR). README: 92.3 EPDMS NAVSIM v2 navtest. Needs diffusers 0.30.3 (adapters.diffusiondrive.ensure_deps). Expected VRAM < 2 GB.
+GPU Bot: ROVER=vira bash gpu_jobs/mars-three/download_weights.sh, then SETUP=v3 MODE=mars STEPS=finish SAME_START=1 ROVER=vira python3 gpu_jobs/mars-three/infer.py
+Tests: python3 gpu_jobs/mars-three/test_vira.py.
