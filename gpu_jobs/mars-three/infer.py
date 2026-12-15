@@ -28,7 +28,7 @@ Round 1 (round1.py, SETUP=v3 only, opt-in): EGO_CF=pick|sweep (ego_cf.py), TOAD=
 (oracle_edges.py, diagnostic); tags "_egocf", "_a8sweep_diag", "_toad", "_oracleedges_diag"; unset = no change.
 Round 3 (opt-in, SETUP=v3, MODE=mars, hydra_mdp): MIRROR_AVG=1 (mirror_avg.py; stacks with GOV=1; tag "_mavg" before the
 arm's, e.g. "_mavg_gov_ks15"); unset = no change.
-Round 2 (opt-in, SETUP=v3, MODE=mars): GOV=1 (gov.py, hydra_mdp, tag "_gov"); STOP_AT_S=<m> / STOP_GATE=<s>:<lat> end a lap
+Round 2 (opt-in, SETUP=v3, MODE=mars): GOV=1 (gov.py, hydra_mdp + clapad, tag "_gov"); STOP_AT_S=<m> / STOP_GATE=<s>:<lat> end a lap
 early (lap_policy.py; tags "_s<m>", "_gate<s>x<lat>"); ROUTE_CMD=straight and FRAME_EVERY=<n> already existed.
 """
 
@@ -548,7 +548,8 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
         import gov
 
         gov_share, gov_min_calls = round1.gov_stop()
-        gov_stop = gov.Governor(call_planner, round1.gov_kmax(), gov_share, gov_min_calls)
+        gov_stop = gov.Governor(call_planner, round1.gov_kmax(), gov_share, gov_min_calls,
+                                derived=rover in round1.GOV_DERIVED_ROVERS)
         call_planner = gov_stop
     elif r1.name == "toad":  # R1.2: TOAD CEM refinement of the planner's own top-64 with the DrivoR scorer
         import toad_refiner

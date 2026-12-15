@@ -113,7 +113,9 @@ def test_gov_unit():
 
 def test_gov_uses_the_plan_only():
     params = list(inspect.signature(gov.govern).parameters)
-    assert params == ["trajectory", "dt", "kmax_deg_per_m"], params
+    # R2.4: "derived" is only a flag saying the plan's headings are its own segment directions (clapad); no new information
+    assert params == ["trajectory", "dt", "kmax_deg_per_m", "derived"], params
+    assert inspect.signature(gov.govern).parameters["derived"].default is False
     seen = []
 
     def inner(history, ego):
@@ -128,7 +130,7 @@ def test_gov_uses_the_plan_only():
     src = Path(gov.__file__).read_text()
     for banned in ("route", "world", "centreline", "lateral", "ego[", "hellas"):
         assert banned not in src.replace("Caveat", "").split('"""')[2], banned
-    print("ok gov: signature is (trajectory, dt, kmax); the wrapper passes history and ego through untouched")
+    print("ok gov: signature is (trajectory, dt, kmax, derived flag); the wrapper passes history and ego through untouched")
 
 
 # ---------------------------------------------------------------- switches, tags, laps
@@ -332,9 +334,182 @@ def test_sanity_resolves_route_cmd():
     print("ok sanity.ego_for: ROUTE_CMD resolved (SETUP=v3 -> openscene rule, v1 -> route rule)")
 
 
+# ---------------------------------------------------------------- clapad (derived-tangent plans, R2.4)
+
+def clapad_plan(kappa_deg_per_m: float, speed: float = 4.0) -> torch.Tensor:
+    """clapad-shaped plan: (1, 8, 3) float32, 0.5 s apart, x forward / y left, heading = derived tangent of the xy points
+    (exactly what adapters/clapad.py:to_plan_tensor returns), constant curvature (left+ for kappa > 0)."""
+    xy = arc_plan(kappa_deg_per_m, 8, 0.5, speed)[0, :, :2].double().tolist()
+    return torch.tensor([plan_mod.derive_heading(xy)], dtype=torch.float32)
+
+
+def chord_headings(traj: torch.Tensor) -> list[float]:
+    return [p[2] for p in plan_mod.derive_heading([p[:2] for p in traj[0].double().tolist()])]
+
+
+class ClapadCurvy(StandIn):
+    """clapad stand-in: derived-tangent plan (8 x 0.5 s) curving right at kappa deg/m."""
+
+    def __init__(self, kappa: float):
+        super().__init__("clapad")
+        self.kappa = kappa
+
+    def step(self, history, ego):
+        self.egos.append(json.loads(json.dumps(ego)))
+        self.histories.append(history)
+        return plan_mod.Plan(trajectory=clapad_plan(-self.kappa), dt=0.5, heading_source="derived_tangent"), {}, None
+
+
+def test_gov_clapad_unit():
+    import adapters.clapad as ca
+
+    # the format gov.govern() needs: (1, 8, 3) float, x forward / y left / heading left+, dt 0.5 s, ego at the origin
+    spec = registry.get("clapad")
+    assert (spec.plan.poses, spec.plan.dt, spec.plan.fields, spec.plan.frame) == (8, 0.5, "xy", "navsim_ego")
+    raw = torch.tensor([[[2.0 * k, -0.1 * k * k] for k in range(1, 9)]], dtype=torch.float32)  # drifts to the right
+    plan = ca.ClapadAdapter.to_plan(object(), raw)
+    assert plan.heading_source == "derived_tangent" and plan.dt == 0.5 and plan.frame == "navsim_ego"
+    assert plan.trajectory.shape == (1, 8, 3) and plan.trajectory.dtype == torch.float32
+    assert torch.equal(plan.trajectory[..., :2], raw) and plan.trajectory[0, -1, 2] < 0  # right turn = negative heading
+    assert all(abs(a - b) < 1e-5 for a, b in zip(plan.trajectory[0, :, 2].tolist(), chord_headings(plan.trajectory)))
+    assert "clapad" in round1.GOV_ROVERS and round1.GOV_DERIVED_ROVERS == ("clapad",) and "hydra_mdp" not in round1.GOV_DERIVED_ROVERS
+    # 1) under the cap: the same tensor object, nothing added to the record except the mode
+    mild = clapad_plan(-0.5)
+    out, rec = gov.govern(mild, 0.5, 1.5, derived=True)
+    assert out is mild and not rec["active"] and rec["heading_mode"] == "derived_tangent" and rec["n_poses"] == 8, rec
+    # 2) over the cap: every pose obeys |h| <= kmax x S, the plan's own segment lengths are kept, poses before the first
+    #    clip are unchanged, the headings stay the directions of the new path's segments, and the plan turns less
+    wild = clapad_plan(-4.0)
+    out, rec = gov.govern(wild, 0.5, 1.5, derived=True)
+    new, old = out[0].double().tolist(), wild[0].double().tolist()
+    cum = arcs(new)
+    assert rec["active"] and rec["n_clipped"] > 0 and rec["material"] and rec["n_poses"] == 8, rec
+    assert out.shape == (1, 8, 3) and out.dtype == wild.dtype
+    for k, p in enumerate(new):
+        assert abs(p[2]) <= math.radians(1.5) * cum[k] + 1e-6, (k, p, cum[k])
+    for a, b in zip(arcs(old), cum):
+        assert abs(a - b) < 1e-4, (a, b)
+    first = next(k for k, (a, b) in enumerate(zip(old, new)) if abs(a[2] - b[2]) > 1e-6)
+    assert all(old[k] == new[k] for k in range(first))
+    assert max(abs(a - b) for a, b in zip(chord_headings(out), [p[2] for p in new])) < 1e-5  # heading = segment direction
+    assert new[-1][1] > old[-1][1] and new[-1][2] > old[-1][2] and rec["raw_plan"][-1][1] == round(old[-1][1], 4)
+    # the clipped poses sit exactly on the cap (the cap is not half-applied)
+    assert abs(new[-1][2] + math.radians(1.5) * cum[-1]) < 1e-5, (new[-1][2], cum[-1])
+    # for these plans the hydra (model-heading) integration would leave the headings off the path by a visible amount
+    hyd, _ = gov.govern(wild, 0.5, 1.5)
+    assert max(abs(a - b) for a, b in zip(chord_headings(hyd), hyd[0, :, 2].tolist())) > 1e-3
+    # 3) mirror symmetry and (practically) idempotent
+    mirror = wild.clone()
+    mirror[..., 1:] *= -1
+    m_out, m_rec = gov.govern(mirror, 0.5, 1.5, derived=True)
+    exp = out.clone()
+    exp[..., 1:] *= -1
+    assert torch.allclose(m_out, exp, atol=1e-5) and m_rec["n_clipped"] == rec["n_clipped"]
+    again, rec2 = gov.govern(out, 0.5, 1.5, derived=True)
+    assert float((again - out).abs().max()) < 1e-4 and rec2["max_shift_m"] < 1e-3, rec2
+    # 4) default call = the old call: no derived key, hydra-shaped plans unchanged by the new argument
+    h40 = arc_plan(-4.0)
+    a_out, a_rec = gov.govern(h40, 0.1, 1.5)
+    b_out, b_rec = gov.govern(h40, 0.1, 1.5, derived=False)
+    assert torch.equal(a_out, b_out) and a_rec == b_rec and "heading_mode" not in a_rec
+    print("ok clapad gov unit: (1, 8, 3) derived-tangent plan clipped to the cap on the chords, lengths kept, mirror-symmetric")
+
+
+def test_gov_clapad_switches_and_tags():
+    import adapters.clapad as ca  # noqa: F401
+
+    for extra, want in [({"GOV": "1"}, "clapad_openscene_v3_gov"),
+                        ({"GOV": "1", "GOV_STOP_SHARE": "0.15"}, "clapad_openscene_v3_gov_ks15"),
+                        ({"GOV": "1", "GOV_KMAX_DEG_PER_M": "2.5"}, "clapad_openscene_v3_gov_k2p5")]:
+        with env(**{**V3, **OFF2, **extra}):
+            tag = route.output_tag("clapad", route.resolve_mode(route.route_cmd_mode(), "clapad"))
+            assert tag == want, (extra, tag)
+            a = round1.check("clapad")
+            assert a.name == "gov" and not a.diagnostic
+    with env(**{**V3, **OFF2}):  # GOV off: the plain tag, no arm
+        assert route.output_tag("clapad", route.resolve_mode(route.route_cmd_mode(), "clapad")) == "clapad_openscene_v3"
+        assert round1.check("clapad") is round1.NONE
+    with env(**{**V3, **OFF2, "GOV": "1", "STOP_AT_S": "400"}):
+        assert route.output_tag("clapad", "auto") == "clapad_openscene_v3_gov_s400"
+    for extra, rover in [({"GOV": "1"}, "ltf"), ({"GOV": "1"}, "sgdrive"), ({"GOV": "1"}, "veteranad"),
+                         ({"GOV": "1", "TOAD": "1"}, "clapad"), ({"GOV": "1", "EGO_CF": "pick"}, "clapad"),
+                         ({"GOV": "1", "ORACLE_EDGES": "1"}, "clapad"), ({"GOV": "1", "MIRROR_AVG": "1"}, "clapad"),
+                         ({"MIRROR_AVG": "1"}, "clapad"), ({"GOV": "1", "SETUP": "v2"}, "clapad"),
+                         ({"GOV_STOP_SHARE": "0.15"}, "clapad")]:
+        with env(**{**V3, **OFF2, "MIRROR_AVG": None, **extra}):
+            assert refuses(lambda: (round1.arm(), round1.check(rover))), (extra, rover)
+    print("ok clapad switches: GOV=1 tag clapad_openscene_v3_gov(_ks15); other arms / rovers still refused")
+
+
+def test_gov_clapad_laps():
+    # GOV=1 on a clapad-shaped planner far over the cap: tag, per-call record, the plan driven obeys the cap
+    curvy = ClapadCurvy(4.0)
+    res, log, _tr, _fr = lap("clapad", curvy, STEPS="10", **{**OFF2, "GOV": "1", "GOV_STOP_SHARE": "0.15",
+                                                              "GOV_STOP_MIN_CALLS": "1000"})
+    assert res["output_tag"] == "clapad_openscene_v3_gov_ks15" and res["round1_arm"] == "gov", res["output_tag"]
+    assert log["round1_params"] == {"gov": 1, "gov_kmax_deg_per_m": 1.5, "gov_stop_share": 0.15, "gov_stop_min_calls": 1000}
+    recs = [c["gov"] for c in log["calls"]]
+    assert recs and all(r["active"] and r["heading_mode"] == "derived_tangent" and r["n_poses"] == 8 for r in recs)
+    assert res["round1_summary"]["cap_active_share"] == 1.0
+    for c in log["calls"]:
+        cum = arcs(c["raw_plan"])
+        assert len(c["raw_plan"]) == 8
+        assert all(abs(p[2]) <= math.radians(1.5) * cum[k] + 1e-3 for k, p in enumerate(c["raw_plan"]))
+        assert c["gov"]["raw_plan"][-1][2] < c["raw_plan"][-1][2] < 0
+    # the model is fed exactly what it is without GOV
+    plain = ClapadCurvy(4.0)
+    res_p, log_p, tr_p, _ = lap("clapad", plain, STEPS="10", **OFF2)
+    assert res_p["output_tag"] == "clapad_openscene_v3" and "round1_arm" not in res_p
+    assert [e["command"] for e in curvy.egos][:1] == [e["command"] for e in plain.egos][:1]
+    # GOV off: no governor record, raw plans are the model's own (not clipped)
+    assert all("gov" not in c for c in log_p["calls"]) and "round1_arm" not in log_p
+    own = [round(v, 4) for v in clapad_plan(-4.0)[0, -1].tolist()]
+    assert log_p["calls"][0]["raw_plan"][-1] == own and log["calls"][0]["gov"]["raw_plan"][-1] == own
+    assert log["calls"][0]["raw_plan"][-1][2] > own[2]  # the governed lap drove a less-curved plan than the model's own
+    # under the cap: identical to the GOV-off lap, except the extra per-call record
+    res_g, log_g, tr_g, _ = lap("clapad", ClapadCurvy(0.5), STEPS="10", **{**OFF2, "GOV": "1"})
+    res_o, log_o, tr_o, _ = lap("clapad", ClapadCurvy(0.5), STEPS="10", **OFF2)
+    assert all(not c["gov"]["active"] for c in log_g["calls"]) and log_g["steps"] == log_o["steps"]
+    assert [c["raw_plan"] for c in log_g["calls"]] == [c["raw_plan"] for c in log_o["calls"]]
+    assert list(tr_g["cars"].values()) == list(tr_o["cars"].values()) and res_g["progress_m"] == res_o["progress_m"]
+    # GOV_STOP_SHARE stops a clapad lap the same way as hydra's
+    res, log, *_ = lap("clapad", ClapadCurvy(4.0), STEPS="finish", MAX_STEPS="80",
+                       **{**OFF2, "GOV": "1", "GOV_STOP_SHARE": "0.5", "GOV_STOP_MIN_CALLS": "3"})
+    assert log["stop_reason"] == "gov_cap_share" and len(log["calls"]) == 3 and "stop" in log["calls"][-1]["gov"]
+    # a hydra GOV lap is unchanged by the new argument: no heading_mode key in its records
+    res, log, *_ = lap("hydra_mdp", Curvy(4.0), STEPS="6", **{**OFF2, "GOV": "1"})
+    assert all("heading_mode" not in c["gov"] for c in log["calls"]) and res["output_tag"] == "hydra_mdp_openscene_v3_gov"
+    print("ok clapad laps: _gov_ks15 tag, derived-tangent records, driven plan obeys the cap, GOV off / under cap unchanged")
+
+
+def test_gov_split_by_command():
+    import gov_split
+
+    def call(cmd, active, material, shift=0.0):
+        return {"ego": {"command": cmd}, "gov": {"active": active, "material": material, "max_shift_m": shift}}
+
+    R, S, L = [0.0, 0.0, 1.0, 0.0], [0.0, 1.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0]
+    calls = [call(R, True, True, 2.0), call(R, True, False, 0.04), call(R, False, False), call(S, False, False),
+             call(S, True, True, 1.0), {"ego": {"command": S}}]  # the last one has no gov record: not counted
+    sp = gov_split.split_by_command(calls)
+    assert list(sp) == ["STRAIGHT", "RIGHT", "ALL"], list(sp)
+    assert sp["RIGHT"]["calls"] == 3 and sp["RIGHT"]["cap_active_calls"] == 2 and sp["RIGHT"]["cap_material_calls"] == 1
+    assert sp["RIGHT"]["cap_material_share"] == round(1 / 3, 4) and sp["RIGHT"]["max_shift_m"] == 2.0
+    assert sp["STRAIGHT"]["calls"] == 2 and sp["STRAIGHT"]["cap_material_share"] == 0.5
+    assert sp["ALL"]["calls"] == 5 and sp["ALL"]["cap_material_calls"] == 2 and sp["ALL"]["cap_material_share"] == 0.4
+    assert gov_split.split_by_command([{"ego": {"command": S}}]) == {} and gov_split.command_name(L) == "LEFT"
+    # and on a real lap log: the shares are the summary's
+    res, log, *_ = lap("clapad", ClapadCurvy(4.0), STEPS="10", **{**OFF2, "GOV": "1"})
+    sp = gov_split.split_by_command(log["calls"])
+    assert sp["ALL"]["calls"] == len(log["calls"]) and sp["ALL"]["cap_material_share"] == res["round1_summary"]["cap_material_share"]
+    assert sum(v["calls"] for k, v in sp.items() if k != "ALL") == sp["ALL"]["calls"]
+    print("ok gov_split: material / active shares by RIGHT / STRAIGHT command from the lap log")
+
+
 TESTS = [test_gov_unit, test_gov_uses_the_plan_only, test_switches_and_tags, test_default_policy_dict_unchanged,
          test_stop_switches_monitor, test_stop_switch_laps, test_gov_laps, test_route_cmd_straight_v3, test_frame_every,
-         test_sanity_resolves_route_cmd]
+         test_sanity_resolves_route_cmd, test_gov_clapad_unit, test_gov_clapad_switches_and_tags, test_gov_clapad_laps,
+         test_gov_split_by_command]
 
 if __name__ == "__main__":
     pick = set(sys.argv[1:])

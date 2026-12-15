@@ -17,6 +17,12 @@ hydra's own chords differ from its mean headings by up to about 0.5 deg per segm
 
 No route, goal, centreline, map or camera information enters here: it is a function of the model's plan alone. It does
 not invent steer, throttle or brake; infer.py / tracking.py still turn the (governed) plan into controls as before.
+Derived-tangent plans (clapad, derived=True): a planner that outputs only x, y gets its heading from plan.derive_heading,
+i.e. heading_k IS the direction of segment k (the chord). The mean-heading correction above would then move a clipped
+segment by only half of the clip and leave the plan's own headings out of step with its path. For those plans the cap is
+applied to the chord directly: a clipped segment takes the clipped heading as its direction, an unclipped one keeps its own
+chord, lengths are kept, and the output heading of each pose is again the direction of its segment. Same cap, same record,
+same "unclipped -> the same tensor" rule. hydra_mdp (a model heading) never takes this path.
 Caveat: KMAX = 1.5 deg/m is 1.9x the largest Hellas road curvature (0.81 deg/m); how it generalises to a tighter road
 is unknown.
 """
@@ -66,8 +72,10 @@ def raw_stats(poses: list[list[float]], dt: float) -> dict:
             "max_raw_kappa_window_deg_per_m": round(math.degrees(max(win_k)), 4) if win_k else None}
 
 
-def govern_poses(poses: list[list[float]], kmax_deg_per_m: float) -> tuple[list[list[float]], dict]:
-    """Clip one plan (list of [x, y, heading]); returns (new poses, record). Unclipped plan -> the input poses back."""
+def govern_poses(poses: list[list[float]], kmax_deg_per_m: float,
+                 derived: bool = False) -> tuple[list[list[float]], dict]:
+    """Clip one plan (list of [x, y, heading]); returns (new poses, record). Unclipped plan -> the input poses back.
+    derived=True: the headings are the plan's own segment directions (derived tangent); see the module docstring."""
     kmax = math.radians(kmax_deg_per_m)
     lens, chords, cum = segments(poses)
     heads = [0.0] + [p[2] for p in poses]
@@ -83,20 +91,26 @@ def govern_poses(poses: list[list[float]], kmax_deg_per_m: float) -> tuple[list[
     out = [list(p) for p in poses[:first]]
     x, y = (poses[first - 1][0], poses[first - 1][1]) if first else (0.0, 0.0)
     for k in range(first, len(poses)):
-        mid_old = 0.5 * (heads[k] + heads[k + 1])
-        mid_new = 0.5 * (new_heads[k] + new_heads[k + 1])
-        th = chords[k] + (mid_new - mid_old)
+        if derived:  # heading = segment direction: a clipped pose takes the clipped heading, the others keep their chord
+            th = new_heads[k + 1] if new_heads[k + 1] != heads[k + 1] else chords[k]
+        else:
+            mid_old = 0.5 * (heads[k] + heads[k + 1])
+            mid_new = 0.5 * (new_heads[k] + new_heads[k + 1])
+            th = chords[k] + (mid_new - mid_old)
         x, y = x + lens[k] * math.cos(th), y + lens[k] * math.sin(th)
         out.append([x, y, new_heads[k + 1]])
     shift = max(math.hypot(a[0] - b[0], a[1] - b[1]) for a, b in zip(out, poses))
     return out, {**rec, "max_shift_m": round(shift, 4), "material": shift >= MATERIAL_SHIFT_M}
 
 
-def govern(trajectory: torch.Tensor, dt: float, kmax_deg_per_m: float = KMAX_DEFAULT_DEG_PER_M) -> tuple[torch.Tensor, dict]:
-    """trajectory (1, N, 3) -> (governed trajectory, per-call record). Same tensor object when nothing is clipped."""
+def govern(trajectory: torch.Tensor, dt: float, kmax_deg_per_m: float = KMAX_DEFAULT_DEG_PER_M,
+           derived: bool = False) -> tuple[torch.Tensor, dict]:
+    """trajectory (1, N, 3) -> (governed trajectory, per-call record). Same tensor object when nothing is clipped.
+    derived=True (clapad): the headings are derived tangents; the record then carries heading_mode "derived_tangent"."""
     poses = trajectory[0].double().tolist()
-    new, rec = govern_poses(poses, kmax_deg_per_m)
-    rec = {"kmax_deg_per_m": kmax_deg_per_m, **raw_stats(poses, dt), **rec}
+    new, rec = govern_poses(poses, kmax_deg_per_m, derived)
+    rec = {"kmax_deg_per_m": kmax_deg_per_m, **raw_stats(poses, dt), **rec,
+           **({"heading_mode": "derived_tangent"} if derived else {})}
     if not rec["active"]:
         return trajectory, rec
     rec["raw_plan"] = [[round(v, 4) for v in p] for p in poses]
@@ -113,15 +127,15 @@ class Governor:
     """
 
     def __init__(self, call, kmax_deg_per_m: float = KMAX_DEFAULT_DEG_PER_M, stop_share: float = 0.0,
-                 min_calls: int = 100) -> None:
-        self.call, self.kmax = call, kmax_deg_per_m
+                 min_calls: int = 100, derived: bool = False) -> None:
+        self.call, self.kmax, self.derived = call, kmax_deg_per_m, derived
         self.stop_share, self.min_calls = stop_share, min_calls
         self.n = self.n_active = self.n_material = 0
         self.stop_reason: str | None = None
 
     def __call__(self, history, ego: dict):
         trajectory, dt, extra, prov = self.call(history, ego)
-        governed, rec = govern(trajectory, dt, self.kmax)
+        governed, rec = govern(trajectory, dt, self.kmax, self.derived)
         self.n += 1
         self.n_active += rec["active"]
         self.n_material += rec["material"]

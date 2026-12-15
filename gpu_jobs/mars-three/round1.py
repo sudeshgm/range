@@ -20,7 +20,7 @@ of SETUP=v1 / v2 / v3 (checked bit for bit). Each arm needs SETUP=v3 and MODE=ma
   GOV=1         R2.3 METHOD (Idea Creator's Round 2). Plan curvature governor (gov.py): every plan's heading change is
                 clipped to GOV_KMAX_DEG_PER_M (default 1.5) deg per metre of the plan's own arc length and x, y are
                 re-integrated from the plan's own segment lengths; the cap activity is logged per call. It uses the
-                plan alone (no route, goal or centreline). hydra_mdp. Output tag "_gov" ("_gov_k<K>" for another cap).
+                plan alone (no route, goal or centreline). hydra_mdp, clapad. Output tag "_gov" ("_gov_k<K>" for another cap).
 
   GOV_STOP_SHARE=0.15  (with GOV=1) end the lap ("gov_cap_share") once at least GOV_STOP_MIN_CALLS (default 100) calls are in
                 and the cap was MATERIAL (moved a plan pose >= 5 cm) on more than that share of them. Tag adds "_ks15".
@@ -48,7 +48,8 @@ from dataclasses import dataclass
 EGO_CF_ROVERS = ("sgdrive", "ltf", "hydra_mdp")
 TOAD_ROVERS = ("hydra_mdp", "gtrs_dense")
 ORACLE_ROVERS = ("hydra_mdp",)
-GOV_ROVERS = ("hydra_mdp",)
+GOV_ROVERS = ("hydra_mdp", "clapad")
+GOV_DERIVED_ROVERS = ("clapad",)  # plan heading = derived tangent (plan.derive_heading): gov.py clips the chords directly
 MIRROR_ROVERS = ("hydra_mdp",)
 GOV_KMAX_DEFAULT = 1.5  # deg per metre of plan arc length (gov.KMAX_DEFAULT_DEG_PER_M)
 ORACLE_EDGE_W_DEFAULT = 0.25  # m, drawn line width (the painted line is 0.16 m, colour #e6e0d6)
