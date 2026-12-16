@@ -561,7 +561,7 @@ _m.__file__ = 'heading_mem_v3_model.py'
 exec(compile(_SRC, 'heading_mem_v3_model.py', 'exec'), _m.__dict__)
 _sys.modules['heading_mem_v3_model'] = _m
 
-# closed_loop_d1.py sha256 db0b04f8cfc13ad63f23fb9141fa1b1d6639ab5fedaffc29e53ff25f3ea2e161
+# closed_loop_d1.py sha256 f5c35107e9edc1b4d536b2e5177f75aa1f68d1f795e863ce9534bda841680d0c
 _SRC = r'''#!/usr/bin/env python3
 """Offline closed-loop kinematic check for D1 heading-memory heads (Idea Creator, range_iter/r6_d1_v3_20261217.md section 3).
 Port of /workspace/idea_creator/scratch/r6_forensics/closed_loop_check.py, extended with the +-20 deg / +-4 m starts, the 120 s RIGHT
@@ -904,8 +904,29 @@ def gates(per_view: dict, offline: dict | None = None) -> dict:
             "memory_alive_median": alive_median, "mirror_error": mir, "vmask_frames": len(masks)}
 
 
+class _single_thread:
+    """Batch-1 head forwards on CPU are ~30x slower with many torch threads (thread sync overhead, worse when the box is
+    loaded): 24.9 s vs 0.74 s per 30 s rollout measured at 4 vs 1 threads. Results are unchanged. The previous thread
+    count is restored afterwards so the training kernel that imports this module is unaffected."""
+
+    def __enter__(self):
+        self.prev = torch.get_num_threads()
+        torch.set_num_threads(1)
+        return self
+
+    def __exit__(self, *exc):
+        torch.set_num_threads(self.prev)
+        return False
+
+
 def run_check(model, trunk, version, mask_stitches: list | None = None, range_dir: Path | None = None, offline=None,
               log=print) -> dict:
+    with _single_thread():
+        return _run_check(model, trunk, version, mask_stitches, range_dir, offline, log)
+
+
+def _run_check(model, trunk, version, mask_stitches: list | None = None, range_dir: Path | None = None, offline=None,
+               log=print) -> dict:
     per_view = {"blank": view_gates(model, blank_view(trunk), version)}
     log("closed loop: V-blank done", json.dumps(per_view["blank"]["turns_30s"]))
     if mask_stitches:

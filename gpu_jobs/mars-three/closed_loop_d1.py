@@ -340,8 +340,29 @@ def gates(per_view: dict, offline: dict | None = None) -> dict:
             "memory_alive_median": alive_median, "mirror_error": mir, "vmask_frames": len(masks)}
 
 
+class _single_thread:
+    """Batch-1 head forwards on CPU are ~30x slower with many torch threads (thread sync overhead, worse when the box is
+    loaded): 24.9 s vs 0.74 s per 30 s rollout measured at 4 vs 1 threads. Results are unchanged. The previous thread
+    count is restored afterwards so the training kernel that imports this module is unaffected."""
+
+    def __enter__(self):
+        self.prev = torch.get_num_threads()
+        torch.set_num_threads(1)
+        return self
+
+    def __exit__(self, *exc):
+        torch.set_num_threads(self.prev)
+        return False
+
+
 def run_check(model, trunk, version, mask_stitches: list | None = None, range_dir: Path | None = None, offline=None,
               log=print) -> dict:
+    with _single_thread():
+        return _run_check(model, trunk, version, mask_stitches, range_dir, offline, log)
+
+
+def _run_check(model, trunk, version, mask_stitches: list | None = None, range_dir: Path | None = None, offline=None,
+               log=print) -> dict:
     per_view = {"blank": view_gates(model, blank_view(trunk), version)}
     log("closed loop: V-blank done", json.dumps(per_view["blank"]["turns_30s"]))
     if mask_stitches:
