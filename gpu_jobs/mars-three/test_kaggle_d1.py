@@ -86,7 +86,7 @@ def test_jobs():
 def synthetic_cache(n: int = 240) -> dict:
     g = torch.Generator().manual_seed(0)
     rng = np.random.default_rng(0)
-    c = T.D1Cache()
+    c = T.D1Cache(n * 22)
     for i in range(n):
         z = float(torch.rand(1, generator=g) * 2 - 1)
         ci = int(torch.randint(0, 3, (1,), generator=g))
@@ -135,6 +135,87 @@ def test_training_and_checks():
     print("  arms B / D1 / ND train on a synthetic cache; checks + verdict computed; heads strict-loadable; D1 odd")
 
 
+MEM_PROBE = r"""
+import gc, os, sys, json
+sys.path.insert(0, sys.argv[1]); sys.path.insert(0, sys.argv[2])
+import numpy as np, torch
+import train_d1 as T
+def rss():
+    st = {l.split(':')[0]: int(l.split()[1]) * 1024 for l in open('/proc/self/status') if l.startswith(('VmRSS', 'VmHWM'))}
+    return st['VmRSS'], st['VmHWM']
+n, bs = int(sys.argv[3]), 24
+torch.set_num_threads(1)
+cap = int(n * 1.6)                     # reservation larger than what is filled, as in the kernel
+gc.collect()
+base, _ = rss()
+c = T.D1Cache(cap)
+after_reserve, _ = rss()
+s = {"u": np.zeros(8, np.float32), "plan": np.zeros((8, 3), np.float32), "fid": 0}
+mem = ([0.0] * 5, 0.0, 1.0)
+k = 0
+while k < n:
+    m = min(bs, n - k)
+    a = torch.randn(m, 324, 384).half()    # a fresh batch per step, like Featurizer.tokens(...).cpu()
+    b = torch.randn(m, 324, 384).half()
+    for i in range(m):
+        c.add(a[i], b[i], s, 0, 0.0, 0.0, 0, 0, mem)
+    del a, b
+    k += m
+d = c.tensors()
+gc.collect()
+end, peak = rss()
+final = d["a"].numel() * 2 + d["b"].numel() * 2
+print(json.dumps({"base": base, "after_reserve": after_reserve, "end": end, "peak": peak, "final_token_bytes": final,
+                  "reserved_bytes": 2 * cap * 324 * 384 * 2, "is_view": d["a"].data_ptr() == c.A.data_ptr()}))
+"""
+
+
+def test_cache_peak_memory_scaling():
+    """The feature cache's peak resident memory, filling it batch by batch and calling tensors(), is under 1.3x the final token tensors
+    (v1's list + stack doubled it and was OOM-killed on Kaggle). Fresh process, so the peak is this test's alone."""
+    import subprocess
+
+    n = 1600  # ~0.8 GB of tokens
+    out = subprocess.run([sys.executable, "-c", MEM_PROBE, str(JOB), str(JOB / "kaggle_d1"), str(n)], capture_output=True, text=True,
+                         env=dict(os.environ, D1_OUT=tempfile.mkdtemp(), D1_TMP=tempfile.mkdtemp()), timeout=900)
+    assert out.returncode == 0, out.stderr[-3000:]
+    r = json.loads(out.stdout.strip().splitlines()[-1])
+    grow = r["peak"] - r["base"]
+    assert r["is_view"], r
+    assert r["after_reserve"] - r["base"] < 0.05 * r["reserved_bytes"], r  # the reservation is not resident
+    assert grow < 1.3 * r["final_token_bytes"], (grow / r["final_token_bytes"], r)
+    print(f"  cache peak growth {grow / 1e9:.2f} GB = {grow / r['final_token_bytes']:.2f}x the final tokens "
+          f"({r['final_token_bytes'] / 1e9:.2f} GB); reservation {r['reserved_bytes'] / 1e9:.2f} GB, resident after reserve "
+          f"{(r['after_reserve'] - r['base']) / 1e6:.0f} MB; tensors() returns views")
+
+
+def test_capacity_bound_and_paths():
+    rng = np.random.default_rng(0)
+    assert T.rows_per_frame(False, False, 2) == 8 and T.rows_per_frame(True, False, 2) == 2 and T.rows_per_frame(True, True, 2) == 22
+    ss = {}
+    for li in range(8):
+        name = f"log{li}"
+        ss[name] = [{"log": name, "u": np.array([0, 1, 0, 0, 4, 0, 0, 0], np.float32),
+                     "plan": np.stack([np.arange(1, 9) * 2.0, np.zeros(8) + (0 if k % 2 else 2.0), np.zeros(8)], -1).astype(np.float32)}
+                    for k in range(40)]
+    cap = T.cache_capacity(ss, 50, 30, 2)
+    c = T.D1Cache(cap)
+    jobs_rows = 0
+    n_tr = n_he = 0
+    for lg, s_list in ss.items():
+        held = T.B1.is_held_out(lg)
+        for s in s_list:
+            if (held and n_he >= 30) or (not held and n_tr >= 50):
+                continue
+            n_he += held
+            n_tr += not held
+            jobs_rows += sum(2 if j[4] != 2 else 1 for j in T.build_jobs([s], rng, 2))
+    assert jobs_rows <= cap, (jobs_rows, cap)
+    assert T.TMP == T.B1.TMP and T.WORK == T.B1.WORK  # B1's download helpers write where D1 says
+    assert str(T.TMP) == os.environ["D1_TMP"]
+    print(f"  capacity bound {cap} >= rows actually produced {jobs_rows}; B1 helpers use the D1 temp / work dirs")
+
+
 def test_kernel_build_is_current():
     spec = importlib.util.spec_from_file_location("build_kernel_d1", JOB / "kaggle_d1" / "build_kernel.py")
     B = importlib.util.module_from_spec(spec)
@@ -177,6 +258,9 @@ def test_built_kernel_runs_main_with_fake_shard():
     out = Path(tempfile.mkdtemp())
     env = dict(os.environ, D1_OUT=str(out), D1_TMP=str(out / "tmp"), B1_OUT=str(out), B1_TMP=str(out / "tmp"), D1_SHARDS="0",
                D1_EPOCHS="1", D1_MAX_TRAIN="16", D1_MAX_HELD="8", D1_TRUNK=str(TRUNK), FAKE_ROOT=str(root))
+    # as on Kaggle: no B1_* variables, so the embedded train_b1 falls back to its own /tmp/b1_tmp; D1 must still use D1_TMP
+    env.pop("B1_OUT")
+    env.pop("B1_TMP")
     runner = out / "run.py"
     runner.write_text(
         "import sys, pickle, runpy\n"
@@ -201,7 +285,10 @@ def test_built_kernel_runs_main_with_fake_shard():
     assert (out / "rc").read_text().strip() == "0"
     for arm in ("D1", "ND", "B"):
         assert (out / f"head_{arm}.pt").is_file()
-    assert "VERDICT" in (out / "log.txt").read_text()
+    logtxt = (out / "log.txt").read_text()
+    assert "VERDICT" in logtxt and "RAM after shard 0" in logtxt and "RAM after tensors()" in logtxt and "done rc 0" in logtxt
+    assert res["env"]["tmp"] == str(out / "tmp")
+    assert res["cache"]["rows"] <= res["cache_capacity_rows"]
     print("  built kernel main() end to end on fake shards with the real trunk: rows", res["cache"]["rows"], "status", res["status"],
           "verdict D1", res["arms"]["D1"]["verdict"]["verdict"], "wall min", round(res["wall_minutes"], 2))
 
@@ -213,7 +300,8 @@ def pickle_logs(logs) -> bytes:
 
 
 def main():
-    tests = [test_log_memory, test_jobs, test_training_and_checks, test_kernel_build_is_current, test_built_kernel_runs_main_with_fake_shard]
+    tests = [test_log_memory, test_jobs, test_cache_peak_memory_scaling, test_capacity_bound_and_paths, test_training_and_checks,
+             test_kernel_build_is_current, test_built_kernel_runs_main_with_fake_shard]
     for t in tests:
         t()
         print("OK", t.__name__)

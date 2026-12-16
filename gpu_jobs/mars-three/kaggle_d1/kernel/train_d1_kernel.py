@@ -873,10 +873,16 @@ Do not run it on this box: Kaggle through GPU Bot (single file kaggle_d1/kernel/
                  B    = control: B1 arm B equivalent (B1 head, no memory, B1's S1 perturbations +-3 deg / +-1 m, per-sample labels)
   step 3  held-out checks -> results.json, printed GO / NO-GO / KILL verdict against the spec thresholds.
 Outputs in /kaggle/working: head_D1.pt head_ND.pt (format heading_mem_d1-v1), head_B.pt (mirror_tied-v1), results.json, log.txt, rc.
-Knobs: D1_MAX_TRAIN (3000; RAM: about 0.5 MB per cached row, ~32k rows = ~16 GB of the Kaggle 29 GB), D1_MAX_HELD (1000), D1_EPOCHS (30), D1_N_PERT (2), D1_SHARDS, D1_HARD_CAP_MIN (115 wall minutes).
+Knobs: D1_MAX_TRAIN (2500), D1_MAX_HELD (1000), D1_EPOCHS (30), D1_N_PERT (2), D1_SHARDS, D1_HARD_CAP_MIN (115 wall minutes),
+D1_RSS_LIMIT_GB (24: clean abort with rc 4 and a partial log above this resident size; Kaggle T4 hosts have ~29 GB).
+RAM: one cached row = tokens of S and of F S, 2 x 324 x 384 fp16 = 497,664 B. v1 (MAX_TRAIN 3000, 31,700 rows = 15.8 GB of tokens) was
+OOM-killed on Kaggle: the per-batch token tensors were freed into the malloc heap and then copied into new tensors, so RSS doubled. Now
+the token store is ONE preallocated (capacity, 324, 384) fp16 tensor pair, sized from the metadata before any shard is read and filled
+in place batch by batch; untouched capacity is never committed. With MAX_TRAIN 2500 the cache is about 27,700 rows = 13.8 GB of tokens.
 """
 
 
+import gc
 import json
 import math
 import os
@@ -888,8 +894,10 @@ from pathlib import Path
 import numpy as np
 import torch
 
-os.environ.setdefault("B1_OUT", os.environ.get("D1_OUT", "/kaggle/working"))
-os.environ.setdefault("B1_TMP", os.environ.get("D1_TMP", "/kaggle/temp" if Path("/kaggle/temp").exists() else "/tmp/d1_tmp"))
+D1_OUT = os.environ.get("D1_OUT", "/kaggle/working")
+D1_TMP = os.environ.get("D1_TMP", "/kaggle/temp" if Path("/kaggle/temp").exists() else "/tmp/d1_tmp")
+os.environ.setdefault("B1_OUT", D1_OUT)
+os.environ.setdefault("B1_TMP", D1_TMP)
 
 import sys  # noqa: E402
 
@@ -900,7 +908,10 @@ import mirror_tied_model as MT  # noqa: E402
 import heading_mem_model as HM  # noqa: E402
 import train_b1 as B1  # noqa: E402
 
-WORK, TMP = B1.WORK, B1.TMP
+# In the single-file kernel train_b1 is executed BEFORE this module, so its WORK / TMP were fixed from the B1_* defaults
+# (/tmp/b1_tmp). Point both modules at the D1 paths explicitly: B1's download helpers read the module globals.
+WORK, TMP = Path(D1_OUT), Path(D1_TMP)
+B1.WORK, B1.TMP = WORK, TMP
 DT = B1.DT
 D1_PERTURB = [(math.radians(d), 0.0) for d in (-10, -5, 5, 10)] + [(0.0, m) for m in (-4.0, -2.0, -1.0, 1.0, 2.0, 4.0)]
 HINGE_MARGIN, W_PAIR, W_HINGE = 1.5, 1.0, 1.0
@@ -908,7 +919,51 @@ DROPOUT_P = 0.5
 LONG_CMD_P, LONG_CMD_EXTRA_S = 0.5, 120.0
 B_HELDOUT_ADE_REFERENCE = 1.0749127864837646  # B1 arm B, kaggle run hiddenslave/b1-mirror-tied-gonogo v1 (results.json)
 HARD_CAP_MIN = float(os.environ.get("D1_HARD_CAP_MIN", 115))  # < 2.0 T4-h
-log = B1.log
+RSS_LIMIT_GB = float(os.environ.get("D1_RSS_LIMIT_GB", 24))
+TOKEN_ROW_BYTES = 2 * 324 * 384 * 2  # a and b, fp16
+_b1_log = B1.log
+
+
+def log(*a):
+    """B1's log line + an append to WORK/log.txt right away, so a hard kill still leaves the log. B1's own helpers log through it too."""
+    _b1_log(*a)
+    try:
+        with open(WORK / "log.txt", "a") as fh:
+            fh.write(B1.LOG_LINES[-1] + chr(10))
+    except OSError:
+        pass
+
+
+B1.log = log
+
+
+def mem_gb() -> dict:
+    """Resident and peak-resident size of this process and the host's available memory, in GB (from /proc; no psutil needed)."""
+    out = {}
+    try:
+        for line in open("/proc/self/status"):
+            if line.startswith(("VmRSS:", "VmHWM:")):
+                out["rss_gb" if line.startswith("VmRSS") else "peak_rss_gb"] = int(line.split()[1]) / 1e6
+        for line in open("/proc/meminfo"):
+            if line.startswith(("MemAvailable:", "MemTotal:")):
+                out["host_avail_gb" if line.startswith("MemAvailable") else "host_total_gb"] = int(line.split()[1]) / 1e6
+    except OSError:
+        pass
+    return {k: round(v, 2) for k, v in out.items()}
+
+
+class MemoryGuard(Exception):
+    pass
+
+
+def check_mem(where: str):
+    m = mem_gb()
+    if m.get("rss_gb", 0) > RSS_LIMIT_GB:
+        raise MemoryGuard(f"{where}: RSS {m['rss_gb']} GB > limit {RSS_LIMIT_GB} GB ({m})")
+
+
+def log_mem(where: str):
+    log(f"RAM {where}: {mem_gb()}")
 
 
 class BudgetExceeded(Exception):
@@ -942,36 +997,69 @@ def log_memory(frames: list[dict]) -> dict[str, tuple[list[float], float, float]
 
 # ------------------------------------------------------------------------------------------------------------------------ cache
 class D1Cache:
-    def __init__(self):
-        self.rows: list[dict] = []
+    """Feature cache. Tokens live in ONE preallocated fp16 pair (capacity, 324, 384) filled in place (no lists of per-row tensors, no
+    stack copy at the end); per-row metadata are small python lists. tensors() returns views of the filled prefix: no copy."""
+
+    def __init__(self, capacity: int, tok_shape: tuple = (324, 384), dtype=torch.float16):
+        self.capacity = int(capacity)
+        # torch.empty does not touch the pages: only the rows actually written become resident
+        self.A = torch.empty((self.capacity, *tok_shape), dtype=dtype)
+        self.B = torch.empty((self.capacity, *tok_shape), dtype=dtype)
+        self.n = 0
+        self.meta: dict[str, list] = {k: [] for k in ("u", "y", "frame", "split", "dyaw", "dlat", "masked", "cond", "raw", "t", "speed")}
         self.stitches: list[np.ndarray] = []
 
     def add(self, a, b, s, split, dyaw, dlat, masked, cond, mem):
+        if self.n >= self.capacity:
+            raise RuntimeError(f"feature cache capacity {self.capacity} exceeded")
+        self.A[self.n].copy_(a)
+        self.B[self.n].copy_(b)
+        self.n += 1
         raw, t, spd = mem
-        self.rows.append({"a": a, "b": b, "u": s["u"], "y": s["plan"], "frame": s["fid"], "split": split, "dyaw": dyaw, "dlat": dlat,
-                          "masked": masked, "cond": cond, "raw": raw, "t": t, "speed": spd})
+        for k, v in (("u", s["u"]), ("y", s["plan"]), ("frame", s["fid"]), ("split", split), ("dyaw", dyaw), ("dlat", dlat),
+                     ("masked", masked), ("cond", cond), ("raw", raw), ("t", t), ("speed", spd)):
+            self.meta[k].append(v)
+
+    def __len__(self) -> int:
+        return self.n
 
     def tensors(self) -> dict:
-        R = self.rows
-        # fill preallocated fp16 tensors row by row and drop each row's token views as we go: peak RAM = the cache + one batch
-        # (torch.stack over the lists would hold two full copies; at ~0.5 MB per row that is the difference between ~16 and ~32 GB)
-        n = len(R)
-        a_all = torch.empty((n, *R[0]["a"].shape), dtype=R[0]["a"].dtype)
-        b_all = torch.empty((n, *R[0]["b"].shape), dtype=R[0]["b"].dtype)
-        for i, r in enumerate(R):
-            a_all[i], b_all[i] = r["a"], r["b"]
-            r["a"] = r["b"] = None
-        d = {"a": a_all, "b": b_all,
-             "u": torch.from_numpy(np.stack([r["u"] for r in R])).float(), "y": torch.from_numpy(np.stack([r["y"] for r in R])).float(),
-             "raw": torch.tensor([r["raw"] for r in R], dtype=torch.float32), "t": torch.tensor([r["t"] for r in R]).float(),
-             "speed": torch.tensor([r["speed"] for r in R]).float()}
+        M, n = self.meta, self.n
+        d = {"a": self.A[:n], "b": self.B[:n],
+             "u": torch.from_numpy(np.stack(M["u"])).float(), "y": torch.from_numpy(np.stack(M["y"])).float(),
+             "raw": torch.tensor(M["raw"], dtype=torch.float32), "t": torch.tensor(M["t"]).float(),
+             "speed": torch.tensor(M["speed"]).float()}
         for k in ("frame", "split", "masked", "cond"):
-            d[k] = torch.tensor([int(r[k]) for r in R])
+            d[k] = torch.tensor([int(v) for v in M[k]])
         for k in ("dyaw", "dlat"):
-            d[k] = torch.tensor([float(r[k]) for r in R])
+            d[k] = torch.tensor([float(v) for v in M[k]])
         # memory after the perturbation of the view (view AND memory perturbed consistently)
         d["raw_p"] = HM.perturb_raw(d["raw"], d["dyaw"], d["dlat"])
         return d
+
+
+def rows_per_frame(held: bool, near_straight: bool, n_pert: int) -> int:
+    """Cached rows one frame produces (build_jobs + the degraded twins of cache_jobs)."""
+    if held:
+        return 2 * (1 + (len(D1_PERTURB) if near_straight else 0))
+    return 2 * (1 + n_pert) + 2
+
+
+def cache_capacity(samples_by_log: dict, max_train: int, max_held: int, n_pert: int) -> int:
+    """Upper bound on cached rows, from the metadata alone (before any image is read)."""
+    held_ns = sum(1 for lg, ss in samples_by_log.items() if B1.is_held_out(lg) for s in ss if B1.near_straight(s))
+    n_held_logs = sum(len(ss) for lg, ss in samples_by_log.items() if B1.is_held_out(lg))
+    n_train_all = sum(len(ss) for lg, ss in samples_by_log.items() if not B1.is_held_out(lg))
+    held_rows = 2 * min(max_held, n_held_logs) + 2 * len(D1_PERTURB) * min(max_held, held_ns)
+    return min(max_train, n_train_all) * rows_per_frame(False, False, n_pert) + held_rows
+
+
+def gather_to(t: torch.Tensor, ids: torch.Tensor, device: str, chunk: int = 1024) -> torch.Tensor:
+    """t[ids] on device without a full-size CPU copy (fancy indexing would materialise all rows on the host first)."""
+    out = torch.empty((len(ids), *t.shape[1:]), dtype=t.dtype, device=device)
+    for k in range(0, len(ids), chunk):
+        out[k:k + chunk] = t[ids[k:k + chunk]].to(device)
+    return out
 
 
 def build_jobs(samples, rng, n_pert):
@@ -1011,6 +1099,9 @@ def cache_jobs(feat, idx, jobs, cache: D1Cache, rng_mask: np.random.Generator, b
                 cache.add(aa, bb, s, split, dy, dl, masked, cond, s["mem"])
             if split == 1 and cond == 0 and len(cache.stitches) < 100:
                 cache.stitches.append(st[n])
+        del a, b, am, bm, st
+        if (k // bs) % 50 == 0:
+            check_mem(f"feature cache row {len(cache)}")
 
 
 # -------------------------------------------------------------------------------------------------------------------- training
@@ -1041,7 +1132,8 @@ def train_d1_arm(arm, d, dropout: bool, epochs: int, device: str, seed: int = 0)
     else:
         ids = clean_ids
     orig_of = {int(d["frame"][i]): int(i) for i in ids.tolist() if int(d["cond"][i]) == 0}
-    a, b, u = d["a"][ids].to(device), d["b"][ids].to(device), d["u"][ids].to(device)
+    a, b, u = gather_to(d["a"], ids, device), gather_to(d["b"], ids, device), d["u"][ids].to(device)
+    check_mem(f"arm {arm} tensors on {device}")
     raw, t, spd = d["raw_p"][ids].to(device), d["t"][ids].to(device), d["speed"][ids].to(device)
     # long-command augmentation: the Hellas route sends RIGHT for minutes, OpenScene mini logs last ~40 s. For half of the rows whose
     # open-loop prior is already saturated (t >= PRIOR_CAP / PRIOR_RATE = 4.5 s) the time since onset is pushed out by U(0, 120) s.
@@ -1106,11 +1198,42 @@ def train_d1_arm(arm, d, dropout: bool, epochs: int, device: str, seed: int = 0)
                         "long_command_augmented_rows": int(sat.sum())}
 
 
-def train_b_arm(d, epochs, device):
-    """B1 arm B equivalent on the same frames: B1 head, symmetric, S1 recovery labels (B1 perturbations), no memory."""
-    sel = (d["masked"] == 0) & ((d["cond"] == 0) | (d["cond"] == 2))
-    sub = {k: d[k][sel] for k in ("a", "b", "u", "y", "frame", "split", "dyaw", "dlat")}
-    return B1.train_arm("B", sub, True, True, epochs, device)
+def train_b_arm(d, epochs, device, seed: int = 0):
+    """B1 arm B equivalent on the same frames: B1 head, symmetric, S1 recovery labels (B1 perturbations), no memory. Same recipe as
+    kaggle_b1/train_b1.py train_arm (AdamW 3e-4 wd 1e-2, cosine, batch 128, L1 x, y + 0.5 L1 heading, last epoch kept), but the token
+    rows go to the device in chunks (gather_to) instead of a full host-side fancy-index copy."""
+    torch.manual_seed(seed)
+    head = MT.Head().to(device)
+    model = MT.MirrorTied(None, head, symmetric=True)
+    ids = torch.nonzero((d["split"] == 0) & (d["masked"] == 0) & ((d["cond"] == 0) | (d["cond"] == 2))).flatten()
+    a, b, u = gather_to(d["a"], ids, device), gather_to(d["b"], ids, device), d["u"][ids].to(device)
+    check_mem(f"arm B tensors on {device}")
+    y = B1.perturbed_label(d["y"][ids], d["dyaw"][ids], d["dlat"][ids]).to(device)
+    opt = torch.optim.AdamW(head.parameters(), lr=3e-4, weight_decay=1e-2)
+    bs = 128
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, epochs * max(1, math.ceil(len(ids) / bs)))
+    held = torch.nonzero((d["split"] == 1) & (d["masked"] == 0) & (d["cond"] == 0)).flatten()
+    hist = []
+    for ep in range(epochs):
+        check_budget(f"arm B epoch {ep}")
+        head.train()
+        perm = torch.randperm(len(ids), device=device)
+        tot = 0.0
+        for k in range(0, len(ids), bs):
+            j = perm[k:k + bs]
+            loss = B1.loss_fn(model.combine(a[j], b[j], u[j]), y[j])
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+            sched.step()
+            tot += float(loss.detach()) * len(j)
+        head.eval()
+        ev = float(B1.loss_fn(predict(model, d, held, device), d["y"][held])) if len(held) else float("nan")
+        hist.append({"epoch": ep + 1, "train_loss": tot / len(ids), "held_l1": ev})
+        if ep % 5 == 4 or ep == epochs - 1:
+            log(f"arm B epoch {ep + 1}/{epochs}: train {tot / len(ids):.4f} held {ev:.4f} ({len(ids)} train rows)")
+    del a, b
+    return head, hist
 
 
 # -------------------------------------------------------------------------------------------------------------------- checks
@@ -1249,15 +1372,18 @@ def main() -> int:
     device = "cuda" if torch.cuda.is_available() else "cpu"
     WORK.mkdir(parents=True, exist_ok=True)
     TMP.mkdir(parents=True, exist_ok=True)
-    max_train, max_held = int(os.environ.get("D1_MAX_TRAIN", 3000)), int(os.environ.get("D1_MAX_HELD", 1000))
+    max_train, max_held = int(os.environ.get("D1_MAX_TRAIN", 2500)), int(os.environ.get("D1_MAX_HELD", 1000))
     epochs, n_pert = int(os.environ.get("D1_EPOCHS", 30)), int(os.environ.get("D1_N_PERT", 2))
     shards = [int(s) for s in os.environ.get("D1_SHARDS", ",".join(str(i) for i in range(32))).split(",")]
     results: dict = {"device": device, "torch": torch.__version__, "kernel": "d1-heading-mem-gonogo",
                      "data": "OpenScene v1.1 mini (public, cc-by-nc-sa-4.0); no Range / Mars / Hellas / forest data",
-                     "env": {"max_train": max_train, "max_held": max_held, "epochs": epochs, "n_pert": n_pert, "hard_cap_min": HARD_CAP_MIN},
+                     "env": {"max_train": max_train, "max_held": max_held, "epochs": epochs, "n_pert": n_pert, "hard_cap_min": HARD_CAP_MIN,
+                             "rss_limit_gb": RSS_LIMIT_GB, "tmp": str(TMP), "work": str(WORK)},
                      "memory": {"prior_rate_deg_s": math.degrees(HM.PRIOR_RATE), "prior_cap_deg": math.degrees(HM.PRIOR_CAP),
                                 "prior_follow": HM.PRIOR_FOLLOW}}
     rc = 0
+    (WORK / "log.txt").write_text("")
+    log_mem("start")
     try:
         trunk_file = B1.download_trunk(TMP / "weights" / "vit_small_patch14_dinov2.lvd142m.safetensors")
         logs = B1.fetch_metadata()
@@ -1265,9 +1391,16 @@ def main() -> int:
         for k, v in logs.items():
             samples_by_log[k] = B1.build_samples(v, k)
             mem_all.update(log_memory(v))
+        held_logs = sorted(k for k in logs if B1.is_held_out(k))
+        del logs  # the full metadata pickles are no longer needed
+        gc.collect()
         feat = B1.Featurizer(trunk_file, device)
         rng, rng_mask = np.random.default_rng(0), np.random.default_rng(1)
-        cache, fid = D1Cache(), 0
+        cap = cache_capacity(samples_by_log, max_train, max_held, n_pert)
+        cache, fid = D1Cache(cap), 0
+        results["cache_capacity_rows"] = cap
+        log(f"feature cache: capacity {cap} rows = {cap * TOKEN_ROW_BYTES / 1e9:.1f} GB reserved (only written rows become resident)")
+        log_mem("after metadata, trunk and cache reservation")
         n_train = n_held = 0
         done: set[str] = set()
         t_feat = time.time()
@@ -1300,18 +1433,28 @@ def main() -> int:
                 log("step0", results["step0"])
             cache_jobs(feat, idx, build_jobs(todo, rng, n_pert), cache, rng_mask)
             shutil.rmtree(TMP / f"blobs_{i}", ignore_errors=True)
-            log(f"after shard {i}: train frames {n_train}, held-out frames {n_held}, cached rows {len(cache.rows)}")
+            del idx, todo
+            gc.collect()
+            log(f"after shard {i}: train frames {n_train}, held-out frames {n_held}, cached rows {len(cache)} "
+                f"({len(cache) * TOKEN_ROW_BYTES / 1e9:.1f} GB tokens)")
+            log_mem(f"after shard {i}")
+            check_mem(f"after shard {i}")
+        log_mem("before tensors()")
         d = cache.tensors()
+        gc.collect()
+        log_mem("after tensors()")
+        check_mem("after tensors()")
         results["feature_minutes"] = (time.time() - t_feat) / 60
         tsel = d["t"][(d["cond"] == 0) & (d["masked"] == 0)]
-        results["cache"] = {"rows": len(cache.rows), "train_frames": n_train, "held_frames": n_held,
+        results["cache"] = {"rows": len(cache), "train_frames": n_train, "held_frames": n_held,
                             "gib_fp16": (d["a"].numel() + d["b"].numel()) * 2 / 2**30,
                             "frames_t_since_onset_ge_10s_frac": float((tsel >= 10).float().mean()) if len(tsel) else None,
-                            "held_logs": sorted(k for k in logs if B1.is_held_out(k))}
+                            "held_logs": held_logs}
         meta = {"data": "OpenScene v1.1 mini (OpenDriveLab/OpenScene, cc-by-nc-sa-4.0), public, no Range or Mars data", "train_frames": n_train,
                 "epochs": epochs, "research_only": True, "licence": "cc-by-nc-sa-4.0 (research only; keep private)"}
         results["arms"] = {}
         hb, histb = train_b_arm(d, epochs, device)
+        log_mem("after arm B")
         save(WORK / "head_B.pt", hb, "mirror_tied-v1", "B", {**meta, "recipe": "B1 arm B equivalent"})
         mb = MT.MirrorTied(None, hb, symmetric=True).eval()
         cb = checks(mb, d, device)
@@ -1321,6 +1464,7 @@ def main() -> int:
             t = time.time()
             head, hist, info = train_d1_arm(arm, d, drop, epochs, device)
             save(WORK / f"head_{arm}.pt", head, "heading_mem_d1-v1", arm, {**meta, "road_cue_dropout": drop, **info})
+            log_mem(f"after arm {arm}")
             m = HM.HeadingMemTied(None, head, symmetric=True).eval()
             c = checks(m, d, device)
             results["arms"][arm] = {"road_cue_dropout": drop, "history": hist, "train": info, "checks": c,
@@ -1329,6 +1473,10 @@ def main() -> int:
             log(f"arm {arm} VERDICT: {results['arms'][arm]['verdict']['verdict']} {json.dumps(results['arms'][arm]['verdict']['criteria'])}")
             (WORK / "results.json").write_text(json.dumps(results, indent=1))
         results["status"] = "complete"
+    except MemoryGuard as e:
+        rc = 4
+        results["status"] = f"ABORTED: memory guard {e}"
+        log(results["status"])
     except BudgetExceeded as e:
         rc = 3
         results["status"] = f"INCOMPLETE: time budget {HARD_CAP_MIN} min hit at {e}"
@@ -1339,10 +1487,10 @@ def main() -> int:
         results["traceback"] = traceback.format_exc()
         log(results["status"])
     results["wall_minutes"] = (time.time() - B1.T0) / 60
+    results["ram_end"] = mem_gb()
     (WORK / "results.json").write_text(json.dumps(results, indent=1))
-    (WORK / "log.txt").write_text("\n".join(B1.LOG_LINES))
     write_rc(rc)
-    log("done rc", rc)
+    log("done rc", rc, mem_gb())
     return rc
 
 
