@@ -62,6 +62,78 @@ def test_preprocess_is_sparsedrives():
     print("  preprocess == sparsedrive's: 6 cameras x 4 frames, pose-only T_global, timestamps, projection, 3-way command")
 
 
+def test_torchmetrics_standin_scoped():
+    """The vendored mmcv imports torchmetrics (mmcv/metrics, eval only); a real torchmetrics imports transformers, which
+    breaks on cache/dddeps' huggingface_hub 0.24.7 (Kaggle run aa3f680: ImportError ResolvedRevision). The stand-in is
+    vad._Stub for the import only; it never replaces a real torchmetrics and is gone afterwards."""
+    import types
+    names = DN.TORCHMETRICS_STANDIN
+    saved = {n: sys.modules.pop(n, None) for n in names}
+    try:
+        with DN._torchmetrics_standin() as src:
+            assert src.startswith("stand-in")
+            tm = sys.modules["torchmetrics"]
+            assert isinstance(tm, DN.V._Stub) and sys.modules["torchmetrics.metric"] is tm.metric
+            ns: dict = {}
+            exec("from torchmetrics import Metric as _M, MetricCollection as _C\n"
+                 "from torchmetrics.metric import CompositionalMetric as _P\n"
+                 "class Metric(_M):\n    pass\n", ns)  # what mmcv/metrics/metric.py + compositional.py do
+        assert not any(n in sys.modules for n in names), "stand-in left in sys.modules"
+        real = types.ModuleType("torchmetrics")  # an already-imported real one is never replaced
+        sys.modules["torchmetrics"] = real
+        with DN._torchmetrics_standin() as src:
+            assert src.startswith("real") and sys.modules["torchmetrics"] is real
+        assert sys.modules["torchmetrics"] is real
+        del sys.modules["torchmetrics"]
+        outer = DN.V._Stub("torchmetrics")  # an earlier stub entry is put back
+        sys.modules["torchmetrics"] = outer
+        with DN._torchmetrics_standin():
+            assert sys.modules["torchmetrics"] is not outer
+        assert sys.modules["torchmetrics"] is outer
+    finally:
+        for n in names:
+            sys.modules.pop(n, None)
+            if saved[n] is not None:
+                sys.modules[n] = saved[n]
+    print("  torchmetrics stand-in: active only during the vendored mmcv import, never replaces a real one, removed after")
+
+
+def test_build_with_dddeps_first():
+    """Kaggle's order: DD.ensure_deps (old hub first on sys.path) then the vendored mmcv import. Needs the repo, the
+    Bench2DriveZoo lib and cache/dddeps (any machine with pip). With torchmetrics + transformers installed this is the
+    exact Kaggle failure before the fix; a random-weight forward through the adapter must then be finite."""
+    import adapters.diffusiondrive as DD
+    repo, lib = CACHE / "diffusiondrive-nusc-repo", CACHE / "bench2drivezoo-vad"
+    if not ((repo / DN.CONFIG_FILE).exists() and (lib / "mmcv").is_dir() and (CACHE / "dddeps" / ".range_dddeps").exists()):
+        print("  SKIP build with dddeps (repo / lib / cache/dddeps not present)")
+        return
+    deps = DD.ensure_deps(CACHE)
+    import huggingface_hub
+    hub = huggingface_hub.__version__
+    had_tf = "transformers" in sys.modules
+    torch.manual_seed(1)
+    model, imp = DN.build_model(repo, DN.V.ensure_lib(lib))
+    assert ("transformers" in sys.modules) == had_tf, "the vendored mmcv import pulled in transformers"
+    assert "torchmetrics" not in sys.modules or not isinstance(sys.modules["torchmetrics"], DN.V._Stub)
+    model = model.float().eval()
+    g = torch.Generator().manual_seed(1)
+    sd = model.state_dict()
+    with torch.no_grad():
+        for name in S.placeholder_names():  # finite stand-ins for the checkpoint's k-means anchors
+            sd[name].copy_(torch.rand(sd[name].shape, generator=g) * 2 - 1)
+    ad = make_adapter("diffusiondrive_nusc", CACHE)
+    ad.model, ad.device = model, "cpu"
+    fr, outs = frames(0), {}
+    for name, cmd in (("left", [1, 0, 0, 0]), ("right", [0, 0, 1, 0])):
+        plan, _, _ = ad.step(fr, guarded({**EGO, "command": [float(x) for x in cmd]}))
+        assert plan.trajectory.shape == (1, 6, 3) and torch.isfinite(plan.trajectory).all()
+        outs[name] = plan.trajectory.clone()
+    p, _, _ = ad.step(fr, guarded({**EGO, "command": [1.0, 0.0, 0.0, 0.0]}))
+    assert torch.equal(p.trajectory, outs["left"])
+    print(f"  build after dddeps (hub {hub}, diffusers {deps['diffusers']}): torchmetrics {imp['torchmetrics']}; "
+          f"random-weight forward finite, repeat identical")
+
+
 def test_real_checkpoint_cpu():
     if os.environ.get("DDNUSC_CPU_FORWARD", "") != "1":
         print("  SKIP real checkpoint (set DDNUSC_CPU_FORWARD=1)")
@@ -101,7 +173,8 @@ def test_real_checkpoint_cpu():
 
 
 def main() -> None:
-    tests = [test_registry_entry, test_preprocess_is_sparsedrives, test_real_checkpoint_cpu]
+    tests = [test_registry_entry, test_preprocess_is_sparsedrives, test_torchmetrics_standin_scoped,
+             test_build_with_dddeps_first, test_real_checkpoint_cpu]
     for t in tests:
         t()
         print(f"OK {t.__name__}")

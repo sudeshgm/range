@@ -21,6 +21,12 @@ overwritten by the checkpoint) is sparsedrive's, reused from adapters/sparsedriv
   - torch.manual_seed(0) before each call: the truncated-diffusion noise (the official test does not seed), as the
     diffusiondrive adapter does, so a call is deterministic.
   - training-only configs (losses, samplers) -> None, as for sparsedrive (V13's constructor builds None as None).
+  - torchmetrics stand-in while the vendored mmcv imports (_torchmetrics_standin): mmcv.models pulls in
+    mmcv/metrics/metric.py (occupancy eval only, never called here), and a real torchmetrics imports transformers, which
+    needs a newer huggingface_hub than the 0.24.7 that cache/dddeps puts first on sys.path for diffusers 0.30.3 (Kaggle:
+    ImportError ResolvedRevision). The stand-in is what the merged library's own finder gives when torchmetrics is not
+    installed (vad._Stub), so this is the same import as a CPU box without torchmetrics; it is removed from sys.modules
+    afterwards. This rover only; vad / uniad / sparsedrive / ssr import mmcv unchanged.
 """
 
 from __future__ import annotations
@@ -83,6 +89,32 @@ def ensure_weights(folder: Path) -> Path:
 
 
 _IMPORTED: dict = {}
+TORCHMETRICS_STANDIN = ("torchmetrics", "torchmetrics.metric")  # the two names the vendored mmcv/metrics imports
+
+
+@contextlib.contextmanager
+def _torchmetrics_standin():
+    """vad._Stub as torchmetrics while the vendored mmcv imports; yields the record for adapter_info.
+
+    No-op if a real torchmetrics is already imported (then transformers already resolved its hub). Afterwards only our
+    stand-ins are removed (any earlier sys.modules entry is put back), so a later 'import torchmetrics' is the real one."""
+    have = sys.modules.get("torchmetrics")
+    if have is not None and not isinstance(have, V._Stub):
+        yield "real (already imported)"
+        return
+    saved = {n: sys.modules.get(n) for n in TORCHMETRICS_STANDIN}
+    root = V._Stub("torchmetrics")
+    ours = {"torchmetrics": root, "torchmetrics.metric": root.metric}
+    sys.modules.update(ours)
+    try:
+        yield "stand-in (vendored mmcv.metrics only; transformers not imported)"
+    finally:
+        for n, m in ours.items():
+            if sys.modules.get(n) is m:
+                if saved[n] is None:
+                    del sys.modules[n]
+                else:
+                    sys.modules[n] = saved[n]
 
 
 def import_official(repo: Path, lib: Path) -> dict:
@@ -91,7 +123,8 @@ def import_official(repo: Path, lib: Path) -> dict:
     if _IMPORTED.get("key") == key:
         return _IMPORTED
     repo = Path(repo).resolve()
-    imp = V.import_official(lib)
+    with _torchmetrics_standin() as torchmetrics_source:
+        imp = V.import_official(lib)
     shim = S._install_aliases()
     for name in [m for m in sys.modules if m == "projects" or m.startswith("projects.")]:
         del sys.modules[name]
@@ -120,7 +153,7 @@ def import_official(repo: Path, lib: Path) -> dict:
     mods["models.attention"].FlashAttention.forward = O.plain_flash_forward
     _IMPORTED.clear()
     _IMPORTED.update({"key": key, "mods": mods, "ops": ops, "shim": shim, "lib": imp, "aliases": shim["aliases"],
-                      "stubbed_modules": imp["stubbed_modules"]})
+                      "stubbed_modules": imp["stubbed_modules"], "torchmetrics": torchmetrics_source})
     return _IMPORTED
 
 
@@ -174,6 +207,7 @@ def load_model(repo: Path, lib: Path, ckpt_path: Path, check_sha: bool = True):
             "checkpoint_sha256": sha, "params": int(sum(p.numel() for p in model.parameters())),
             "config": str(CONFIG_FILE), "anchors_from_checkpoint": anchors, "ckpt_mmdet": meta.get("mmdet_version"),
             "stubbed_modules": imp["stubbed_modules"], "aliases": imp["aliases"], "seed_per_call": SEED,
+            "torchmetrics": imp["torchmetrics"],
             "attention": "flash_attn stand-in: plain fp32 softmax attention (official run: fp16 flash)",
             "deformable_aggregation": "pure torch (adapters/sparsedrive_ops.py)",
             "temporal": f"replay: banks reset, {S.QUEUE}-keyframe clip per call ({S.FRAME_DT} s apart)"}
