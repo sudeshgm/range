@@ -1005,6 +1005,27 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         spawn_back=16.0,
     ),
+    # D1 v2 heading-memory planner (Idea Creator, range_iter/r5_designs_20261216.md REVISION v2). B1's frozen DINOv2 ViT-S/14 trunk and
+    # mirror tie + a heading-memory token (ego yaw rate and speed integrated since the last command change, bounded turn prior), fed from
+    # ego["can_bus_frames"] (ego_can_bus). The head is trained on public OpenScene mini (kaggle_d1/train_d1.py) and put in
+    # cache/weights/heading_mem_d1/head.pt by hand (no download source). ltfv7's cameras, 8 poses at 0.5 s.
+    "heading_mem_d1": RoverSpec(
+        name="heading_mem_d1",
+        adapter="adapters.heading_mem:HeadingMemAdapter",
+        repo="https://huggingface.co/timm/vit_small_patch14_dinov2.lvd142m",
+        repo_sha="4610ca143709d58a633b6397a74412c2c3842454",
+        weights=(WeightSource(kind="url_file", subdir="mirror_tied", files=("vit_small_patch14_dinov2.lvd142m.safetensors",),
+                              url="https://huggingface.co/timm/vit_small_patch14_dinov2.lvd142m/resolve/"
+                                  "4610ca143709d58a633b6397a74412c2c3842454/model.safetensors",
+                              known_sha256=(("vit_small_patch14_dinov2.lvd142m.safetensors",
+                                             "04d27f3400d059fc0cfd7d17dd1909a75bf3ea8fb3eeb48b97cb99e57ee20081"),)),),
+        cams=(navsim_rig_cam("cam_l0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 480, 256, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        spawn_back=16.0,
+        ego_can_bus=True,  # yaw rate per frame for the heading memory (ego motion only)
+    ),
     # Alpamayo 1.5 (NVlabs/alpamayo1.5 @36aeb4c5, Apache-2.0; nvidia/Alpamayo-1.5-10B @b12f9671, OpenMDW-1.1, not gated, 10 B parameters,
     # 22.2 GB bf16 in 5 shards; the model code also reads the GATED nvidia/Cosmos-Reason2-8B config/tokenizer (auto-approved licence)).
     # A100 job. Four cameras x four frames at 10 Hz (sub_hz=10), 16 ego poses; navigation text empty unless ALPAMAYO_NAV=command

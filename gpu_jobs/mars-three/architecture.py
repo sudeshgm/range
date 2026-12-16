@@ -277,6 +277,14 @@ ARCH: dict[str, Arch] = {
                         unverified=("training_data",),
                         source="range_iter/r4_b1_mirror_spec_20261216.md (Idea Creator); mirror_tied_model.py; kaggle_b1/train_b1.py; "
                                "timm/vit_small_patch14_dinov2.lvd142m @4610ca14"),
+    "heading_mem_d1": Arch("other", "single regression", "DINOv2 ViT-S/14 (frozen) + a 4 M-parameter head", "no", "no",
+                           detail="D1 v2: B1's mirror-tied head plus a heading-memory token (ego yaw rate and speed integrated since the last "
+                                  "command change, reset on a change; LEFT/RIGHT turn prior capped at 45 deg, then half-follows the measured "
+                                  "heading); trained with road-cue dropout, a pairwise restoring-gain loss and a LEFT > STRAIGHT > RIGHT hinge; "
+                                  "one camera frame (the memory is ego state, not images); 8 poses at 0.5 s; public OpenScene mini only",
+                           extra_data="DINOv2 pretraining on LVD-142M (frozen trunk); OpenScene mini (64 logs) with camera-space recovery labels",
+                           unverified=("training_data",),
+                           source="range_iter/r5_designs_20261216.md D1 + REVISION v2 (Idea Creator); heading_mem_model.py; kaggle_d1/train_d1.py"),
     # ---------------------------------------------------------------- Bench2Drive
     "tcp": Arch("bench2drive", "waypoints + control", "ResNet-34", "no", "no",
                 detail="trajectory branch + control branch, conditioned on a target point (so NOT a fair entry; kept "

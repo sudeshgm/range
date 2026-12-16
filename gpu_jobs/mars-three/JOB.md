@@ -1088,6 +1088,26 @@ Go/no-go kernel (GPU Bot only, ~2 T4-h, public OpenScene v1.1 mini downloaded IN
 Three arms: A = symmetric S0, B = symmetric S1 (camera-space homography recovery labels), C = untied control S1; results.json
 holds the five offline checks per arm (oddness, command order, straight bias, restoring, overturn ratio) and head_<arm>.pt.
 
+ROVER=heading_mem_d1 (D1 v2, Idea Creator's range_iter/r5_designs_20261216.md D1 + REVISION v2; D3 dropped by Sudesh 16 Dec).
+B1's frozen DINOv2-S trunk, ltfv7 stitch + flip, mirror-tied head (heading_mem_model.py) plus a heading-memory token: the adapter keeps a
+recurrent state that integrates ego yaw rate (ego["can_bus_frames"][-1]["yaw_rate"], ego_can_bus=True) and speed since the last command
+change and resets on a change. Intended heading: STRAIGHT = heading at the onset; LEFT/RIGHT = onset heading + a turn prior of 10 deg/s
+that SATURATES at 45 deg (4.5 s), after which the intended heading is the 50/50 blend of the capped prior and the measured heading, so a
+RIGHT that persists for minutes never asks for an unbounded turn. Token = heading error, offset from the intended line, sin/cos of the
+heading change, time since onset (capped 30 s), speed, |intended heading|; mirror-consistent (yaw rate and LEFT/RIGHT swap). Logged per
+call in the trace as extra "heading_mem". Inputs: cameras, command, velocity, acceleration, yaw rate. No route / goal / centreline.
+Head: cache/weights/heading_mem_d1/head.pt (format heading_mem_d1-v1, or HEADING_MEM_HEAD) by hand from the kernel's head_D1.pt; trunk
+shared with mirror_tied (ROVER=heading_mem_d1 bash download_weights.sh fetches it into cache/weights/mirror_tied/). Skip-weights until placed.
+Go/no-go kernel (GPU Bot only, ~1.6 T4-h, hard cap 115 min, public OpenScene v1.1 mini inside Kaggle, nothing from our scenes):
+  python3 gpu_jobs/mars-three/kaggle_d1/build_kernel.py      # rebuilds kaggle_d1/kernel/ (test_kaggle_d1.py checks it is current)
+  edit "id" in kaggle_d1/kernel/kernel-metadata.json to <kaggle user>/d1-heading-mem-gonogo, then:
+  kaggle kernels push -p gpu_jobs/mars-three/kaggle_d1/kernel --accelerator NvidiaTeslaT4
+Arms: D1 = full (memory, pairwise restoring gain at 1 s, LEFT > STRAIGHT > RIGHT hinge 1.5 m at 4 s, road-cue dropout on 50 % of frames,
+perturbations +-1/2/4 m and +-5/10 deg applied to view AND memory, long-command augmentation), ND = D1 without road-cue dropout, B = B1 arm B
+equivalent. results.json: road-visible / road-masked restoring, command spread and order, ADE vs B, first-second-after-switch ADE, and a
+GO / NO-GO / KILL verdict per arm (also printed in log.txt); rc file (0 ok, 1 error, 3 time cap hit = INCOMPLETE).
+Tests: test_heading_mem_d1.py (properties + adapter with a random head), test_kaggle_d1.py (CPU smoke incl. the built kernel on fake shards).
+
 ROVER=alpamayo15 (NVlabs/alpamayo1.5 @36aeb4c5; HF nvidia/Alpamayo-1.5-10B, 22.2 GB bf16 in 5 shards; also reads the GATED
 nvidia/Cosmos-Reason2-8B config/tokenizer: accept its licence and set HF_TOKEN first; setup() checks and stops with a clear message).
 Four cameras x 4 frames at 10 Hz, 16 ego poses, plan 64 x 0.1 s. Navigation text EMPTY by default (ALPAMAYO_NAV=none);
