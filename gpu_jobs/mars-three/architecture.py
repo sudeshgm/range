@@ -285,6 +285,15 @@ ARCH: dict[str, Arch] = {
                            extra_data="DINOv2 pretraining on LVD-142M (frozen trunk); OpenScene mini (64 logs) with camera-space recovery labels",
                            unverified=("training_data",),
                            source="range_iter/r5_designs_20261216.md D1 + REVISION v2 (Idea Creator); heading_mem_model.py; kaggle_d1/train_d1.py"),
+    "heading_mem_d1v3": Arch("other", "single regression", "DINOv2 ViT-S/14 (frozen) + a 4 M-parameter head", "no", "no",
+                           detail="D1 v3: heading_mem_d1 with the heading memory fed by FiLM into the 8 pose queries (memory key removed, "
+                                  "FiLM output zero-initialised), trained with 30 % memory-only rows (ground-degraded unperturbed view + "
+                                  "perturbed memory), a bounded decaying reference (no follow / cap / wrap), and the command as onset intent "
+                                  "(order hinge only on logged L/R rows with t < 6 s, long-command relabel, consistency hinge for t >= 6 s); "
+                                  "8 poses at 0.5 s; public OpenScene mini only",
+                           extra_data="DINOv2 pretraining on LVD-142M (frozen trunk); OpenScene mini (64 logs) with camera-space recovery labels",
+                           unverified=("training_data",),
+                           source="range_iter/r6_d1_v3_20261217.md (Idea Creator); heading_mem_v3_model.py; kaggle_d1v3/train_d1v3.py"),
     # ---------------------------------------------------------------- Bench2Drive
     "tcp": Arch("bench2drive", "waypoints + control", "ResNet-34", "no", "no",
                 detail="trajectory branch + control branch, conditioned on a target point (so NOT a fair entry; kept "

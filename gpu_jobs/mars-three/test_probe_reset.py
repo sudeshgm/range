@@ -57,7 +57,7 @@ def test_base_reset_is_noop():
     assert base.Adapter.reset(a) is None and a.__dict__ == before
     classes = adapter_classes()
     overrides = sorted(k for k, c in classes.items() if "reset" in c.__dict__)
-    assert overrides == ["heading_mem.HeadingMemAdapter"], overrides
+    assert overrides == ["heading_mem.HeadingMemAdapter", "heading_mem_v3.HeadingMemV3Adapter"], overrides
     src = (JOB / "probe_grid.py").read_text()
     body = src[src.index("def run_point("):]
     assert body.index("adapter.reset()") < body.index("adapter.step(") and body.index("adapter.reset()") < body.index("mirror(")

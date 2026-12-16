@@ -259,8 +259,8 @@ def main() -> None:
     mem_mode = os.environ.get("PROBE_MEM_MODE", "").strip().lower()
     if mem_mode not in ("", "zero", "injected"):
         raise SystemExit(f"PROBE_MEM_MODE={mem_mode!r}: zero | injected (stateful adapters only; unset = zero)")
-    if mem_mode and ROVER != "heading_mem_d1":
-        raise SystemExit(f"PROBE_MEM_MODE is for the stateful heading_mem_d1 adapter, not {ROVER}")
+    if mem_mode and ROVER not in ("heading_mem_d1", "heading_mem_d1v3"):
+        raise SystemExit(f"PROBE_MEM_MODE is for the stateful heading_mem_d1 / heading_mem_d1v3 adapters, not {ROVER}")
     gov_kmax = None
     if gov_raw == "1":
         import gov as gov_mod
