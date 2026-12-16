@@ -69,6 +69,9 @@ FULL = {"s": [40, 100, 200, 350, 450, 540], "lat": [-4.0, 0.0, 4.0], "head": [-1
         "cmd": ["STRAIGHT", "RIGHT"], "v": [2.0, 4.0, 6.0]}
 CMDS = {"STRAIGHT": [0.0, 1.0, 0.0, 0.0], "RIGHT": [0.0, 0.0, 1.0, 0.0]}
 BUDGET_H_DEFAULT = 2.0
+MEM_MODES = {"zero": "heading memory reset to command onset at every probe point (visual-only restoring)",
+             "injected": "heading memory reset to command onset, then moved by the probe's (heading error, lateral offset), left + "
+                         "(view-plus-memory response, as the offline D1 checks)"}
 COLUMNS = ["s_req", "s", "lat_req", "lat", "head_deg", "cmd", "v", "natural_cmd", "road_yaw_deg",
            "plan_h1_ego_deg", "plan_h1_rel_road_deg", "plan_y1_m", "plan_x1_m",
            "arc2s_m", "plan_h2_deg", "kappa_mean_deg_per_m", "kappa_peak_deg_per_m", "road_kappa_deg_per_m",
@@ -253,6 +256,11 @@ def main() -> None:
     if mirror_raw not in ("", "0", "1"):
         raise SystemExit(f"PROBE_MIRROR={mirror_raw!r}: use 1")
     mirror_on = mirror_raw == "1"
+    mem_mode = os.environ.get("PROBE_MEM_MODE", "").strip().lower()
+    if mem_mode not in ("", "zero", "injected"):
+        raise SystemExit(f"PROBE_MEM_MODE={mem_mode!r}: zero | injected (stateful adapters only; unset = zero)")
+    if mem_mode and ROVER != "heading_mem_d1":
+        raise SystemExit(f"PROBE_MEM_MODE is for the stateful heading_mem_d1 adapter, not {ROVER}")
     gov_kmax = None
     if gov_raw == "1":
         import gov as gov_mod
@@ -286,6 +294,9 @@ def main() -> None:
         mirror = mirror_avg.MirrorAvg(_plain)
 
     def run_point(p: dict, frames_cache: dict) -> dict:
+        adapter.reset()  # per-point state: no-op unless the adapter is stateful (heading_mem_d1 clears its heading memory)
+        if mem_mode == "injected":  # view-plus-memory response: onset memory moved by the probe's heading error and lateral offset
+            adapter.inject_memory(math.radians(float(p["head"])), float(p["lat"]))
         i = sample_for_s(world, float(p["s"]))
         pose_key = (p["s"], p["lat"], p["head"])
         c0, w0 = time.process_time(), time.time()
@@ -361,6 +372,8 @@ def main() -> None:
     if max_points:
         points = points[:max_points]
     tag = os.environ.get("PROBE_TAG", "").strip() or preset
+    if mem_mode:
+        tag = f"{tag}_mem{mem_mode}"
     rows = load_done(folder, tag)
     done = {key({"s": r["s_req"], "lat": r["lat_req"], "head": r["head_deg"], "cmd": r["cmd"], "v": r["v"]}) for r in rows}
     todo = [p for p in points if key(p) not in done]
@@ -370,7 +383,8 @@ def main() -> None:
             "convention": {"lat": "+ left of travel, - right", "head": "+ turned left", "kappa": "deg/m, + left, - right",
                            "cmd": CMDS}, "load_s": round(load_s, 1), "torch_threads": torch.get_num_threads(),
             **({"gov_kmax_deg_per_m": gov_kmax} if gov_kmax is not None else {}),
-            **({"mirror_avg": 1} if mirror_on else {})}
+            **({"mirror_avg": 1} if mirror_on else {}),
+            **({"mem_mode": mem_mode, "mem_mode_meaning": MEM_MODES[mem_mode]} if mem_mode else {})}
     print(f"[probe] preset={preset}: {len(points)} points, {len(rows)} already done, {len(todo)} to run", flush=True)
     t_run = time.time()
     for n, p in enumerate(todo):

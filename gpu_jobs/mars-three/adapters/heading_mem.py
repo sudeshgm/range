@@ -15,6 +15,7 @@ The trunk is the same pinned file as mirror_tied (cache/weights/mirror_tied/, do
 
 from __future__ import annotations
 
+import math
 import os
 from pathlib import Path
 
@@ -40,6 +41,21 @@ class HeadingMemAdapter(Adapter):
     def __init__(self, spec, cache):
         super().__init__(spec, cache)
         self.mem = HM.HeadingMemory()
+        self.probe_inject: tuple[float, float] | None = None
+
+    def reset(self) -> None:
+        """Forget the heading memory: a new HeadingMemory, as after construction. Its first update() is the first call of a new
+        sequence (cmd None -> reset, state 0, t = 0), so the memory is that of the current command just starting at the current pose.
+        probe_grid.py calls this before every probe point; the driving loop never does (there the memory runs on across calls and
+        resets only on a command change)."""
+        self.mem = HM.HeadingMemory()  # fresh: cmd None, so the next update() is a command onset (state 0, t = 0)
+        self.probe_inject = None
+
+    def inject_memory(self, dyaw: float, dlat: float) -> None:
+        """Probe only (PROBE_MEM_MODE=injected): after the reset, the next call's onset memory is moved dyaw rad LEFT and dlat m
+        LEFT (B1 / perturb_raw convention, left +), i.e. the memory of a rover that reached the probe pose with that heading error
+        and lateral offset. Applied once, right after the onset update() of the next call."""
+        self.probe_inject = (float(dyaw), float(dlat))
 
     def head_path(self) -> Path:
         return self.cache / "weights" / "heading_mem_d1" / os.environ.get("HEADING_MEM_HEAD", "head.pt")
@@ -104,10 +120,21 @@ class HeadingMemAdapter(Adapter):
             yaw_rate = -float(ego["history"][-2][2]) / HM.DT_CALL if len(ego.get("history", [])) >= 2 else 0.0
             src = "history"
         reset = self.mem.update(cmd, yaw_rate, vel[0], HM.DT_CALL)
+        injected = None
+        if self.probe_inject is not None:  # probe_grid PROBE_MEM_MODE=injected only; never set in the driving loop
+            dyaw, dlat = self.probe_inject
+            self.probe_inject = None
+            pr = HM.perturb_raw(torch.tensor([self.mem.raw()], dtype=torch.float64), torch.tensor([dyaw], dtype=torch.float64),
+                                torch.tensor([dlat], dtype=torch.float64))[0].tolist()
+            self.mem.dpsi, self.mem.xa, self.mem.ya = pr[0], pr[1], pr[2]
+            injected = {"dyaw_deg": math.degrees(dyaw), "dlat_m": dlat}
         status = torch.cat([torch.tensor(cmd), torch.tensor(vel), acc])[None]
+        log = {"reset": reset, "yaw_rate": yaw_rate, "yaw_rate_source": src, "speed": vel[0], **self.mem.state(vel[0])}
+        if injected is not None:
+            log["probe_injected"] = injected
         return {"stitch": stitch, "status": status, "mem_raw": torch.tensor([self.mem.raw()], dtype=torch.float32),
                 "mem_t": torch.tensor([self.mem.t], dtype=torch.float32), "mem_speed": torch.tensor([vel[0]], dtype=torch.float32),
-                "_log": {"reset": reset, "yaw_rate": yaw_rate, "yaw_rate_source": src, "speed": vel[0], **self.mem.state(vel[0])}}
+                "_log": log}
 
     @torch.no_grad()
     def forward(self, inputs: dict) -> tuple[torch.Tensor, dict]:

@@ -50,6 +50,10 @@ class Adapter:
         self.load()
         return self
 
+    def reset(self) -> None:
+        """Clear per-point / per-sequence recurrent state. No-op by default (stateless adapters); probe_grid.py calls it before
+        each probe point so a stateful adapter (heading_mem_d1) sees every point as a fresh start. The driving loop never calls it."""
+
     def prepare_preprocess(self) -> None:
         """Weight-free state preprocess() needs (e.g. a camera rig). load() calls it; CPU replays call it alone."""
 
