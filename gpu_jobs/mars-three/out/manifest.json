@@ -84888,6 +84888,319 @@
       "warmup_traveled_m": 10.0,
       "scored_progress_m": 948.364,
       "scored_need_m": 948.364
+    },
+    "argus_plus_openscene_v3": {
+      "state": "loaded",
+      "mode": "mars",
+      "checkpoint": "argus_dinov2_vitb14.pth",
+      "backbone": "vit_base_patch14_reg4_dinov2.lvd142m.safetensors",
+      "repo_sha": "b85aed614e9731565ae64a8fe02f80a39b9bbb5b",
+      "device": "cuda fp32",
+      "deps": {
+        "torch": "2.11.0+cu130",
+        "timm": "1.0.30"
+      },
+      "parameters": 107294097,
+      "rig": "nuplan",
+      "cameras": [
+        "CAM_F0",
+        "CAM_B0",
+        "CAM_L0",
+        "CAM_R0"
+      ],
+      "flow_steps": 10,
+      "goal_mode": "constant straight-ahead",
+      "constant_goals": [
+        [
+          40.0,
+          0.0,
+          0.0
+        ],
+        [
+          60.0,
+          0.0,
+          0.0
+        ],
+        [
+          80.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "command_used": false,
+      "weights_matched": "strict load_state_dict (all tensors)",
+      "same_start": true,
+      "spawn": {
+        "x": 181.828274608487,
+        "z": 19.8419108009441,
+        "yaw": 2.923516966550894,
+        "h": -0.331365216539466,
+        "s": 20.0
+      },
+      "call0_command": [
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "input": "rendered Hellas frames (cam_f0 1148x672, cam_b0 1148x672, cam_l0 1148x672, cam_r0 1148x672), ego status from the simulated plant, route command",
+      "control": "replan every 0.5 s; follow the latest plan's path at 10 Hz (pure pursuit max(4 m, 1 s x v) for steer, plan time + 2 s for speed) through the inverted plant, straight-line look-ahead, brake/steer friction-circle coordination, interpolated road height",
+      "steps": 107,
+      "dt": 0.5,
+      "plan_hold_rows": 1,
+      "model_calls": 21,
+      "model_call_steps": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ],
+      "world_json": "0ad5db7bb91754c1",
+      "port_check": {
+        "height_max_err": 1.9539925233402755e-13,
+        "index_mismatch": 0,
+        "plant_max_err": 2.842170943040401e-14
+      },
+      "renderer": "torch ray-march on cuda",
+      "look": "nasa",
+      "seconds": {
+        "load": 5.7,
+        "render": 175.3,
+        "forward": 39.4
+      },
+      "distance_m": 72.74,
+      "final_v": 5.59,
+      "on_road": false,
+      "tracking_error_m": {
+        "mean": 0.002,
+        "max": 0.004
+      },
+      "plan_end_first_call": [
+        25.1106,
+        0.0663,
+        -0.0001
+      ],
+      "command": [
+        0.0068,
+        1.0,
+        0.0,
+        6
+      ],
+      "commands": 107,
+      "finished": false,
+      "stop_reason": "out_of_bounds",
+      "off_road_s": 5.5,
+      "max_dist_from_centreline_m": 25.51,
+      "solid_contact_rows": 0,
+      "route_length_m": 930.364,
+      "need_m": 958.364,
+      "progress_m": 44.0,
+      "lap_time_s": null,
+      "frames": [
+        "frames/argus_plus_openscene_v3_step00_cam_b0.png",
+        "frames/argus_plus_openscene_v3_step00_cam_f0.png",
+        "frames/argus_plus_openscene_v3_step00_cam_l0.png",
+        "frames/argus_plus_openscene_v3_step00_cam_r0.png",
+        "frames/argus_plus_openscene_v3_step08_cam_b0.png",
+        "frames/argus_plus_openscene_v3_step08_cam_f0.png",
+        "frames/argus_plus_openscene_v3_step08_cam_l0.png",
+        "frames/argus_plus_openscene_v3_step08_cam_r0.png",
+        "frames/argus_plus_openscene_v3_step16_cam_b0.png",
+        "frames/argus_plus_openscene_v3_step16_cam_f0.png",
+        "frames/argus_plus_openscene_v3_step16_cam_l0.png",
+        "frames/argus_plus_openscene_v3_step16_cam_r0.png",
+        "frames/argus_plus_openscene_v3_step20_cam_b0.png",
+        "frames/argus_plus_openscene_v3_step20_cam_f0.png",
+        "frames/argus_plus_openscene_v3_step20_cam_l0.png",
+        "frames/argus_plus_openscene_v3_step20_cam_r0.png"
+      ],
+      "route_cmd_mode": "openscene",
+      "output_tag": "argus_plus_openscene_v3",
+      "commands_fed": [
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "setup": "v3",
+      "start_v": 6.0,
+      "warmup_s": 2.0,
+      "control_dt": 0.1,
+      "track_horizon_s": 2.0,
+      "lookahead_min_m": 4.0,
+      "lookahead_s": 1.0,
+      "replan_s": 0.5,
+      "lookahead_kind": "euclid",
+      "road_h_interp": true,
+      "brake_steer_coordination": true,
+      "crawl_m": 30.0,
+      "crawl_s": 120.0,
+      "warmup_rows": 4,
+      "plan_follow": {
+        "rows": 17,
+        "mean_err_m": 0.1326,
+        "median_err_m": 0.1373,
+        "p90_err_m": 0.1629,
+        "max_err_m": 0.2414,
+        "mean_lon_m": -0.1326,
+        "mean_abs_lat_m": 0.0022,
+        "frac_short_gt_0p1m": 0.7647,
+        "exec_over_plan": 0.9637
+      },
+      "scored_start": {
+        "step": 4,
+        "t": 2.0,
+        "pose": [
+          179.11,
+          32.498,
+          2.937
+        ],
+        "s": 32.0,
+        "v": 6.92
+      },
+      "stopped_in_warmup": false,
+      "warmup_traveled_m": 12.0,
+      "scored_progress_m": 32.0,
+      "scored_need_m": 946.364
     }
   },
   "rover": "ltf",
