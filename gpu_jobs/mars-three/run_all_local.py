@@ -55,7 +55,8 @@ DEFAULT_A100_ONLY = {"alpamayo15", "simwam_waymo_rl", "simwam_waymo_il", "alpama
 # Rovers whose trained part has no download source: skipped ("skip-weights") until the file is in cache/weights by hand.
 HAND_PLACED = {"mirror_tied": "mirror_tied/head.pt",  # B1 head from kaggle_b1/train_b1.py (GPU Bot's Kaggle run)
                "heading_mem_d1": "heading_mem_d1/head.pt",
-               "heading_mem_d1v3": "heading_mem_d1v3/head.pt"}  # D1 v2 head from kaggle_d1/train_d1.py (head_D1.pt, by hand)
+               "heading_mem_d1v3": "heading_mem_d1v3/head.pt",
+               "heading_mem_d1v31": "heading_mem_d1v31/head.pt"}  # D1 v2 head from kaggle_d1/train_d1.py (head_D1.pt, by hand)
 TOP10_KEYWORDS = ("ztrs", "drivesuprim", "simscale", "diffusiondrive", "clap", "veteran", "ltfv7", "rap")
 
 

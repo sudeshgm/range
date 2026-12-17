@@ -12,7 +12,7 @@ Views: 'blank' = mid-grey stitch (V-blank, gate); 'mask' = held-out OpenScene ne
 degradation (V-mask, gate, median over frames); 'rangeNN' = Run 22 frames (V-range, diagnostic only, never a gate, and never used
 inside the Kaggle kernel).
 
-  python3 closed_loop_d1.py --head <head.pt> --version v2|v3 --trunk <trunk.safetensors> [--range-frames DIR] [--out result.json]
+  python3 closed_loop_d1.py --head <head.pt> --version v2|v3|v31 --trunk <trunk.safetensors> [--range-frames DIR] [--out result.json]
 """
 from __future__ import annotations
 
@@ -32,6 +32,10 @@ if str(HERE) not in sys.path:
 import mirror_tied_model as MT  # noqa: E402
 import heading_mem_model as HM  # noqa: E402
 import heading_mem_v3_model as V3  # noqa: E402
+try:  # v3.1 is optional so the embedded D1 v3 kernel (which does not carry heading_mem_v31_model) still imports this module
+    import heading_mem_v31_model as V31  # noqa: E402
+except ImportError:  # pragma: no cover
+    V31 = None
 
 # (no global grad switch: this module is imported by the training kernel; inference runs under no_grad below)
 CM = {"L": [1., 0, 0, 0], "S": [0, 1., 0, 0], "R": [0, 0, 1., 0]}
@@ -48,12 +52,14 @@ def load_head(path, version: str):
         return HM.HeadingMemTied(None, h.eval(), True).eval()
     h = V3.HMHeadV3()
     h.load_state_dict(ck["state_dict"])
+    if version == "v31":
+        return V31.HeadingMemV31Tied(None, h.eval(), True).eval()
     return V3.HeadingMemV3Tied(None, h.eval(), True).eval()
 
 
 def head_version(path) -> str:
     fmt = torch.load(path, map_location="cpu", weights_only=False).get("format", "")
-    return "v3" if fmt == V3.HEAD_FORMAT else "v2"
+    return "v31" if (V31 is not None and fmt == V31.HEAD_FORMAT) else ("v3" if fmt == V3.HEAD_FORMAT else "v2")
 
 
 @torch.no_grad()
@@ -117,7 +123,7 @@ def lookahead_kappa(plan_xy, L):
 def rollout(model, view, cmd, version, v=6.0, T=30.0, dyaw=0.0, dlat=0.0):
     """-> list of dicts per replan call: t, psi (world heading, rad), x, y, memory heading error (rad), memory lateral, plan."""
     a, b = view
-    mem = HM.HeadingMemory() if version == "v2" else V3.HeadingMemoryV3()
+    mem = HM.HeadingMemory() if version == "v2" else (V31.HeadingMemoryV31() if version == "v31" else V3.HeadingMemoryV3())
     x = y = 0.0
     psi = dyaw
     y = dlat
@@ -132,7 +138,7 @@ def rollout(model, view, cmd, version, v=6.0, T=30.0, dyaw=0.0, dlat=0.0):
                 pr = HM.perturb_raw(torch.tensor([mem.raw()], dtype=torch.float64), torch.tensor([dyaw], dtype=torch.float64),
                                     torch.tensor([dlat], dtype=torch.float64))[0].tolist()
                 mem.dpsi, mem.xa, mem.ya = pr[0], pr[1], pr[2]
-            else:
+            else:  # v3 and v3.1 share perturb_raw (dpsi += dyaw, lat += dlat)
                 pr = V3.perturb_raw(torch.tensor([mem.raw()], dtype=torch.float64), torch.tensor([dyaw], dtype=torch.float64),
                                     torch.tensor([dlat], dtype=torch.float64))[0].tolist()
                 mem.dpsi, mem.lat = pr[0], pr[2]
@@ -204,7 +210,7 @@ def memory_response(model, view, version, v=6.0) -> dict:
     zero = torch.zeros(1, 5)
 
     def plan(dyaw, dlat):
-        raw = (HM if version == "v2" else V3).perturb_raw(zero, torch.tensor([dyaw]), torch.tensor([dlat]))
+        raw = (HM if version == "v2" else (V31 if version == "v31" else V3)).perturb_raw(zero, torch.tensor([dyaw]), torch.tensor([dlat]))
         return model.combine(a, b, u, raw, torch.zeros(1), torch.tensor([v]))[0]
 
     def lab(dyaw, dlat):
@@ -380,7 +386,7 @@ def _run_check(model, trunk, version, mask_stitches: list | None = None, range_d
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--head", required=True)
-    ap.add_argument("--version", default=None, choices=(None, "v2", "v3"))
+    ap.add_argument("--version", default=None, choices=(None, "v2", "v3", "v31"))
     ap.add_argument("--trunk", required=True)
     ap.add_argument("--range-frames", default=None)
     ap.add_argument("--prototype", action="store_true", help="reproduce the prototype's closed_loop_v2_result.json exactly")

@@ -295,6 +295,14 @@ ARCH: dict[str, Arch] = {
                            unverified=("training_data",),
                            source="range_iter/r6_d1_v3_20261217.md (Idea Creator); heading_mem_v3_model.py; kaggle_d1v3/train_d1v3.py"),
     # ---------------------------------------------------------------- Bench2Drive
+    "heading_mem_d1v31": Arch("other", "single regression", "DINOv2 ViT-S/14 (frozen) + a 4 M-parameter head", "no", "no",
+                           detail="D1 v3.1: the D1 v3 FiLM-memory head with a position-anchored memory: ref_lat updated only by the onset "
+                                  "command intent, lateral offset integrated against ref_lat with no leak and clipped to +-12 m, slow "
+                                  "30 s heading reference clamped within +-60 deg of dpsi; raw state [dpsi, ref, lat, ref_lat, 0]; 1/3 of "
+                                  "the memory-only rows use a full_flatten (whole-stitch mean colour) view; 8 poses at 0.5 s; public "
+                                  "OpenScene mini only",
+                           unverified=("training_data",),
+                           source="range_iter/r6_d1_v3_1_20261217.md (Idea Creator); heading_mem_v31_model.py; kaggle_d1v31/train_d1v31.py"),
     "tcp": Arch("bench2drive", "waypoints + control", "ResNet-34", "no", "no",
                 detail="trajectory branch + control branch, conditioned on a target point (so NOT a fair entry; kept "
                        "for the record, skipped in every lap)",

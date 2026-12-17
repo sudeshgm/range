@@ -235,7 +235,7 @@ def test_adapter_reset_and_probe_modes():
     assert abs(hm["heading_change_deg"] - 10) < 1e-3 and abs(hm["lateral_offset_m"] - 3.0) < 1e-4, hm
     assert hm["heading_error_deg"] < 0  # yawed left: reference - measured < 0
     src = (JOB / "probe_grid.py").read_text()
-    assert 'ROVER not in ("heading_mem_d1", "heading_mem_d1v3")' in src
+    assert 'ROVER not in ("heading_mem_d1", "heading_mem_d1v3", "heading_mem_d1v31")' in src
     print("  adapter heading_mem_d1v3: reset -> onset, plan = fresh adapter; injected +10 deg / +3 m -> dpsi +10 deg, lat +3 m; "
           "probe_grid accepts PROBE_MEM_MODE for heading_mem_d1v3")
 

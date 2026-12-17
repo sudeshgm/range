@@ -1,0 +1,793 @@
+#!/usr/bin/env python3
+"""D1 v3 go/no-go training kernel (Idea Creator's range_iter/r6_d1_v3_20261217.md), main arm D1v3 only (no D1v3-A). Kaggle T4, < 1 T4-h.
+
+PUBLIC DATA ONLY: OpenScene v1.1 mini (HF OpenDriveLab/OpenScene, cc-by-nc-sa-4.0), downloaded INSIDE the kernel exactly as B1 / D1 v2
+do (kaggle_b1/train_b1.py helpers). Nothing from Range, Mars, Hellas, the forest or our scenes is read. Trunk: frozen public DINOv2
+ViT-S/14 (timm, pinned revision 4610ca14).
+Single file kaggle_d1v31/kernel/train_d1v31_kernel.py, built by kaggle_d1v31/build_kernel.py. Launch only by GPU Bot.
+
+  step 1  the D1 v2 feature cache (OOM-safe: one preallocated fp16 token store filled in place, RAM logs, RSS guard rc 4, incremental
+          log.txt). Arm B is NOT retrained: its S1 rows (cond 2) are not cached, which leaves the same D1 rows.
+          v3 memory per frame: replayed over the log from the logged poses and speeds, reset at command changes.
+          The first 20 held-out near-straight STRAIGHT stitches are kept for the closed-loop V-mask views.
+  step 2  D1v3: FiLM-memory head (heading_mem_v3_model.py), road-cue dropout on 50 % of frames, view+memory perturbations,
+          + 30 % memory-only rows (degraded unperturbed view + perturbed memory, recovery label), pairwise loss, command-order hinge
+          (1.5 m) only on logged L/R rows with t < 6 s, long-command relabel (25 % of STRAIGHT rows with |expert y4| < 1 m get L/R,
+          t ~ U(6, 150) s), consistency hinge |y4(L or R) - y4(S)| <= 0.5 m on rows with t >= 6 s.
+  step 3  offline held-out checks + closed-loop kinematic check (closed_loop_d1.py: V-blank and V-mask) -> verdict_D1v3.json
+          (GO / NO-GO / KILL), results.json, head_D1v3.pt (format heading_mem_d1v3-v1).
+Knobs: D1V31_MAX_TRAIN (2500), D1V31_MAX_HELD (1000), D1V31_EPOCHS (30), D1V31_N_PERT (2), D1V31_SHARDS, D1V31_HARD_CAP_MIN (58 wall minutes,
+< 1 T4-h), D1V31_RSS_LIMIT_GB (24), D1V31_OUT, D1V31_TMP, D1V31_VMASK (20).
+"""
+
+from __future__ import annotations
+
+import gc
+import json
+import math
+import os
+import shutil
+import time
+import traceback
+from pathlib import Path
+
+import numpy as np
+import torch
+
+D1_OUT = os.environ.get("D1V31_OUT", "/kaggle/working")
+D1_TMP = os.environ.get("D1V31_TMP", "/kaggle/temp" if Path("/kaggle/temp").exists() else "/tmp/d1v31_tmp")
+os.environ.setdefault("B1_OUT", D1_OUT)
+os.environ.setdefault("B1_TMP", D1_TMP)
+
+import sys  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "kaggle_b1"))
+
+import mirror_tied_model as MT  # noqa: E402
+import heading_mem_model as HM  # noqa: E402  (road-cue dropout degradations only)
+import heading_mem_v31_model as V3  # noqa: E402  (v3.1 model; alias V3 keeps the v3 trainer structure)
+import closed_loop_d1 as CL  # noqa: E402
+import train_b1 as B1  # noqa: E402
+
+# In the single-file kernel train_b1 is executed BEFORE this module, so its WORK / TMP were fixed from the B1_* defaults
+# (/tmp/b1_tmp). Point both modules at the D1 paths explicitly: B1's download helpers read the module globals.
+WORK, TMP = Path(D1_OUT), Path(D1_TMP)
+B1.WORK, B1.TMP = WORK, TMP
+DT = B1.DT
+D1_PERTURB = [(math.radians(d), 0.0) for d in (-10, -5, 5, 10)] + [(0.0, m) for m in (-4.0, -2.0, -1.0, 1.0, 2.0, 4.0)]
+HINGE_MARGIN, W_PAIR, W_HINGE = 1.5, 1.0, 1.0
+DROPOUT_P = 0.5
+MEM_ONLY_FRAC = 0.30               # V2: memory-only rows = 30 % of the final training rows
+FLATTEN_FRAC = 1.0 / 3.0           # v3.1: 1/3 of the memory-only rows use the full_flatten view
+RELABEL_P = 0.25                   # V4: long-command relabel
+RELABEL_Y4_MAX = 1.0               # m
+ONSET_S = 6.0                      # s, onset window of the command losses
+RELABEL_T = (6.0, 150.0)
+CONSIST_MARGIN = 0.5               # m
+W_CONSIST = 1.0
+B_HELDOUT_ADE_REFERENCE = 1.0749127864837646  # B1 arm B, kaggle run hiddenslave/b1-mirror-tied-gonogo v1 (results.json); B not retrained
+HARD_CAP_MIN = float(os.environ.get("D1V31_HARD_CAP_MIN", 58))  # < 1.0 T4-h
+RSS_LIMIT_GB = float(os.environ.get("D1V31_RSS_LIMIT_GB", 24))
+N_VMASK = int(os.environ.get("D1V31_VMASK", 20))
+TOKEN_ROW_BYTES = 2 * 324 * 384 * 2  # a and b, fp16
+_b1_log = B1.log
+
+
+def log(*a):
+    """B1's log line + an append to WORK/log.txt right away, so a hard kill still leaves the log. B1's own helpers log through it too."""
+    _b1_log(*a)
+    try:
+        with open(WORK / "log.txt", "a") as fh:
+            fh.write(B1.LOG_LINES[-1] + chr(10))
+    except OSError:
+        pass
+
+
+B1.log = log
+
+
+def mem_gb() -> dict:
+    """Resident and peak-resident size of this process and the host's available memory, in GB (from /proc; no psutil needed)."""
+    out = {}
+    try:
+        for line in open("/proc/self/status"):
+            if line.startswith(("VmRSS:", "VmHWM:")):
+                out["rss_gb" if line.startswith("VmRSS") else "peak_rss_gb"] = int(line.split()[1]) / 1e6
+        for line in open("/proc/meminfo"):
+            if line.startswith(("MemAvailable:", "MemTotal:")):
+                out["host_avail_gb" if line.startswith("MemAvailable") else "host_total_gb"] = int(line.split()[1]) / 1e6
+    except OSError:
+        pass
+    return {k: round(v, 2) for k, v in out.items()}
+
+
+class MemoryGuard(Exception):
+    pass
+
+
+def check_mem(where: str):
+    m = mem_gb()
+    if m.get("rss_gb", 0) > RSS_LIMIT_GB:
+        raise MemoryGuard(f"{where}: RSS {m['rss_gb']} GB > limit {RSS_LIMIT_GB} GB ({m})")
+
+
+def log_mem(where: str):
+    log(f"RAM {where}: {mem_gb()}")
+
+
+class BudgetExceeded(Exception):
+    pass
+
+
+def check_budget(where: str):
+    if (time.time() - B1.T0) / 60 > HARD_CAP_MIN:
+        raise BudgetExceeded(where)
+
+
+# ---------------------------------------------------------------------------------------------------------- heading memory per log
+def log_memory(frames: list[dict]) -> dict[str, tuple[list[float], float, float]]:
+    """token -> (raw state (5), t since onset, speed) for every frame of one OpenScene log, from logged poses, speeds and commands."""
+    cmds, rates, speeds, toks = [], [], [], []
+    prev_h = None
+    for f in frames:
+        h = B1.quat_yaw(f["ego2global_rotation"])
+        rates.append(0.0 if prev_h is None else B1.wrap(h - prev_h) / DT)
+        prev_h = h
+        cmds.append(tuple(float(v) for v in np.asarray(f["driving_command"], dtype=np.float32)))
+        speeds.append(float(np.asarray(f["ego_dynamic_state"], dtype=np.float32)[0]))
+        toks.append(f["token"])
+    mem, out = V3.HeadingMemoryV31(), {}
+    for k in range(len(frames)):
+        # frame k: integrate the motion measured between frames k-1 and k (yaw change over the interval ending at k)
+        mem.update(cmds[k], rates[k], speeds[k], DT)
+        out[toks[k]] = (mem.raw(), mem.t, speeds[k])
+    return out
+
+
+# ------------------------------------------------------------------------------------------------------------------------ cache
+class D1Cache:
+    """Feature cache. Tokens live in ONE preallocated fp16 pair (capacity, 324, 384) filled in place (no lists of per-row tensors, no
+    stack copy at the end); per-row metadata are small python lists. tensors() returns views of the filled prefix: no copy."""
+
+    def __init__(self, capacity: int, tok_shape: tuple = (324, 384), dtype=torch.float16):
+        self.capacity = int(capacity)
+        # torch.empty does not touch the pages: only the rows actually written become resident
+        self.A = torch.empty((self.capacity, *tok_shape), dtype=dtype)
+        self.B = torch.empty((self.capacity, *tok_shape), dtype=dtype)
+        self.n = 0
+        self.meta: dict[str, list] = {k: [] for k in ("u", "y", "frame", "split", "dyaw", "dlat", "masked", "cond", "raw", "t", "speed")}
+        self.stitches: list[np.ndarray] = []
+        self.vmask: list[np.ndarray] = []
+
+    def add(self, a, b, s, split, dyaw, dlat, masked, cond, mem):
+        if self.n >= self.capacity:
+            raise RuntimeError(f"feature cache capacity {self.capacity} exceeded")
+        self.A[self.n].copy_(a)
+        self.B[self.n].copy_(b)
+        self.n += 1
+        raw, t, spd = mem
+        for k, v in (("u", s["u"]), ("y", s["plan"]), ("frame", s["fid"]), ("split", split), ("dyaw", dyaw), ("dlat", dlat),
+                     ("masked", masked), ("cond", cond), ("raw", raw), ("t", t), ("speed", spd)):
+            self.meta[k].append(v)
+
+    def __len__(self) -> int:
+        return self.n
+
+    def tensors(self) -> dict:
+        M, n = self.meta, self.n
+        d = {"a": self.A[:n], "b": self.B[:n],
+             "u": torch.from_numpy(np.stack(M["u"])).float(), "y": torch.from_numpy(np.stack(M["y"])).float(),
+             "raw": torch.tensor(M["raw"], dtype=torch.float32), "t": torch.tensor(M["t"]).float(),
+             "speed": torch.tensor(M["speed"]).float()}
+        for k in ("frame", "split", "masked", "cond"):
+            d[k] = torch.tensor([int(v) for v in M[k]])
+        for k in ("dyaw", "dlat"):
+            d[k] = torch.tensor([float(v) for v in M[k]])
+        # memory after the perturbation of the view (view AND memory perturbed consistently)
+        d["raw_p"] = V3.perturb_raw(d["raw"], d["dyaw"], d["dlat"])
+        return d
+
+
+def rows_per_frame(held: bool, near_straight: bool, n_pert: int) -> int:
+    """Cached rows one frame produces (build_jobs + the degraded twins of cache_jobs)."""
+    if held:
+        return 2 * (1 + (len(D1_PERTURB) if near_straight else 0))
+    return 2 * (1 + n_pert)
+
+
+def cache_capacity(samples_by_log: dict, max_train: int, max_held: int, n_pert: int) -> int:
+    """Upper bound on cached rows, from the metadata alone (before any image is read)."""
+    held_ns = sum(1 for lg, ss in samples_by_log.items() if B1.is_held_out(lg) for s in ss if B1.near_straight(s))
+    n_held_logs = sum(len(ss) for lg, ss in samples_by_log.items() if B1.is_held_out(lg))
+    n_train_all = sum(len(ss) for lg, ss in samples_by_log.items() if not B1.is_held_out(lg))
+    held_rows = 2 * min(max_held, n_held_logs) + 2 * len(D1_PERTURB) * min(max_held, held_ns)
+    return min(max_train, n_train_all) * (rows_per_frame(False, False, n_pert) + 1) + held_rows  # +1: v3.1 full_flatten row
+
+
+def gather_to(t: torch.Tensor, ids: torch.Tensor, device: str, chunk: int = 1024) -> torch.Tensor:
+    """t[ids] on device without a full-size CPU copy (fancy indexing would materialise all rows on the host first)."""
+    out = torch.empty((len(ids), *t.shape[1:]), dtype=t.dtype, device=device)
+    for k in range(0, len(ids), chunk):
+        out[k:k + chunk] = t[ids[k:k + chunk]].to(device)
+    return out
+
+
+def build_jobs(samples, rng, n_pert):
+    """-> list of (sample, split, dyaw, dlat, cond) ; cond: 0 original, 1 D1 perturbation, 2 B1 S1 perturbation (train only, for arm B)."""
+    jobs = []
+    for s in samples:
+        held = B1.is_held_out(s["log"])
+        jobs.append((s, int(held), 0.0, 0.0, 0))
+        if held:
+            if B1.near_straight(s):
+                jobs += [(s, 1, dy, dl, 1) for dy, dl in D1_PERTURB]
+        else:
+            for _ in range(n_pert):
+                dy, dl = D1_PERTURB[int(rng.integers(len(D1_PERTURB)))]
+                jobs.append((s, 0, dy, dl, 1))
+            # v2 also cached B1's S1 rows (cond 2) for arm B; arm B is not retrained in v3, so they are not cached
+    return jobs
+
+
+def full_flatten(stitch: np.ndarray) -> np.ndarray:
+    """v3.1 'full_flatten': the WHOLE stitch set to its mean colour (synthetic, from public frames, no road cue)."""
+    img = np.array(stitch, copy=True)
+    img[:] = np.asarray(stitch).reshape(-1, 3).mean(0).astype(np.uint8)
+    return img
+
+
+def cache_jobs(feat, idx, jobs, cache: D1Cache, rng_mask: np.random.Generator, bs: int = 24):
+    for k in range(0, len(jobs), bs):
+        check_budget("feature cache")
+        chunk = jobs[k:k + bs]
+        st = list(feat.pool.map(lambda j: B1.stitch_from_files({c: idx[j[0]["keys"][c]] for c in B1.CAMS}, j[2], j[3]), chunk))
+        a, b = feat.tokens(st)
+        kinds = [HM.DROPOUTS[int(rng_mask.integers(len(HM.DROPOUTS)))] for _ in chunk]
+        # degraded twins for every condition except B1's S1 rows (cond 2: only arm B trains on them, never degraded)
+        mi = [n for n, j in enumerate(chunk) if j[4] != 2]
+        am = bm = None
+        if mi:
+            am, bm = feat.tokens([HM.ground_degrade(st[n], rng_mask, kinds[n]) for n in mi])
+        mpos = {n: k for k, n in enumerate(mi)}
+        # v3.1: full_flatten tokens of every TRAIN original (unperturbed) frame; masked = 2 marks these rows
+        fi = [n for n, j in enumerate(chunk) if j[1] == 0 and j[4] == 0]
+        af = bf = None
+        if fi:
+            af, bf = feat.tokens([full_flatten(st[n]) for n in fi])
+        fpos = {n: k for k, n in enumerate(fi)}
+        for n, (s, split, dy, dl, cond) in enumerate(chunk):
+            variants = [(0, (a[n], b[n]))] + ([(1, (am[mpos[n]], bm[mpos[n]]))] if n in mpos else [])
+            if n in fpos:
+                variants.append((2, (af[fpos[n]], bf[fpos[n]])))
+            for masked, (aa, bb) in variants:
+                cache.add(aa, bb, s, split, dy, dl, masked, cond, s["mem"])
+            if split == 1 and cond == 0 and len(cache.stitches) < 100:
+                cache.stitches.append(st[n])
+            if split == 1 and cond == 0 and len(cache.vmask) < N_VMASK and B1.near_straight(s):
+                cache.vmask.append(np.array(st[n], copy=True))
+        del a, b, am, bm, st
+        if (k // bs) % 50 == 0:
+            check_mem(f"feature cache row {len(cache)}")
+
+
+# -------------------------------------------------------------------------------------------------------------------- training
+def labels(d, ids):
+    return B1.perturbed_label(d["y"][ids], d["dyaw"][ids], d["dlat"][ids])
+
+
+def build_training_rows(d, rng_seed: int = 123) -> dict:
+    """Training rows of D1v3 (CPU tensors of indices into the cache d).
+    base: train rows with cond != 2; 50 % of FRAMES use their degraded twin (as v2).
+    memory-only: MEM_ONLY_FRAC of the final rows: the degraded twin of an ORIGINAL row (unperturbed view, ground degraded) with the
+    memory perturbed by one D1 perturbation (dyaw +-5/10 deg, dlat +-1/2/4 m); label = the recovery target of that (dyaw, dlat).
+    Returns dict of per-row tensors: src (cache row of the view), dyaw, dlat, mem_only, pair (row position of the pair partner)."""
+    train = (d["split"] == 0) & (d["cond"] != 2)
+    clean_ids = torch.nonzero(train & (d["masked"] == 0)).flatten()
+    g = torch.Generator().manual_seed(rng_seed)
+    n_frames = int(d["frame"].max()) + 1
+    frame_masked = torch.rand(n_frames, generator=g) < DROPOUT_P
+    pick_masked = frame_masked[d["frame"][clean_ids]]
+    twin = {}
+    for i in torch.nonzero(train & (d["masked"] == 1)).flatten().tolist():
+        twin[(int(d["frame"][i]), float(d["dyaw"][i]), float(d["dlat"][i]), int(d["cond"][i]))] = i
+    ids = torch.tensor([twin[(int(d["frame"][c]), float(d["dyaw"][c]), float(d["dlat"][c]), int(d["cond"][c]))] if m else int(c)
+                        for c, m in zip(clean_ids.tolist(), pick_masked.tolist())], dtype=torch.long)
+    n_base = len(ids)
+    n_mem = int(round(MEM_ONLY_FRAC / (1 - MEM_ONLY_FRAC) * n_base))
+    orig_masked = torch.nonzero((d["split"] == 0) & (d["cond"] == 0) & (d["masked"] == 1)).flatten()
+    gm = torch.Generator().manual_seed(rng_seed + 1)
+    pick = orig_masked[torch.randint(len(orig_masked), (n_mem,), generator=gm)] if len(orig_masked) else orig_masked
+    pert = torch.randint(len(D1_PERTURB), (len(pick),), generator=gm)
+    src = torch.cat([ids, pick])
+    dyaw = torch.cat([d["dyaw"][ids], torch.tensor([D1_PERTURB[int(k)][0] for k in pert], dtype=d["dyaw"].dtype)])
+    dlat = torch.cat([d["dlat"][ids], torch.tensor([D1_PERTURB[int(k)][1] for k in pert], dtype=d["dlat"].dtype)])
+    mem_only = torch.cat([torch.zeros(n_base, dtype=torch.bool), torch.ones(len(pick), dtype=torch.bool)])
+    # pair partner: base perturbed rows (cond 1) -> the original row of the same frame with the same mask state;
+    # memory-only rows -> the degraded original row they were built from (same view, onset memory)
+    pos_of = {}
+    for n, r in enumerate(ids.tolist()):
+        if int(d["cond"][r]) == 0:
+            pos_of[int(d["frame"][r])] = n
+    masked_orig_pos = {int(d["frame"][r]): n for n, r in enumerate(orig_masked.tolist())}
+    pair = []
+    for n in range(n_base):
+        r = int(ids[n])
+        o = pos_of.get(int(d["frame"][r]))
+        pair.append(o if (int(d["cond"][r]) == 1 and o is not None) else n)
+    for k in range(len(pick)):
+        # partner: same view with onset memory. Use the degraded original; it is evaluated directly (not necessarily a base row).
+        pair.append(-1 - int(pick[k]))  # negative: -(cache row) - 1 marks "cache row directly"
+    # v3.1: 1/3 of the memory-only rows see the full_flatten view (masked 2) of the same frame instead of the ground-degraded twin;
+    # their pair partner is the same full_flatten view with the onset memory.
+    flat_of = {int(d["frame"][i]): i for i in torch.nonzero((d["split"] == 0) & (d["cond"] == 0) & (d["masked"] == 2)).flatten().tolist()}
+    n_flat = int(round(FLATTEN_FRAC * len(pick)))
+    gf = torch.Generator().manual_seed(rng_seed + 2)
+    flat_rows = torch.randperm(len(pick), generator=gf)[:n_flat] if flat_of else torch.zeros(0, dtype=torch.long)
+    src, pair = src.clone(), list(pair)
+    flattened = torch.zeros(len(src), dtype=torch.bool)
+    for k in flat_rows.tolist():
+        fr = flat_of.get(int(d["frame"][int(pick[k])]))
+        if fr is None:
+            continue
+        src[n_base + k] = fr
+        pair[n_base + k] = -1 - fr
+        flattened[n_base + k] = True
+    return {"src": src, "dyaw": dyaw, "dlat": dlat, "mem_only": mem_only, "pair": torch.tensor(pair, dtype=torch.long),
+            "n_base": n_base, "n_mem": len(pick), "degraded_base": int(pick_masked.sum()),
+            "flattened_mem_only": int(flattened.sum()), "flattened": flattened}
+
+
+def train_v3(d, epochs: int, device: str, seed: int = 0):
+    torch.manual_seed(seed)
+    head = V3.HMHeadV3().to(device)
+    model = V3.HeadingMemV31Tied(None, head, symmetric=True)
+    R = build_training_rows(d)
+    src = R["src"]
+    n = len(src)
+    a, b = gather_to(d["a"], src, device), gather_to(d["b"], src, device)
+    check_mem("arm D1v3 tensors on device")
+    raw = V3.perturb_raw(d["raw"][src], R["dyaw"], R["dlat"]).to(device)
+    t, spd = d["t"][src].to(device), d["speed"][src].to(device)
+    y = B1.perturbed_label(d["y"][src], R["dyaw"], R["dlat"]).to(device)
+    u = d["u"][src].to(device)
+    logged = u[:, :4].clone()
+    cond = d["cond"][src]
+    # onset-intent hinge rows: logged LEFT / RIGHT and t < 6 s
+    onset_rows = ((logged[:, 0] == 1) | (logged[:, 2] == 1)) & (t < ONSET_S)
+    # long-command relabel: 25 % of STRAIGHT rows with |expert y4| < 1 m -> forced L or R (50/50), t ~ U(6, 150); label unchanged
+    gr = torch.Generator().manual_seed(11)
+    cand = (logged[:, 1].cpu() == 1) & (d["y"][src][:, 7, 1].abs() < RELABEL_Y4_MAX) & ~R["mem_only"]
+    relabel = cand & (torch.rand(n, generator=gr) < RELABEL_P)
+    side = torch.rand(n, generator=gr) < 0.5
+    u_cmd = logged.clone()
+    idx_rel = torch.nonzero(relabel).flatten()
+    u_cmd[idx_rel] = 0
+    u_cmd[idx_rel, torch.where(side[idx_rel], 0, 2)] = 1
+    t = t.clone()
+    t[idx_rel.to(device)] = (RELABEL_T[0] + (RELABEL_T[1] - RELABEL_T[0]) * torch.rand(len(idx_rel), generator=gr)).to(device)
+    u = u.clone()
+    u[:, :4] = u_cmd
+    consist_rows = t >= ONSET_S
+    # pair partners
+    pair = R["pair"]
+    partner_rows = torch.nonzero(pair != torch.arange(n)).flatten()
+    opt = torch.optim.AdamW(head.parameters(), lr=3e-4, weight_decay=1e-2)
+    bs = 128
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, epochs * max(1, math.ceil(n / bs)))
+    hist = []
+    onehot = torch.eye(4, device=device)
+
+    def fwd_partner(p_idx):
+        """plans of pair partners: non-negative = training row position; negative = cache row directly (onset memory)."""
+        out = torch.empty(len(p_idx), 8, 3, device=device)
+        pos = p_idx >= 0
+        if pos.any():
+            j = p_idx[pos]
+            out[pos] = model.combine(a[j], b[j], u[j], raw[j], t[j], spd[j])
+        if (~pos).any():
+            c = (-p_idx[~pos] - 1).cpu()
+            out[~pos] = model.combine(d["a"][c].to(device), d["b"][c].to(device), d["u"][c].to(device), d["raw"][c].to(device),
+                                      d["t"][c].to(device), d["speed"][c].to(device))
+        return out
+
+    def partner_label(p_idx):
+        out = torch.empty(len(p_idx), 8, 3)
+        pos = p_idx >= 0
+        out[pos] = y[p_idx[pos]].cpu()
+        if (~pos).any():
+            c = (-p_idx[~pos] - 1).cpu()
+            out[~pos] = d["y"][c]
+        return out.to(device)
+
+    is_pair = torch.zeros(n, dtype=torch.bool)
+    is_pair[partner_rows] = True
+    for ep in range(epochs):
+        check_budget(f"arm D1v3 epoch {ep}")
+        head.train()
+        perm = torch.randperm(n, device=device)
+        tot = {"loss": 0.0, "imit": 0.0, "pair": 0.0, "hinge": 0.0, "consist": 0.0}
+        for k in range(0, n, bs):
+            j = perm[k:k + bs]
+            p = model.combine(a[j], b[j], u[j], raw[j], t[j], spd[j])
+            l_imit = B1.loss_fn(p, y[j])
+            jp = j[is_pair[j.cpu()].to(device)]
+            if len(jp):
+                pidx = pair[jp.cpu()].to(device)
+                p_o = fwd_partner(pidx)
+                l_pair = HM.pairwise_gain_loss(p[is_pair[j.cpu()].to(device)], p_o, y[jp], partner_label(pidx))
+            else:
+                l_pair = torch.zeros((), device=device)
+            # command-order hinge only on logged L/R rows with t < 6 s, under the LOGGED command's memory (v3 token ignores command)
+            jo = j[onset_rows[j.cpu()].to(device)]
+            if len(jo):
+                ys = []
+                for c in (0, 1, 2):
+                    uc = u[jo].clone()
+                    uc[:, :4] = onehot[c]
+                    ys.append(model.combine(a[jo], b[jo], uc, raw[jo], t[jo], spd[jo])[:, 7, 1])
+                l_hinge = HM.command_order_hinge(*ys, HINGE_MARGIN)
+            else:
+                l_hinge = torch.zeros((), device=device)
+            # consistency hinge on rows with t >= 6 s (incl. relabelled rows): |y4(L or R) - y4(S)| <= 0.5 m
+            jc = j[consist_rows[j.cpu()].to(device)]
+            if len(jc):
+                yy = {}
+                for c in (0, 1, 2):
+                    uc = u[jc].clone()
+                    uc[:, :4] = onehot[c]
+                    yy[c] = model.combine(a[jc], b[jc], uc, raw[jc], t[jc], spd[jc])[:, 7, 1]
+                l_cons = 0.5 * (V3.consistency_hinge(yy[0], yy[1], CONSIST_MARGIN) + V3.consistency_hinge(yy[2], yy[1], CONSIST_MARGIN))
+            else:
+                l_cons = torch.zeros((), device=device)
+            loss = l_imit + W_PAIR * l_pair + W_HINGE * l_hinge + W_CONSIST * l_cons
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+            sched.step()
+            for nm, v in (("loss", loss), ("imit", l_imit), ("pair", l_pair), ("hinge", l_hinge), ("consist", l_cons)):
+                tot[nm] += float(v.detach()) * len(j)
+        head.eval()
+        hist.append({"epoch": ep + 1, **{f"train_{nm}": v / n for nm, v in tot.items()}})
+        if ep % 5 == 4 or ep == epochs - 1:
+            log(f"arm D1v3 epoch {ep + 1}/{epochs}: " + " ".join(f"{nm} {v / n:.4f}" for nm, v in tot.items()) + f" ({n} rows)")
+    info = {"train_rows": int(n), "base_rows": int(R["n_base"]), "memory_only_rows": int(R["n_mem"]),
+            "memory_only_frac": float(R["n_mem"] / max(n, 1)), "degraded_base_rows": R["degraded_base"],
+            "onset_hinge_rows": int(onset_rows.sum()), "relabelled_rows": int(relabel.sum()),
+            "consistency_rows_t_ge_6s": int(consist_rows.sum()), "flattened_memory_only_rows": R["flattened_mem_only"],
+            "flattened_frac_of_memory_only": R["flattened_mem_only"] / max(int(R["n_mem"]), 1)}
+    log(f"arm D1v3 rows: {info}")
+    return head, hist, info
+
+
+# -------------------------------------------------------------------------------------------------------------------- checks
+@torch.no_grad()
+def predict(model, d, ids, device, u=None, flip=False):
+    out = []
+    for k in range(0, len(ids), 256):
+        j = ids[k:k + 256]
+        uu = (d["u"][j] if u is None else u[k:k + 256]).to(device)
+        a, b = d["a"][j].to(device), d["b"][j].to(device)
+        if flip:
+            a, b, uu = b, a, MT.mirror_status(uu)
+        if isinstance(model, V3.HeadingMemV31Tied):
+            raw = d["raw_p"][j].to(device)
+            if flip:
+                raw = V3.mirror_raw(raw)
+            out.append(model.combine(a, b, uu, raw, d["t"][j].to(device), d["speed"][j].to(device)).cpu())
+        else:
+            out.append(model.combine(a, b, uu).cpu())
+    return torch.cat(out) if out else torch.zeros(0, 8, 3)
+
+
+def restoring(model, d, device, masked: int) -> dict:
+    plain = (d["cond"] == 0)
+    held0 = torch.nonzero((d["split"] == 1) & plain & (d["masked"] == masked)).flatten()
+    base = {int(d["frame"][i]): i for i in held0.tolist()}
+    res = {}
+    for nm, m in (("yaw+", d["dyaw"] > 0), ("yaw-", d["dyaw"] < 0), ("lat+", d["dlat"] > 0), ("lat-", d["dlat"] < 0)):
+        rows = [r for r in torch.nonzero((d["split"] == 1) & (d["cond"] == 1) & (d["masked"] == masked) & m).flatten().tolist()
+                if int(d["frame"][r]) in base]
+        if not rows:
+            continue
+        rt = torch.tensor(rows)
+        p0 = predict(model, d, torch.tensor([base[int(d["frame"][r])] for r in rows]), device)
+        pp = predict(model, d, rt, device)
+        if nm.startswith("lat"):
+            r = (pp[:, 5, 1] - p0[:, 5, 1]) / (-d["dlat"][rt])
+        else:
+            r = (pp[:, 5, 2] - p0[:, 5, 2]) / (-d["dyaw"][rt])
+        res[nm] = {"n": len(rows), "sign_correct_frac": float((r > 0).float().mean()), "median_R": float(r.median())}
+    return res
+
+
+def command_metrics(model, d, device, masked: int = 0, t_max: float | None = None) -> dict:
+    held0 = torch.nonzero((d["split"] == 1) & (d["cond"] == 0) & (d["masked"] == masked)).flatten()
+    if t_max is not None:  # onset window (v3 gate 7: command spread in the onset window)
+        held0 = held0[d["t"][held0] < t_max]
+    ys = {}
+    for nm, c in (("L", 0), ("S", 1), ("R", 2)):
+        u = d["u"][held0].clone()
+        u[:, :4] = 0
+        u[:, c] = 1
+        ys[nm] = predict(model, d, held0, device, u)[:, 7, 1]
+    ok = (ys["L"] > ys["S"]) & (ys["S"] > ys["R"])
+    ns = held0[d["y"][held0, 7, 1].abs() > 1.0]
+    out = {"frames": int(len(held0)), "spread_abs_mean_left_minus_right_m": float((ys["L"] - ys["R"]).mean().abs()),
+           "mean_left_minus_straight_m": float((ys["L"] - ys["S"]).mean()), "mean_straight_minus_right_m": float((ys["S"] - ys["R"]).mean()),
+           "order_pass_frac": float(ok.float().mean()), "order_pass_frac_margin_1p5": float((ok & ((ys["L"] - ys["R"]) > 3.0)).float().mean())}
+    if len(ns):  # B1's own check-2 definition (frames with |human y 4 s| > 1 m, gap > 2 m), for comparison with B's 0.497
+        idx = [i for i, f in enumerate(held0.tolist()) if f in set(ns.tolist())]
+        ii = torch.tensor(idx)
+        okb = ok[ii] & ((ys["L"][ii] - ys["R"][ii]) > 2.0)
+        out["b1_check2_order_pass_frac"] = float(okb.float().mean())
+        out["b1_check2_frames"] = int(len(ii))
+    return out
+
+
+def held_ade(model, d, device) -> float:
+    held0 = torch.nonzero((d["split"] == 1) & (d["cond"] == 0) & (d["masked"] == 0)).flatten()
+    return float((predict(model, d, held0, device)[..., :2] - d["y"][held0][..., :2]).norm(dim=-1).mean())
+
+
+def oddness(model, d, device) -> float:
+    h = torch.nonzero((d["split"] == 1) & (d["cond"] == 0)).flatten()[:400]
+    return float((predict(model, d, h, device, flip=True) - MT.mirror_plan(predict(model, d, h, device))).abs().max())
+
+
+def checks(model, d, device) -> dict:
+    vis, msk = restoring(model, d, device, 0), restoring(model, d, device, 1)
+    c = {"road_visible": vis, "road_masked": msk, "command": command_metrics(model, d, device),
+         "command_road_masked": command_metrics(model, d, device, 1), "held_ade_xy_m": held_ade(model, d, device),
+         "oddness_cached": oddness(model, d, device)}
+    held0 = torch.nonzero((d["split"] == 1) & (d["cond"] == 0) & (d["masked"] == 0)).flatten()
+    st = held0[(d["u"][held0, 1] == 1)]
+    if len(st):
+        c["straight_cmd_mean_y4s"] = float(predict(model, d, st, device)[:, 7, 1].mean())
+    sw = held0[d["t"][held0] < 1.0]  # the first second after a command change (run 21, mirror_tied, left the road at a RIGHT -> STRAIGHT switch)
+    if len(sw):
+        c["held_ade_xy_m_first_1s_after_command_change"] = float((predict(model, d, sw, device)[..., :2] - d["y"][sw][..., :2]).norm(dim=-1).mean())
+        c["first_1s_after_command_change_frames"] = int(len(sw))
+    lng = held0[d["t"][held0] >= 10.0]
+    c["long_command_frames_t_ge_10s"] = int(len(lng))
+    if len(lng) and isinstance(model, V3.HeadingMemV31Tied):  # constant-command stretches: does the plan still follow LEFT > RIGHT?
+        cm = command_metrics(model, {**d, "split": torch.where(d["t"] >= 10.0, d["split"], torch.full_like(d["split"], 9))}, device)
+        c["command_long_t_ge_10s"] = cm
+    return c
+
+
+def verdict(c: dict, ade_b: float) -> dict:
+    def sg(block, keys):
+        return [block[k]["sign_correct_frac"] for k in keys if k in block]
+    vis = sg(c["road_visible"], ("yaw+", "yaw-", "lat+", "lat-"))
+    my = sg(c["road_masked"], ("yaw+", "yaw-"))
+    ml = sg(c["road_masked"], ("lat+", "lat-"))
+    mg = [c["road_masked"][k]["median_R"] for k in ("yaw+", "yaw-", "lat+", "lat-") if k in c["road_masked"]]
+    cm = c["command"]
+    crit = {
+        "road_visible_sign_all4_ge_0.9": bool(vis) and min(vis) >= 0.9,
+        "masked_yaw_sign_ge_0.85": bool(my) and min(my) >= 0.85,
+        "masked_lat_sign_ge_0.7": bool(ml) and min(ml) >= 0.7,
+        "masked_median_gain_ge_0.15": bool(mg) and float(np.median(mg)) >= 0.15,
+        "command_spread_ge_2.0m": cm["spread_abs_mean_left_minus_right_m"] >= 2.0,
+        "command_order_pass_ge_0.9": cm["order_pass_frac"] >= 0.9,
+        "held_ade_le_B_plus_0.15": c["held_ade_xy_m"] <= ade_b + 0.15,
+    }
+    kill = {
+        "masked_yaw_sign_lt_0.7": (not my) or min(my) < 0.7,
+        "command_order_lt_0.75": cm["order_pass_frac"] < 0.75,
+    }
+    v = "GO" if all(crit.values()) else ("KILL" if any(kill.values()) else "NO-GO")
+    return {"verdict": v, "criteria": crit, "kill": kill, "ade_B_same_frames": ade_b,
+            "note": "offline held-out OpenScene mini only; the Range probe_grid / lap criteria of the spec are separate runs"}
+
+
+# ------------------------------------------------------------------------------------------------------------------------ main
+CURVE_DEG = 10.0          # gate 8: held-out STRAIGHT frames with |human heading change over 4 s| >= 10 deg
+CURVE_ADE_TOL = 0.15      # m
+CURVE_H4_TOL_DEG = 3.0    # deg
+
+
+def curve_guard_from_preds(p_mem: torch.Tensor, p_onset: torch.Tensor, y: torch.Tensor) -> dict:
+    """Gate 8 logic on predictions (n, 8, 3): pass iff ADE(memory) <= ADE(onset) + 0.15 m AND
+    median |h4 error|(memory) <= median |h4 error|(onset) + 3 deg. No curve frames -> not passed (cannot verify)."""
+    n = int(len(y))
+    if n == 0:
+        return {"n": 0, "pass": False, "note": "no held-out STRAIGHT curve frames"}
+    ade_m = float((p_mem[..., :2] - y[..., :2]).norm(dim=-1).mean())
+    ade_0 = float((p_onset[..., :2] - y[..., :2]).norm(dim=-1).mean())
+    def h4(p):
+        e = p[:, 7, 2] - y[:, 7, 2]
+        e = torch.atan2(torch.sin(e), torch.cos(e))
+        return float(torch.rad2deg(e.abs()).median())
+    h_m, h_0 = h4(p_mem), h4(p_onset)
+    return {"n": n, "ade_memory_m": ade_m, "ade_onset_m": ade_0, "median_abs_h4_err_memory_deg": h_m,
+            "median_abs_h4_err_onset_deg": h_0, "ade_tol_m": CURVE_ADE_TOL, "h4_tol_deg": CURVE_H4_TOL_DEG,
+            "ade_ok": ade_m <= ade_0 + CURVE_ADE_TOL, "h4_ok": h_m <= h_0 + CURVE_H4_TOL_DEG,
+            "pass": bool(ade_m <= ade_0 + CURVE_ADE_TOL and h_m <= h_0 + CURVE_H4_TOL_DEG)}
+
+
+@torch.no_grad()
+def curve_guard(model, d, device) -> dict:
+    """Held-out, unperturbed, undegraded frames with logged STRAIGHT and |human heading change over 4 s| >= 10 deg.
+    memory = the v3.1 memory replayed from the logs (the cached raw state); onset = zero memory at t = 0."""
+    rows = torch.nonzero((d["split"] == 1) & (d["cond"] == 0) & (d["masked"] == 0) & (d["u"][:, 1] == 1)
+                         & (d["y"][:, 7, 2].abs() >= math.radians(CURVE_DEG))).flatten()
+    if len(rows) == 0:
+        return curve_guard_from_preds(torch.zeros(0, 8, 3), torch.zeros(0, 8, 3), torch.zeros(0, 8, 3))
+    p_mem = predict(model, d, rows, device)
+    outs = []
+    for k in range(0, len(rows), 256):
+        j = rows[k:k + 256]
+        outs.append(model.combine(d["a"][j].to(device), d["b"][j].to(device), d["u"][j].to(device),
+                                  torch.zeros(len(j), 5, device=device), torch.zeros(len(j), device=device),
+                                  d["speed"][j].to(device)).cpu())
+    return curve_guard_from_preds(p_mem, torch.cat(outs), d["y"][rows])
+
+
+def apply_curve_guard(gates: dict, guard: dict) -> dict:
+    """Add 8_curve_nonregression to the unchanged v3 gates: a GO also needs the guard; otherwise the v3 verdict stands."""
+    g = json.loads(json.dumps(gates))
+    g["criteria"]["8_curve_nonregression"] = bool(guard.get("pass"))
+    if g["verdict"] == "GO" and not guard.get("pass"):
+        g["verdict"] = "NO-GO"
+    g["curve_guard"] = guard
+    return g
+
+
+def save(path, head, fmt, arm, meta, symmetric=True):
+    torch.save({"format": fmt, "state_dict": {k: v.cpu() for k, v in head.state_dict().items()}, "symmetric": symmetric, "arm": arm,
+                "trunk": {"model": MT.TRUNK_MODEL, "revision": B1.TRUNK_REVISION, "sha256": B1.TRUNK_SHA256}, "train": meta,
+                "memory": V3.memory_params()}, path)
+
+
+def write_rc(code: int):
+    (WORK / "rc").write_text(f"{code}\n")
+
+
+def main() -> int:
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    WORK.mkdir(parents=True, exist_ok=True)
+    TMP.mkdir(parents=True, exist_ok=True)
+    max_train, max_held = int(os.environ.get("D1V31_MAX_TRAIN", 2500)), int(os.environ.get("D1V31_MAX_HELD", 1000))
+    epochs, n_pert = int(os.environ.get("D1V31_EPOCHS", 30)), int(os.environ.get("D1V31_N_PERT", 2))
+    shards = [int(s) for s in os.environ.get("D1V31_SHARDS", ",".join(str(i) for i in range(32))).split(",")]
+    results: dict = {"device": device, "torch": torch.__version__, "kernel": "d1v31-heading-mem-gonogo",
+                     "data": "OpenScene v1.1 mini (public, cc-by-nc-sa-4.0); no Range / Mars / Hellas / forest data",
+                     "env": {"max_train": max_train, "max_held": max_held, "epochs": epochs, "n_pert": n_pert, "hard_cap_min": HARD_CAP_MIN,
+                             "rss_limit_gb": RSS_LIMIT_GB, "tmp": str(TMP), "work": str(WORK)},
+                     "memory": {"prior_rate_deg_s": math.degrees(HM.PRIOR_RATE), "prior_cap_deg": math.degrees(HM.PRIOR_CAP),
+                                "v31": V3.memory_params()}}
+    rc = 0
+    (WORK / "log.txt").write_text("")
+    log_mem("start")
+    try:
+        trunk_file = B1.download_trunk(TMP / "weights" / "vit_small_patch14_dinov2.lvd142m.safetensors")
+        logs = B1.fetch_metadata()
+        samples_by_log, mem_all = {}, {}
+        for k, v in logs.items():
+            samples_by_log[k] = B1.build_samples(v, k)
+            mem_all.update(log_memory(v))
+        held_logs = sorted(k for k in logs if B1.is_held_out(k))
+        del logs  # the full metadata pickles are no longer needed
+        gc.collect()
+        feat = B1.Featurizer(trunk_file, device)
+        rng, rng_mask = np.random.default_rng(0), np.random.default_rng(1)
+        cap = cache_capacity(samples_by_log, max_train, max_held, n_pert)
+        cache, fid = D1Cache(cap), 0
+        results["cache_capacity_rows"] = cap
+        log(f"feature cache: capacity {cap} rows = {cap * TOKEN_ROW_BYTES / 1e9:.1f} GB reserved (only written rows become resident)")
+        log_mem("after metadata, trunk and cache reservation")
+        n_train = n_held = 0
+        done: set[str] = set()
+        t_feat = time.time()
+        for i in shards:
+            if n_train >= max_train and n_held >= max_held:
+                break
+            check_budget("shard loop")
+            idx = B1.fetch_shard(i)
+            todo = []
+            for lg, ss in samples_by_log.items():
+                held = B1.is_held_out(lg)
+                for s in ss:
+                    if s["token"] in done or s["token"] not in mem_all or not all(s["keys"][c] in idx for c in B1.CAMS):
+                        continue
+                    if (held and n_held >= max_held) or (not held and n_train >= max_train):
+                        continue
+                    s = dict(s)
+                    s["mem"] = mem_all[s["token"]]
+                    s["fid"] = fid
+                    fid += 1
+                    todo.append(s)
+                    done.add(s["token"])
+                    n_held += held
+                    n_train += not held
+            if "step0" not in results and todo:
+                t = time.time()
+                feat.tokens([B1.stitch_from_files({c: idx[s["keys"][c]] for c in B1.CAMS}) for s in todo[:min(64, len(todo))]])
+                n = min(64, len(todo))
+                results["step0"] = {"stitches": n, "s_per_stitch_two_passes": (time.time() - t) / n}
+                log("step0", results["step0"])
+            cache_jobs(feat, idx, build_jobs(todo, rng, n_pert), cache, rng_mask)
+            shutil.rmtree(TMP / f"blobs_{i}", ignore_errors=True)
+            del idx, todo
+            gc.collect()
+            log(f"after shard {i}: train frames {n_train}, held-out frames {n_held}, cached rows {len(cache)} "
+                f"({len(cache) * TOKEN_ROW_BYTES / 1e9:.1f} GB tokens)")
+            log_mem(f"after shard {i}")
+            check_mem(f"after shard {i}")
+        log_mem("before tensors()")
+        d = cache.tensors()
+        gc.collect()
+        log_mem("after tensors()")
+        check_mem("after tensors()")
+        results["feature_minutes"] = (time.time() - t_feat) / 60
+        tsel = d["t"][(d["cond"] == 0) & (d["masked"] == 0)]
+        results["cache"] = {"rows": len(cache), "train_frames": n_train, "held_frames": n_held,
+                            "gib_fp16": (d["a"].numel() + d["b"].numel()) * 2 / 2**30,
+                            "frames_t_since_onset_ge_10s_frac": float((tsel >= 10).float().mean()) if len(tsel) else None,
+                            "held_logs": held_logs}
+        meta = {"data": "OpenScene v1.1 mini (OpenDriveLab/OpenScene, cc-by-nc-sa-4.0), public, no Range or Mars data", "train_frames": n_train,
+                "epochs": epochs, "research_only": True, "licence": "cc-by-nc-sa-4.0 (research only; keep private)"}
+        results["arms"] = {}
+        t = time.time()
+        head, hist, info = train_v3(d, epochs, device)
+        save(WORK / "head_D1v31.pt", head, V3.HEAD_FORMAT, "D1v31", {**meta, "road_cue_dropout": DROPOUT_P, **info})
+        log_mem("after arm D1v3")
+        m = V3.HeadingMemV31Tied(None, head, symmetric=True).eval()
+        c = checks(m, d, device)
+        ade_b = B_HELDOUT_ADE_REFERENCE
+        results["arms"]["D1v3"] = {"history": hist, "train": info, "checks": c, "train_minutes": (time.time() - t) / 60,
+                                   "v2_style_verdict": verdict(c, ade_b)}
+        log(f"arm D1v3 checks: {json.dumps(c)[:3000]}")
+        (WORK / "results.json").write_text(json.dumps(results, indent=1))
+        # gate 7: v2 offline GO gates that v3 must not regress
+        vis = [c["road_visible"][k]["sign_correct_frac"] for k in ("yaw+", "yaw-", "lat+", "lat-") if k in c["road_visible"]]
+        onset = command_metrics(m, d, device, 0, t_max=ONSET_S)
+        results["command_onset_window_t_lt_6s"] = onset
+        offline = {"road_visible_sign_ge_0.9": bool(vis) and min(vis) >= 0.9,
+                   "command_spread_onset_ge_2.0m": onset["spread_abs_mean_left_minus_right_m"] >= 2.0,
+                   "held_ade_le_B_plus_0.15": c["held_ade_xy_m"] <= ade_b + 0.15,
+                   "road_visible_sign_min": min(vis) if vis else None,
+                   "command_spread_onset_m": onset["spread_abs_mean_left_minus_right_m"], "held_ade_xy_m": c["held_ade_xy_m"],
+                   "ade_B_reference": ade_b}
+        check_budget("closed-loop check")
+        t = time.time()
+        trunk = MT.Dinov2Trunk(str(trunk_file))
+        cl = CL.run_check(m.cpu(), trunk, "v31", cache.vmask, None, offline, log)  # 1-thread run_check speed fix kept
+        guard = curve_guard(m.to(device), d, device)
+        cl["gates"] = apply_curve_guard(cl["gates"], guard)
+        cl["closed_loop_minutes"] = (time.time() - t) / 60
+        cl["offline_gate7"] = offline
+        cl["vmask_note"] = ("V-mask: held-out OpenScene near-straight STRAIGHT frames, lower_mask" if cache.vmask
+                            else "no V-mask frames cached: V-blank is the gate")
+        results["closed_loop"] = cl
+        (WORK / "verdict_D1v31.json").write_text(json.dumps({"verdict": cl["gates"]["verdict"], "gates": cl["gates"],
+                                                             "offline_gate7": offline, "curve_guard": guard,
+                                                             "vmask_frames": len(cache.vmask),
+                                                             "head": "head_D1v31.pt", "format": V3.HEAD_FORMAT}, indent=1))
+        log(f"D1v31 VERDICT: {cl['gates']['verdict']} {json.dumps(cl['gates'])}")
+        results["status"] = "complete"
+    except MemoryGuard as e:
+        rc = 4
+        results["status"] = f"ABORTED: memory guard {e}"
+        log(results["status"])
+    except BudgetExceeded as e:
+        rc = 3
+        results["status"] = f"INCOMPLETE: time budget {HARD_CAP_MIN} min hit at {e}"
+        log(results["status"])
+    except Exception as e:  # noqa: BLE001
+        rc = 1
+        results["status"] = f"ERROR: {type(e).__name__}: {e}"
+        results["traceback"] = traceback.format_exc()
+        log(results["status"])
+    results["wall_minutes"] = (time.time() - B1.T0) / 60
+    results["ram_end"] = mem_gb()
+    (WORK / "results.json").write_text(json.dumps(results, indent=1))
+    write_rc(rc)
+    log("done rc", rc, mem_gb())
+    return rc
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
