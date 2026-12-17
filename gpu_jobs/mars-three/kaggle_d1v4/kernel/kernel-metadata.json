@@ -1,0 +1,14 @@
+{
+  "id": "KAGGLE_USER/d1v4-heading-mem-gonogo",
+  "title": "d1v4-heading-mem-gonogo",
+  "code_file": "train_d1v4_kernel.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_internet": "true",
+  "dataset_sources": [],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}
