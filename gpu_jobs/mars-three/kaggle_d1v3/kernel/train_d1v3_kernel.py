@@ -561,7 +561,7 @@ _m.__file__ = 'heading_mem_v3_model.py'
 exec(compile(_SRC, 'heading_mem_v3_model.py', 'exec'), _m.__dict__)
 _sys.modules['heading_mem_v3_model'] = _m
 
-# closed_loop_d1.py sha256 5d5ba2a6bf2e67abb8256f1307806fea9faafc81ccd291c0342f5d9d60d3adaa
+# closed_loop_d1.py sha256 e3dc0dfe15d40971306f9ae1897655f60c38415b834d6d020ed644452cf38988
 _SRC = r'''#!/usr/bin/env python3
 """Offline closed-loop kinematic check for D1 heading-memory heads (Idea Creator, range_iter/r6_d1_v3_20261217.md section 3).
 Port of /workspace/idea_creator/scratch/r6_forensics/closed_loop_check.py, extended with the +-20 deg / +-4 m starts, the 120 s RIGHT
@@ -947,12 +947,70 @@ def _run_check(model, trunk, version, mask_stitches: list | None = None, range_d
     return res
 
 
+# ---------------------------------------------------------------- D1 v3.2: post-onset lateral response gate (opt-in)
+POST_ONSET_T = (5.0, 10.0, 20.0)     # s since onset
+POST_ONSET_V = (3.0, 6.0)            # m/s
+POST_ONSET_MIN = 0.2                 # lateral response (ratio to the label response) must be >= 0.2
+
+
+@torch.no_grad()
+def post_onset_lateral_response(model, view, version, t: float, v: float) -> float:
+    """Lateral response at time t since onset, as in gate 1 but with the memory clock at t (and its onset flag):
+    d y(2 s) / d(lat) from central differences lat = +-1 m, divided by the label response."""
+    a, b = view
+    u = torch.tensor([CM["S"] + [v, 0., 0., 0.]])
+    zero = torch.zeros(1, 5)
+    mod = HM if version == "v2" else (V31 if version == "v31" else V3)
+    tt = torch.tensor([float(t)])
+
+    def plan(dlat):
+        raw = mod.perturb_raw(zero, torch.tensor([0.0]), torch.tensor([dlat]))
+        return model.combine(a, b, u, raw, tt, torch.tensor([v]))[0]
+
+    base = torch.zeros(8, 3)
+    base[:, 0] = torch.arange(1, 9) * 0.5 * v
+    l_l = float(MT.perturb_target(base, 0.5, 0.0, 1.0)[3, 1] - MT.perturb_target(base, 0.5, 0.0, -1.0)[3, 1]) / 2
+    g_l = float(plan(1.0)[3, 1] - plan(-1.0)[3, 1]) / 2
+    return g_l / l_l if l_l else float("nan")
+
+
+def post_onset_lateral_check(model, views: dict, mask_views_: list | None = None, version: str = "v31") -> dict:
+    """views: {'blank': view}. Returns per-case responses, the gate (>= 0.2 everywhere) and the KILL flag (any negative)."""
+    res = {"blank": {}, "mask_median": {}}
+    for v in POST_ONSET_V:
+        for t in POST_ONSET_T:
+            res["blank"][f"v{v:g} t{t:g}"] = post_onset_lateral_response(model, views["blank"], version, t, v)
+            if mask_views_:
+                vals = [post_onset_lateral_response(model, mv, version, t, v) for mv in mask_views_]
+                res["mask_median"][f"v{v:g} t{t:g}"] = float(np.median(vals))
+    allv = list(res["blank"].values()) + list(res["mask_median"].values())
+    res["min_response"] = float(min(allv)) if allv else float("nan")
+    res["pass"] = bool(allv) and all(x >= POST_ONSET_MIN for x in allv)
+    res["kill_negative"] = any(x < 0 for x in allv)
+    res["vmask_frames"] = len(mask_views_ or [])
+    return res
+
+
+def apply_post_onset_gate(gates_: dict, post: dict) -> dict:
+    """Add the post-onset lateral gate to a gates dict (v3.2 only): a GO also needs it; a negative response is a KILL."""
+    g = json.loads(json.dumps(gates_))
+    g["criteria"]["9_post_onset_lateral_response_ge_0.2"] = bool(post.get("pass"))
+    g["kill"]["post_onset_lateral_response_negative"] = bool(post.get("kill_negative"))
+    if post.get("kill_negative"):
+        g["verdict"] = "KILL"
+    elif g["verdict"] == "GO" and not post.get("pass"):
+        g["verdict"] = "NO-GO"
+    g["post_onset_lateral"] = post
+    return g
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--head", required=True)
     ap.add_argument("--version", default=None, choices=(None, "v2", "v3", "v31"))
     ap.add_argument("--trunk", required=True)
     ap.add_argument("--range-frames", default=None)
+    ap.add_argument("--post-onset", action="store_true", help="D1 v3.2: also run the post-onset lateral response gate (V-blank)")
     ap.add_argument("--prototype", action="store_true", help="reproduce the prototype's closed_loop_v2_result.json exactly")
     ap.add_argument("--out", default=None)
     A = ap.parse_args()
@@ -964,6 +1022,10 @@ def main():
     txt = json.dumps(res, indent=1)
     if A.out:
         Path(A.out).write_text(txt)
+    if A.post_onset and not A.prototype:
+        with _single_thread():
+            post = post_onset_lateral_check(model, {"blank": blank_view(trunk)}, None, version)
+        res["gates"] = apply_post_onset_gate(res["gates"], post)
     print(txt if A.prototype else json.dumps(res["gates"], indent=1))
 
 
