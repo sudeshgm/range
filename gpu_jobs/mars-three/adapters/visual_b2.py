@@ -1,0 +1,116 @@
+"""Visual-First B2 planner (Idea Creator's range_iter/r7_visual_b2_20261219.md), ROVER=visual_b2.
+
+Memory-free mirror-tied planner: DINOv2 ViT-S/14 trunk with the top K blocks + final LayerNorm trained on public OpenScene trainval
+(8 smallest camera shards, 49 logs) by kaggle_b2/train_b2.py, plus the B1 head, symmetrised inside forward():
+P(S, u) = 1/2 [g(T(S), u) + M g(T(F S), M u)]. No MIRROR_AVG wrapper, no memory, no route / goal / centreline input.
+The checkpoint head_B2.pt (format visual_b2-v1, arm B2, symmetric true) holds the head state_dict AND the FULL trained trunk
+state_dict, so no separate trunk download is needed. It is placed by hand at cache/weights/visual_b2/head.pt (or the file named by
+VISUAL_B2_HEAD); there is no download source. Stateless: reset() is a no-op, so probe_grid (PROBE_MEM_MODE unset or zero) works.
+cc-by-nc-sa-4.0 training data, research only.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import numpy as np
+import torch
+
+import mirror_tied_model as MT
+import provenance as H
+import visual_b2_model as B2
+from adapters import ltf as LTF
+from adapters.base import Adapter, legacy_single_command
+
+HEAD_FORMAT = B2.HEAD_FORMAT
+ARM = B2.ARM
+TRUNK_MODEL_ID = "timm/vit_small_patch14_dinov2.lvd142m"
+TRUNK_REVISION = "4610ca143709d58a633b6397a74412c2c3842454"
+TRUNK_SHA256 = "04d27f3400d059fc0cfd7d17dd1909a75bf3ea8fb3eeb48b97cb99e57ee20081"  # the public initial weights B2 started from
+
+
+class VisualB2Adapter(Adapter):
+    def head_path(self) -> Path:
+        return self.cache / "weights" / "visual_b2" / os.environ.get("VISUAL_B2_HEAD", "head.pt")
+
+    def setup(self) -> None:
+        if not self.head_path().is_file():
+            raise FileNotFoundError(f"{self.head_path()}: the trained B2 checkpoint (kaggle_b2 output head_B2.pt) is not in place. "
+                                    "It has no download source; copy it there by hand. No model is substituted.")
+        import importlib.util
+
+        if importlib.util.find_spec("timm") is None:
+            import subprocess
+            import sys
+
+            pins = self.cache / "pip_constraints_visual_b2.txt"
+            pins.parent.mkdir(parents=True, exist_ok=True)
+            pins.write_text(f"torch=={torch.__version__}\nnumpy=={np.__version__}\n")
+            subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "-c", str(pins), "timm>=1.0"])
+
+    def reset(self) -> None:
+        """Stateless (memory-free): nothing to clear. probe_grid calls it before every probe point."""
+        return None
+
+    def load(self) -> None:
+        self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        ck = torch.load(self.head_path(), map_location="cpu", weights_only=True)
+        if ck.get("format") != HEAD_FORMAT:
+            raise RuntimeError(f"{self.head_path()}: format {ck.get('format')!r}, expected {HEAD_FORMAT}")
+        if ck.get("arm") != ARM:
+            raise RuntimeError(f"{self.head_path()}: arm {ck.get('arm')!r}, expected {ARM}")
+        if ck.get("symmetric") is not True:
+            raise RuntimeError(f"{self.head_path()}: symmetric {ck.get('symmetric')!r}, B2 is always mirror-tied")
+        if "trunk_state_dict" not in ck:
+            raise RuntimeError(f"{self.head_path()}: no trunk_state_dict (B2 carries its trained trunk)")
+        tmeta = ck.get("trunk", {})
+        if tmeta.get("sha256", TRUNK_SHA256) != TRUNK_SHA256:
+            raise RuntimeError("the B2 trunk was initialised from different public weights than the pinned DINOv2 revision")
+        head = MT.Head()
+        head.load_state_dict(ck["state_dict"], strict=True)
+        trunk = B2.TrainableTrunk(None, k=0)
+        trunk.load_state_dict(ck["trunk_state_dict"], strict=True)
+        self.model = B2.VisualB2(trunk, head).eval().to(self.device)
+        if self.device == "cuda":
+            self.model.trunk.half()
+        self.prepare_preprocess()
+        self.info = {"head": self.head_path().name, "head_sha256": H.sha256_file(self.head_path()), "arm": ck["arm"],
+                     "symmetric": True, "trunk": TRUNK_MODEL_ID, "trunk_revision": TRUNK_REVISION,
+                     "trunk_init_sha256": TRUNK_SHA256, "trunk_unfrozen_in_training": tmeta.get("unfrozen", ""),
+                     "trunk_source": "trunk_state_dict inside the checkpoint (full trained trunk)",
+                     "device": f"{self.device} trunk {'fp16' if self.device == 'cuda' else 'fp32'}, head fp32",
+                     "head_parameters": sum(p.numel() for p in head.parameters()),
+                     "weights_matched": "head + trunk: strict load_state_dict", "memory": "none (memory-free)"}
+
+    def preprocess(self, frames: list[dict], ego: dict) -> dict:
+        stitch = LTF.camera_feature([frames[-1][n] for n in LTF.CAMS])  # (1, 3, 256, 1024) in [0, 1]: byte-identical to ltfv7's
+        cmd = torch.tensor(ego["command"], dtype=torch.float32)
+        vel = torch.tensor(ego["velocity"], dtype=torch.float32)
+        acc = torch.tensor(ego["acceleration"], dtype=torch.float32)
+        return {"stitch": stitch, "status": torch.cat([cmd, vel, acc])[None]}
+
+    @torch.no_grad()
+    def forward(self, inputs: dict) -> tuple[torch.Tensor, dict]:
+        x = MT.stitch_to_trunk_input(inputs["stitch"].to(self.device))
+        if self.device == "cuda":
+            x = x.half()
+        plan = self.model(x, inputs["status"].to(self.device)).float().cpu()
+        extra = {"mirror_tied": True, "visual_b2": {"memory": "none"}}
+        if os.environ.get("VISUAL_B2_CHECK") == "1":  # the oddness residual (one extra forward)
+            pm = self.model(torch.flip(x, dims=[-1]), MT.mirror_status(inputs["status"].to(self.device))).float().cpu()
+            extra["oddness_residual"] = float((pm - MT.mirror_plan(plan)).abs().max())
+        if plan.shape != (1, 8, 3) or not torch.isfinite(plan).all():
+            raise RuntimeError(f"visual_b2 plan {tuple(plan.shape)} or non-finite")
+        return plan, extra
+
+    def single(self) -> dict:
+        self.open()
+        grad = np.linspace(50, 200, LTF.CAM_W, dtype=np.float64)[None, :, None].repeat(LTF.CAM_H, 0).repeat(3, 2).astype(np.uint8)
+        frames = [{"cam_l0": grad[:, :272], "cam_f0": grad[:, 272:752], "cam_r0": grad[:, 752:]}]
+        ego = {"command": [0.0, 1.0, 0.0, 0.0], "velocity": [0.0, 0.0], "acceleration": [0.0, 0.0]}
+        self.reset()
+        plan, extra, _rec = self.step(frames, ego)
+        return {"command": legacy_single_command(plan.trajectory), "state": "loaded", **self.info,
+                "input": "gradient stitch, straight command, zero speed", "poses": int(plan.trajectory.shape[1]),
+                "first_pose": [round(float(x), 4) for x in plan.trajectory[0, 0].tolist()], **extra}

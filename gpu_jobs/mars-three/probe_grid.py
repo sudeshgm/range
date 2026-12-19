@@ -259,7 +259,7 @@ def main() -> None:
     mem_mode = os.environ.get("PROBE_MEM_MODE", "").strip().lower()
     if mem_mode not in ("", "zero", "injected"):
         raise SystemExit(f"PROBE_MEM_MODE={mem_mode!r}: zero | injected (stateful adapters only; unset = zero)")
-    if mem_mode and ROVER not in ("heading_mem_d1", "heading_mem_d1v3", "heading_mem_d1v31"):
+    if mem_mode and ROVER not in ("heading_mem_d1", "heading_mem_d1v3", "heading_mem_d1v31") and not (ROVER == "visual_b2" and mem_mode == "zero"):
         raise SystemExit(f"PROBE_MEM_MODE is for the stateful heading_mem_d1 / heading_mem_d1v3 / heading_mem_d1v31 adapters, not {ROVER}")
     gov_kmax = None
     if gov_raw == "1":

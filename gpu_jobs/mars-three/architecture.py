@@ -303,6 +303,13 @@ ARCH: dict[str, Arch] = {
                                   "OpenScene mini only",
                            unverified=("training_data",),
                            source="range_iter/r6_d1_v3_1_20261217.md (Idea Creator); heading_mem_v31_model.py; kaggle_d1v31/train_d1v31.py"),
+    "visual_b2": Arch("other", "single regression", "DINOv2 ViT-S/14 (top K=4 blocks + final norm trained) + the 4 M-parameter B1 head", "no", "no",
+                           detail="Visual-First B2: memory-free mirror-tied planner, P = 1/2 [g(T(S), u) + M g(T(F S), M u)] inside forward(); "
+                                  "domain-general appearance randomization shared by a frame's views and both mirror branches; imitation + "
+                                  "pairwise restoring (W 1.0) + onset command hinge (W 0.5) + consistency hinge (W 0.5); 8 poses at 0.5 s; "
+                                  "public OpenScene trainval (8 smallest camera shards, 49 logs) only; checkpoint carries the trained trunk",
+                           unverified=("training_data",),
+                           source="range_iter/r7_visual_b2_20261219.md (Idea Creator); visual_b2_model.py; kaggle_b2/train_b2.py"),
     "tcp": Arch("bench2drive", "waypoints + control", "ResNet-34", "no", "no",
                 detail="trajectory branch + control branch, conditioned on a target point (so NOT a fair entry; kept "
                        "for the record, skipped in every lap)",

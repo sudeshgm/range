@@ -1065,6 +1065,23 @@ ROVERS: dict[str, RoverSpec] = {
         spawn_back=16.0,
         ego_can_bus=True,  # yaw rate per frame for the heading memory (ego motion only)
     ),
+    # Visual-First B2 (Idea Creator, range_iter/r7_visual_b2_20261219.md): memory-free mirror-tied planner, DINOv2 ViT-S/14 trunk with
+    # the top K (4, fallback 2) blocks + final LayerNorm trained on public OpenScene trainval (8 smallest camera shards, 49 logs) with
+    # domain-general appearance randomization, + the B1 head. The checkpoint head_B2.pt (format visual_b2-v1, arm B2, symmetric true)
+    # carries the head AND the full trained trunk, placed by hand at cache/weights/visual_b2/head.pt (or VISUAL_B2_HEAD); no download.
+    # ltfv7's cameras, 8 poses at 0.5 s. Stateless, so probe_grid (PROBE_MEM_MODE unset or zero) works.
+    "visual_b2": RoverSpec(
+        name="visual_b2",
+        adapter="adapters.visual_b2:VisualB2Adapter",
+        repo="https://huggingface.co/timm/vit_small_patch14_dinov2.lvd142m",  # architecture only; the trained trunk is in the checkpoint
+        repo_sha="4610ca143709d58a633b6397a74412c2c3842454",
+        weights=(),
+        cams=(navsim_rig_cam("cam_l0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 480, 256, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
     # Alpamayo 1.5 (NVlabs/alpamayo1.5 @36aeb4c5, Apache-2.0; nvidia/Alpamayo-1.5-10B @b12f9671, OpenMDW-1.1, not gated, 10 B parameters,
     # 22.2 GB bf16 in 5 shards; the model code also reads the GATED nvidia/Cosmos-Reason2-8B config/tokenizer (auto-approved licence)).
     # A100 job. Four cameras x four frames at 10 Hz (sub_hz=10), 16 ego poses; navigation text empty unless ALPAMAYO_NAV=command

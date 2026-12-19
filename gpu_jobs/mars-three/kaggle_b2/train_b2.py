@@ -1,0 +1,824 @@
+#!/usr/bin/env python3
+"""Visual-First B2 training kernel (Idea Creator's range_iter/r7_visual_b2_20261219.md, data budget pinned 19 Dec 2026). Kaggle T4.
+
+PUBLIC DATA ONLY: OpenScene v1.1 trainval (HF OpenDriveLab/OpenScene, cc-by-nc-sa-4.0, not gated), the 8 smallest camera shards
+(146, 144, 143, 126, 58, 139, 128, 163: 49 logs, 0 overlap with mini). Nothing from Range, Mars, Hellas or our scenes is read, used for
+training, tuning or checkpoint choice. Single file kaggle_b2/kernel/train_b2_kernel.py, built by kaggle_b2/build_kernel.py.
+Launch only by GPU Bot.
+
+  step 0  stream openscene_metadata_trainval.tgz keeping only the 49 log pickles; download the 8 shards one at a time into /tmp/b2_tmp,
+          keep CAM_F0 / CAM_L0 / CAM_R0 of the chosen logs, save each frame's three quarter-scale camera images (from which the
+          256x1024 ltfv7 stitch is an exact crop) as one lossless PNG, delete raw JPEGs + .tgz;
+          log exact frame count and free disk of /tmp and /kaggle/working
+  step 0t timing: 20 warm-up + 200 training frames (full forward + backward, K = 4, fp16 AMP, real augmentation + decode path);
+          s_frame (median), peak VRAM, peak RSS -> deterministic EPOCHS / N_EPOCH_FRAMES / K rule
+  step 1  train the memory-free mirror-tied model (top K blocks + final LN unfrozen): imitation + pairwise restoring (W 1.0) +
+          onset command hinge (W 0.5) + consistency hinge (W 0.5); no rollout loss. Last epoch kept.
+  step 2  Stage 1 offline held-out OpenScene checks -> verdict_B2.json, results.json, head_B2.pt
+Knobs (tests only): B2_OUT, B2_TMP, B2_FAKE (skip downloads), B2_EPOCHS_FORCE, B2_TIMING_FRAMES, B2_WARMUP_FRAMES, B2_MICRO, B2_WORKERS.
+"""
+from __future__ import annotations
+
+import gc
+import hashlib
+import io
+import json
+import math
+import os
+import pickle
+import resource
+import shutil
+import subprocess
+import tarfile
+import threading
+import time
+import traceback
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import numpy as np
+import torch
+
+import mirror_tied_model as MT
+import heading_mem_model as HM
+import heading_mem_v3_model as V3
+import visual_b2_model as B2
+import train_b1 as B1
+
+WORK = Path(os.environ.get("B2_OUT", "/kaggle/working"))
+TMP = Path(os.environ.get("B2_TMP", "/tmp/b2_tmp"))
+FRAMES = TMP / "frames"
+FAKE = os.environ.get("B2_FAKE") == "1"
+HF = "https://huggingface.co/datasets/OpenDriveLab/OpenScene/resolve/main/openscene-v1.1"
+META_URL = f"{HF}/openscene_metadata_trainval.tgz"
+SHARD_URL = HF + "/openscene_sensor_trainval_camera/openscene_sensor_trainval_camera_{i}.tgz"
+TRUNK_REVISION = B1.TRUNK_REVISION
+TRUNK_URL = B1.TRUNK_URL
+TRUNK_SHA256 = B1.TRUNK_SHA256
+SHARDS = (146, 144, 143, 126, 58, 139, 128, 163)
+SHARD_LOGS = {
+    146: ["2021.07.16.21.17.55_veh-26_03860_03930", "2021.08.31.17.42.52_veh-40_01331_01444", "2021.09.15.15.34.53_veh-28_01533_01596",
+          "2021.07.09.16.12.19_veh-26_07208_07271", "2021.07.16.23.22.27_veh-14_01383_01479", "2021.06.14.17.26.26_veh-38_04285_04392"],
+    144: ["2021.06.14.13.27.42_veh-35_01342_01461", "2021.10.11.02.57.41_veh-50_00704_00776", "2021.09.15.13.16.40_veh-28_01473_01612",
+          "2021.09.15.12.32.43_veh-28_00202_00323", "2021.06.14.18.13.35_veh-26_04412_04536", "2021.07.09.01.37.16_veh-26_01726_01793"],
+    143: ["2021.06.14.16.32.09_veh-35_01710_01770", "2021.07.16.21.17.55_veh-26_00715_00781", "2021.08.17.18.43.12_veh-43_02784_02851",
+          "2021.06.09.12.39.51_veh-26_03951_04180", "2021.06.09.14.50.36_veh-26_01124_01198", "2021.06.14.18.33.41_veh-35_00016_00213"],
+    126: ["2021.06.14.20.14.09_veh-26_01121_01211", "2021.06.14.13.28.41_veh-12_03312_03409", "2021.08.31.16.37.21_veh-40_00798_00955",
+          "2021.06.09.11.54.15_veh-12_04138_04355", "2021.10.01.19.16.42_veh-28_02447_02517", "2021.06.14.16.48.02_veh-12_00585_00672"],
+    58: ["2021.05.12.23.36.44_veh-35_01585_01724", "2021.10.11.05.34.05_veh-50_00838_00947", "2021.06.23.14.54.32_veh-16_00421_00625",
+         "2021.06.09.17.23.18_veh-38_02316_02391", "2021.06.09.14.58.55_veh-35_02580_02649", "2021.08.24.20.03.01_veh-45_00171_00238",
+         "2021.06.14.18.33.41_veh-35_04768_04894"],
+    139: ["2021.06.23.22.05.48_veh-16_00602_00800", "2021.06.14.20.14.09_veh-26_00024_00237", "2021.08.17.15.02.08_veh-45_00723_00823",
+          "2021.06.09.14.58.55_veh-35_05655_05745", "2021.06.09.11.54.15_veh-12_03917_04069", "2021.08.31.12.54.56_veh-40_00024_00106"],
+    128: ["2021.10.01.13.28.54_veh-28_01421_01615", "2021.10.11.08.31.07_veh-50_01576_01734", "2021.06.14.14.25.15_veh-26_04629_04724",
+          "2021.06.14.14.25.15_veh-26_04735_04829", "2021.06.14.14.25.15_veh-26_01600_01699", "2021.10.06.13.21.47_veh-28_01002_01116"],
+    163: ["2021.09.15.14.50.05_veh-28_01392_01458", "2021.08.17.18.43.12_veh-43_01611_01812", "2021.06.09.14.50.36_veh-26_05055_05138",
+          "2021.06.14.16.32.09_veh-35_04749_05027", "2021.06.23.20.43.31_veh-16_00588_00792", "2021.07.09.01.37.16_veh-26_05710_05791"],
+}
+LOGS = sorted({lg for s in SHARDS for lg in SHARD_LOGS[s]})
+DT = B1.DT
+D1_PERTURB = [(math.radians(d), 0.0) for d in (-10, -5, 5, 10)] + [(0.0, m) for m in (-4.0, -2.0, -1.0, 1.0, 2.0, 4.0)]
+N_PERT = 2
+HINGE_MARGIN, W_PAIR, W_HINGE, W_CONSIST = 1.5, 1.0, 0.5, 0.5
+ONSET_S, CONSIST_MARGIN = 6.0, 0.5
+LR_TRUNK, WD_TRUNK, LR_HEAD, WD_HEAD = 2e-5, 0.05, 3e-4, 0.01
+WARMUP_FRAC, MIN_LR_FRAC, GRAD_CLIP = 0.05, 0.1, 1.0
+MICRO, ACCUM = int(os.environ.get("B2_MICRO", 16)), 4     # 16 frames x 4 = effective 64 frames
+PREP_CAP_MIN, TRAIN_CAP_MIN, EVAL_CAP_MIN, ABORT_MIN = 25.0, 80.0, 5.0, 108.0
+TIMING_FRAMES = int(os.environ.get("B2_TIMING_FRAMES", 200))
+WARMUP_FRAMES = int(os.environ.get("B2_WARMUP_FRAMES", 20))
+WORKERS = int(os.environ.get("B2_WORKERS", max(2, min(4, os.cpu_count() or 2))))
+T0 = time.time()
+LOG_LINES: list[str] = []
+
+
+def log(*a):
+    line = f"[{(time.time() - T0) / 60:6.1f} min] " + " ".join(str(x) for x in a)
+    print(line, flush=True)
+    LOG_LINES.append(line)
+    try:
+        (WORK / "log.txt").write_text("\n".join(LOG_LINES) + "\n")
+    except OSError:
+        pass
+
+
+def wall_min() -> float:
+    return (time.time() - T0) / 60
+
+
+def rss_gib() -> float:
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20  # ru_maxrss is KiB on Linux
+
+
+def free_gib(p: Path) -> float:
+    p = Path(p)
+    while not p.exists() and p != p.parent:
+        p = p.parent
+    return shutil.disk_usage(p).free / 2**30
+
+
+class Abort(Exception):
+    pass
+
+
+def start_abort_timer():
+    def boom():
+        log(f"ABORT: kernel wall {ABORT_MIN} min reached")
+        try:
+            (WORK / "results.json").write_text(json.dumps({"status": f"ABORTED: {ABORT_MIN} min kernel wall", "log_tail": LOG_LINES[-50:]}, indent=1))
+            (WORK / "rc").write_text("5\n")
+        finally:
+            os._exit(5)
+    t = threading.Timer(max(1.0, ABORT_MIN * 60 - (time.time() - T0)), boom)
+    t.daemon = True
+    t.start()
+    return t
+
+
+# ------------------------------------------------------------------------------------------------------------ data prep
+class _TarStream(io.RawIOBase):
+    """Feed a pipe to tarfile and keep draining it after the tar ends, so curl can finish and report its exit status."""
+
+    def __init__(self, f):
+        self.f, self.stopped = f, False
+
+    def readable(self):
+        return True
+
+    def readinto(self, b):
+        if self.stopped:
+            while self.f.read(1 << 22):
+                pass
+            return 0
+        data = self.f.read(len(b))
+        return _copy(b, data)
+
+
+def _copy(b, data):
+    n = len(data)
+    b[:n] = data
+    return n
+
+
+def stream_metadata() -> dict[str, list[dict]]:
+    """Stream openscene_metadata_trainval.tgz (7.05 GB) and keep only the 49 chosen log pickles; the archive is never stored."""
+    d = TMP / "meta"
+    d.mkdir(parents=True, exist_ok=True)
+    want = set(LOGS)
+    kept = {}
+    proc = subprocess.Popen(["curl", "-sfL", "--retry", "3", META_URL], stdout=subprocess.PIPE)
+    stream = _TarStream(proc.stdout)
+    try:
+        with tarfile.open(fileobj=io.BufferedReader(stream, 1 << 20), mode="r|gz") as tf:
+            for m in tf:
+                if not m.isfile() or not m.name.endswith(".pkl"):
+                    continue
+                parts = Path(m.name).parts
+                stem = Path(m.name).stem
+                if stem in want and "test" not in parts and "mini" not in parts:
+                    data = tf.extractfile(m).read()
+                    (d / f"{stem}.pkl").write_bytes(data)
+                    kept[stem] = pickle.loads(data)
+                    if len(kept) == len(want):
+                        stream.stopped = True
+    finally:
+        rc = proc.wait()
+    if rc != 0 and len(kept) < len(want):
+        raise RuntimeError(f"metadata download failed, curl rc {rc}")
+    missing = sorted(want - set(kept))
+    if missing:
+        raise RuntimeError(f"metadata: {len(missing)} chosen logs not found, e.g. {missing[:3]}")
+    return kept
+
+
+def stack_views(paths: dict[str, str]) -> np.ndarray:
+    """(810, 480, 3) uint8 RGB: the three quarter-scale camera images (IMREAD_REDUCED_COLOR_4, as B1) stacked vertically
+    L0 / F0 / R0. The 256x1024 ltfv7 stitch is an exact crop + concat of this (see stitch_of), and the B1 / D1 perturbation warps
+    the full quarter-scale image before the crop, so the stored frame keeps the rows / columns the warp can pull in."""
+    import cv2
+
+    outs = []
+    for cam in B1.CAMS:
+        img = cv2.imread(paths[cam], cv2.IMREAD_REDUCED_COLOR_4)
+        if img is None or img.shape[:2] != (270, 480):
+            raise ValueError(f"{paths[cam]}: unexpected image {None if img is None else img.shape}")
+        outs.append(img[:, :, ::-1])
+    return np.ascontiguousarray(np.concatenate(outs, 0))
+
+
+def stitch_of(stack: np.ndarray) -> np.ndarray:
+    outs = []
+    for k, cam in enumerate(B1.CAMS):
+        r0, r1, c0, c1 = B1.CROP[cam]
+        outs.append(stack[k * 270:(k + 1) * 270][r0:r1, c0:c1])
+    st = np.concatenate(outs, 1)
+    assert st.shape == (256, 1024, 3)
+    return np.ascontiguousarray(st)
+
+
+def perturb_stack(stack: np.ndarray, dyaw: float, dlat: float) -> np.ndarray:
+    """The stored frame as seen after the rover moved dlat m LEFT and yawed dyaw rad LEFT: B1.stitch_from_files' perturbation
+    (per-camera homography, INTER_LINEAR, border replicate) applied to the stored quarter-scale images, then the ltfv7 crop."""
+    if not dyaw and not dlat:
+        return stitch_of(stack)
+    import cv2
+
+    outs = []
+    for k, cam in enumerate(B1.CAMS):
+        img = np.ascontiguousarray(stack[k * 270:(k + 1) * 270])
+        img = cv2.warpPerspective(img, B1.perturb_homography(cam, dyaw, dlat), (480, 270), flags=cv2.INTER_LINEAR,
+                                  borderMode=cv2.BORDER_REPLICATE)
+        r0, r1, c0, c1 = B1.CROP[cam]
+        outs.append(img[r0:r1, c0:c1])
+    return np.ascontiguousarray(np.concatenate(outs, 1))
+
+
+def prepare_shard(i: int, logs: dict, samples_by_log: dict, store: dict) -> dict:
+    """Download shard i to /tmp/b2_tmp, extract only CAM_F0/L0/R0, save stitches of the chosen logs as PNG, delete raw + archive."""
+    import cv2
+
+    blobs = TMP / f"blobs_{i}"
+    shutil.rmtree(blobs, ignore_errors=True)
+    blobs.mkdir(parents=True)
+    arc = TMP / f"shard_{i}.tgz"
+    subprocess.run(f"curl -sfL --retry 3 -o {arc} {SHARD_URL.format(i=i)}", shell=True, check=True)
+    arc_bytes = arc.stat().st_size
+    subprocess.run(f"tar -xzf {arc} -C {blobs} --wildcards '*CAM_F0*' '*CAM_L0*' '*CAM_R0*'", shell=True, check=True)
+    arc.unlink()
+    idx = {(p.parts[-3], p.parts[-2], p.name): str(p) for p in blobs.rglob("*.jpg")}
+    chosen = set(SHARD_LOGS[i])
+    n, png_bytes, missing = 0, 0, 0
+    for lg in sorted(chosen):
+        for s in samples_by_log[lg]:
+            if not all(s["keys"][c] in idx for c in B1.CAMS):
+                missing += 1
+                continue
+            st = stack_views({c: idx[s["keys"][c]] for c in B1.CAMS})
+            out = FRAMES / lg / f"{s['token']}.png"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            cv2.imwrite(str(out), st[:, :, ::-1], [cv2.IMWRITE_PNG_COMPRESSION, 3])
+            store[s["token"]] = str(out)
+            png_bytes += out.stat().st_size
+            n += 1
+    shutil.rmtree(blobs, ignore_errors=True)
+    return {"shard": i, "archive_bytes": arc_bytes, "images_extracted": len(idx), "frames_saved": n, "frames_missing_images": missing,
+            "png_bytes": png_bytes, "png_mean_bytes": png_bytes / max(n, 1), "free_tmp_gib": round(free_gib(TMP), 2)}
+
+
+def frame_png(token: str, store: dict) -> np.ndarray:
+    import cv2
+
+    st = cv2.imread(store[token], cv2.IMREAD_COLOR)
+    if st is None or st.shape != (810, 480, 3):
+        raise ValueError(f"{store[token]}: bad stored frame {None if st is None else st.shape}")
+    return np.ascontiguousarray(st[:, :, ::-1])
+
+
+def onset_times(frames: list[dict]) -> dict[str, float]:
+    """token -> seconds since the last logged command change (D1's t)."""
+    out, t_last, prev = {}, 0.0, None
+    for k, f in enumerate(frames):
+        c = tuple(float(v) for v in np.asarray(f["driving_command"], dtype=np.float32))
+        if prev is None or c != prev:
+            t_last = k * DT
+        prev = c
+        out[f["token"]] = k * DT - t_last
+    return out
+
+
+# --------------------------------------------------------------------------------------------------------- frame table
+class FrameTable:
+    """One entry per usable frame: sample, split, png path, onset t, the 2 D1-style perturbations (train) / fixed D1 perturbations on
+    near-straight STRAIGHT frames (held-out, as D1's restoring check)."""
+
+    def __init__(self):
+        self.rows: list[dict] = []
+
+    def build(self, samples_by_log, store, tmap, rng):
+        fid = 0
+        for lg in sorted(samples_by_log):
+            held = B1.is_held_out(lg)
+            for s in samples_by_log[lg]:
+                if s["token"] not in store:
+                    continue
+                if held:
+                    perts = list(D1_PERTURB) if B1.near_straight(s) else []
+                else:
+                    perts = [D1_PERTURB[int(rng.integers(len(D1_PERTURB)))] for _ in range(N_PERT)]
+                self.rows.append({"fid": fid, "log": lg, "token": s["token"], "held": held, "u": s["u"], "y": s["plan"],
+                                  "t": tmap.get(s["token"], 0.0), "perts": perts, "near_straight": B1.near_straight(s)})
+                fid += 1
+        return self
+
+
+# -------------------------------------------------------------------------------------------------------- batch building
+def to_tensor01(stitches: list[np.ndarray]) -> torch.Tensor:
+    return torch.from_numpy(np.stack(stitches)).permute(0, 3, 1, 2).float() / 255.0
+
+
+class Loader:
+    """Decodes PNGs and builds perturbed views on CPU worker threads."""
+
+    def __init__(self, table: FrameTable, store: dict):
+        self.table, self.store = table, store
+        self.pool = ThreadPoolExecutor(max_workers=WORKERS)
+
+    def views(self, fid: int, views: list[tuple[float, float]]) -> list[np.ndarray]:
+        r = self.table.rows[fid]
+        st = frame_png(r["token"], self.store)
+        return [perturb_stack(st, dy, dl) for dy, dl in views]
+
+    def batch(self, fids: list[int], view_lists: list[list[tuple[float, float]]]) -> list[list[np.ndarray]]:
+        return list(self.pool.map(self.views, fids, view_lists))
+
+
+def augment_views(views01: list[torch.Tensor], augs: list[dict]) -> tuple[list[torch.Tensor], list[torch.Tensor]]:
+    """views01: list over view slots of (B, 3, 256, 1024) [0, 1]; augs: per-frame A (one per frame, shared by all its views).
+    Returns trunk inputs of S and of F S for each view slot. The flipped branch gets the SAME A in mirrored coordinates."""
+    xs, xf = [], []
+    for v in views01:
+        va = torch.stack([B2.apply_aug(v[i:i + 1], augs[i])[0] for i in range(v.shape[0])])
+        xa = MT.stitch_to_trunk_input(va)
+        xs.append(xa)
+        # the model's own F: flip AFTER resize + normalisation (MirrorTied.forward), so the tie is exact. Because A commutes with
+        # the flip (F(A(S)) = A(F(S))) and the bilinear resize commutes with it, this equals resize(A_mirrored(F S)).
+        xf.append(torch.flip(xa, dims=[-1]))
+    return xs, xf
+
+
+def label_for(y: np.ndarray, dy: float, dl: float) -> torch.Tensor:
+    yt = torch.from_numpy(np.asarray(y, dtype=np.float32))
+    return MT.perturb_target(yt, DT, dy, dl) if (dy or dl) else yt
+
+
+# ------------------------------------------------------------------------------------------------------------- training
+def lr_factor(step: int, total: int) -> float:
+    warm = max(1, int(round(WARMUP_FRAC * total)))
+    if step < warm:
+        return (step + 1) / warm
+    prog = (step - warm) / max(1, total - warm)
+    return MIN_LR_FRAC + (1 - MIN_LR_FRAC) * 0.5 * (1 + math.cos(math.pi * min(1.0, prog)))
+
+
+def make_model(trunk_file: Path | None, k: int, device: str, seed: int = 0):
+    torch.manual_seed(seed)
+    trunk = B2.TrainableTrunk(str(trunk_file) if trunk_file else None, k=k)
+    head = MT.Head()
+    return B2.VisualB2(trunk, head).to(device)
+
+
+def amp_ctx(device):
+    return torch.autocast(device_type="cuda", dtype=torch.float16, enabled=(device == "cuda"))
+
+
+def frame_loss(model, loader, table, fids, augs, device, train: bool):
+    """Loss of a micro-batch of frames: each frame = original view + its perturbations (train: 2; here generic list)."""
+    rows = [table.rows[f] for f in fids]
+    view_lists = [[(0.0, 0.0)] + list(r["perts"]) for r in rows] if train else None
+    n_slots = 1 + N_PERT
+    vl = [[(0.0, 0.0)] + (list(r["perts"]) + [(0.0, 0.0)] * N_PERT)[:N_PERT] for r in rows]
+    batch = loader.batch(fids, vl)
+    slots = [to_tensor01([b[s] for b in batch]).to(device) for s in range(n_slots)]
+    xs, xf = augment_views(slots, augs)
+    u = torch.from_numpy(np.stack([r["u"] for r in rows])).float().to(device)
+    t = torch.tensor([r["t"] for r in rows], dtype=torch.float32, device=device)
+    onehot = torch.eye(4, device=device)
+    preds, labels, valid = [], [], []
+    with amp_ctx(device):
+        for s in range(n_slots):
+            a, b = model.trunk(xs[s]), model.trunk(xf[s])
+            preds.append((a, b))
+    plans, ys = [], []
+    for s in range(n_slots):
+        a, b = preds[s]
+        plans.append(model.combine(a.float(), b.float(), u))
+        lab = []
+        for i, r in enumerate(rows):
+            if s == 0:
+                lab.append(label_for(r["y"], 0.0, 0.0)); valid.append(True)
+            elif s - 1 < len(r["perts"]):
+                lab.append(label_for(r["y"], *r["perts"][s - 1]))
+            else:
+                lab.append(torch.from_numpy(np.asarray(r["y"], dtype=np.float32)))
+        ys.append(torch.stack(lab).to(device))
+    l_imit = sum(B1.loss_fn(plans[s], ys[s]) for s in range(n_slots)) / n_slots
+    pair_terms = []
+    for s in range(1, n_slots):
+        m = torch.tensor([s - 1 < len(r["perts"]) for r in rows])
+        if m.any():
+            pair_terms.append(HM.pairwise_gain_loss(plans[s][m.to(device)], plans[0][m.to(device)], ys[s][m.to(device)], ys[0][m.to(device)]))
+    l_pair = torch.stack(pair_terms).mean() if pair_terms else torch.zeros((), device=device)
+    # command losses on the original view
+    a0, b0 = preds[0][0].float(), preds[0][1].float()
+    onset = ((u[:, 0] == 1) | (u[:, 2] == 1)) & (t < ONSET_S)
+    if onset.any():
+        ys_c = []
+        for c in (0, 1, 2):
+            uc = u.clone(); uc[:, :4] = onehot[c]
+            ys_c.append(model.combine(a0[onset], b0[onset], uc[onset])[:, 7, 1])
+        l_hinge = HM.command_order_hinge(*ys_c, HINGE_MARGIN)
+    else:
+        l_hinge = torch.zeros((), device=device)
+    cons = t >= ONSET_S
+    if cons.any():
+        yy = {}
+        for c in (0, 1, 2):
+            uc = u.clone(); uc[:, :4] = onehot[c]
+            yy[c] = model.combine(a0[cons], b0[cons], uc[cons])[:, 7, 1]
+        l_cons = 0.5 * (V3.consistency_hinge(yy[0], yy[1], CONSIST_MARGIN) + V3.consistency_hinge(yy[2], yy[1], CONSIST_MARGIN))
+    else:
+        l_cons = torch.zeros((), device=device)
+    loss = l_imit + W_PAIR * l_pair + W_HINGE * l_hinge + W_CONSIST * l_cons
+    return loss, {"imit": float(l_imit.detach()), "pair": float(l_pair.detach()), "hinge": float(l_hinge.detach()),
+                  "consist": float(l_cons.detach())}
+
+
+def frame_augs(fids, epoch, seed=0):
+    out = []
+    for f in fids:
+        rng = np.random.default_rng([seed, epoch, int(f)])  # independent per frame and per epoch, shared by the frame's views
+        out.append(B2.sample_aug(rng))
+    return out
+
+
+def is_oom(e: BaseException) -> bool:
+    return isinstance(e, torch.cuda.OutOfMemoryError) or "out of memory" in str(e).lower()
+
+
+def timing_step(trunk_file, table, loader, train_fids, k, device) -> dict:
+    """20 warm-up + TIMING_FRAMES training frames, full forward + backward at micro-batch MICRO. Median s per frame."""
+    model = make_model(trunk_file, k, device)
+    model.train()
+    opt = torch.optim.AdamW(model.parameters(), lr=1e-6)
+    scaler = torch.amp.GradScaler("cuda", enabled=(device == "cuda"))
+    rng = np.random.default_rng(0)
+    order = [int(train_fids[i]) for i in rng.permutation(len(train_fids))]
+    per_frame, idx, done_warm, measured = [], 0, 0, 0
+    if device == "cuda":
+        torch.cuda.reset_peak_memory_stats()
+    try:
+        while measured < TIMING_FRAMES:
+            fids = [order[(idx + j) % len(order)] for j in range(MICRO)]
+            idx += MICRO
+            if device == "cuda":
+                torch.cuda.synchronize()
+            t = time.time()
+            loss, _ = frame_loss(model, loader, table, fids, frame_augs(fids, 0), device, True)
+            opt.zero_grad(set_to_none=True)
+            scaler.scale(loss).backward()
+            scaler.step(opt)
+            scaler.update()
+            if device == "cuda":
+                torch.cuda.synchronize()
+            dt = time.time() - t
+            if done_warm < WARMUP_FRAMES:
+                done_warm += len(fids)
+                continue
+            per_frame.append(dt / len(fids))
+            measured += len(fids)
+    except Exception as e:  # noqa: BLE001
+        if is_oom(e):
+            del model, opt
+            gc.collect()
+            if device == "cuda":
+                torch.cuda.empty_cache()
+            return {"K": k, "oom": True, "error": str(e)[:300]}
+        raise
+    res = {"K": k, "oom": False, "s_frame": float(np.median(per_frame)), "s_frame_mean": float(np.mean(per_frame)),
+           "micro_batches_measured": len(per_frame), "frames_measured": measured, "warmup_frames": done_warm,
+           "peak_vram_gib": (torch.cuda.max_memory_allocated() / 2**30) if device == "cuda" else None,
+           "peak_vram_reserved_gib": (torch.cuda.max_memory_reserved() / 2**30) if device == "cuda" else None,
+           "peak_rss_gib": rss_gib(), "micro_batch": MICRO}
+    del model, opt
+    gc.collect()
+    if device == "cuda":
+        torch.cuda.empty_cache()
+    return res
+
+
+def train(model, loader, table, epoch_frames_fn, epochs, device, deadline_min, seed=0):
+    trunk_params = model.trunk.unfrozen_parameters()
+    head_params = list(model.head.parameters())
+    opt = torch.optim.AdamW([{"params": trunk_params, "lr": LR_TRUNK, "weight_decay": WD_TRUNK, "base_lr": LR_TRUNK},
+                             {"params": head_params, "lr": LR_HEAD, "weight_decay": WD_HEAD, "base_lr": LR_HEAD}])
+    scaler = torch.amp.GradScaler("cuda", enabled=(device == "cuda"))
+    plan = [epoch_frames_fn(ep) for ep in range(epochs)]
+    total_steps = sum(max(1, math.ceil(len(p) / (MICRO * ACCUM))) for p in plan)
+    step = 0
+    hist, completed = [], 0
+    last_state = None
+    t_train = time.time()
+    for ep in range(epochs):
+        fids = plan[ep]
+        if ep > 0 and hist:
+            est_next = max(h["epoch_minutes"] for h in hist)
+            if (time.time() - t_train) / 60 + est_next > TRAIN_CAP_MIN or wall_min() + est_next > deadline_min:
+                log(f"training cap: next epoch ~{est_next:.1f} min does not fit; stopping after {completed} epochs")
+                break
+        ep_start = time.time()
+        model.train()
+        rng = np.random.default_rng([seed, 1000 + ep])
+        order = [fids[i] for i in rng.permutation(len(fids))]
+        tot = {"loss": 0.0, "imit": 0.0, "pair": 0.0, "hinge": 0.0, "consist": 0.0}
+        te = time.time()
+        micro_in_step = 0
+        opt.zero_grad(set_to_none=True)
+        n_micro = math.ceil(len(order) / MICRO)
+        for mb in range(n_micro):
+            fb = order[mb * MICRO:(mb + 1) * MICRO]
+            loss, parts = frame_loss(model, loader, table, fb, frame_augs(fb, ep + 1, seed), device, True)
+            scaler.scale(loss / ACCUM).backward()
+            micro_in_step += 1
+            tot["loss"] += float(loss.detach()) * len(fb)
+            for kk, v in parts.items():
+                tot[kk] += v * len(fb)
+            if micro_in_step == ACCUM or mb == n_micro - 1:
+                f = lr_factor(step, total_steps)
+                for g in opt.param_groups:
+                    g["lr"] = g["base_lr"] * f
+                scaler.unscale_(opt)
+                torch.nn.utils.clip_grad_norm_(trunk_params + head_params, GRAD_CLIP)
+                scaler.step(opt)
+                scaler.update()
+                opt.zero_grad(set_to_none=True)
+                step += 1
+                micro_in_step = 0
+            # stop mid-epoch (keep the last completed epoch = the current weights only if no epoch finished yet) when the
+            # 80 min training cap or the eval reserve before the 108 min abort would be exceeded
+            if (time.time() - t_train) / 60 > TRAIN_CAP_MIN or wall_min() > deadline_min:
+                if completed == 0:
+                    log(f"training cap hit inside epoch 1 at wall {wall_min():.1f} min: keeping the partially trained weights")
+                    model.eval()
+                    hist.append({"epoch": 1, "partial": True, "frames": (mb + 1) * MICRO,
+                                 "epoch_minutes": (time.time() - te) / 60})
+                    return hist, completed
+                log(f"training cap hit inside epoch {ep + 1} at wall {wall_min():.1f} min: restoring the last completed epoch")
+                model.load_state_dict(last_state)
+                model.eval()
+                return hist, completed
+        model.eval()
+        completed += 1
+        last_state = {kk: v.detach().clone() for kk, v in model.state_dict().items()}
+        h = {"epoch": ep + 1, "frames": len(order), "epoch_minutes": (time.time() - te) / 60,
+             **{f"train_{kk}": v / max(1, len(order)) for kk, v in tot.items()}, "optimiser_steps": step}
+        hist.append(h)
+        log(f"B2 epoch {ep + 1}/{epochs}: " + " ".join(f"{kk} {v / max(1, len(order)):.4f}" for kk, v in tot.items())
+            + f" ({len(order)} frames, {h['epoch_minutes']:.1f} min)")
+    return hist, completed
+
+
+# ---------------------------------------------------------------------------------------------------------- Stage 1 eval
+@torch.no_grad()
+def predict_views(model, loader, table, items, device, transform=None, u_override=None, flip=False, half=False, bs=16):
+    """items: list of (fid, (dyaw, dlat)). Returns plans (n, 8, 3) fp32 CPU."""
+    out = []
+    for k in range(0, len(items), bs):
+        chunk = items[k:k + bs]
+        views = loader.batch([f for f, _ in chunk], [[p] for _, p in chunk])
+        x01 = to_tensor01([v[0] for v in views]).to(device)
+        if transform is not None:
+            x01 = transform(x01)
+        x = MT.stitch_to_trunk_input(x01)
+        if flip:  # the model's own F: flip the trunk input (after resize), exactly as VisualB2.tokens does
+            x = torch.flip(x, dims=[-1])
+        u = torch.from_numpy(np.stack([table.rows[f]["u"] for f, _ in chunk])).float().to(device)
+        if u_override is not None:
+            u = u.clone(); u[:, :4] = 0; u[:, u_override] = 1
+        if flip:
+            u = MT.mirror_status(u)
+        was = next(model.trunk.parameters()).dtype
+        if half:
+            model.trunk.half(); x = x.half()
+        with amp_ctx(device) if half else torch.autocast(device_type=device, enabled=False):
+            p = model(x, u)
+        if half:
+            model.trunk.to(was)
+        out.append(p.float().cpu())
+    return torch.cat(out) if out else torch.zeros(0, 8, 3)
+
+
+def restoring_eval(model, loader, table, device, transform=None) -> dict:
+    held0 = [r for r in table.rows if r["held"] and r["near_straight"]]
+    res = {}
+    for nm in B2.SIDES:
+        items_p, items_0, mags = [], [], []
+        for r in held0:
+            for dy, dl in r["perts"]:
+                if (nm == "yaw+" and dy > 0) or (nm == "yaw-" and dy < 0) or (nm == "lat+" and dl > 0) or (nm == "lat-" and dl < 0):
+                    items_p.append((r["fid"], (dy, dl))); items_0.append((r["fid"], (0.0, 0.0)))
+                    mags.append(dl if nm.startswith("lat") else dy)
+        if not items_p:
+            continue
+        p0 = predict_views(model, loader, table, items_0, device, transform)
+        pp = predict_views(model, loader, table, items_p, device, transform)
+        mags = torch.tensor(mags)
+        if nm.startswith("lat"):
+            rr = (pp[:, 5, 1] - p0[:, 5, 1]) / (-mags)
+        else:
+            rr = (pp[:, 5, 2] - p0[:, 5, 2]) / (-mags)
+        res[nm] = {"n": len(items_p), "sign_correct_frac": float((rr > 0).float().mean()), "median_R": float(rr.median())}
+    return res
+
+
+def stage1(model, loader, table, device) -> dict:
+    model.eval()
+    held = [r for r in table.rows if r["held"]]
+    c: dict = {"held_frames": len(held), "held_near_straight_frames": sum(r["near_straight"] for r in held)}
+    items = [(r["fid"], (0.0, 0.0)) for r in held]
+    p = predict_views(model, loader, table, items, device)
+    y = torch.from_numpy(np.stack([r["y"] for r in held])).float()
+    c["held_ade_xy_m"] = float((p[..., :2] - y[..., :2]).norm(dim=-1).mean())
+    h = items[:200]
+    pm = predict_views(model, loader, table, h, device, flip=True)
+    p0 = predict_views(model, loader, table, h, device)
+    c["oddness_fp32"] = float((pm - MT.mirror_plan(p0)).abs().max())
+    c["oddness_frames"] = len(h)
+    if device == "cuda":
+        pm = predict_views(model, loader, table, h, device, flip=True, half=True)
+        p0 = predict_views(model, loader, table, h, device, half=True)
+        c["oddness_fp16_trunk"] = float((pm - MT.mirror_plan(p0)).abs().max())
+    c["clean"] = restoring_eval(model, loader, table, device)
+    c["ood"] = {nm: restoring_eval(model, loader, table, device, transform=(lambda x, nm=nm: B2.ood_transform(x, nm)))
+                for nm in B2.OOD_NAMES}
+    onset = [r for r in held if r["t"] < ONSET_S]
+    ys = {}
+    it = [(r["fid"], (0.0, 0.0)) for r in onset]
+    for nm, cc in (("L", 0), ("S", 1), ("R", 2)):
+        ys[nm] = predict_views(model, loader, table, it, device, u_override=cc)[:, 7, 1]
+    ok = (ys["L"] > ys["S"]) & (ys["S"] > ys["R"])
+    c["command_onset"] = {"frames": len(onset), "order_pass_frac": float(ok.float().mean()) if len(onset) else None,
+                          "spread_abs_mean_left_minus_right_m": float((ys["L"] - ys["R"]).mean().abs()) if len(onset) else None}
+    return c
+
+
+def save_checkpoint(path, model, k, data_meta, train_meta):
+    n = len(model.trunk.vit.blocks)
+    ck = {"format": B2.HEAD_FORMAT, "arm": B2.ARM, "symmetric": True,
+          "state_dict": {kk: v.detach().cpu() for kk, v in model.head.state_dict().items()},
+          "trunk_state_dict": {kk: v.detach().cpu() for kk, v in model.trunk.state_dict().items()},
+          "trunk": {"model": MT.TRUNK_MODEL, "revision": TRUNK_REVISION, "sha256": TRUNK_SHA256,
+                    "unfrozen": f"blocks {n - k}-{n - 1} + norm", "K": k, "input": [MT.TRUNK_H, MT.TRUNK_W]},
+          "data": data_meta, "train": train_meta}
+    torch.save(ck, path)
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+# ------------------------------------------------------------------------------------------------------------------ main
+def load_fake():
+    """B2_FAKE=1: metadata pickles and pre-extracted shards under B2_TMP/fake (tests)."""
+    root = TMP / "fake"
+    logs = {}
+    for p in sorted((root / "meta").glob("*.pkl")):
+        with open(p, "rb") as fh:
+            logs[p.stem] = pickle.load(fh)
+    return logs
+
+
+def fake_shard(i, samples_by_log, store):
+    import cv2
+
+    blobs = TMP / "fake" / f"shard_{i}"
+    idx = {(p.parts[-3], p.parts[-2], p.name): str(p) for p in blobs.rglob("*.jpg")}
+    n = 0
+    for lg in sorted(set(SHARD_LOGS[i]) & set(samples_by_log)):
+        for s in samples_by_log[lg]:
+            if not all(s["keys"][c] in idx for c in B1.CAMS):
+                continue
+            st = stack_views({c: idx[s["keys"][c]] for c in B1.CAMS})
+            out = FRAMES / lg / f"{s['token']}.png"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            cv2.imwrite(str(out), st[:, :, ::-1])
+            store[s["token"]] = str(out)
+            n += 1
+    return {"shard": i, "frames_saved": n, "images_extracted": len(idx), "fake": True}
+
+
+def main() -> int:
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    WORK.mkdir(parents=True, exist_ok=True)
+    TMP.mkdir(parents=True, exist_ok=True)
+    FRAMES.mkdir(parents=True, exist_ok=True)
+    start_abort_timer()
+    rc = 0
+    results: dict = {"device": device, "torch": torch.__version__, "kernel": "b2-visual-first",
+                     "data": "OpenScene v1.1 trainval, 8 smallest camera shards (public, cc-by-nc-sa-4.0); no Range / Mars data",
+                     "gpus": torch.cuda.device_count() if device == "cuda" else 0}
+    try:
+        assert len(LOGS) == 49, len(LOGS)
+        held_logs = [lg for lg in LOGS if B1.is_held_out(lg)]
+        train_logs = [lg for lg in LOGS if not B1.is_held_out(lg)]
+        results["split"] = {"train_logs": train_logs, "held_logs": held_logs}
+        log(f"B2 start: device {device}, gpus {results['gpus']}, {len(train_logs)} train logs / {len(held_logs)} held-out logs")
+        trunk_file = TMP / "weights" / "vit_small_patch14_dinov2.lvd142m.safetensors"
+        if os.environ.get("B2_TRUNK"):
+            trunk_file = Path(os.environ["B2_TRUNK"])
+        else:
+            trunk_file = B1.download_trunk(trunk_file)
+        assert hashlib.sha256(Path(trunk_file).read_bytes()).hexdigest() == TRUNK_SHA256
+        logs = load_fake() if FAKE else stream_metadata()
+        samples_by_log, tmap = {}, {}
+        for lg in LOGS:
+            if lg in logs:
+                samples_by_log[lg] = B1.build_samples(logs[lg], lg)
+                tmap.update(onset_times(logs[lg]))
+        del logs
+        gc.collect()
+        store: dict = {}
+        shard_info = []
+        for i in SHARDS:
+            if wall_min() > PREP_CAP_MIN:
+                raise Abort(f"data prep exceeded {PREP_CAP_MIN} min before shard {i}")
+            info = fake_shard(i, samples_by_log, store) if FAKE else prepare_shard(i, None, samples_by_log, store)
+            shard_info.append(info)
+            log(f"shard {i}: {info}")
+        table = FrameTable().build(samples_by_log, store, tmap, np.random.default_rng(0))
+        n_train = sum(not r["held"] for r in table.rows)
+        n_held = sum(r["held"] for r in table.rows)
+        png_total = sum(Path(p).stat().st_size for p in store.values())
+        results["step0"] = {"frames_total": len(table.rows), "train_frames": n_train, "held_frames": n_held, "shards": shard_info,
+                            "png_total_bytes": png_total, "png_mean_bytes": png_total / max(1, len(store)),
+                            "free_tmp_gib": round(free_gib(TMP), 2), "free_work_gib": round(free_gib(WORK), 2),
+                            "prep_minutes": wall_min()}
+        log("step0", json.dumps({k: v for k, v in results["step0"].items() if k != "shards"}))
+        if n_train == 0 or n_held == 0:
+            raise RuntimeError(f"no frames: train {n_train}, held {n_held}")
+        loader = Loader(table, store)
+        train_fids = [r["fid"] for r in table.rows if not r["held"]]
+        by_log: dict = {}
+        for r in table.rows:
+            if not r["held"]:
+                by_log.setdefault(r["log"], []).append(r["fid"])
+        # timing
+        timing = {4: timing_step(trunk_file, table, loader, train_fids, 4, device)}
+        log("timing K=4", json.dumps(timing[4]))
+        budget = B2.choose_budget(timing, n_train)
+        if budget.get("needs_k2_timing"):
+            timing[2] = timing_step(trunk_file, table, loader, train_fids, 2, device)
+            log("timing K=2", json.dumps(timing[2]))
+            budget = B2.choose_budget(timing, n_train)
+        if budget.get("abort"):
+            raise Abort(budget["abort"])
+        results["timing"], results["budget"] = {str(k): v for k, v in timing.items()}, budget
+        results["prep_and_timing_minutes"] = wall_min()
+        log("budget", json.dumps(budget), f"prep+timing {wall_min():.1f} min")
+        if wall_min() > PREP_CAP_MIN:
+            log(f"WARNING: data prep + timing took {wall_min():.1f} min > {PREP_CAP_MIN} min cap")
+        K = budget["K"]
+        epochs, n_ep_frames, rotating = budget["epochs"], budget["n_epoch_frames"], budget["rotating_subset"]
+        if os.environ.get("B2_EPOCHS_FORCE"):
+            epochs = int(os.environ["B2_EPOCHS_FORCE"])
+        if rotating:
+            def epoch_frames(ep):
+                return B2.rotating_subset(by_log, n_ep_frames, ep, seed=0)
+        else:
+            def epoch_frames(ep):
+                return list(train_fids)
+        model = make_model(trunk_file, K, device)
+        results["unfrozen_trunk_params"] = sum(p.numel() for p in model.trunk.unfrozen_parameters())
+        results["head_params"] = sum(p.numel() for p in model.head.parameters())
+        deadline = ABORT_MIN - EVAL_CAP_MIN - 1
+        try:
+            hist, completed = train(model, loader, table, epoch_frames, epochs, device, deadline)
+        except Abort as e:
+            log("training stopped:", e)
+            hist, completed = [], 0
+        results["history"], results["epochs_completed"] = hist, completed
+        train_meta = {"K": K, "epochs_planned": epochs, "epochs_completed": completed, "n_epoch_frames": n_ep_frames,
+                      "rotating_subset": rotating, "s_frame": timing[K]["s_frame"], "micro_batch": MICRO, "accum": ACCUM,
+                      "lr_trunk": LR_TRUNK, "wd_trunk": WD_TRUNK, "lr_head": LR_HEAD, "wd_head": WD_HEAD, "history": hist,
+                      "data_parallel": False}
+        data_meta = {"shards": list(SHARDS), "train_logs": train_logs, "held_logs": held_logs, "frames_total": len(table.rows),
+                     "train_frames": n_train, "held_frames": n_held}
+        sha = save_checkpoint(WORK / "head_B2.pt", model, K, data_meta, train_meta)
+        results["head_sha256"] = sha
+        log("head_B2.pt sha256", sha)
+        t_eval = time.time()
+        c = stage1(model, loader, table, device)
+        c["eval_minutes"] = (time.time() - t_eval) / 60
+        v = B2.stage1_verdict(c)
+        results["stage1"] = c
+        (WORK / "verdict_B2.json").write_text(json.dumps({"verdict": v["verdict"], **v, "checks": c, "head": "head_B2.pt",
+                                                          "head_sha256": sha, "format": B2.HEAD_FORMAT, "arm": B2.ARM, "K": K,
+                                                          "deployed_as": "ROVER visual_b2; Stage 2 = probe_grid PROBE_MEM_MODE=zero"},
+                                                         indent=1, default=float))
+        log(f"B2 STAGE 1 VERDICT: {v['verdict']} {json.dumps(v['criteria'])}")
+        results["status"] = "complete"
+    except Abort as e:
+        rc = 3
+        results["status"] = f"ABORTED: {e}"
+        log(results["status"])
+    except Exception as e:  # noqa: BLE001
+        rc = 1
+        results["status"] = f"ERROR: {type(e).__name__}: {e}"
+        results["traceback"] = traceback.format_exc()
+        log(results["status"])
+    results["wall_minutes"] = wall_min()
+    results["peak_rss_gib"] = rss_gib()
+    (WORK / "results.json").write_text(json.dumps(results, indent=1, default=float))
+    (WORK / "rc").write_text(f"{rc}\n")
+    log("done rc", rc)
+    return rc
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
