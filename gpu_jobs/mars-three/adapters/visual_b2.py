@@ -12,6 +12,9 @@ B2 v3 (range_iter/r7_visual_b2_v3_20261219.md): a checkpoint with format visual_
 unicycle head (KinematicHead + VisualB2Kinematic) and applies the centred zoom recorded in the checkpoint ("input_zoom", 1.60) to
 every camera crop of the stitch before the trunk resize. A visual_b2-v1 checkpoint (head_B2.pt) takes exactly the v2 code path
 (MT.Head, VisualB2, no zoom).
+
+B2 v4 (range_iter/r7_visual_b2_v4_20261219.md): a checkpoint with format visual_b2-v4 (arm B2v4, head_B2v4.pt) uses the same
+kinematic head as v3 and the centred zoom read from the checkpoint ("input_zoom"), which must be present and equal to 1.30.
 """
 
 from __future__ import annotations
@@ -30,6 +33,9 @@ from adapters.base import Adapter, legacy_single_command
 
 HEAD_FORMAT = B2.HEAD_FORMAT
 HEAD_FORMAT_V3 = B2.HEAD_FORMAT_V3
+HEAD_FORMAT_V4 = "visual_b2-v4"
+ARM_V4 = "B2v4"
+INPUT_ZOOM_V4 = 1.30
 ARM_V3 = B2.ARM_V3
 ARM = B2.ARM
 TRUNK_MODEL_ID = "timm/vit_small_patch14_dinov2.lvd142m"
@@ -64,9 +70,9 @@ class VisualB2Adapter(Adapter):
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         ck = torch.load(self.head_path(), map_location="cpu", weights_only=True)
         fmt = ck.get("format")
-        if fmt not in (HEAD_FORMAT, HEAD_FORMAT_V3):
-            raise RuntimeError(f"{self.head_path()}: format {fmt!r}, expected {HEAD_FORMAT} or {HEAD_FORMAT_V3}")
-        want_arm = ARM if fmt == HEAD_FORMAT else ARM_V3
+        if fmt not in (HEAD_FORMAT, HEAD_FORMAT_V3, HEAD_FORMAT_V4):
+            raise RuntimeError(f"{self.head_path()}: format {fmt!r}, expected {HEAD_FORMAT}, {HEAD_FORMAT_V3} or {HEAD_FORMAT_V4}")
+        want_arm = {HEAD_FORMAT: ARM, HEAD_FORMAT_V3: ARM_V3, HEAD_FORMAT_V4: ARM_V4}[fmt]
         if ck.get("arm") != want_arm:
             raise RuntimeError(f"{self.head_path()}: arm {ck.get('arm')!r}, expected {want_arm}")
         if ck.get("symmetric") is not True:
@@ -81,9 +87,16 @@ class VisualB2Adapter(Adapter):
             head = MT.Head()
         else:
             head = B2.KinematicHead()
-            self.input_zoom = float(ck.get("input_zoom", B2.INPUT_ZOOM_V3))
-            if not self.input_zoom >= 1.0:
-                raise RuntimeError(f"{self.head_path()}: input_zoom {self.input_zoom} < 1")
+            if fmt == HEAD_FORMAT_V4:
+                if "input_zoom" not in ck:
+                    raise RuntimeError(f"{self.head_path()}: visual_b2-v4 checkpoint has no input_zoom")
+                self.input_zoom = float(ck["input_zoom"])
+                if abs(self.input_zoom - INPUT_ZOOM_V4) > 1e-9:
+                    raise RuntimeError(f"{self.head_path()}: input_zoom {self.input_zoom}, visual_b2-v4 expects {INPUT_ZOOM_V4}")
+            else:
+                self.input_zoom = float(ck.get("input_zoom", B2.INPUT_ZOOM_V3))
+                if not self.input_zoom >= 1.0:
+                    raise RuntimeError(f"{self.head_path()}: input_zoom {self.input_zoom} < 1")
         head.load_state_dict(ck["state_dict"], strict=True)
         trunk = B2.TrainableTrunk(None, k=0)
         trunk.load_state_dict(ck["trunk_state_dict"], strict=True)
@@ -99,7 +112,7 @@ class VisualB2Adapter(Adapter):
                      "device": f"{self.device} trunk {'fp16' if self.device == 'cuda' else 'fp32'}, head fp32",
                      "head_parameters": sum(p.numel() for p in head.parameters()),
                      "weights_matched": "head + trunk: strict load_state_dict", "memory": "none (memory-free)"}
-        if fmt == HEAD_FORMAT_V3:
+        if fmt in (HEAD_FORMAT_V3, HEAD_FORMAT_V4):
             self.info.update({"format": fmt, "input_zoom": self.input_zoom, "head_type": "kinematic_unicycle"})
 
     def preprocess(self, frames: list[dict], ego: dict) -> dict:
