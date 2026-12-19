@@ -561,7 +561,7 @@ _m.__file__ = 'heading_mem_v3_model.py'
 exec(compile(_SRC, 'heading_mem_v3_model.py', 'exec'), _m.__dict__)
 _sys.modules['heading_mem_v3_model'] = _m
 
-# visual_b2_model.py sha256 24880356c7e3a3847295a8ea102a61590ba434cef513ebbf835d78a1edab73c8
+# visual_b2_model.py sha256 45a7a8d86961d3b40d71565c85afa538d34b3b245ac7ccf48a96ae75b08eb4d7
 _SRC = r'''"""Visual-First B2: a memory-free, mirror-tied visual planner whose DINOv2 trunk is partly TRAINED (top K blocks + final norm).
 
 Spec: Idea Creator's range_iter/r7_visual_b2_20261219.md (19 Dec 2026). Shared by adapters/visual_b2.py (Range lap / probe_grid) and
@@ -922,6 +922,212 @@ def stage1_verdict(c: dict) -> dict:
     crit["5_command_order_onset_ge_0.9"] = co is not None and co >= S1_CMD_ORDER
     return {"verdict": "GO" if all(crit.values()) else "NO-GO", "criteria": crit, "ood_per_transform": ood_detail,
             "note": "Stage 1 offline held-out OpenScene only; necessary, not sufficient. Stage 2 = probe_grid PROBE_MEM_MODE=zero."}
+
+
+# ============================================================================================================
+# Visual-First B2 v3 (Idea Creator's range_iter/r7_visual_b2_v3_20261219.md, 19 Dec 2026). Everything above is B2 v2 and unchanged.
+# ============================================================================================================
+HEAD_FORMAT_V3 = "visual_b2-v3"
+ARM_V3 = "B2v3"
+INPUT_ZOOM_V3 = 1.60
+W_AUX_V3 = 0.5
+# stitch columns of the three ltfv7 camera crops [l0 272 | f0 480 | r0 272] x 256
+CAM_COLS = ((0, 272), (272, 752), (752, 1024))
+# perturbation set of v3: dyaw +-5, +-10 deg and dlat +-1, +-2 m (dlat +-4 m dropped)
+PERTURB_V3 = [(math.radians(d), 0.0) for d in (-10, -5, 5, 10)] + [(0.0, m) for m in (-2.0, -1.0, 1.0, 2.0)]
+
+
+class KinematicHead(nn.Module):
+    """Same decoder as MT.Head, but self.out = nn.Linear(d, 2): per step t = 1..8 a raw arc length a_t and a raw heading
+    increment b_t (NOT cumulated). The plan is integrated from the mirror-tied (ds, dpsi) by VisualB2Kinematic.combine."""
+
+    def __init__(self, c_in: int = MT.TRUNK_DIM, d: int = 256, n_pose: int = 8, layers: int = 2):
+        super().__init__()
+        self.proj = nn.Linear(c_in, d)
+        self.pos = nn.Parameter(torch.zeros(1, MT.GRID_H * MT.GRID_W, d))
+        self.stat = nn.Sequential(nn.Linear(8, d), nn.ReLU(), nn.Linear(d, d))
+        self.q = nn.Parameter(torch.randn(1, n_pose, d) * 0.02)
+        dec = nn.TransformerDecoderLayer(d, 4, 4 * d, batch_first=True, norm_first=True)
+        self.dec = nn.TransformerDecoder(dec, layers)
+        self.out = nn.Linear(d, 2)
+
+    def forward(self, tok: torch.Tensor, u: torch.Tensor) -> torch.Tensor:  # tok (B, 324, C), u (B, 8) -> (B, 8, 2) = (a_t, b_t)
+        mem = torch.cat([self.stat(u)[:, None], self.proj(tok) + self.pos], 1)
+        h = self.dec(self.q.expand(tok.shape[0], -1, -1), mem)
+        return self.out(h)
+
+
+def unicycle_integrate(ds: torch.Tensor, dpsi: torch.Tensor) -> torch.Tensor:
+    """Midpoint unicycle integration, psi_0 = 0. ds, dpsi (B, 8) -> (B, 8, 3) = (x_t, y_t, psi_t).
+    psi_t = cumsum(dpsi); x_t = cumsum(ds cos(psi_{t-1} + dpsi_t / 2)); y_t = cumsum(ds sin(psi_{t-1} + dpsi_t / 2))."""
+    ds, dpsi = ds.float(), dpsi.float()
+    psi = torch.cumsum(dpsi, 1)
+    mid = psi - 0.5 * dpsi
+    x = torch.cumsum(ds * torch.cos(mid), 1)
+    y = torch.cumsum(ds * torch.sin(mid), 1)
+    return torch.stack([x, y, psi], -1)
+
+
+class VisualB2Kinematic(nn.Module):
+    """B2 v3: mirror-tied trunk passes as VisualB2, kinematic unicycle head, mirror tie BEFORE integration (fp32):
+        ds_t   = 1/2 [softplus(a_t(S, u)) + softplus(a_t(F S, M u))]
+        dpsi_t = 1/2 [b_t(S, u) - b_t(F S, M u)]
+    then midpoint integration -> (B, 8, 3) = (x, y, heading). Exact mirror symmetry for any weights by construction."""
+
+    format = HEAD_FORMAT_V3
+
+    def __init__(self, trunk: nn.Module, head: KinematicHead):
+        super().__init__()
+        self.trunk, self.head, self.symmetric = trunk, head, True
+
+    def tied_steps(self, a: torch.Tensor, b: torch.Tensor, u: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        r1 = self.head(a.float(), u)
+        r2 = self.head(b.float(), MT.mirror_status(u))
+        ds = 0.5 * (F.softplus(r1[..., 0].float()) + F.softplus(r2[..., 0].float()))
+        dpsi = 0.5 * (r1[..., 1].float() - r2[..., 1].float())
+        return ds, dpsi
+
+    def combine(self, a: torch.Tensor, b: torch.Tensor, u: torch.Tensor) -> torch.Tensor:
+        ds, dpsi = self.tied_steps(a, b, u)
+        return unicycle_integrate(ds, dpsi)
+
+    def tokens(self, stitch: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        return self.trunk(stitch), self.trunk(torch.flip(stitch, dims=[-1]))
+
+    def forward(self, stitch: torch.Tensor, u: torch.Tensor) -> torch.Tensor:
+        a, b = self.tokens(stitch)
+        return self.combine(a, b, u)
+
+
+def plan_step_lengths(p: torch.Tensor) -> torch.Tensor:
+    """Polyline step lengths of a plan (B, 8, 3), starting from the origin (0, 0): (B, 8)."""
+    xy = p[..., :2].float()
+    prev = torch.cat([torch.zeros_like(xy[:, :1]), xy[:, :-1]], 1)
+    return (xy - prev).norm(dim=-1)
+
+
+def kinematic_aux_loss(plan: torch.Tensor, label: torch.Tensor) -> torch.Tensor:
+    """Aux heading + step arc-length loss: L1(psi_t, label heading_t) + L1(step length of the plan, step length of the label
+    polyline). For the unicycle plan the plan step length IS ds_t (each midpoint step moves exactly ds_t)."""
+    lh = (plan[..., 2].float() - label[..., 2].float()).abs().mean()
+    ls = (plan_step_lengths(plan) - plan_step_lengths(label)).abs().mean()
+    return lh + ls
+
+
+def centered_zoom_stitch(stitch01: torch.Tensor, zoom: float = INPUT_ZOOM_V3) -> torch.Tensor:
+    """Centred zoom per camera crop of the (B, 3, 256, 1024) stitch in [0, 1]: take the centre (h / zoom, w / zoom) window of each
+    crop and resize it back to the crop size (bilinear, align_corners=False), then stitch. zoom == 1 returns the input unchanged.
+    The window sizes are h / zoom and w / zoom in continuous pixel coordinates (integer crop via slicing is not needed), realised by
+    a sampling grid, so the result is exactly symmetric under the horizontal flip of the whole stitch (l0 <-> r0, reversed)."""
+    if zoom == 1.0:
+        return stitch01
+    B, C, H, W = stitch01.shape
+    outs = []
+    for c0, c1 in CAM_COLS:
+        crop = stitch01[..., c0:c1]
+        h, w = crop.shape[-2:]
+        # output pixel i (centre i + 0.5) maps to window coordinate: top + (i + 0.5) * (h / zoom) / h
+        # crop pixel coordinate p of output pixel i: window start (size - size/zoom)/2 + (i + 0.5) * (1/zoom) - 0.5, computed in
+        # float64 so the grid is symmetric under the flip to float32 precision; grid_sample: g = 2 (p + 0.5) / size - 1
+        def axis(size):
+            win = size / zoom
+            p = (size - win) / 2 + (torch.arange(size, dtype=torch.float64, device=crop.device) + 0.5) / zoom - 0.5
+            return ((p + 0.5) / size * 2 - 1).float()
+        ys, xs = axis(h), axis(w)
+        gy, gx = torch.meshgrid(ys, xs, indexing="ij")
+        grid = torch.stack([gx, gy], -1)[None].expand(B, -1, -1, -1)
+        outs.append(F.grid_sample(crop.float(), grid, mode="bilinear", padding_mode="border", align_corners=False).to(stitch01.dtype))
+    return torch.cat(outs, dim=-1)
+
+
+def command_class(u) -> int:
+    """0 LEFT, 1 STRAIGHT, 2 RIGHT, 3 unknown, from the command one-hot u[:4]."""
+    c = np.asarray(u[:4], dtype=np.float64)
+    return int(np.argmax(c)) if c.sum() > 0 else 3
+
+
+CMD_NAMES = ("LEFT", "STRAIGHT", "RIGHT", "unknown")
+RARE_FRAC, TARGET_FRAC = 0.05, 0.10
+
+
+def class_balance_weights(classes, rare_frac: float = RARE_FRAC, target_frac: float = TARGET_FRAC) -> dict:
+    """Mild class-balanced sampling (spec Fix 2). classes: command class per TRAIN frame. If natural RIGHT or LEFT < rare_frac of
+    train frames, give that class a sampling weight so it reaches target_frac of sampled frames; the other classes keep their
+    relative proportions and share the rest. No change (all weights 1) if both are >= rare_frac. Returns per-class weights and info."""
+    classes = np.asarray(classes)
+    n = len(classes)
+    counts = {CMD_NAMES[k]: int((classes == k).sum()) for k in range(4)}
+    frac = {k: (counts[k] / n if n else 0.0) for k in counts}
+    boost = [k for k in (0, 2) if 0 < counts[CMD_NAMES[k]] and frac[CMD_NAMES[k]] < rare_frac]
+    target = {k: frac[CMD_NAMES[k]] for k in range(4)}
+    if boost:
+        for k in boost:
+            target[k] = target_frac
+        rest = [k for k in range(4) if k not in boost]
+        rest_mass = sum(frac[CMD_NAMES[k]] for k in rest)
+        left = 1.0 - sum(target[k] for k in boost)
+        for k in rest:
+            target[k] = frac[CMD_NAMES[k]] / rest_mass * left if rest_mass > 0 else 0.0
+    w = {k: (target[k] / frac[CMD_NAMES[k]] if frac[CMD_NAMES[k]] > 0 else 0.0) for k in range(4)}
+    return {"counts": counts, "fractions": frac, "boosted": [CMD_NAMES[k] for k in boost],
+            "target_fractions": {CMD_NAMES[k]: target[k] for k in range(4)},
+            "weights": {CMD_NAMES[k]: w[k] for k in range(4)}, "weights_by_index": w, "resample": bool(boost)}
+
+
+def balanced_epoch_frames(fids, classes_by_fid: dict, info: dict, rng: np.random.Generator) -> list[int]:
+    """Resample an epoch's frame list with the class weights (with replacement, same length). Unchanged list if no re-sampling."""
+    fids = list(fids)
+    if not info.get("resample") or not fids:
+        return fids
+    w = np.array([info["weights_by_index"][classes_by_fid[int(f)]] for f in fids], dtype=np.float64)
+    idx = rng.choice(len(fids), size=len(fids), replace=True, p=w / w.sum())
+    return [fids[i] for i in idx]
+
+
+def stratified_stage1_subset(rows: list[dict], n_total: int = 400, n_near: int = 200, seed: int = 0) -> list[int]:
+    """Fixed Stage 1 subset of held-out rows: up to n_near near-straight frames, stratified by held-out log (proportional, largest
+    remainder), then fill up to n_total with the other held-out frames stratified by (held-out log, command class). Seeded."""
+    rng = np.random.default_rng(seed)
+
+    def take(pool: list[dict], n: int, key) -> list[int]:
+        if n <= 0 or not pool:
+            return []
+        if n >= len(pool):
+            return [r["fid"] for r in pool]
+        strata: dict = {}
+        for r in pool:
+            strata.setdefault(key(r), []).append(r)
+        keys = sorted(strata)
+        quota = {k: n * len(strata[k]) / len(pool) for k in keys}
+        alloc = {k: int(math.floor(quota[k])) for k in keys}
+        for k in sorted(keys, key=lambda k: (-(quota[k] - alloc[k]), k))[: n - sum(alloc.values())]:
+            alloc[k] += 1
+        out = []
+        for k in keys:
+            fr = sorted(r["fid"] for r in strata[k])
+            pick = rng.permutation(len(fr))[: alloc[k]]
+            out += [fr[i] for i in pick]
+        return out
+
+    near = [r for r in rows if r["near_straight"]]
+    sel = take(near, min(n_near, n_total), lambda r: r["log"])
+    chosen = set(sel)
+    rest = [r for r in rows if r["fid"] not in chosen]
+    sel += take(rest, n_total - len(sel), lambda r: (r["log"], command_class(r["u"])))
+    return sorted(sel)
+
+
+def stage1_verdict_v3(c: dict) -> dict:
+    """B2 v3 Stage 1: checks 1-4 as B2 v2; check 5 (command order at onset) is REPORT-ONLY and never gates."""
+    v = stage1_verdict(c)
+    crit = dict(v["criteria"])
+    c5 = crit.pop("5_command_order_onset_ge_0.9")
+    co = c.get("command_onset") or {}
+    return {"verdict": "GO" if all(crit.values()) else "NO-GO", "criteria": crit, "ood_per_transform": v["ood_per_transform"],
+            "report_only": {"5_command_order_onset_ge_0.9": bool(c5), "order_pass_frac": co.get("order_pass_frac"),
+                             "right_minus_straight_y4_spread_m": co.get("right_minus_straight_y4_spread_m")},
+            "note": "Stage 1 offline held-out OpenScene only (400-frame stratified subset); criterion 5 report-only. "
+                    "Stage 2 = probe_grid PROBE_MEM_MODE=zero incl. the RIGHT donut / offset and road-following guards."}
 '''
 _m = _types.ModuleType('visual_b2_model')
 _m.__file__ = 'visual_b2_model.py'

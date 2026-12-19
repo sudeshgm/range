@@ -7,6 +7,11 @@ The checkpoint head_B2.pt (format visual_b2-v1, arm B2, symmetric true) holds th
 state_dict, so no separate trunk download is needed. It is placed by hand at cache/weights/visual_b2/head.pt (or the file named by
 VISUAL_B2_HEAD); there is no download source. Stateless: reset() is a no-op, so probe_grid (PROBE_MEM_MODE unset or zero) works.
 cc-by-nc-sa-4.0 training data, research only.
+
+B2 v3 (range_iter/r7_visual_b2_v3_20261219.md): a checkpoint with format visual_b2-v3 (arm B2v3, head_B2v3.pt) loads the kinematic
+unicycle head (KinematicHead + VisualB2Kinematic) and applies the centred zoom recorded in the checkpoint ("input_zoom", 1.60) to
+every camera crop of the stitch before the trunk resize. A visual_b2-v1 checkpoint (head_B2.pt) takes exactly the v2 code path
+(MT.Head, VisualB2, no zoom).
 """
 
 from __future__ import annotations
@@ -24,6 +29,8 @@ from adapters import ltf as LTF
 from adapters.base import Adapter, legacy_single_command
 
 HEAD_FORMAT = B2.HEAD_FORMAT
+HEAD_FORMAT_V3 = B2.HEAD_FORMAT_V3
+ARM_V3 = B2.ARM_V3
 ARM = B2.ARM
 TRUNK_MODEL_ID = "timm/vit_small_patch14_dinov2.lvd142m"
 TRUNK_REVISION = "4610ca143709d58a633b6397a74412c2c3842454"
@@ -56,10 +63,12 @@ class VisualB2Adapter(Adapter):
     def load(self) -> None:
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         ck = torch.load(self.head_path(), map_location="cpu", weights_only=True)
-        if ck.get("format") != HEAD_FORMAT:
-            raise RuntimeError(f"{self.head_path()}: format {ck.get('format')!r}, expected {HEAD_FORMAT}")
-        if ck.get("arm") != ARM:
-            raise RuntimeError(f"{self.head_path()}: arm {ck.get('arm')!r}, expected {ARM}")
+        fmt = ck.get("format")
+        if fmt not in (HEAD_FORMAT, HEAD_FORMAT_V3):
+            raise RuntimeError(f"{self.head_path()}: format {fmt!r}, expected {HEAD_FORMAT} or {HEAD_FORMAT_V3}")
+        want_arm = ARM if fmt == HEAD_FORMAT else ARM_V3
+        if ck.get("arm") != want_arm:
+            raise RuntimeError(f"{self.head_path()}: arm {ck.get('arm')!r}, expected {want_arm}")
         if ck.get("symmetric") is not True:
             raise RuntimeError(f"{self.head_path()}: symmetric {ck.get('symmetric')!r}, B2 is always mirror-tied")
         if "trunk_state_dict" not in ck:
@@ -67,11 +76,19 @@ class VisualB2Adapter(Adapter):
         tmeta = ck.get("trunk", {})
         if tmeta.get("sha256", TRUNK_SHA256) != TRUNK_SHA256:
             raise RuntimeError("the B2 trunk was initialised from different public weights than the pinned DINOv2 revision")
-        head = MT.Head()
+        self.input_zoom = 1.0
+        if fmt == HEAD_FORMAT:
+            head = MT.Head()
+        else:
+            head = B2.KinematicHead()
+            self.input_zoom = float(ck.get("input_zoom", B2.INPUT_ZOOM_V3))
+            if not self.input_zoom >= 1.0:
+                raise RuntimeError(f"{self.head_path()}: input_zoom {self.input_zoom} < 1")
         head.load_state_dict(ck["state_dict"], strict=True)
         trunk = B2.TrainableTrunk(None, k=0)
         trunk.load_state_dict(ck["trunk_state_dict"], strict=True)
-        self.model = B2.VisualB2(trunk, head).eval().to(self.device)
+        cls = B2.VisualB2 if fmt == HEAD_FORMAT else B2.VisualB2Kinematic
+        self.model = cls(trunk, head).eval().to(self.device)
         if self.device == "cuda":
             self.model.trunk.half()
         self.prepare_preprocess()
@@ -82,6 +99,8 @@ class VisualB2Adapter(Adapter):
                      "device": f"{self.device} trunk {'fp16' if self.device == 'cuda' else 'fp32'}, head fp32",
                      "head_parameters": sum(p.numel() for p in head.parameters()),
                      "weights_matched": "head + trunk: strict load_state_dict", "memory": "none (memory-free)"}
+        if fmt == HEAD_FORMAT_V3:
+            self.info.update({"format": fmt, "input_zoom": self.input_zoom, "head_type": "kinematic_unicycle"})
 
     def preprocess(self, frames: list[dict], ego: dict) -> dict:
         stitch = LTF.camera_feature([frames[-1][n] for n in LTF.CAMS])  # (1, 3, 256, 1024) in [0, 1]: byte-identical to ltfv7's
@@ -92,7 +111,10 @@ class VisualB2Adapter(Adapter):
 
     @torch.no_grad()
     def forward(self, inputs: dict) -> tuple[torch.Tensor, dict]:
-        x = MT.stitch_to_trunk_input(inputs["stitch"].to(self.device))
+        st = inputs["stitch"].to(self.device)
+        if getattr(self, "input_zoom", 1.0) != 1.0:  # B2 v3 only: centred zoom per camera crop, as in training
+            st = B2.centered_zoom_stitch(st, self.input_zoom)
+        x = MT.stitch_to_trunk_input(st)
         if self.device == "cuda":
             x = x.half()
         plan = self.model(x, inputs["status"].to(self.device)).float().cpu()
