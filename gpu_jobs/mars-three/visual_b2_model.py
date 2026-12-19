@@ -81,11 +81,13 @@ class TrainableTrunk(nn.Module):
 class VisualB2(nn.Module):
     """Mirror-tied B2 model. forward(stitch, u): stitch (B, 3, 252, 1008) normalised, u (B, 8) -> (B, 8, 3)."""
 
-    def __init__(self, trunk: nn.Module, head: MT.Head):
+    def __init__(self, trunk: nn.Module, head: MT.Head, mask_accel: bool = False):
         super().__init__()
         self.trunk, self.head, self.symmetric = trunk, head, True
+        self.mask_accel = bool(mask_accel)  # B2 v5: zero (ax, ay) of the status; False = unchanged v1 path
 
     def combine(self, a: torch.Tensor, b: torch.Tensor, u: torch.Tensor) -> torch.Tensor:
+        u = mask_status_accel(u, self.mask_accel)
         return 0.5 * (self.head(a.float(), u) + MT.mirror_plan(self.head(b.float(), MT.mirror_status(u))))
 
     def tokens(self, stitch: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
@@ -373,6 +375,17 @@ CAM_COLS = ((0, 272), (272, 752), (752, 1024))
 PERTURB_V3 = [(math.radians(d), 0.0) for d in (-10, -5, 5, 10)] + [(0.0, m) for m in (-2.0, -1.0, 1.0, 2.0)]
 
 
+def mask_status_accel(u: torch.Tensor, mask_accel: bool) -> torch.Tensor:
+    """B2 v5 (range_iter/r7_visual_b2_v5_20261220.md section 2.2): with mask_accel, return a copy of the (B, 8) status
+u = [cmd(4), vx, vy, ax, ay] with u[..., 6:8] = 0 (ax, ay zeroed) before the head and before mirror_status; the caller's tensor is
+not modified. Mirror-invariant (-0 = 0). With mask_accel False the input tensor is returned unchanged (v1 / v3 / v4 path)."""
+    if not mask_accel:
+        return u
+    u = u.clone()
+    u[..., 6:8] = 0.0
+    return u
+
+
 class KinematicHead(nn.Module):
     """Same decoder as MT.Head, but self.out = nn.Linear(d, 2): per step t = 1..8 a raw arc length a_t and a raw heading
     increment b_t (NOT cumulated). The plan is integrated from the mirror-tied (ds, dpsi) by VisualB2Kinematic.combine."""
@@ -412,11 +425,13 @@ class VisualB2Kinematic(nn.Module):
 
     format = HEAD_FORMAT_V3
 
-    def __init__(self, trunk: nn.Module, head: KinematicHead):
+    def __init__(self, trunk: nn.Module, head: KinematicHead, mask_accel: bool = False):
         super().__init__()
         self.trunk, self.head, self.symmetric = trunk, head, True
+        self.mask_accel = bool(mask_accel)  # B2 v5: zero (ax, ay) of the status before head / mirror_status; False = v3 / v4 path
 
     def tied_steps(self, a: torch.Tensor, b: torch.Tensor, u: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        u = mask_status_accel(u, self.mask_accel)
         r1 = self.head(a.float(), u)
         r2 = self.head(b.float(), MT.mirror_status(u))
         ds = 0.5 * (F.softplus(r1[..., 0].float()) + F.softplus(r2[..., 0].float()))

@@ -9,9 +9,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 JOB = HERE.parent
+# visual_b2_model is embedded from the frozen pre-v5 copy (byte-identical to visual_b2_model.py at f19ffcb), so the
+# B2 v5 mask_accel gate added to visual_b2_model.py leaves this kernel bit-identical.
 OUT = HERE / "kernel_v3"
 MODULES = [("mirror_tied_model", JOB / "mirror_tied_model.py"), ("heading_mem_model", JOB / "heading_mem_model.py"),
-           ("heading_mem_v3_model", JOB / "heading_mem_v3_model.py"), ("visual_b2_model", JOB / "visual_b2_model.py"),
+           ("heading_mem_v3_model", JOB / "heading_mem_v3_model.py"), ("visual_b2_model", HERE / "visual_b2_model_prev5.py"),
            ("train_b1", JOB / "kaggle_b1" / "train_b1.py")]
 
 
@@ -22,7 +24,8 @@ def build() -> str:
     for name, path in MODULES:
         src = path.read_text()
         assert "'''" not in src and not src.rstrip().endswith("\\"), name
-        parts.append(f"# {path.relative_to(JOB)} sha256 {hashlib.sha256(src.encode()).hexdigest()}\n")
+        label = "visual_b2_model.py" if path.name == "visual_b2_model_prev5.py" else str(path.relative_to(JOB))
+        parts.append(f"# {label} sha256 {hashlib.sha256(src.encode()).hexdigest()}\n")
         parts.append(f"_SRC = r'''{src}'''\n_m = _types.ModuleType({name!r})\n_m.__file__ = {name + '.py'!r}\n"
                      f"exec(compile(_SRC, {name + '.py'!r}, 'exec'), _m.__dict__)\n_sys.modules[{name!r}] = _m\n\n")
     train = (HERE / "train_b2_v3.py").read_text()

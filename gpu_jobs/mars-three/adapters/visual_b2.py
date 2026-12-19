@@ -15,6 +15,11 @@ every camera crop of the stitch before the trunk resize. A visual_b2-v1 checkpoi
 
 B2 v4 (range_iter/r7_visual_b2_v4_20261219.md): a checkpoint with format visual_b2-v4 (arm B2v4, head_B2v4.pt) uses the same
 kinematic head as v3 and the centred zoom read from the checkpoint ("input_zoom"), which must be present and equal to 1.30.
+
+B2 v5 (range_iter/r7_visual_b2_v5_20261220.md): a checkpoint with format visual_b2-v5 (arm B2v5, head_B2v5.pt) uses the same
+kinematic head and centred zoom 1.30 as v4, and sets mask_accel on the model (status (ax, ay) zeroed inside the model before the head
+and mirror_status) from the checkpoint ("mask_accel", default True for visual_b2-v5). v1, v3 and v4 checkpoints always run with
+mask_accel False (their status is passed unchanged).
 """
 
 from __future__ import annotations
@@ -36,6 +41,9 @@ HEAD_FORMAT_V3 = B2.HEAD_FORMAT_V3
 HEAD_FORMAT_V4 = "visual_b2-v4"
 ARM_V4 = "B2v4"
 INPUT_ZOOM_V4 = 1.30
+HEAD_FORMAT_V5 = "visual_b2-v5"
+ARM_V5 = "B2v5"
+INPUT_ZOOM_V5 = 1.30
 ARM_V3 = B2.ARM_V3
 ARM = B2.ARM
 TRUNK_MODEL_ID = "timm/vit_small_patch14_dinov2.lvd142m"
@@ -70,9 +78,9 @@ class VisualB2Adapter(Adapter):
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         ck = torch.load(self.head_path(), map_location="cpu", weights_only=True)
         fmt = ck.get("format")
-        if fmt not in (HEAD_FORMAT, HEAD_FORMAT_V3, HEAD_FORMAT_V4):
-            raise RuntimeError(f"{self.head_path()}: format {fmt!r}, expected {HEAD_FORMAT}, {HEAD_FORMAT_V3} or {HEAD_FORMAT_V4}")
-        want_arm = {HEAD_FORMAT: ARM, HEAD_FORMAT_V3: ARM_V3, HEAD_FORMAT_V4: ARM_V4}[fmt]
+        if fmt not in (HEAD_FORMAT, HEAD_FORMAT_V3, HEAD_FORMAT_V4, HEAD_FORMAT_V5):
+            raise RuntimeError(f"{self.head_path()}: format {fmt!r}, expected {HEAD_FORMAT}, {HEAD_FORMAT_V3}, {HEAD_FORMAT_V4} or {HEAD_FORMAT_V5}")
+        want_arm = {HEAD_FORMAT: ARM, HEAD_FORMAT_V3: ARM_V3, HEAD_FORMAT_V4: ARM_V4, HEAD_FORMAT_V5: ARM_V5}[fmt]
         if ck.get("arm") != want_arm:
             raise RuntimeError(f"{self.head_path()}: arm {ck.get('arm')!r}, expected {want_arm}")
         if ck.get("symmetric") is not True:
@@ -87,12 +95,12 @@ class VisualB2Adapter(Adapter):
             head = MT.Head()
         else:
             head = B2.KinematicHead()
-            if fmt == HEAD_FORMAT_V4:
+            if fmt in (HEAD_FORMAT_V4, HEAD_FORMAT_V5):
                 if "input_zoom" not in ck:
-                    raise RuntimeError(f"{self.head_path()}: visual_b2-v4 checkpoint has no input_zoom")
+                    raise RuntimeError(f"{self.head_path()}: {fmt} checkpoint has no input_zoom")
                 self.input_zoom = float(ck["input_zoom"])
                 if abs(self.input_zoom - INPUT_ZOOM_V4) > 1e-9:
-                    raise RuntimeError(f"{self.head_path()}: input_zoom {self.input_zoom}, visual_b2-v4 expects {INPUT_ZOOM_V4}")
+                    raise RuntimeError(f"{self.head_path()}: input_zoom {self.input_zoom}, {fmt} expects {INPUT_ZOOM_V4}")
             else:
                 self.input_zoom = float(ck.get("input_zoom", B2.INPUT_ZOOM_V3))
                 if not self.input_zoom >= 1.0:
@@ -101,7 +109,11 @@ class VisualB2Adapter(Adapter):
         trunk = B2.TrainableTrunk(None, k=0)
         trunk.load_state_dict(ck["trunk_state_dict"], strict=True)
         cls = B2.VisualB2 if fmt == HEAD_FORMAT else B2.VisualB2Kinematic
-        self.model = cls(trunk, head).eval().to(self.device)
+        self.mask_accel = bool(ck.get("mask_accel", True)) if fmt == HEAD_FORMAT_V5 else False
+        if fmt == HEAD_FORMAT_V5:
+            self.model = cls(trunk, head, mask_accel=self.mask_accel).eval().to(self.device)
+        else:
+            self.model = cls(trunk, head).eval().to(self.device)  # v1 / v3 / v4: unchanged construction, mask_accel False
         if self.device == "cuda":
             self.model.trunk.half()
         self.prepare_preprocess()
@@ -114,6 +126,9 @@ class VisualB2Adapter(Adapter):
                      "weights_matched": "head + trunk: strict load_state_dict", "memory": "none (memory-free)"}
         if fmt in (HEAD_FORMAT_V3, HEAD_FORMAT_V4):
             self.info.update({"format": fmt, "input_zoom": self.input_zoom, "head_type": "kinematic_unicycle"})
+        if fmt == HEAD_FORMAT_V5:
+            self.info.update({"format": fmt, "input_zoom": self.input_zoom, "head_type": "kinematic_unicycle",
+                              "mask_accel": self.mask_accel})
 
     def preprocess(self, frames: list[dict], ego: dict) -> dict:
         stitch = LTF.camera_feature([frames[-1][n] for n in LTF.CAMS])  # (1, 3, 256, 1024) in [0, 1]: byte-identical to ltfv7's
