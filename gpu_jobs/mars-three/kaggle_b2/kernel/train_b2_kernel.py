@@ -1405,7 +1405,7 @@ PUBLIC DATA ONLY: OpenScene v1.1 trainval (HF OpenDriveLab/OpenScene, cc-by-nc-s
 training, tuning or checkpoint choice. Single file kaggle_b2/kernel/train_b2_kernel.py, built by kaggle_b2/build_kernel.py.
 Launch only by GPU Bot.
 
-  step 0  stream openscene_metadata_trainval.tgz keeping only the 49 log pickles; download the 8 shards one at a time into /tmp/b2_tmp,
+  step 0  download openscene_metadata_trainval.tgz to TMP (resumable), keep only the 49 log pickles, delete it; download the 8 shards one at a time into /tmp/b2_tmp,
           keep CAM_F0 / CAM_L0 / CAM_R0 of the chosen logs, save each frame's three quarter-scale camera images (from which the
           256x1024 ltfv7 stitch is an exact crop) as one lossless PNG, delete raw JPEGs + .tgz;
           log exact frame count and free disk of /tmp and /kaggle/working
@@ -1534,55 +1534,48 @@ def start_abort_timer():
 
 
 # ------------------------------------------------------------------------------------------------------------ data prep
-class _TarStream(io.RawIOBase):
-    """Feed a pipe to tarfile and keep draining it after the tar ends, so curl can finish and report its exit status."""
-
-    def __init__(self, f):
-        self.f, self.stopped = f, False
-
-    def readable(self):
-        return True
-
-    def readinto(self, b):
-        if self.stopped:
-            while self.f.read(1 << 22):
-                pass
-            return 0
-        data = self.f.read(len(b))
-        return _copy(b, data)
-
-
-def _copy(b, data):
-    n = len(data)
-    b[:n] = data
-    return n
+def download_metadata(tgz: Path, attempts: int = 3) -> None:
+    """Resumable download of openscene_metadata_trainval.tgz (7.05 GB) to tgz; up to `attempts` curl runs, each resuming (-C -)."""
+    last = None
+    for k in range(1, attempts + 1):
+        r = subprocess.run(["curl", "-sfL", "--retry", "5", "--retry-delay", "2", "-C", "-", "-o", str(tgz), META_URL])
+        if r.returncode == 0:
+            return
+        last = r.returncode
+        log(f"metadata download attempt {k}/{attempts} failed, curl rc {r.returncode}")
+        time.sleep(2)
+    raise RuntimeError(f"metadata download failed after {attempts} attempts, curl rc {last}")
 
 
 def stream_metadata() -> dict[str, list[dict]]:
-    """Stream openscene_metadata_trainval.tgz (7.05 GB) and keep only the 49 chosen log pickles; the archive is never stored."""
+    """Download openscene_metadata_trainval.tgz (7.05 GB) to TMP, extract only the 49 chosen log pickles (stop as soon as all
+    are found), and delete the archive."""
     d = TMP / "meta"
     d.mkdir(parents=True, exist_ok=True)
+    tgz = TMP / "openscene_metadata_trainval.tgz"
     want = set(LOGS)
     kept = {}
-    proc = subprocess.Popen(["curl", "-sfL", "--retry", "3", META_URL], stdout=subprocess.PIPE)
-    stream = _TarStream(proc.stdout)
     try:
-        with tarfile.open(fileobj=io.BufferedReader(stream, 1 << 20), mode="r|gz") as tf:
+        t0 = time.time()
+        download_metadata(tgz)
+        t_dl = time.time() - t0
+        t1 = time.time()
+        with tarfile.open(tgz, "r:gz") as tf:
             for m in tf:
                 if not m.isfile() or not m.name.endswith(".pkl"):
                     continue
                 parts = Path(m.name).parts
                 stem = Path(m.name).stem
-                if stem in want and "test" not in parts and "mini" not in parts:
+                if stem in want and stem not in kept and "test" not in parts and "mini" not in parts:
                     data = tf.extractfile(m).read()
                     (d / f"{stem}.pkl").write_bytes(data)
                     kept[stem] = pickle.loads(data)
                     if len(kept) == len(want):
-                        stream.stopped = True
+                        break
+        t_ex = time.time() - t1
+        log(f"metadata: download {t_dl:.1f} s ({tgz.stat().st_size} B), extraction {t_ex:.1f} s, kept {len(kept)}/{len(want)} logs")
     finally:
-        rc = proc.wait()
-    if rc != 0 and len(kept) < len(want):
-        raise RuntimeError(f"metadata download failed, curl rc {rc}")
+        tgz.unlink(missing_ok=True)
     missing = sorted(want - set(kept))
     if missing:
         raise RuntimeError(f"metadata: {len(missing)} chosen logs not found, e.g. {missing[:3]}")

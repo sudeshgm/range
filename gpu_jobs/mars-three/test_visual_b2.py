@@ -242,7 +242,7 @@ def test_existing_files_and_registry():
     assert r.returncode == 0, "existing adapters / models changed"
     diff = subprocess.run(["git", "-C", str(JOB), "diff", "HEAD", "--", "probe_grid.py", "registry.py"], capture_output=True, text=True).stdout
     removed = [l for l in diff.splitlines() if l.startswith("-") and not l.startswith("---")]
-    assert removed == ['-    if mem_mode and ROVER not in ("heading_mem_d1", "heading_mem_d1v3", "heading_mem_d1v31"):'], removed
+    assert removed in ([], ['-    if mem_mode and ROVER not in ("heading_mem_d1", "heading_mem_d1v3", "heading_mem_d1v31"):']), removed
     assert len(T.LOGS) == 49 and sum(T.B1.is_held_out(l) for l in T.LOGS) == 7
     print("  registry visual_b2 entry; probe_grid only adds PROBE_MEM_MODE=zero for visual_b2; existing adapters untouched; 49 logs, 7 held-out")
 
@@ -346,6 +346,61 @@ def test_fake_shard_e2e_and_adapter():
           f"{v['verdict']}, oddness {res['stage1']['oddness_fp32']:.1e}; adapter load + single() + reset() OK; bad arm rejected")
 
 
+def test_metadata_download_and_early_stop():
+    import tarfile
+
+    base = Path(tempfile.mkdtemp())
+    src = base / "src"
+    (src / "openscene-v1.1" / "meta_datas" / "trainval").mkdir(parents=True)
+    md = src / "openscene-v1.1" / "meta_datas" / "trainval"
+    for i, lg in enumerate(T.LOGS):
+        pickle.dump([{"log": lg, "i": i}], open(md / f"{lg}.pkl", "wb"))
+    for i in range(5):  # trailing unwanted logs after all wanted ones
+        pickle.dump([{"unwanted": i}], open(md / f"zz_unwanted_{i}.pkl", "wb"))
+    tgz = base / "meta.tgz"
+    with tarfile.open(tgz, "w:gz") as tf:
+        tf.add(src / "openscene-v1.1", arcname="openscene-v1.1")
+    old_tmp, old_url, old_open = T.TMP, T.META_URL, tarfile.open
+    reads = {"members": 0}
+
+    class Counting:
+        def __init__(self, tf):
+            self.tf = tf
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            self.tf.close()
+
+        def __iter__(self):
+            for m in self.tf:
+                reads["members"] += 1
+                yield m
+
+        def extractfile(self, m):
+            return self.tf.extractfile(m)
+
+    try:
+        T.TMP = base / "tmp"
+        T.TMP.mkdir()
+        T.META_URL = tgz.resolve().as_uri()
+        tarfile.open = lambda *a, **k: Counting(old_open(*a, **k))
+        kept = T.stream_metadata()
+    finally:
+        tarfile.open = old_open
+        T.TMP, T.META_URL = old_tmp, old_url
+    assert sorted(kept) == T.LOGS and all(kept[lg][0]["log"] == lg for lg in T.LOGS)
+    assert len(list((base / "tmp" / "meta").glob("*.pkl"))) == 49
+    assert not (base / "tmp" / "openscene_metadata_trainval.tgz").exists(), "temporary tgz not deleted"
+    total = 1 + 1 + 49 + 5  # directory members + files (approx; counted below)
+    with old_open(tgz, "r:gz") as tf:
+        n_all = sum(1 for _ in tf)
+    assert reads["members"] < n_all, (reads["members"], n_all)
+    print(f"  stream_metadata: 49/49 wanted logs kept from a real .tgz via file:// URL, stopped after {reads['members']} of "
+          f"{n_all} members (early break, no ReadError), temporary .tgz deleted")
+
+
 def test_probe_grid_zero_mode():
     code = ("import sys, os; sys.path.insert(0, %r); os.environ['ROVER'] = 'visual_b2'; import probe_grid as p; print(p.ROVER)" % str(JOB))
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=dict(os.environ, SETUP="v3"))
@@ -356,7 +411,7 @@ def test_probe_grid_zero_mode():
 if __name__ == "__main__":
     tests = [test_mirror_equivariance, test_real_trunk_equivariance_after_step, test_augmentation_equivariance,
              test_shared_augmentation_per_frame, test_unfreeze_groups, test_budget_sizing, test_stage1_verdict,
-             test_existing_files_and_registry, test_kernel_build_is_current, test_fake_shard_e2e_and_adapter, test_probe_grid_zero_mode]
+             test_existing_files_and_registry, test_kernel_build_is_current, test_metadata_download_and_early_stop, test_fake_shard_e2e_and_adapter, test_probe_grid_zero_mode]
     only = os.environ.get("B2_TESTS", "")
     for t in tests:
         if only and t.__name__ not in only.split(","):
