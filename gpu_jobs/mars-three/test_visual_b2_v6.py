@@ -503,3 +503,169 @@ if __name__ == "__main__":
     for t in [v for k, v in list(globals().items()) if k.startswith("test_")]:
         t()
         print("OK", t.__name__)
+
+
+# ------------------------------------------------------------------------------------------------------ B2 v6.2 ablation
+def _load_v62():
+    spec = importlib.util.spec_from_file_location("train_b2_v6_2", JOB / "kaggle_b2_v6" / "kernel_v62" / "train_b2_v6_2.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def _smear_frac_z130(dl, dyaw=0.0):
+    import train_b2_v5 as T5
+    import train_b1 as B1
+    px = 0
+    for cam in B1.CAMS:
+        sx, sy = T5.zoom_source_samples(cam, dyaw, dl, 1.30)
+        px += int(((sx < 0) | (sx > 479) | (sy < 0) | (sy > 269)).sum())
+    return px / (256 * 1024)
+
+
+def test_v62_defaults_and_perturbation_set():
+    V = _load_v62()
+    assert V.TARGET_MODE == "v5" and V.ABLATION and V.EPOCHS == int(os.environ.get("V6_EPOCHS", 10))
+    assert V.HEAD_NAME == "head_B2v6_2.pt" and V.VERDICT_NAME == "verdict_B2v6_2.json"
+    assert V.TRAIN_TARGET == "v5_perturbed_labels_v62" and V.ABLATION_NAME == "B2v6.2"
+    assert (V.W_CONSIST, V.CONSIST_MARGIN_Y, V.W_SMOOTH, V.W_AUX, V.W_HINGE, V.VX_ZERO_P) == (1.0, 0.25, 0.1, 0.5, 0.0, 0.05)
+    assert abs(V.SIGMA_J - math.radians(1.0)) < 1e-12 and (V.W_PAIR_DLAT, V.W_PAIR_DYAW) == (2.0, 1.0)
+    fr = {dl: _smear_frac_z130(dl) for dl in (-3.5, 3.5, -3.0, 3.0)}
+    cand35_ok = max(fr[-3.5], fr[3.5]) <= 0.05
+    want = (-3.5, -2.0, 2.0, 3.5) if cand35_ok else (-3.0, -2.0, 2.0, 3.0)
+    P = V.PERTURB
+    assert len(P) == 8
+    dl = sorted(p[1] for p in P if p[0] == 0.0)
+    dy = sorted(round(math.degrees(p[0]), 6) for p in P if p[1] == 0.0)
+    assert len(dl) == 4 and len(dy) == 4 and tuple(dl) == want, (dl, want)
+    assert dy == [-10, -5, 5, 10]
+    assert all((-a, -b) in [(x, y) for x, y in P] for a, b in P), "mirror-paired"
+    assert V.HELD_PERTURB == list(B2.PERTURB_V3), "held-out views keep the v5 set"
+    print("  v6.2 Z=1.30 smear: " + ", ".join(f"dlat {k:+.1f} {100 * v:.3f} %" for k, v in fr.items())
+          + f" -> PERTURB dlat {dl}; dyaw {dy}")
+
+
+def test_v62_endpoint_consistency_loss():
+    V = _load_v62()
+    S = _rand_plans(6, 21)
+    same = V.consistency_straight_loss_y8({0: S, 1: S, 2: S})
+    assert float(same) == 0.0
+    # inside +-0.25 m at y_8 -> zero; deviations at earlier steps only -> zero (endpoint form)
+    L = S.clone(); L[:, 7, 1] += 0.25 - 1e-4
+    R = S.clone(); R[:, 7, 1] -= 0.25 - 1e-4
+    R[:, :7, 1] += 1.0
+    assert float(V.consistency_straight_loss_y8({0: L, 1: S, 2: R})) < 1e-6
+    L2 = S.clone(); L2[:, 7, 1] += 0.25 + 0.3
+    R2 = S.clone(); R2[:, 7, 1] -= 0.25 + 0.1
+    l = V.consistency_straight_loss_y8({0: L2, 1: S, 2: R2})
+    assert abs(float(l) - 0.5 * (0.3 + 0.1)) < 1e-5, float(l)
+    # matches the B2 v5 form with margin 0.25
+    import heading_mem_v3_model as V3
+    ref = 0.5 * (V3.consistency_hinge(L2[:, 7, 1], S[:, 7, 1], 0.25) + V3.consistency_hinge(R2[:, 7, 1], S[:, 7, 1], 0.25))
+    assert abs(float(l) - float(ref)) < 1e-6
+    # gradient non-zero on y_8 (L and R), zero on earlier steps
+    L3 = L2.clone().requires_grad_(True)
+    V.consistency_straight_loss_y8({0: L3, 1: S, 2: R2}).backward()
+    g = L3.grad
+    assert float(g[:, 7, 1].abs().min()) > 0 and float(g[:, :7].abs().max()) == 0.0
+    # mirror invariance
+    Pm = {0: MT.mirror_plan(R2), 1: MT.mirror_plan(S), 2: MT.mirror_plan(L2)}
+    assert abs(float(V.consistency_straight_loss_y8(Pm)) - float(l)) < 1e-6
+    print(f"  v6.2 y8 endpoint consistency: inside margin 0, outside {float(l):.4f} (= v5 form), grad on y_8 only, mirror ok")
+
+
+def test_v62_pair_loss_row_weights():
+    import heading_mem_model as HM
+    V = _load_v62()
+    pp, po = _rand_plans(8, 31), _rand_plans(8, 32)
+    yp, yo = _rand_plans(8, 33), _rand_plans(8, 34)
+    rows = V.pairwise_gain_rows(pp, po, yp, yo)
+    assert abs(float(rows.mean()) - float(HM.pairwise_gain_loss(pp, po, yp, yo))) < 1e-6
+    dlat = torch.tensor([3.0, 0.0, -2.0, 0.0, 2.0, 0.0, -3.0, 0.0])
+    got = float(V.weighted_pair_loss(rows, dlat))
+    w = torch.where(dlat != 0, torch.full_like(rows, 2.0), torch.full_like(rows, 1.0))
+    assert abs(got - float((w * rows).sum() / len(rows))) < 1e-6
+    assert abs(float(V.weighted_pair_loss(rows, torch.zeros(8))) - float(rows.mean())) < 1e-6, "all dyaw rows -> weight 1"
+    assert abs(float(V.weighted_pair_loss(rows, torch.full((8,), 2.0))) - 2.0 * float(rows.mean())) < 1e-6, "all dlat -> weight 2"
+    only_dlat = float(V.weighted_pair_loss(rows[:1], dlat[:1]))
+    assert abs(only_dlat - 2.0 * float(rows[0])) < 1e-6
+    print(f"  v6.2 L_pair weighted {got:.4f} (unweighted mean {float(rows.mean()):.4f}); dlat rows x2.0, dyaw rows x1.0")
+
+
+def test_v62_kernel_build_current_and_metadata():
+    spec = importlib.util.spec_from_file_location("bk_v62", JOB / "kaggle_b2_v6" / "kernel_v62" / "build_kernel_v62.py")
+    Bk = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(Bk)
+    built = JOB / "kaggle_b2_v6" / "kernel_v62" / "train_b2_v6_2_kernel.py"
+    assert built.read_text() == Bk.build() == Bk.build(), "run kaggle_b2_v6/kernel_v62/build_kernel_v62.py"
+    compile(built.read_text(), str(built), "exec")
+    meta = json.loads((JOB / "kaggle_b2_v6" / "kernel_v62" / "kernel-metadata.json").read_text())
+    assert meta["id"] == "KAGGLE_USER/b2-visual-v6-2" and meta["code_file"] == "train_b2_v6_2_kernel.py"
+    assert meta["is_private"] == "true" and meta["enable_gpu"] == "true" and meta["enable_internet"] == "true"
+    assert meta["dataset_sources"] == ["hiddenslave/b2v5-head-private"]
+    for rel, want in (("kernel/train_b2_v6_kernel.py", V6_KERNEL_SHA256),
+                      ("kernel_v61/train_b2_v6_1_kernel.py",
+                       "18a281adc1ac6cfa7ab60672aa6d6b07c24bdac9cb10ea8c70b3e1bd7c1481c2")):
+        assert hashlib.sha256((JOB / "kaggle_b2_v6" / rel).read_bytes()).hexdigest() == want, rel
+    print("  v6.2 kernel build current; sha256", hashlib.sha256(built.read_bytes()).hexdigest(), "; v6 / v6.1 kernels unchanged")
+
+
+def test_v62_built_kernel_end_to_end_fake_shards_10_epochs():
+    trunk = JOB / "cache" / "weights" / "mirror_tied" / "vit_small_patch14_dinov2.lvd142m.safetensors"
+    if not SRC.is_file() or not trunk.is_file():
+        print("  SKIP v6.2 e2e")
+        return
+    import test_visual_b2 as T2
+    base = Path(tempfile.mkdtemp())
+    T2._make_fake(base / "tmp" / "fake")
+    out = base / "out"
+    env = dict(os.environ, V6_FAKE="1", V6_OUT=str(out), V6_TMP=str(base / "tmp"), B2_TRUNK=str(trunk),
+               V6_MICRO="2", V6_ACCUM="1", CUDA_VISIBLE_DEVICES="")
+    for k in ("B2_TMP", "B2_OUT", "B2_FAKE", "V6_VARIANT", "V6_TARGET", "V6_SKIP_STAGE1", "V6_EPOCHS"):
+        env.pop(k, None)
+    kern = str(JOB / "kaggle_b2_v6" / "kernel_v62" / "train_b2_v6_2_kernel.py")
+    r = subprocess.run([PY, kern], env=env, capture_output=True, text=True, timeout=3000)
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert (out / "rc").read_text().strip() == "0"
+    res = json.loads((out / "results.json").read_text())
+    assert res["status"] == "complete", (res.get("status"), res.get("traceback"))
+    assert res["kernel"] == "b2-visual-v6-2" and res["stage1_skipped"] is True and res["ablation"] == "B2v6.2"
+    assert res["train_target"] == "v5_perturbed_labels_v62" and len(res["history"]) == 10
+    assert res["loss_weights"]["consist"] == 1.0 and res["consist_margins"]["y_m"] == 0.25
+    assert not (out / "verdict_B2v6.json").exists() and not (out / "head_B2v6_1.pt").exists()
+    ck = torch.load(out / "head_B2v6_2.pt", weights_only=True)
+    assert ck["format"] == "visual_b2-v6" and ck["arm"] == "B2v6" and ck["ablation"] == "B2v6.2"
+    assert ck["train_target"] == "v5_perturbed_labels_v62" and ck["epochs"] == 10 and ck["train"]["epochs"] == 10
+    assert ck["train"]["target"] == "v5_perturbed_labels_v62"
+    assert sorted(round(p[1], 3) for p in ck["perturbations"] if p[0] == 0.0) == [-3.0, -2.0, 2.0, 3.0]
+    assert ck["symmetric"] is True and ck["input_zoom"] == 1.3 and ck["mask_accel"] is True
+    src = torch.load(SRC, map_location="cpu", weights_only=True)
+    assert all(torch.equal(ck["trunk_state_dict"][k].float(), src["trunk_state_dict"][k].float()) for k in src["trunk_state_dict"])
+    v = json.loads((out / "verdict_B2v6_2.json").read_text())
+    assert v["stage1_skipped"] is True and v["head"] == "head_B2v6_2.pt" and v["ablation"] == "B2v6.2"
+    from adapters.base import make_adapter
+    cache = base / "cache"
+    (cache / "weights" / "visual_b2").mkdir(parents=True)
+    shutil.copy(out / "head_B2v6_2.pt", cache / "weights" / "visual_b2" / "head.pt")
+    ad = make_adapter("visual_b2", cache)
+    ad.open()
+    assert ad.info["format"] == "visual_b2-v6" and ad.info["arm"] == "B2v6" and ad.input_zoom == 1.3
+    e = T.cpu_eval_model(ad.model)
+    g = torch.Generator().manual_seed(7)
+    dd = {"a": torch.randn(16, 324, 384, generator=g).half(), "b": torch.randn(16, 324, 384, generator=g).half(),
+          "u": torch.zeros(16, 8)}
+    dd["u"][torch.arange(16), torch.arange(16) % 3] = 1
+    dd["u"][:, 4] = 5.0
+    dd["u"][:, 6] = -1.0
+    ids = torch.arange(16)
+    p = T.predict_cached(e, dd, ids)
+    odd = float((T.predict_cached(e, dd, ids, flip=True) - MT.mirror_plan(p)).abs().max())
+    brake = max(float((T.predict_cached(e, dd, ids, u_set={6: -2.0}) - p).abs().max()),
+                float((T.predict_cached(e, dd, ids, u_set={6: 0.0}) - p).abs().max()))
+    assert odd == 0.0 and brake == 0.0, (odd, brake)
+    hist = res["history"]
+    print(f"  v6.2 kernel e2e on fake shards: {res['status']}, {len(hist)} epochs, Stage 1 skipped, head_B2v6_2.pt format "
+          f"{ck['format']} arm {ck['arm']} ablation {ck['ablation']}; adapter loads it; oddness_fp32 {odd}, braking_immunity {brake}; "
+          f"train_consist ep1 {hist[0]['train_consist']:.4f} -> ep10 {hist[-1]['train_consist']:.4f}; train_pair ep1 "
+          f"{hist[0]['train_pair']:.4f} -> ep10 {hist[-1]['train_pair']:.4f}; consist rows "
+          f"{res['train']['consistency_rows_clean_logged_straight']}")
