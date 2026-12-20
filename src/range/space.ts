@@ -25,6 +25,10 @@ import type { DriverId } from "./types";
 const A = "/assets/space";
 /** PIA07782 map mean is ~0.33 linear; Jupiter's geometric albedo is 0.52 (NASA Jupiter fact sheet). */
 const JUPITER_ALB = 0.52 / 0.33;
+// Near-side lunar limb Earth direction: ~11.0 deg elevation in the SW ([-0.640, 0.1908, 0.744]), keeping worlds.ts
+// untouched while placing Earth clearly inside both the 62 deg viewer eye cam and 38.5 deg NAVSIM cam at spawn and
+// across the southern/western arc (~73% lit gibbous against the eastern morning sun).
+const MOON_EARTH_DIR: [number, number, number] = [-0.64, 0.1908, 0.744];
 
 export function isSpaceWorld(world: World | { id: string }) {
   return world.id === "moon" || world.id === "europa";
@@ -389,6 +393,358 @@ export function makeLRV(paint: number, tyre: THREE.Texture | null) {
   return { group, wheels, steered, lampMat, brakeMats: [] as THREE.MeshStandardMaterial[], spinPerMetre: 1 / R };
 }
 
+/** Procedural 512x512 cryogenic Europa ice + hydrated-salt crust textures (diffuse, bump, roughness). */
+let _europaIceTex: { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } | null = null;
+function europaIceTextures() {
+  if (_europaIceTex) return _europaIceTex;
+  const S = 512;
+  const mk = () => {
+    const c = document.createElement("canvas");
+    c.width = S;
+    c.height = S;
+    return c;
+  };
+  const cd = mk(), cb = mk(), cr = mk();
+  const gd = cd.getContext("2d")!, gb = cb.getContext("2d")!, gr = cr.getContext("2d")!;
+  const id = gd.createImageData(S, S), ib = gb.createImageData(S, S), ir = gr.createImageData(S, S);
+  const v2 = (x: number, y: number, f: number, s: number) => {
+    const fx = x * f, fy = y * f;
+    const ix = Math.floor(fx), iy = Math.floor(fy);
+    const ux = fx - ix, uy = fy - iy;
+    const sx = ux * ux * (3 - 2 * ux), sy = uy * uy * (3 - 2 * uy);
+    const p = ((ix % f) + f) % f, p1 = (p + 1) % f;
+    const q = ((iy % f) + f) % f, q1 = (q + 1) % f;
+    const h = (a: number, b: number) => hash1(a * 127.1 + b * 311.7 + s * 74.7);
+    const a = h(p, q), b = h(p1, q), c = h(p, q1), d = h(p1, q1);
+    return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+  };
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const u = x / S, v = y / S;
+      const n1 = v2(u, v, 6, 1) * 0.55 + v2(u, v, 14, 2) * 0.3 + v2(u, v, 32, 3) * 0.15;
+      // sharp ridge/cleavage veins
+      const r1 = 1 - Math.abs(v2(u, v, 8, 4) * 2 - 1);
+      const r2 = 1 - Math.abs(v2(u, v, 20, 5) * 2 - 1);
+      const crack = Math.pow(r1, 5) * 0.75 + Math.pow(r2, 6) * 0.45;
+      // hydrated reddish-brown salt streaks (Europa trailing-hemisphere non-ice)
+      const strata = v2(u * 0.6 + n1 * 0.18, v * 2.2 + n1 * 0.12, 8, 6);
+      const salt = Math.max(0, Math.min(1, (strata - 0.58) * 3.2));
+      // pale glacial blue-white ice base
+      let R = 0.78 + 0.18 * n1;
+      let G = 0.82 + 0.15 * n1;
+      let B = 0.86 + 0.13 * n1;
+      // blue-grey fracture veins
+      R = R * (1 - crack * 0.42) + 0.42 * crack * 0.42;
+      G = G * (1 - crack * 0.34) + 0.50 * crack * 0.34;
+      B = B * (1 - crack * 0.24) + 0.60 * crack * 0.24;
+      // reddish-ochre salt crust streaks
+      R = R * (1 - salt * 0.55) + 0.56 * salt * 0.55;
+      G = G * (1 - salt * 0.62) + 0.41 * salt * 0.62;
+      B = B * (1 - salt * 0.70) + 0.30 * salt * 0.70;
+      const k = (y * S + x) * 4;
+      id.data[k] = Math.round(Math.min(1, Math.max(0, R)) * 255);
+      id.data[k + 1] = Math.round(Math.min(1, Math.max(0, G)) * 255);
+      id.data[k + 2] = Math.round(Math.min(1, Math.max(0, B)) * 255);
+      id.data[k + 3] = 255;
+      // bump: sharp facet steps + incised cracks
+      const bh = Math.min(1, Math.max(0, 0.5 + (n1 - 0.5) * 0.7 - crack * 0.55 + salt * 0.18));
+      const bv = Math.round(bh * 255);
+      ib.data[k] = ib.data[k + 1] = ib.data[k + 2] = bv;
+      ib.data[k + 3] = 255;
+      // roughness: glossy cleaved ice facets (0.24) vs frosted/salted patches (0.78)
+      const rf = Math.min(1, Math.max(0.22, 0.32 + n1 * 0.32 + salt * 0.26 - crack * 0.14));
+      const rv = Math.round(rf * 255);
+      ir.data[k] = ir.data[k + 1] = ir.data[k + 2] = rv;
+      ir.data[k + 3] = 255;
+    }
+  }
+  gd.putImageData(id, 0, 0);
+  gb.putImageData(ib, 0, 0);
+  gr.putImageData(ir, 0, 0);
+  const wrap = (c: HTMLCanvasElement, srgb: boolean) => {
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 4;
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    return t;
+  };
+  _europaIceTex = { map: wrap(cd, true), bumpMap: wrap(cb, false), roughnessMap: wrap(cr, false) };
+  return _europaIceTex;
+}
+
+/** Fractured cryogenic ice boulder geometry: subdivided icosahedron shaped by planar cleavage cuts + angular strata. */
+function makeEuropaBoulderGeo(variant: number): THREE.BufferGeometry {
+  const rng = mulberry32(409 + variant * 131);
+  const base = new THREE.IcosahedronGeometry(0.5, 2);
+  const pos = base.attributes.position as THREE.BufferAttribute;
+  // 5 random cleavage planes that shear and flatten faces like shattered crustal ice
+  const planes: { nx: number; ny: number; nz: number; cut: number; str: number }[] = [];
+  for (let i = 0; i < 5; i++) {
+    const th = rng() * Math.PI * 2;
+    const cz = (rng() * 2 - 1) * 0.85;
+    const sz = Math.sqrt(Math.max(0, 1 - cz * cz));
+    planes.push({ nx: Math.cos(th) * sz, ny: cz, nz: Math.sin(th) * sz, cut: 0.24 + rng() * 0.16, str: 0.55 + rng() * 0.35 });
+  }
+  // slight per-variant aspect elongation
+  const sx = 0.85 + rng() * 0.35;
+  const sy = 0.72 + rng() * 0.34;
+  const sz = 0.82 + rng() * 0.38;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    // planar cleavage flattening
+    for (const pl of planes) {
+      const d = x * pl.nx + y * pl.ny + z * pl.nz;
+      if (d > pl.cut) {
+        const ex = (d - pl.cut) * pl.str;
+        x -= pl.nx * ex;
+        y -= pl.ny * ex;
+        z -= pl.nz * ex;
+      }
+    }
+    // ridged crystalline micro-crags + horizontal ice strata
+    const r = Math.hypot(x, y, z) || 1;
+    const nx = x / r, ny = y / r, nz = z / r;
+    const crag = (hash1(Math.round(nx * 29) * 17 + Math.round(ny * 29) * 31 + Math.round(nz * 29) * 47 + variant * 97) - 0.5) * 0.16;
+    const ledge = Math.sin(y * 14 + variant * 2.1) * 0.035;
+    const f = 1 + crag + ledge;
+    pos.setXYZ(i, x * f * sx, y * f * sy, z * f * sz);
+  }
+  // Non-indexed so computeVertexNormals produces crisp crystalline cleaved facets
+  const geo = base.index ? base.toNonIndexed() : base;
+  if (geo !== base) base.dispose();
+  geo.computeVertexNormals();
+  // Box-projected UVs so the cryogenic ice & salt-streak texture wraps without polar pinching
+  const gp = geo.attributes.position as THREE.BufferAttribute;
+  const gn = geo.attributes.normal as THREE.BufferAttribute;
+  const uv = new Float32Array(gp.count * 2);
+  for (let i = 0; i < gp.count; i++) {
+    const px = gp.getX(i), py = gp.getY(i), pz = gp.getZ(i);
+    const ax = Math.abs(gn.getX(i)), ay = Math.abs(gn.getY(i)), az = Math.abs(gn.getZ(i));
+    if (ay >= ax && ay >= az) { uv[i * 2] = px * 1.4 + 0.5; uv[i * 2 + 1] = pz * 1.4 + 0.5; }
+    else if (ax >= az) { uv[i * 2] = pz * 1.4 + 0.5; uv[i * 2 + 1] = py * 1.4 + 0.5; }
+    else { uv[i * 2] = px * 1.4 + 0.5; uv[i * 2 + 1] = py * 1.4 + 0.5; }
+  }
+  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  return geo;
+}
+
+/** Crinkled gold Kapton MLI foil texture for the Europa cryogenic rover thermal vault. */
+let _kaptonTex: { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } | null = null;
+function kaptonTextures() {
+  if (_kaptonTex) return _kaptonTex;
+  const S = 256;
+  const cd = document.createElement("canvas"), cb = document.createElement("canvas");
+  cd.width = cb.width = S;
+  cd.height = cb.height = S;
+  const gd = cd.getContext("2d")!, gb = cb.getContext("2d")!;
+  const id = gd.createImageData(S, S), ib = gb.createImageData(S, S);
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      // faceted triangular crinkle cells
+      const gx = x / 18, gy = y / 18;
+      const ix = Math.floor(gx), iy = Math.floor(gy);
+      const fx = gx - ix, fy = gy - iy;
+      const diag = fx + fy > 1 ? 1 : 0;
+      const cell = hash1(ix * 37.1 + iy * 91.7 + diag * 19.3);
+      const fine = hash1(Math.floor(x / 6) * 13.7 + Math.floor(y / 6) * 29.3);
+      const v = 0.65 + 0.25 * cell + 0.1 * fine;
+      const k = (y * S + x) * 4;
+      id.data[k] = Math.round(Math.min(1, 0.92 * v) * 255);
+      id.data[k + 1] = Math.round(Math.min(1, 0.68 * v) * 255);
+      id.data[k + 2] = Math.round(Math.min(1, 0.18 * v) * 255);
+      id.data[k + 3] = 255;
+      const b = Math.round(Math.min(1, Math.max(0, 0.2 + 0.6 * cell + 0.2 * fine)) * 255);
+      ib.data[k] = ib.data[k + 1] = ib.data[k + 2] = b;
+      ib.data[k + 3] = 255;
+    }
+  }
+  gd.putImageData(id, 0, 0);
+  gb.putImageData(ib, 0, 0);
+  const mk = (c: HTMLCanvasElement, srgb: boolean) => {
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(3, 3);
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    return t;
+  };
+  _kaptonTex = { map: mk(cd, true), bumpMap: mk(cb, false) };
+  return _kaptonTex;
+}
+
+/**
+ * Procedural Europa cryogenic explorer rover (2.8 m wheelbase, 1.6 m track matching plant.ts defaults).
+ * Low-profile gold Kapton MLI thermal vault, white ceramic thermal radiators, finned rear MMRTG nuclear power
+ * cylinder, 6 wide cleated titanium ice wheels on articulated rocker-bogie struts, folded HGA dish and front nav-cam
+ * bar kept strictly below y = 1.25 m so nothing obstructs the 1.45 m rover eye camera.
+ */
+export function makeEuropaRover(paint: number) {
+  const group = new THREE.Group();
+  const kap = kaptonTextures();
+  // Airless worlds have scene.environment = null, so keep metalness moderate (0.2-0.3) so metallic surfaces gleam
+  // under direct sunlight + ground bounce rather than reflecting black in shadow.
+  const goldMli = new THREE.MeshStandardMaterial({
+    color: 0xffd862,
+    map: kap.map,
+    bumpMap: kap.bumpMap,
+    bumpScale: 0.04,
+    metalness: 0.28,
+    roughness: 0.36,
+  });
+  const radiator = new THREE.MeshStandardMaterial({ color: 0xedf2f8, metalness: 0.05, roughness: 0.32 });
+  const titanium = new THREE.MeshStandardMaterial({ color: 0xb2bac4, metalness: 0.25, roughness: 0.40 });
+  const darkTi = new THREE.MeshStandardMaterial({ color: 0x58606a, metalness: 0.22, roughness: 0.50 });
+  const rtgMat = new THREE.MeshStandardMaterial({ color: 0x42474f, metalness: 0.18, roughness: 0.55 });
+  const accent = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(paint).lerp(new THREE.Color(0xffffff), 0.18),
+    metalness: 0.35,
+    roughness: 0.42,
+  });
+  const lens = new THREE.MeshStandardMaterial({ color: 0x102438, metalness: 0.85, roughness: 0.12 });
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0x202020, emissive: 0x000000 });
+  const brakeMat = new THREE.MeshStandardMaterial({ color: 0x441010, emissive: 0x1a0504, emissiveIntensity: 0.35, roughness: 0.35 });
+
+  const add = (mesh: THREE.Mesh, parent: THREE.Object3D = group) => {
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
+  };
+  const box = (w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, parent?: THREE.Object3D) => {
+    const m = add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat), parent);
+    m.position.set(x, y, z);
+    return m;
+  };
+  const tube = (a: THREE.Vector3, b: THREE.Vector3, r: number, mat: THREE.Material, parent?: THREE.Object3D) => {
+    const len = a.distanceTo(b);
+    const m = add(new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 10), mat), parent);
+    m.position.copy(a).add(b).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    return m;
+  };
+  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+
+  // Central insulated thermal vault (warm electronics box) wrapped in gold Kapton MLI
+  box(1.16, 0.42, 2.1, goldMli, 0, 0.72, 0.02);
+  // Chamfered front prow & rear bulkhead
+  const prow = box(1.04, 0.34, 0.36, goldMli, 0, 0.70, -1.16);
+  prow.rotation.x = 0.22;
+  box(1.08, 0.36, 0.24, darkTi, 0, 0.72, 1.14);
+
+  // White high-emissivity ceramic thermal radiator deck & side louvers
+  box(1.12, 0.05, 1.88, radiator, 0, 0.955, 0.0);
+  for (const sx of [-1, 1]) {
+    box(0.05, 0.24, 1.72, radiator, sx * 0.605, 0.75, 0.0);
+    // Driver-paint identification rails along upper flanks
+    box(0.06, 0.065, 1.92, accent, sx * 0.60, 0.91, 0.0);
+  }
+  // Longitudinal structural chassis keel below vault
+  box(0.76, 0.12, 2.45, darkTi, 0, 0.47, 0.0);
+
+  // Finned dark-grey MMRTG (nuclear power source) angled at rear (+z)
+  const rtgGroup = new THREE.Group();
+  rtgGroup.position.set(0, 0.88, 1.38);
+  rtgGroup.rotation.x = -0.52;
+  group.add(rtgGroup);
+  const rtgCore = add(new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.68, 16), rtgMat), rtgGroup);
+  rtgCore.rotation.x = Math.PI / 2;
+  for (let f = 0; f < 8; f++) {
+    const a = (f * Math.PI) / 4;
+    const fin = add(new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.14, 0.62), darkTi), rtgGroup);
+    fin.position.set(Math.cos(a) * 0.19, Math.sin(a) * 0.19, 0);
+    fin.rotation.z = a + Math.PI / 2;
+  }
+  // Support struts for MMRTG
+  for (const sx of [-1, 1]) tube(V(sx * 0.24, 0.62, 1.18), V(sx * 0.14, 0.82, 1.42), 0.022, titanium);
+
+  // Folded low-profile high-gain parabolic dish on rear-left deck (top ~1.16 m < 1.25 m)
+  const dishMount = new THREE.Group();
+  dishMount.position.set(-0.32, 1.05, 0.56);
+  dishMount.rotation.set(-0.32, 0.25, 0.15);
+  group.add(dishMount);
+  const dish = add(new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.06, 0.09, 24, 1, true), radiator), dishMount);
+  dish.rotation.x = Math.PI;
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.16, 10), titanium), dishMount).position.y = 0.06;
+  tube(V(-0.32, 0.96, 0.56), V(-0.32, 1.05, 0.56), 0.025, titanium);
+
+  // Compact stereo nav-cam & laser spectrometer bar at front (top y = 1.13 m < 1.25 m, clear of 1.45 m eye cam)
+  box(0.46, 0.11, 0.14, radiator, 0, 1.07, -0.84);
+  box(0.42, 0.06, 0.15, darkTi, 0, 1.07, -0.85);
+  for (const sx of [-1, 1]) {
+    const eye = add(new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.04, 14), lens));
+    eye.rotation.x = Math.PI / 2;
+    eye.position.set(sx * 0.14, 1.07, -0.93);
+    tube(V(sx * 0.16, 0.96, -0.84), V(sx * 0.16, 1.03, -0.84), 0.018, titanium);
+  }
+  // Low-profile UHF whip & cryo-sampler drill turret tucked under front-right belly
+  tube(V(0.36, 0.96, 0.52), V(0.36, 1.22, 0.52), 0.01, titanium);
+  const drill = add(new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.02, 0.36, 12), titanium));
+  drill.position.set(0.28, 0.42, -1.24);
+  drill.rotation.x = 0.25;
+
+  // Rear telemetry & brake strip
+  box(0.72, 0.06, 0.04, brakeMat, 0, 0.91, 1.26);
+  box(0.16, 0.05, 0.04, lampMat, 0, 0.84, 1.26);
+
+  // 6 wide cleated titanium cryo-wheels (R = 0.34 m, W = 0.28 m) matching 2.8 m wheelbase / 1.6 m track
+  const R = 0.34;
+  const W = 0.28;
+  const halfTrack = 0.80;
+  const axles = [-1.40, 0.0, 1.40];
+  const wheels: THREE.Object3D[] = [];
+  const steered: THREE.Object3D[] = [];
+
+  const drumGeo = new THREE.CylinderGeometry(R, R, W, 24);
+  drumGeo.rotateZ(Math.PI / 2);
+  const hubGeo = new THREE.CylinderGeometry(R * 0.46, R * 0.46, W + 0.02, 14);
+  hubGeo.rotateZ(Math.PI / 2);
+  const rimGeo = new THREE.TorusGeometry(R * 0.82, 0.022, 8, 24);
+  rimGeo.rotateY(Math.PI / 2);
+  const cleatGeo = new THREE.BoxGeometry(W * 0.96, 0.028, 0.036);
+
+  for (const sx of [-1, 1]) {
+    // Rocker-bogie titanium suspension bars along each side
+    const pivotY = 0.62;
+    const pivotZ = -0.35;
+    tube(V(sx * 0.56, pivotY, pivotZ), V(sx * (halfTrack - 0.14), R, -1.40), 0.028, titanium);
+    tube(V(sx * 0.56, pivotY, pivotZ), V(sx * 0.64, 0.56, 0.58), 0.028, titanium);
+    tube(V(sx * 0.64, 0.56, 0.58), V(sx * (halfTrack - 0.14), R, 0.0), 0.024, titanium);
+    tube(V(sx * 0.64, 0.56, 0.58), V(sx * (halfTrack - 0.14), R, 1.40), 0.024, titanium);
+    // Gold-wrapped differential pivot joint
+    add(new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.10, 12), goldMli)).position.set(sx * 0.58, pivotY, pivotZ);
+
+    for (const az of axles) {
+      const front = az < -0.5;
+      const pivot = new THREE.Group();
+      pivot.position.set(sx * halfTrack, R, az);
+      group.add(pivot);
+
+      const wheel = new THREE.Group();
+      add(new THREE.Mesh(drumGeo, darkTi), wheel);
+      add(new THREE.Mesh(hubGeo, titanium), wheel);
+      for (const side of [-1, 1]) {
+        const rim = add(new THREE.Mesh(rimGeo, titanium), wheel);
+        rim.position.x = side * (W * 0.45);
+      }
+      // 16 radial ice-grouser cleats around the wheel tread
+      for (let c = 0; c < 16; c++) {
+        const a = (c * Math.PI * 2) / 16;
+        const cleat = add(new THREE.Mesh(cleatGeo, titanium), wheel);
+        cleat.position.set(0, Math.cos(a) * (R + 0.01), Math.sin(a) * (R + 0.01));
+        cleat.rotation.x = -a;
+      }
+      pivot.add(wheel);
+      wheels.push(wheel);
+      if (front) steered.push(pivot);
+    }
+  }
+
+  return { group, wheels, steered, lampMat, brakeMats: [brakeMat], spinPerMetre: 1 / R };
+}
+
 // ------------------------------------------------------------------------------------------------- scene
 const TRIM = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
 
@@ -440,7 +796,7 @@ export class SpaceScene {
   }
 
   ready() {
-    const cars = this.moon ? Boolean(this.tyre) : this.v.vehicleTemplates.has("rover");
+    const cars = this.moon ? Boolean(this.tyre) : true;
     return this.groundDone && this.skyDone && this.rocksDone && cars;
   }
 
@@ -512,7 +868,8 @@ export class SpaceScene {
     sun.frustumCulled = false;
     dome.add(sun);
     const sky = this.world.sky!;
-    const dir = new THREE.Vector3(sky.dir[0], sky.dir[1], sky.dir[2]).normalize();
+    const rawDir = this.moon ? MOON_EARTH_DIR : sky.dir;
+    const dir = new THREE.Vector3(rawDir[0], rawDir[1], rawDir[2]).normalize();
     const r = 470 * Math.tan((sky.diameterDeg * Math.PI) / 360);
     // the body's spin axis in site axes (+y up, -z north): elevated by the site latitude above the north horizon
     const lat = ((this.moon ? 7 : 8) * Math.PI) / 180;
@@ -965,19 +1322,25 @@ export class SpaceScene {
       this.tyre = tyre;
       this.mountCars();
     }
-    if (!this.moon && this.iceMat) {
-      this.iceMat.map = diff;
-      this.iceMat.normalMap = nor;
-      this.iceMat.needsUpdate = true;
-    }
+    // Europa ice boulders keep their own fractured cryogenic ice + salt-crust textures (iceMaterial).
     this.groundDone = true;
     v.groundReady = true;
   }
 
   private iceMaterial() {
     const L = SPACE.europa;
-    const k = L.rockAlbedo / 0.214;
-    this.iceMat = new THREE.MeshStandardMaterial({ color: lin(k * 0.97, k * 0.99, k), roughness: 0.45, metalness: 0 });
+    // Ice texture averages ~0.78 display (~0.57 linear); scale to target Europa ice albedo (0.70) without blowing out
+    const k = L.rockAlbedo / 0.57;
+    const tex = europaIceTextures();
+    this.iceMat = new THREE.MeshStandardMaterial({
+      color: lin(k * 0.96, k * 0.99, k * 1.02),
+      map: tex.map,
+      bumpMap: tex.bumpMap,
+      bumpScale: 0.14,
+      roughnessMap: tex.roughnessMap,
+      roughness: 0.85,
+      metalness: 0.04,
+    });
   }
 
   // ------------------------------------------------------------------------------------------------------- rocks
@@ -1060,29 +1423,36 @@ export class SpaceScene {
       place(peb.filter((q) => q.s < 0.09), "space-pebble", pebGeo, false);
     } else {
       const mat = this.iceMat!;
-      const geo = new THREE.BoxGeometry(1, 1, 1, 3, 2, 3);
-      const p = geo.attributes.position as THREE.BufferAttribute;
-      for (let i = 0; i < p.count; i++) {
-        const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-        const j = 0.09 * (hash1(x * 13 + y * 7 + z * 3) - 0.5);
-        p.setXYZ(i, x * (1 + j), y * (1 + j * 0.5), z * (1 - j));
+      const N_VAR = 4;
+      const geos = Array.from({ length: N_VAR }, (_, k) => makeEuropaBoulderGeo(k));
+      const buckets: { h: typeof stones[number]; i: number }[][] = Array.from({ length: N_VAR }, () => []);
+      stones.forEach((h, i) => buckets[i % N_VAR]!.push({ h, i }));
+      const tint = new THREE.Color();
+      for (let k = 0; k < N_VAR; k++) {
+        const list = buckets[k]!;
+        if (!list.length) continue;
+        const mesh = new THREE.InstancedMesh(geos[k]!, mat, list.length);
+        list.forEach(({ h, i }, idx) => {
+          // Fractured cryogenic ice boulders: angular crustal fragments embedded into the ice surface
+          const tall = h.radius * (0.75 + hash1(i * 3.1) * 0.85);
+          dummy.position.set(h.x, heightAt(w, h.x, h.z) + tall * 0.14, h.z);
+          dummy.rotation.set((hash1(i) - 0.5) * 0.45, hash1(i * 1.7) * 6.28, (hash1(i * 2.3) - 0.5) * 0.45);
+          dummy.scale.set(h.radius * (1.7 + hash1(i * 4.1) * 0.5), tall, h.radius * (1.4 + hash1(i * 5.3) * 0.6));
+          dummy.updateMatrix();
+          mesh.setMatrixAt(idx, dummy.matrix);
+          // Subtle per-boulder variation between pure blue-white ice and hydrated-salt ochre crust
+          const saltMix = hash1(i * 9.7) * 0.35;
+          tint.setRGB(1.0 - saltMix * 0.08, 1.0 - saltMix * 0.20, 1.0 - saltMix * 0.34);
+          mesh.setColorAt(idx, tint);
+        });
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.name = "space-stone";
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        mesh.computeBoundingSphere();
+        v.stage.add(mesh);
       }
-      geo.computeVertexNormals();
-      const mesh = new THREE.InstancedMesh(geo, mat, stones.length);
-      stones.forEach((h, i) => {
-        // chaos blocks: tilted rafts of the pre-existing ridged crust, ~2 r across, 0.5-1.2 r tall
-        const tall = h.radius * (0.5 + hash1(i * 3.1) * 0.7);
-        dummy.position.set(h.x, heightAt(w, h.x, h.z) + tall * 0.35, h.z);
-        dummy.rotation.set((hash1(i) - 0.5) * 0.5, hash1(i * 1.7) * 6.28, (hash1(i * 2.3) - 0.5) * 0.5);
-        dummy.scale.set(h.radius * 1.9, tall, h.radius * (1.3 + hash1(i * 5.3) * 0.6));
-        dummy.updateMatrix();
-        mesh.setMatrixAt(i, dummy.matrix);
-      });
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.name = "space-stone";
-      mesh.instanceMatrix.needsUpdate = true;
-      v.stage.add(mesh);
     }
     this.rocksDone = true;
   }
@@ -1090,17 +1460,10 @@ export class SpaceScene {
   // ------------------------------------------------------------------------------------------------------- cars
   mountCars() {
     const v = this.v;
-    const template = this.moon ? null : v.vehicleTemplates.get("rover");
     for (const d of DRIVERS) {
       const prev = v.cars.get(d.id);
       if (prev) v.stage.remove(prev.group);
-      let built: Built;
-      if (this.moon) built = makeLRV(d.paint, this.tyre);
-      else if (template) {
-        built = v.fromTemplate(template, d.paint, 0.12);
-        this.trimRover(built.group);
-      }
-      else built = makeLRV(d.paint, null); // placeholder until curiosity.glb is in
+      const built: Built = this.moon ? makeLRV(d.paint, this.tyre) : makeEuropaRover(d.paint);
       v.stage.add(built.group);
       built.group.visible = !v.hidden.has(d.id);
       v.cars.set(d.id, built);

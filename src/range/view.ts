@@ -368,7 +368,7 @@ export class CourseView {
   private skyReady = false;
   private readonly texCache = new Map<string, THREE.Texture>();
   readonly marsLook: MarsLook = readMarsLook();
-  /** Underwood look: "default" (original), "woods_v2" or "woods_v3" (src/range/woods.ts); `?woodslook=` overrides. */
+  /** Underwood look: "woods_v2" (default), "default" (original) or "woods_v3" (src/range/woods.ts); `?woodslook=` overrides. */
   readonly woodsLook: WoodsLook = readWoodsLook();
   /** Underwood cars: "suv_v4" (default: CC0 GAZ-67 open jeep, src/range/suv.ts), "default" (Kenney truck.glb), "suv_v2" (procedural SUV) or "suv_v3" (the muddy off-road SUV); `?suvlook=` overrides. */
   readonly suvLook: SuvLook = readSuvLook();
@@ -1832,7 +1832,7 @@ export class CourseView {
 
   private vehicleKind(world: World) {
     if (world.id === "moon") return "lrv"; // space.ts makeLRV (procedural)
-    if (world.id === "europa") return "rover"; // curiosity.glb, a hypothetical Europa rover
+    if (world.id === "europa") return "europa_rover"; // space.ts makeEuropaRover (procedural)
     return world.id === "hellas" ? "rover" : world.id === "underwood" ? "truck" : "race";
   }
 

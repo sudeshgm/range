@@ -1,7 +1,7 @@
 // @ts-nocheck
 /**
- * Underwood "woods_v2" look (viewer only; `?woodslook=woods_v2`, default stays "default" = the original look, which
- * renders exactly as before). Everything here is visual: no geometry the physics reads (worlds.ts heightAt, hazards,
+ * Underwood "woods_v2" look (default Underwood look; `?woodslook=default` restores the original look, `?woodslook=woods_v3`
+ * enables the v3 lighting/material upgrade). Everything here is visual: no geometry the physics reads (worlds.ts heightAt, hazards,
  * ground types, plant.ts) is touched. What it draws:
  *  - forest floor (quilted needle litter + moss + stony patches) on the terrain and the corridor verge;
  *  - the track: muddy / stony detail photo sets at native scale under a 12 m x 24 m macro atlas (wandering wheel ruts,
@@ -25,7 +25,7 @@ import { fordWaters, layoutModels, layoutPebbles, layoutPlants, layoutTrees, spo
 import { CROWNS, crownGeometry, crownMaterial } from "./woods-crown";
 
 export type WoodsLook = "default" | "woods_v2" | "woods_v3";
-export const WOODS_LOOK_DEFAULT: WoodsLook = "default";
+export const WOODS_LOOK_DEFAULT: WoodsLook = "woods_v2";
 
 export function readWoodsLook(): WoodsLook {
   try {
