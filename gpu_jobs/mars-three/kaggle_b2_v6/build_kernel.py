@@ -27,7 +27,8 @@ def build() -> str:
         parts.append(f"# {path.relative_to(JOB)} sha256 {hashlib.sha256(src.encode()).hexdigest()}\n")
         parts.append(f"_SRC = r'''{src}'''\n_m = _types.ModuleType({name!r})\n_m.__file__ = {name + '.py'!r}\n"
                      f"exec(compile(_SRC, {name + '.py'!r}, 'exec'), _m.__dict__)\n_sys.modules[{name!r}] = _m\n\n")
-    train = (HERE / "train_b2_v6.py").read_text()
+    # frozen B2 v6 source (= train_b2_v6.py at 36b25d1): train_b2_v6.py gained opt-in B2 v6.1 knobs, kernel/ stays bit-identical
+    train = (HERE / "train_b2_v6_frozen_v6.py").read_text()
     train = train.replace("from __future__ import annotations\n", "", 1)
     return "".join(parts) + train
 

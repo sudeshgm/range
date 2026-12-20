@@ -22,6 +22,18 @@ PUBLIC DATA ONLY: OpenScene v1.1 trainval, the 8 smallest camera shards (146, 14
   step 5  Stage 1 on CPU (B2 v5 gates + kink sanity) -> verdict_B2v6.json, results.json
 Knobs (tests only): V6_OUT, V6_TMP, V6_FAKE=1 (B2 fake shards under V6_TMP/fake), V6_B2V5_HEAD, V6_EPOCHS (20), V6_MICRO (16),
 V6_ACCUM (4), V6_HARD_CAP_MIN (330), V6_EVAL_CAP_S (420), V6_SKIP_STAGE1.
+
+B2 v6.1 ablation (Idea Creator, 20 Dec 2026): opt-in knobs, all defaulting to exact B2 v6 behaviour (with the defaults the code
+paths, outputs and file names below are those of B2 v6):
+  V6_TARGET=v5      training labels of perturbed rows = B2 v5 perturbed labels (MT.perturb_target, v5_target) instead of the v6
+                    unicycle-consistent atan2 headings; everything else unchanged
+  V6_VARIANT=v6.1   outputs head_B2v6_1.pt / verdict_B2v6_1.json, results kernel b2-visual-v6-1, checkpoint metadata
+                    train_target "v5_perturbed_labels_v61" (V6_TARGET=v5) and ablation "B2v6.1"; format visual_b2-v6, arm B2v6 so
+                    adapters/visual_b2.py (which requires arm B2v6 for format visual_b2-v6) loads it unchanged
+  V6_EPOCHS=10      (existing knob) 10 epochs; V6_SKIP_STAGE1=1 (existing knob) skips Stage 1; with V6_VARIANT=v6.1 the skip writes
+                    verdict_B2v6_1.json with stage1_skipped true
+The kernel_v61/ build sets these defaults (kernel_v61/build_kernel_v61.py); kernel/ is built from the frozen v6 source
+train_b2_v6_frozen_v6.py and stays bit-identical.
 """
 from __future__ import annotations
 
@@ -90,6 +102,19 @@ KINK_KAPPA_MIN = 0.05  # deg/m
 KINK_STAGE1_MAX = 2.5
 KINK_FLAT_MIN = 0.5  # W_SMOOTH guard (spec 3.3)
 HEAD_NAME = "head_B2v6.pt"
+TARGET_MODE = os.environ.get("V6_TARGET", "v6")  # v6.1 knob: "v5" = B2 v5 perturbed labels
+if TARGET_MODE not in ("v6", "v5"):
+    raise ValueError(f"V6_TARGET {TARGET_MODE!r}, expected v6 or v5")
+VARIANT = os.environ.get("V6_VARIANT", "v6")  # v6.1 knob: "v6.1" = ablation output names / metadata
+if VARIANT not in ("v6", "v6.1"):
+    raise ValueError(f"V6_VARIANT {VARIANT!r}, expected v6 or v6.1")
+ABLATION = VARIANT == "v6.1"
+if ABLATION:
+    HEAD_NAME = "head_B2v6_1.pt"
+VERDICT_NAME = "verdict_B2v6_1.json" if ABLATION else "verdict_B2v6.json"
+KERNEL_NAME = "b2-visual-v6-1" if ABLATION else "b2-visual-v6"
+TRAIN_TARGET = ("v5_perturbed_labels_v61" if TARGET_MODE == "v5" else "unicycle_consistent_v6_v61") if ABLATION else \
+    "unicycle_consistent_v6"
 T0 = time.time()
 LOG_LINES: list[str] = []
 
@@ -540,13 +565,19 @@ def held_epoch_report(model, d, device) -> dict:
     return res
 
 
+def training_target(y: torch.Tensor, dyaw: torch.Tensor, dlat: torch.Tensor, mode: str | None = None) -> torch.Tensor:
+    """Training labels of the cached rows: v6 unicycle-consistent targets (default), or the B2 v5 perturbed labels (V6_TARGET=v5)."""
+    mode = TARGET_MODE if mode is None else mode
+    return v5_target(y, dyaw, dlat) if mode == "v5" else unicycle_target(y, dyaw, dlat)
+
+
 def train(model, d, device, epochs: int = EPOCHS, seed: int = 0):
     torch.manual_seed(seed)
     head = model.head
     ids = torch.nonzero(d["split"] == 0).flatten()
     n = len(ids)
     a, b = gather_to(d["a"], ids, device), gather_to(d["b"], ids, device)
-    y = unicycle_target(d["y"][ids], d["dyaw"][ids], d["dlat"][ids]).to(device)  # v6 3.4 labels
+    y = training_target(d["y"][ids], d["dyaw"][ids], d["dlat"][ids]).to(device)  # v6 3.4 labels (V6_TARGET=v5: B2 v5 labels)
     u0 = d["u"][ids].to(device)
     frames = d["frame"][ids]
     cond = d["cond"][ids]
@@ -880,6 +911,8 @@ def save_checkpoint(path, model, src_info, data_meta, train_meta):
                     "source": "trunk_state_dict of head_B2v5.pt"},
           "source_head": {"name": "head_B2v5.pt", "sha256": src_info["sha256"]},
           "perturbations": [[dy, dl] for dy, dl in PERTURB], "data": data_meta, "train": train_meta}
+    if ABLATION:
+        ck.update({"ablation": "B2v6.1", "train_target": TRAIN_TARGET, "epochs": int(train_meta.get("epochs", EPOCHS))})
     torch.save(ck, path)
     return sha256_file(path)
 
@@ -892,7 +925,7 @@ def main() -> int:
     T5.FRAMES.mkdir(parents=True, exist_ok=True)
     (WORK / "log.txt").write_text("")
     rc = 0
-    results: dict = {"device": device, "torch": torch.__version__, "kernel": "b2-visual-v6", "format": HEAD_FORMAT_V6,
+    results: dict = {"device": device, "torch": torch.__version__, "kernel": KERNEL_NAME, "format": HEAD_FORMAT_V6,
                      "arm": ARM_V6, "input_zoom": ZOOM, "mask_accel": True,
                      "loss_weights": {"pair": W_PAIR, "aux": W_AUX, "consist": W_CONSIST, "hinge": W_HINGE, "smooth": W_SMOOTH},
                      "consist_margins": {"y_m": CONSIST_MARGIN_Y, "psi_deg": 2.0}, "sigma_j_deg": 1.0,
@@ -954,7 +987,7 @@ def main() -> int:
         train_meta = {**info, "epochs": EPOCHS, "lr_head": LR_HEAD, "wd_head": WD_HEAD, "history": hist,
                       "moving_filter": mf, "vx_jitter": results["vx_jitter"], "loss_weights": results["loss_weights"],
                       "consist_margins": results["consist_margins"], "sigma_j_deg": 1.0,
-                      "target": "unicycle_consistent_v6", "appearance_aug": "none",
+                      "target": TRAIN_TARGET if ABLATION else "unicycle_consistent_v6", "appearance_aug": "none",
                       "label_check": results["label_check"], "licence": "cc-by-nc-sa-4.0 (research only; keep private)"}
         data_meta = {"shards": list(T5.SHARDS), "train_logs": train_logs, "held_logs": held_logs,
                      "frames_total": len(table.rows), "cached_frames": len(rows)}
@@ -962,7 +995,24 @@ def main() -> int:
         results["head_sha256"] = sha
         log(HEAD_NAME, "sha256", sha)
         (WORK / "results.json").write_text(json.dumps(results, indent=1, default=float))
-        if os.environ.get("V6_SKIP_STAGE1") != "1":
+        if ABLATION:
+            results.update({"variant": VARIANT, "ablation": "B2v6.1", "train_target": TRAIN_TARGET,
+                            "target_mode": TARGET_MODE, "head": HEAD_NAME})
+        if os.environ.get("V6_SKIP_STAGE1") == "1" and ABLATION:
+            results["stage1"] = {}
+            results["stage1_skipped"] = True
+            results["stage1_verdict"] = "STAGE1_SKIPPED"
+            (WORK / VERDICT_NAME).write_text(json.dumps(
+                {"verdict": "STAGE1_SKIPPED", "stage1_skipped": True, "criteria": {}, "checks": {},
+                 "note": "Stage 1 skipped in the training kernel (V6_SKIP_STAGE1=1); " + HEAD_NAME + " is saved. "
+                          "Next: Stage 2 probe_grid PROBE_MEM_MODE=zero + Kink Guard.",
+                 "head": HEAD_NAME, "head_sha256": sha, "format": HEAD_FORMAT_V6, "arm": ARM_V6, "ablation": "B2v6.1",
+                 "train_target": TRAIN_TARGET, "epochs": EPOCHS, "input_zoom": ZOOM, "mask_accel": True,
+                 "moving_filter": mf,
+                 "deployed_as": "ROVER visual_b2 (adapter reads format visual_b2-v6 as the visual_b2-v5 path); Stage 2 = "
+                                 "probe_grid PROBE_MEM_MODE=zero + Kink Guard"}, indent=1, default=float))
+            log("B2 v6.1 STAGE 1 SKIPPED; wrote", VERDICT_NAME)
+        elif os.environ.get("V6_SKIP_STAGE1") != "1":
             t = time.time()
             model.cpu()
             c: dict = {}

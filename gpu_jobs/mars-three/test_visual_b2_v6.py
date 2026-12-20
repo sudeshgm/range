@@ -284,12 +284,20 @@ def test_stage1_cpu_checks_and_device_assertions():
           f"kink summary {json.dumps({k: v for k, v in ks.items() if k != 'per_frame_kink'})}; guard pass {guard['pass']}")
 
 
+V6_KERNEL_SHA256 = "6f5613532fdab09b6ad09fcf13d3fbc0b58989319b14b023d35a4871fecbed34"  # B2 v6 kernel at 36b25d1
+
+
 def test_kernel_build_current_and_metadata():
     spec = importlib.util.spec_from_file_location("bk_v6", JOB / "kaggle_b2_v6" / "build_kernel.py")
     Bk = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(Bk)
     built = JOB / "kaggle_b2_v6" / "kernel" / "train_b2_v6_kernel.py"
     assert built.read_text() == Bk.build() == Bk.build(), "run kaggle_b2_v6/build_kernel.py"
+    assert hashlib.sha256(built.read_bytes()).hexdigest() == V6_KERNEL_SHA256, "B2 v6 kernel must stay bit-identical"
+    frozen = JOB / "kaggle_b2_v6" / "train_b2_v6_frozen_v6.py"
+    orig = subprocess.run(["git", "-C", str(JOB.parent.parent), "show", "36b25d1:gpu_jobs/mars-three/kaggle_b2_v6/train_b2_v6.py"],
+                          capture_output=True)
+    assert orig.returncode == 0 and frozen.read_bytes() == orig.stdout, "frozen v6 source == train_b2_v6.py at 36b25d1"
     compile(built.read_text(), str(built), "exec")
     meta = json.loads((JOB / "kaggle_b2_v6" / "kernel" / "kernel-metadata.json").read_text())
     assert meta["dataset_sources"] == ["hiddenslave/b2v5-head-private"] and meta["is_private"] == "true"
@@ -352,6 +360,143 @@ def test_built_kernel_end_to_end_fake_shards():
     assert ad.info["format"] == "visual_b2-v6" and ad.info["arm"] == "B2v6"
     print(f"  built kernel e2e on fake shards: {res['status']}, train rows {res['train']['train_rows']}, cache rows "
           f"{res['cache']['rows']}, Stage 1 {v['verdict']} (device {v['checks']['device']}), adapter loads head_B2v6.pt")
+
+
+# ------------------------------------------------------------------------------------------------------ B2 v6.1 ablation
+def _load_v61(env_extra):
+    """Import train_b2_v6.py fresh in a subprocess-free way with given env (module-level knobs are read at import)."""
+    import importlib
+    saved = {k: os.environ.get(k) for k in ("V6_TARGET", "V6_VARIANT")}
+    for k in saved:
+        os.environ.pop(k, None)
+    os.environ.update(env_extra)
+    try:
+        spec = importlib.util.spec_from_file_location("train_b2_v6_probe", JOB / "kaggle_b2_v6" / "train_b2_v6.py")
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    return m
+
+
+def test_v61_target_labels_are_v5_perturbed_labels():
+    y = _labels(24, 11)
+    g = torch.Generator().manual_seed(12)
+    pool = T.PERTURB
+    pick = torch.randint(0, len(pool), (len(y),), generator=g)
+    dy = torch.tensor([float(pool[i][0]) for i in pick.tolist()])  # PERTURB_V3 dyaw already in radians
+    dl = torch.tensor([float(pool[i][1]) for i in pick.tolist()])
+    # default (no env) = exact v6
+    assert T.TARGET_MODE == "v6" and T.VARIANT == "v6" and not T.ABLATION
+    assert T.EPOCHS == int(os.environ.get("V6_EPOCHS", 20))
+    assert T.HEAD_NAME == "head_B2v6.pt" and T.TRAIN_TARGET == "unicycle_consistent_v6"
+    assert torch.equal(T.training_target(y, dy, dl), T.unicycle_target(y, dy, dl))
+    T61 = _load_v61({"V6_TARGET": "v5", "V6_VARIANT": "v6.1"})
+    assert T61.TARGET_MODE == "v5" and T61.ABLATION and T61.HEAD_NAME == "head_B2v6_1.pt"
+    assert T61.VERDICT_NAME == "verdict_B2v6_1.json" and T61.TRAIN_TARGET == "v5_perturbed_labels_v61"
+    lab = T61.training_target(y, dy, dl)
+    # bit-for-bit the B2 v5 label: MT.perturb_target on perturbed rows, logged label otherwise
+    ref = torch.stack([MT.perturb_target(y[i], T61.T5.DT, float(dy[i]), float(dl[i])) if (float(dy[i]) or float(dl[i])) else y[i]
+                       for i in range(len(y))]).float()
+    assert torch.equal(lab, ref) and torch.equal(lab, T61.v5_target(y, dy, dl))
+    for i in range(len(y)):  # exactly the B2 v5 training label function
+        assert torch.equal(lab[i], T61.T5.label_for(y[i].numpy(), float(dy[i]), float(dl[i])).float())
+    t6 = T.unicycle_target(y, dy, dl)
+    assert torch.equal(lab[..., :2], t6[..., :2]), "v6.1 keeps the v5 / v6 target positions"
+    dlat_rows = (dl != 0) & (dy == 0)
+    dyaw_rows = dy != 0
+    assert dlat_rows.any() and dyaw_rows.any()
+    assert not torch.equal(lab[dlat_rows][..., 2], t6[dlat_rows][..., 2]), "dlat rows: v6.1 headings differ from v6 atan2 headings"
+    # curved labels keep their path heading under a pure dlat shift in v5; the difference v5 vs v6 is what matters
+    assert float((lab[dlat_rows][..., 2] - t6[dlat_rows][..., 2]).abs().max()) > math.radians(0.5)
+    # unchanged v6 pieces
+    for k in ("W_PAIR", "W_AUX", "W_CONSIST", "W_HINGE", "W_SMOOTH", "VX_ZERO_P", "VX_JITTER_P", "VX_KEEP_P", "ZOOM"):
+        assert getattr(T61, k) == getattr(T, k), k
+    print(f"  v6.1 labels == perturb_target bit-for-bit; dlat rows {int(dlat_rows.sum())}: max |v5 - v6 heading| "
+          f"{float(torch.rad2deg(t6[dlat_rows][..., 2].abs()).max()):.2f} deg")
+
+
+def test_v61_kernel_build_current_and_metadata():
+    spec = importlib.util.spec_from_file_location("bk_v61", JOB / "kaggle_b2_v6" / "kernel_v61" / "build_kernel_v61.py")
+    Bk = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(Bk)
+    built = JOB / "kaggle_b2_v6" / "kernel_v61" / "train_b2_v6_1_kernel.py"
+    assert built.read_text() == Bk.build() == Bk.build(), "run kaggle_b2_v6/kernel_v61/build_kernel_v61.py"
+    compile(built.read_text(), str(built), "exec")
+    for k, v in (("V6_VARIANT", "v6.1"), ("V6_TARGET", "v5"), ("V6_EPOCHS", "10"), ("V6_SKIP_STAGE1", "1")):
+        assert f"_os.environ.setdefault({k!r}, {v!r})" in built.read_text()
+    meta = json.loads((JOB / "kaggle_b2_v6" / "kernel_v61" / "kernel-metadata.json").read_text())
+    assert meta["id"] == "KAGGLE_USER/b2-visual-v6-1" and meta["title"] == "b2-visual-v6-1"
+    assert meta["code_file"] == "train_b2_v6_1_kernel.py" and meta["is_private"] == "true"
+    assert meta["enable_gpu"] == "true" and meta["enable_internet"] == "true"
+    assert meta["dataset_sources"] == ["hiddenslave/b2v5-head-private"]
+    print("  v6.1 kernel build current; sha256", hashlib.sha256(built.read_bytes()).hexdigest())
+
+
+def test_v61_built_kernel_end_to_end_fake_shards():
+    trunk = JOB / "cache" / "weights" / "mirror_tied" / "vit_small_patch14_dinov2.lvd142m.safetensors"
+    if not SRC.is_file() or not trunk.is_file():
+        print("  SKIP v6.1 e2e")
+        return
+    import test_visual_b2 as T2
+    base = Path(tempfile.mkdtemp())
+    T2._make_fake(base / "tmp" / "fake")
+    out = base / "out"
+    env = dict(os.environ, V6_FAKE="1", V6_OUT=str(out), V6_TMP=str(base / "tmp"), B2_TRUNK=str(trunk), V6_EPOCHS="2",
+               V6_MICRO="2", V6_ACCUM="1", CUDA_VISIBLE_DEVICES="")
+    for k in ("B2_TMP", "B2_OUT", "B2_FAKE", "V6_VARIANT", "V6_TARGET", "V6_SKIP_STAGE1"):
+        env.pop(k, None)
+    kern = str(JOB / "kaggle_b2_v6" / "kernel_v61" / "train_b2_v6_1_kernel.py")
+    r = subprocess.run([PY, kern], env=env, capture_output=True, text=True, timeout=3000)
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert (out / "rc").read_text().strip() == "0"
+    res = json.loads((out / "results.json").read_text())
+    assert res["status"] == "complete", (res.get("status"), res.get("traceback"))
+    assert res["kernel"] == "b2-visual-v6-1" and res["stage1_skipped"] is True and res["train_target"] == "v5_perturbed_labels_v61"
+    assert len(res["history"]) == 2, "runs the requested epochs (V6_EPOCHS override of the kernel default 10)"
+    assert "Stage 1" not in "".join(l for l in (out / "log.txt").read_text().splitlines() if "timeout" in l)
+    assert not (out / "verdict_B2v6.json").exists() and not (out / "head_B2v6.pt").exists()
+    ck = torch.load(out / "head_B2v6_1.pt", weights_only=True)
+    assert ck["format"] == "visual_b2-v6" and ck["arm"] == "B2v6" and ck["ablation"] == "B2v6.1"
+    assert ck["train_target"] == "v5_perturbed_labels_v61" and ck["epochs"] == 2 and ck["train"]["epochs"] == 2
+    assert ck["train"]["target"] == "v5_perturbed_labels_v61"
+    assert ck["symmetric"] is True and ck["input_zoom"] == 1.3 and ck["mask_accel"] is True
+    assert len(ck["trunk_state_dict"]) == 174 and len(ck["state_dict"]) == 46
+    src = torch.load(SRC, map_location="cpu", weights_only=True)
+    assert all(torch.equal(ck["trunk_state_dict"][k].float(), src["trunk_state_dict"][k].float()) for k in src["trunk_state_dict"])
+    v = json.loads((out / "verdict_B2v6_1.json").read_text())
+    assert v["stage1_skipped"] is True and v["verdict"] == "STAGE1_SKIPPED" and v["head"] == "head_B2v6_1.pt"
+    assert v["head_sha256"] == hashlib.sha256((out / "head_B2v6_1.pt").read_bytes()).hexdigest()
+    # loads through the unmodified adapter; mirror oddness and braking immunity exact
+    from adapters.base import make_adapter
+    cache = base / "cache"
+    (cache / "weights" / "visual_b2").mkdir(parents=True)
+    shutil.copy(out / "head_B2v6_1.pt", cache / "weights" / "visual_b2" / "head.pt")
+    ad = make_adapter("visual_b2", cache)
+    ad.open()
+    assert ad.info["format"] == "visual_b2-v6" and ad.info["arm"] == "B2v6" and ad.input_zoom == 1.3
+    e = T.cpu_eval_model(ad.model)
+    assert T.module_devices(e) == {torch.device("cpu")}
+    g = torch.Generator().manual_seed(7)
+    dd = {"a": torch.randn(16, 324, 384, generator=g).half(), "b": torch.randn(16, 324, 384, generator=g).half(),
+          "u": torch.zeros(16, 8)}
+    dd["u"][torch.arange(16), torch.arange(16) % 3] = 1
+    dd["u"][:, 4] = 5.0
+    dd["u"][:, 6] = -1.0
+    ids = torch.arange(16)
+    p = T.predict_cached(e, dd, ids)
+    odd = float((T.predict_cached(e, dd, ids, flip=True) - MT.mirror_plan(p)).abs().max())
+    brake = max(float((T.predict_cached(e, dd, ids, u_set={6: -2.0}) - p).abs().max()),
+                float((T.predict_cached(e, dd, ids, u_set={6: 0.0}) - p).abs().max()))
+    assert odd == 0.0 and brake == 0.0, (odd, brake)
+    # default kernel epochs: the built kernel sets V6_EPOCHS default 10
+    print(f"  v6.1 kernel e2e on fake shards: {res['status']}, {len(res['history'])} epochs, Stage 1 skipped, "
+          f"head_B2v6_1.pt format {ck['format']} arm {ck['arm']} ablation {ck['ablation']}; adapter loads it; "
+          f"oddness_fp32 {odd}, braking_immunity {brake}")
 
 
 if __name__ == "__main__":
