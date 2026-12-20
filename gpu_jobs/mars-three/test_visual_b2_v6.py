@@ -669,3 +669,217 @@ def test_v62_built_kernel_end_to_end_fake_shards_10_epochs():
           f"train_consist ep1 {hist[0]['train_consist']:.4f} -> ep10 {hist[-1]['train_consist']:.4f}; train_pair ep1 "
           f"{hist[0]['train_pair']:.4f} -> ep10 {hist[-1]['train_pair']:.4f}; consist rows "
           f"{res['train']['consistency_rows_clean_logged_straight']}")
+
+
+
+# ------------------------------------------------------------------------------------------------------ B2 v6.3
+V62_HEAD = Path("/workspace/gpubot/b2-visual-v6-2/kout/head_B2v6_2.pt")
+
+
+def _load_v63():
+    spec = importlib.util.spec_from_file_location("train_b2_v6_3", JOB / "kaggle_b2_v6" / "kernel_v63" / "train_b2_v6_3.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def test_v63_defaults_unfrozen_set_and_optimizer_groups():
+    W = _load_v63()
+    assert W.TARGET_MODE == "v5" and W.ABLATION and W.EPOCHS == int(os.environ.get("V63_EPOCHS", 6))
+    assert W.HEAD_NAME == "head_B2v6_3.pt" and W.VERDICT_NAME == "verdict_B2v6_3.json" and W.KERNEL_NAME == "b2-visual-v6-3"
+    assert W.ABLATION_NAME == "B2v6.3" and W.TRAIN_TARGET == "v5_perturbed_labels_v63"
+    assert os.environ.get("V6_SKIP_STAGE1") == "1"
+    assert (W.W_CONSIST, W.CONSIST_MARGIN_Y, W.W_SMOOTH, W.W_AUX, W.W_HINGE, W.VX_ZERO_P) == (1.0, 0.25, 0.1, 0.5, 0.0, 0.05)
+    assert abs(W.SIGMA_J - math.radians(1.0)) < 1e-12 and (W.W_PAIR_DLAT, W.W_PAIR_DYAW) == (1.0, 1.0)
+    assert (W.LR_TRUNK, W.WD_TRUNK, W.LR_HEAD, W.WD_HEAD, W.UNFREEZE_K) == (2e-5, 0.05, 1e-4, 0.01, 4)
+    assert sorted(round(p[1], 3) for p in W.PERTURB if p[0] == 0.0) == [-2.0, -1.0, 1.0, 2.0] and len(W.PERTURB) == 8
+    assert sorted(round(math.degrees(p[0]), 6) for p in W.PERTURB if p[1] == 0.0) == [-10, -5, 5, 10]
+    assert W.HELD_PERTURB == list(B2.PERTURB_V3)
+    if not V62_HEAD.is_file():
+        print("  SKIP v6.3 model checks (no head_B2v6_2.pt)")
+        return
+    src = torch.load(V62_HEAD, map_location="cpu", weights_only=True)
+    model, n = W.make_model(src, "cpu")
+    trunk = model.trunk
+    assert len(trunk.vit.blocks) == 12
+    got = {nm for nm, p in trunk.named_parameters() if p.requires_grad}
+    want = {nm for nm, _ in trunk.named_parameters()
+            if nm.startswith("vit.norm.") or any(nm.startswith(f"vit.blocks.{i}.") for i in (8, 9, 10, 11))}
+    assert got == want and len(got) == 58
+    for nm, p in trunk.named_parameters():
+        if nm not in want:
+            assert not p.requires_grad, nm
+    for i in range(8):
+        assert all(not p.requires_grad for p in trunk.vit.blocks[i].parameters())
+    for pre in ("vit.patch_embed", "vit.pos_embed", "vit.cls_token"):
+        assert all(not p.requires_grad for nm, p in trunk.named_parameters() if nm.startswith(pre)), pre
+    assert all(p.requires_grad for p in model.head.parameters())
+    # warm start equals head_B2v6_2.pt exactly
+    assert all(torch.equal(v.float(), src["trunk_state_dict"][k].float()) for k, v in trunk.state_dict().items())
+    assert all(torch.equal(v, src["state_dict"][k]) for k, v in model.head.state_dict().items())
+    rep = W.unfrozen_report(model)
+    assert rep["exact"] and rep["unfrozen_blocks"] == [8, 9, 10, 11] and rep["unfrozen_trunk_params"] == 7101696
+    # optimizer groups as built in train(): same construction
+    tp, hp = trunk.unfrozen_parameters(), list(model.head.parameters())
+    opt = torch.optim.AdamW([{"params": tp, "lr": W.LR_TRUNK, "weight_decay": W.WD_TRUNK},
+                             {"params": hp, "lr": W.LR_HEAD, "weight_decay": W.WD_HEAD}])
+    assert [(g["lr"], g["weight_decay"]) for g in opt.param_groups] == [(2e-5, 0.05), (1e-4, 0.01)]
+    assert {id(p) for p in opt.param_groups[0]["params"]} == {id(p) for nm, p in trunk.named_parameters() if nm in want}
+    import inspect
+    tsrc = inspect.getsource(W.train)
+    assert '{"params": trunk_params, "lr": LR_TRUNK, "weight_decay": WD_TRUNK}' in tsrc
+    assert '{"params": head_params, "lr": LR_HEAD, "weight_decay": WD_HEAD}' in tsrc
+    print(f"  v6.3 defaults: epochs {W.EPOCHS}, dlat +-2/+-1, pair 1.0/1.0; unfrozen exactly blocks 8-11 + norm "
+          f"({rep['unfrozen_trunk_tensors']} tensors, {rep['unfrozen_trunk_params']} params), {rep['frozen_trunk_tensors']} trunk "
+          f"tensors frozen; groups (2e-5, 0.05) trunk / (1e-4, 0.01) head")
+
+
+def test_v63_appearance_randomization_shared_across_pairs():
+    import train_b2_v5 as T5
+    W = _load_v63()
+    # same draw as B2 v5 frame_augs
+    for fid in (0, 3, 17):
+        for ep in (1, 2):
+            assert W.frame_aug(fid, ep, 0) == T5.frame_augs([fid], ep, 0)[0]
+    # find frames / epochs with non-identity and with directional parts
+    augs = {(f, e): W.frame_aug(f, e, 0) for f in range(40) for e in (1, 2)}
+    non_id = [k for k, a in augs.items() if not a.get("identity")]
+    assert len(non_id) > 10
+    assert any(augs[k].get("erase_on") or augs[k].get("illum_on") or augs[k].get("noise_on") for k in non_id)
+    # deterministic: repeated call identical (clean view, perturbation, partner computed in another micro-batch -> same A)
+    assert all(W.frame_aug(f, e, 0) == augs[(f, e)] for (f, e) in augs)
+    g = torch.Generator().manual_seed(5)
+    clean = torch.rand(2, 256, 1024, 3, generator=g) * 255.0
+    pert = torch.rand(2, 256, 1024, 3, generator=g) * 255.0
+    sts_c = [clean[i].numpy() for i in range(2)]
+    sts_p = [pert[i].numpy() for i in range(2)]
+    keys = non_id[:2]
+    aa = [augs[k] for k in keys]
+    xc, fc = W.trunk_inputs(sts_c, aa, "cpu")
+    xp, fp = W.trunk_inputs(sts_p, aa, "cpu")
+    # mirror branch = flip of the augmented S branch (F(A(S)) = A(F(S)))
+    assert torch.equal(fc, torch.flip(xc, dims=[-1])) and torch.equal(fp, torch.flip(xp, dims=[-1]))
+    # the same A is applied to the clean and the perturbed view: re-applying A by hand matches
+    for i in range(2):
+        ref = MT.stitch_to_trunk_input(B2.apply_aug(T5.to_tensor01([sts_p[i]]), aa[i]))
+        assert torch.allclose(xp[i], ref[0], atol=0, rtol=0)
+        refc = MT.stitch_to_trunk_input(B2.apply_aug(T5.to_tensor01([sts_c[i]]), aa[i]))
+        assert torch.equal(xc[i], refc[0])
+    # augmentation actually changes the input for non-identity draws
+    x0, _ = W.trunk_inputs(sts_c, None, "cpu")
+    assert not torch.equal(x0, xc)
+    # identity draws leave the view unchanged
+    idk = [k for k, a in augs.items() if a.get("identity")][:1]
+    if idk:
+        xi, _ = W.trunk_inputs(sts_c[:1], [augs[idk[0]]], "cpu")
+        assert torch.equal(xi, x0[:1])
+    print(f"  v6.3 appearance randomization: B2 v5 draws ({len(non_id)}/80 non-identity), deterministic per (frame, epoch), same A "
+          f"on clean + perturbed views, mirror branch = flip(A(S))")
+
+
+def test_v63_curvature_gain_metric():
+    W = _load_v63()
+    y = _labels(12, 9)
+    kg = W.kink_metrics(y)["kap4"]
+    p = y.clone()
+    # scale headings by 2 -> kap4 doubles where arc unchanged (arc depends on positions only)
+    p[..., 2] = 2.0 * y[..., 2]
+    r = W.curvature_gain(p, y)
+    use = kg.abs() >= 0.10
+    assert r["n"] == int(use.sum()) and r["rows"] == 12
+    if r["n"]:
+        assert abs(r["median_abs_kap4_pred_over_gt"] - 2.0) < 1e-4, r
+    # guard: rows with |kap4_gt| < 0.10 excluded
+    y2 = y.clone(); y2[:6, :, 2] = 0.0; y2[:6, :, 1] = 0.0
+    r2 = W.curvature_gain(p, y2)
+    assert r2["n"] == int((W.kink_metrics(y2)["kap4"].abs() >= 0.10).sum()) and r2["n"] < 12
+    print(f"  v6.3 curvature gain: heading x2 -> median ratio {r['median_abs_kap4_pred_over_gt']}, n {r['n']}; guard keeps n "
+          f"{r2['n']} of 12")
+
+
+def test_v63_kernel_build_current_and_metadata():
+    spec = importlib.util.spec_from_file_location("bk_v63", JOB / "kaggle_b2_v6" / "kernel_v63" / "build_kernel_v63.py")
+    Bk = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(Bk)
+    built = JOB / "kaggle_b2_v6" / "kernel_v63" / "train_b2_v6_3_kernel.py"
+    assert built.read_text() == Bk.build() == Bk.build(), "run kaggle_b2_v6/kernel_v63/build_kernel_v63.py"
+    compile(built.read_text(), str(built), "exec")
+    meta = json.loads((JOB / "kaggle_b2_v6" / "kernel_v63" / "kernel-metadata.json").read_text())
+    assert meta["id"] == "KAGGLE_USER/b2-visual-v6-3" and meta["code_file"] == "train_b2_v6_3_kernel.py"
+    assert meta["is_private"] == "true" and meta["enable_gpu"] == "true" and meta["enable_internet"] == "true"
+    assert meta["dataset_sources"] == ["hiddenslave/b2v62-head-private"]
+    for rel, want in (("kernel/train_b2_v6_kernel.py", "6f5613532fdab09b6ad09fcf13d3fbc0b58989319b14b023d35a4871fecbed34"),
+                      ("kernel_v61/train_b2_v6_1_kernel.py", "18a281adc1ac6cfa7ab60672aa6d6b07c24bdac9cb10ea8c70b3e1bd7c1481c2"),
+                      ("kernel_v62/train_b2_v6_2_kernel.py", "fb8cf645ca2490f632ce2327e783a20294833d9cfdf5fb6f5da03723181931ec"),
+                      ("kernel_v62/train_b2_v6_2.py", "890361ee200276f95cc909417817b3f443c5b9df0c71cb11567c1fd515e74c3b"),
+                      ("../adapters/visual_b2.py", "3ee5b33be1702ed05bec8ea3773cadf2f64b8c909bab3a4b6bfbb6495b444f5e")):
+        assert hashlib.sha256((JOB / "kaggle_b2_v6" / rel).read_bytes()).hexdigest() == want, rel
+    print("  v6.3 kernel build current; sha256", hashlib.sha256(built.read_bytes()).hexdigest(),
+          "; v6 / v6.1 / v6.2 kernels and adapters/visual_b2.py unchanged")
+
+
+def test_v63_built_kernel_end_to_end_fake_shards_2_epochs():
+    trunk = JOB / "cache" / "weights" / "mirror_tied" / "vit_small_patch14_dinov2.lvd142m.safetensors"
+    if not V62_HEAD.is_file() or not trunk.is_file():
+        print("  SKIP v6.3 e2e")
+        return
+    import test_visual_b2 as T2
+    base = Path(tempfile.mkdtemp())
+    T2._make_fake(base / "tmp" / "fake")
+    out = base / "out"
+    env = dict(os.environ, V6_FAKE="1", V6_OUT=str(out), V6_TMP=str(base / "tmp"), B2_TRUNK=str(trunk),
+               V63_EPOCHS="2", V6_MICRO="2", V6_ACCUM="1", CUDA_VISIBLE_DEVICES="")
+    for k in ("B2_TMP", "B2_OUT", "B2_FAKE", "V6_VARIANT", "V6_TARGET", "V6_SKIP_STAGE1", "V6_EPOCHS"):
+        env.pop(k, None)
+    kern = str(JOB / "kaggle_b2_v6" / "kernel_v63" / "train_b2_v6_3_kernel.py")
+    r = subprocess.run([PY, kern], env=env, capture_output=True, text=True, timeout=3000)
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert (out / "rc").read_text().strip() == "0"
+    res = json.loads((out / "results.json").read_text())
+    assert res["status"] == "complete", (res.get("status"), res.get("traceback"))
+    assert res["kernel"] == "b2-visual-v6-3" and res["stage1_skipped"] is True and res["ablation"] == "B2v6.3"
+    assert len(res["history"]) == 2 and res["source_head"]["sha256"] == W_SHA
+    assert res["trunk_unfrozen"]["exact"] is True
+    assert res["trunk_change"]["frozen_tensors_changed"] == 0 and res["trunk_change"]["changed_tensors"] > 0
+    assert "curvature gain: median(|kap4_pred| / |kap4_gt|)" in (out / "log.txt").read_text()
+    assert len(res["held_curvature_gain_by_epoch"]) == 2 and all("n" in h for h in res["held_curvature_gain_by_epoch"])
+    assert all("curvature_gain" in h["held_report"] for h in res["history"])
+    ck = torch.load(out / "head_B2v6_3.pt", weights_only=True)
+    assert ck["format"] == "visual_b2-v6" and ck["arm"] == "B2v6" and ck["ablation"] == "B2v6.3"
+    assert ck["symmetric"] is True and ck["input_zoom"] == 1.3 and ck["mask_accel"] is True
+    assert sorted(round(p[1], 3) for p in ck["perturbations"] if p[0] == 0.0) == [-2.0, -1.0, 1.0, 2.0]
+    assert len(ck["trunk_state_dict"]) == 174 and len(ck["state_dict"]) == 46
+    src = torch.load(V62_HEAD, map_location="cpu", weights_only=True)
+    changed = [k for k in src["trunk_state_dict"]
+               if not torch.equal(ck["trunk_state_dict"][k].float(), src["trunk_state_dict"][k].float())]
+    assert changed and all(k.startswith("vit.norm.") or any(k.startswith(f"vit.blocks.{i}.") for i in (8, 9, 10, 11))
+                           for k in changed), "only blocks 8-11 + norm change"
+    from adapters.base import make_adapter
+    cache = base / "cache"
+    (cache / "weights" / "visual_b2").mkdir(parents=True)
+    shutil.copy(out / "head_B2v6_3.pt", cache / "weights" / "visual_b2" / "head.pt")
+    ad = make_adapter("visual_b2", cache)
+    ad.open()
+    assert ad.info["format"] == "visual_b2-v6" and ad.info["arm"] == "B2v6" and ad.input_zoom == 1.3
+    lt = ad.model.trunk.state_dict()
+    assert all(torch.equal(lt[k].float().cpu(), ck["trunk_state_dict"][k].float()) for k in ck["trunk_state_dict"])
+    assert any(not torch.equal(lt[k].float().cpu(), src["trunk_state_dict"][k].float()) for k in changed), \
+        "adapter must load the UPDATED trunk"
+    e = T.cpu_eval_model(ad.model)
+    g = torch.Generator().manual_seed(7)
+    dd = {"a": torch.randn(16, 324, 384, generator=g).half(), "b": torch.randn(16, 324, 384, generator=g).half(),
+          "u": torch.zeros(16, 8)}
+    dd["u"][torch.arange(16), torch.arange(16) % 3] = 1
+    dd["u"][:, 4] = 5.0
+    dd["u"][:, 6] = -1.0
+    ids = torch.arange(16)
+    p = T.predict_cached(e, dd, ids)
+    odd = float((T.predict_cached(e, dd, ids, flip=True) - MT.mirror_plan(p)).abs().max())
+    brake = max(float((T.predict_cached(e, dd, ids, u_set={6: -2.0}) - p).abs().max()),
+                float((T.predict_cached(e, dd, ids, u_set={6: 0.0}) - p).abs().max()))
+    assert odd == 0.0 and brake == 0.0, (odd, brake)
+    print(f"  v6.3 kernel e2e on fake shards: rc 0, {len(res['history'])} epochs, trunk changed tensors {len(changed)} (frozen "
+          f"changed 0); adapter loads head_B2v6_3.pt with the updated trunk; oddness_fp32 {odd}, braking_immunity {brake}")
+
+
+W_SHA = "07a2b1300150ad1ec58a36bba8c3c35edfe35bab0d8979d33951d64f1b8b5ed1"
