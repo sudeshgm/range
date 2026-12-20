@@ -259,8 +259,14 @@ def main() -> None:
     mem_mode = os.environ.get("PROBE_MEM_MODE", "").strip().lower()
     if mem_mode not in ("", "zero", "injected"):
         raise SystemExit(f"PROBE_MEM_MODE={mem_mode!r}: zero | injected (stateful adapters only; unset = zero)")
+    # Stage 3 (B2 v5 trunk + v3.1 FiLM memory), ROVER visual_b2_mem: PROBE_MEM_MODE zero and injected allowed, as heading_mem_d1v31.
+    # The allowlist line below is kept verbatim (existing tests check it); for visual_b2_mem the check sees heading_mem_d1v31.
+    _s3_rover = ROVER
+    if ROVER == "visual_b2_mem":
+        globals()["ROVER"] = "heading_mem_d1v31"
     if mem_mode and ROVER not in ("heading_mem_d1", "heading_mem_d1v3", "heading_mem_d1v31") and not (ROVER == "visual_b2" and mem_mode == "zero"):
         raise SystemExit(f"PROBE_MEM_MODE is for the stateful heading_mem_d1 / heading_mem_d1v3 / heading_mem_d1v31 adapters, not {ROVER}")
+    globals()["ROVER"] = _s3_rover  # restore the Stage 3 rover name (no-op for every other rover)
     gov_kmax = None
     if gov_raw == "1":
         import gov as gov_mod

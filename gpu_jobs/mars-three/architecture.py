@@ -310,6 +310,15 @@ ARCH: dict[str, Arch] = {
                                   "public OpenScene trainval (8 smallest camera shards, 49 logs) only; checkpoint carries the trained trunk",
                            unverified=("training_data",),
                            source="range_iter/r7_visual_b2_20261219.md (Idea Creator); visual_b2_model.py; kaggle_b2/train_b2.py"),
+    "visual_b2_mem": Arch("other", "single regression", "frozen Visual-First B2 v5 DINOv2 ViT-S/14 trunk + B2 v5 kinematic unicycle head "
+                               "with D1 v4 FiLM heading + lateral memory (HeadingMemoryV31)", "no", "no",
+                           detail="Stage 3: B2 v5 seeing trunk (frozen) + kinematic unicycle head with D1 v4 FiLM memory on the 8 pose "
+                                  "queries (7-D v3.1 memory token, yaw change from ego history); mirror tie on (ds, dpsi) before midpoint "
+                                  "integration; centred zoom 1.30; (ax, ay) masked; 8 poses at 0.5 s; public OpenScene trainval (8 smallest "
+                                  "camera shards, 49 logs) only; checkpoint carries the frozen trunk",
+                           unverified=("training_data",),
+                           source="range_iter/r8_b2v5_film_stage3_20261220.md (Idea Creator); visual_b2_mem_model.py; "
+                                  "kaggle_b2v5_mem/train_b2v5_mem.py"),
     "tcp": Arch("bench2drive", "waypoints + control", "ResNet-34", "no", "no",
                 detail="trajectory branch + control branch, conditioned on a target point (so NOT a fair entry; kept "
                        "for the record, skipped in every lap)",

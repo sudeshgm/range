@@ -1082,6 +1082,23 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         spawn_back=16.0,
     ),
+    # Stage 3 (Idea Creator, range_iter/r8_b2v5_film_stage3_20261220.md): Visual-First B2 v5 seeing trunk (frozen) + B2 v5 kinematic
+    # head with D1 v4's FiLM heading + lateral memory (HeadingMemoryV31). Checkpoint head_B2v5_mem.pt (format visual_b2_mem-v1, arm
+    # B2v5mem, input_zoom 1.30, mask_accel True) carries head + FiLM AND the full frozen trunk, placed by hand at
+    # cache/weights/visual_b2_mem/head.pt (or VISUAL_B2_MEM_HEAD); no download. Yaw change from ego history (no CAN bus needed).
+    # ltfv7's cameras, 8 poses at 0.5 s. Stateful: probe_grid PROBE_MEM_MODE zero | injected.
+    "visual_b2_mem": RoverSpec(
+        name="visual_b2_mem",
+        adapter="adapters.visual_b2_mem:VisualB2MemAdapter",
+        repo="https://huggingface.co/timm/vit_small_patch14_dinov2.lvd142m",  # architecture only; the frozen trunk is in the checkpoint
+        repo_sha="4610ca143709d58a633b6397a74412c2c3842454",
+        weights=(),
+        cams=(navsim_rig_cam("cam_l0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 480, 256, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
     # Alpamayo 1.5 (NVlabs/alpamayo1.5 @36aeb4c5, Apache-2.0; nvidia/Alpamayo-1.5-10B @b12f9671, OpenMDW-1.1, not gated, 10 B parameters,
     # 22.2 GB bf16 in 5 shards; the model code also reads the GATED nvidia/Cosmos-Reason2-8B config/tokenizer (auto-approved licence)).
     # A100 job. Four cameras x four frames at 10 Hz (sub_hz=10), 16 ego poses; navigation text empty unless ALPAMAYO_NAV=command

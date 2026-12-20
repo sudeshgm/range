@@ -1,0 +1,16 @@
+{
+  "id": "KAGGLE_USER/b2v5-film-stage3",
+  "title": "b2v5-film-stage3",
+  "code_file": "train_b2v5_mem_kernel.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_internet": "true",
+  "dataset_sources": [
+    "hiddenslave/b2v5-head-private"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}
