@@ -1,0 +1,360 @@
+#!/usr/bin/env python3
+"""CPU tests for Visual-Only B2 v6 (Idea Creator's range_iter/r9_visual_b2_v6_20261220.md): frozen B2 v5 seeing trunk, memory-free.
+Synthetic data, no downloads. Checkpoint head_B2v6.pt (format visual_b2-v6, arm B2v6), deployed as ROVER visual_b2.
+"""
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+import torch
+
+JOB = Path(__file__).resolve().parent
+sys.path.insert(0, str(JOB))
+sys.path.insert(0, str(JOB / "kaggle_b2_v6"))
+sys.path.insert(0, str(JOB / "kaggle_b2"))
+sys.path.insert(0, str(JOB / "kaggle_b1"))
+os.environ.setdefault("V6_OUT", tempfile.mkdtemp())
+os.environ.setdefault("V6_TMP", tempfile.mkdtemp())
+
+import mirror_tied_model as MT  # noqa: E402
+import visual_b2_model as B2  # noqa: E402
+import train_b2_v6 as T  # noqa: E402
+
+SRC = Path("/workspace/gpubot/b2-visual-first-v5/kout/head_B2v5.pt")
+PY = sys.executable
+torch.manual_seed(0)
+torch.set_num_threads(2)
+
+
+def _labels(n=12, seed=3):
+    g = torch.Generator().manual_seed(seed)
+    y = torch.zeros(n, 8, 3)
+    v = 2.0 + 5.0 * torch.rand(n, generator=g)
+    kap = (torch.rand(n, generator=g) - 0.5) * math.radians(1.2)
+    for i in range(n):
+        s = v[i] * 0.5 * torch.arange(1, 9)
+        k = float(kap[i])
+        if abs(k) < 1e-6:
+            y[i, :, 0] = s
+        else:
+            y[i, :, 0] = torch.sin(k * s) / k
+            y[i, :, 1] = (1 - torch.cos(k * s)) / k
+            y[i, :, 2] = k * s
+    return y
+
+
+def _model():
+    src = torch.load(SRC, map_location="cpu", weights_only=True)
+    m, n = T.make_model(src, "cpu")
+    return m.eval(), src
+
+
+def _rand_plans(n=10, seed=5, scale=1.0):
+    g = torch.Generator().manual_seed(seed)
+    ds = 1.0 + 2.0 * torch.rand(n, 8, generator=g)
+    dpsi = scale * (torch.rand(n, 8, generator=g) - 0.5) * 0.2
+    return B2.unicycle_integrate(ds, dpsi)
+
+
+def test_unicycle_consistent_target():
+    y = _labels()
+    n = len(y)
+    z = torch.zeros(n)
+    assert torch.equal(T.unicycle_target(y, z, z), y.float()), "unperturbed rows keep the logged label"
+    # straight plan 6 m/s, dlat +2: spec example y_t
+    ys = torch.zeros(1, 8, 3)
+    ys[0, :, 0] = torch.arange(1, 9) * 3.0
+    t5 = T.v5_target(ys, torch.zeros(1), torch.tensor([2.0]))[0]
+    assert np.allclose(t5[:, 1].numpy(), [-0.15, -0.52, -1.00, -1.48, -1.85, -2.00, -2.00, -2.00], atol=0.01), t5[:, 1]
+    assert float(t5[:, 2].abs().max()) == 0.0
+    t6 = T.unicycle_target(ys, torch.zeros(1), torch.tensor([2.0]))[0]
+    assert torch.equal(t6[:, :2], t5[:, :2]), "positions identical to v5"
+    dp = torch.rad2deg(T.dpsi_of(t6[None]))[0]
+    assert float(t6[:3, 2].abs().min()) > math.radians(1.0), "pure dlat gives smooth non-zero early heading"
+    assert float(dp.abs().max()) > math.radians(0.5)
+    assert abs(float(t6[7, 2])) < 1e-6 and abs(float(t6[6, 2])) < 1e-6, "heading returns to the path heading"
+    # implied-y violation ~0 for v6, high for v5 on dlat rows
+    dlat_ok = 0
+    for dl in (-2.0, -1.0, 1.0, 2.0):
+        a5 = T.v5_target(y, z, torch.full((n,), dl))
+        a6 = T.unicycle_target(y, z, torch.full((n,), dl))
+        assert torch.equal(a5[..., :2], a6[..., :2])
+        v6 = ((a6[..., 1] - T.heading_implied_y(a6)).abs() > 0.1).any(1).float().mean()
+        v5 = ((a5[..., 1] - T.heading_implied_y(a5)).abs() > 0.1).any(1).float().mean()
+        assert float(v6) == 0.0 and float(v5) > 0.5, (dl, float(v5), float(v6))
+        dlat_ok += 1
+    # exact mirror symmetry for random dyaw / dlat incl. pure dlat and pure dyaw
+    g = torch.Generator().manual_seed(9)
+    dy = (torch.rand(n, generator=g) - 0.5) * math.radians(20)
+    dl = (torch.rand(n, generator=g) - 0.5) * 4
+    dy[:3] = 0.0
+    dl[3:6] = 0.0
+    a = T.unicycle_target(y, dy, dl)
+    b = T.unicycle_target(MT.mirror_plan(y), -dy, -dl)
+    err = float((b - MT.mirror_plan(a)).abs().max())
+    assert err == 0.0 or err < 1e-6, err
+    # dyaw rows: report max diff vs v5
+    yaw = torch.tensor([math.radians(d) for d in (-10, -5, 5, 10)] * 3)
+    c5 = T.v5_target(y, yaw, z)
+    c6 = T.unicycle_target(y, yaw, z)
+    diff = float(torch.rad2deg((c5[..., 2] - c6[..., 2]).abs()).max())
+    print(f"  target ok: unperturbed = logged; dlat +2 headings deg {[round(v, 2) for v in torch.rad2deg(t6[:, 2]).tolist()]}; "
+          f"mirror err {err}; dyaw rows max |v5 - v6 heading| {diff:.3f} deg")
+
+
+def test_full_horizon_consistency_and_smoothness():
+    S = _rand_plans(6, 1)
+    # identical commands -> zero loss
+    L, _, _ = T.full_horizon_consistency_loss({0: S, 1: S, 2: S})
+    assert float(L) == 0.0
+    # a constant offset inside the margin at each step -> zero; outside -> positive
+    Tt = torch.arange(1, 9) / 8.0
+    Lp = S.clone(); Lp[..., 1] += 0.5 * Tt - 1e-4
+    Rp = S.clone(); Rp[..., 1] -= 0.5 * Tt - 1e-4
+    assert float(T.full_horizon_consistency_loss({0: Lp, 1: S, 2: Rp})[0]) < 1e-6
+    Lp2 = S.clone(); Lp2[:, 0, 1] += 0.5 / 8 + 0.1  # step-1 deviation beyond the small step-1 margin: seen by L_cons6
+    l6, ly, lp = T.full_horizon_consistency_loss({0: Lp2, 1: S, 2: S})
+    assert float(ly) > 0 and float(l6) > 0
+    # v5 form only looked at step 8: a step-1 y deviation leaves y4 unchanged
+    assert float((Lp2[:, 7, 1] - S[:, 7, 1]).abs().max()) == 0.0
+    # heading term
+    Lh = S.clone(); Lh[..., 2] += math.radians(2.0) * Tt + math.radians(1.0)
+    _, _, lp2 = T.full_horizon_consistency_loss({0: Lh, 1: S, 2: S})
+    exp = 0.5 * math.radians(1.0)
+    assert abs(float(lp2) - exp) < 1e-6, (float(lp2), exp)
+    # formula check against manual computation
+    g = torch.Generator().manual_seed(4)
+    P = {c: _rand_plans(5, 10 + c) for c in (0, 1, 2)}
+    ly_m = torch.stack([0.5 * (torch.relu((P[0][:, t, 1] - P[1][:, t, 1]).abs() - 0.5 * (t + 1) / 8)
+                               + torch.relu((P[2][:, t, 1] - P[1][:, t, 1]).abs() - 0.5 * (t + 1) / 8)).mean() for t in range(8)]).mean()
+    lp_m = torch.stack([0.5 * (torch.relu((P[0][:, t, 2] - P[1][:, t, 2]).abs() - math.radians(2) * (t + 1) / 8)
+                               + torch.relu((P[2][:, t, 2] - P[1][:, t, 2]).abs() - math.radians(2) * (t + 1) / 8)).mean() for t in range(8)]).mean()
+    l6, ly, lp = T.full_horizon_consistency_loss(P)
+    assert abs(float(ly) - float(ly_m)) < 1e-6 and abs(float(lp) - float(lp_m)) < 1e-6
+    assert abs(float(l6) - 0.5 * (float(ly) + float(lp))) < 1e-7
+    # at t = 8 the y term equals the v5 margin term (mean over samples)
+    v5_y8 = 0.5 * (torch.relu((P[0][:, 7, 1] - P[1][:, 7, 1]).abs() - 0.5) + torch.relu((P[2][:, 7, 1] - P[1][:, 7, 1]).abs() - 0.5)).mean()
+    y8 = 0.5 * (torch.relu((P[0][:, 7, 1] - P[1][:, 7, 1]).abs() - 0.5 * 8 / 8) + torch.relu((P[2][:, 7, 1] - P[1][:, 7, 1]).abs() - 0.5)).mean()
+    assert abs(float(v5_y8) - float(y8)) < 1e-7
+    # mirror: swap L/R and mirror plans -> same loss
+    Pm = {0: MT.mirror_plan(P[2]), 1: MT.mirror_plan(P[1]), 2: MT.mirror_plan(P[0])}
+    assert abs(float(T.full_horizon_consistency_loss(Pm)[0]) - float(l6)) < 1e-6
+    # smoothness
+    ds = torch.full((2, 8), 2.0)
+    const = B2.unicycle_integrate(ds, torch.full((2, 8), math.radians(1.5)))
+    assert float(T.smoothness_loss(const)) < 1e-10, "constant curvature -> zero jerk"
+    kink = torch.zeros(1, 8); kink[0, 0] = math.radians(-6.0)
+    pk = B2.unicycle_integrate(torch.full((1, 8), 2.0), kink)
+    d = T.dpsi_of(pk)
+    man = torch.stack([((d[0, t] - d[0, t - 1]) / math.radians(1.0)) ** 2 for t in range(1, 8)]).mean()
+    assert abs(float(T.smoothness_loss(pk)) - float(man)) < 1e-4
+    assert float(T.smoothness_loss(pk)) > 1.0
+    assert abs(float(T.smoothness_loss(MT.mirror_plan(pk))) - float(T.smoothness_loss(pk))) < 1e-4
+    km = T.kink_metrics(pk)
+    assert float(km["kink"][0]) > 4.0
+    print(f"  L_cons6 formula, margins, step-1 sensitivity, mirror invariance ok; L_smooth ok (kink plan {float(T.smoothness_loss(pk)):.2f}, "
+          f"kink ratio {float(km['kink'][0]):.2f})")
+
+
+def test_vx_dropout_v6():
+    assert (T.VX_ZERO_P, T.VX_JITTER_P, T.VX_KEEP_P) == (0.05, 0.35, 0.60)
+    n = 40000
+    modes = [T.vx_draw_v6(f, 1, 0)[0] for f in range(n)]
+    fr = {m: modes.count(m) / n for m in ("zero", "jitter", "keep")}
+    assert abs(fr["zero"] - 0.05) < 0.006 and abs(fr["jitter"] - 0.35) < 0.012 and abs(fr["keep"] - 0.60) < 0.012, fr
+    dj = [T.vx_draw_v6(f, 1, 0)[1] for f in range(n) if modes[f] == "jitter"]
+    assert min(dj) >= -2.5 and max(dj) <= 1.5
+    u = torch.zeros(50, 8); u[:, 4] = torch.linspace(0.0, 6.0, 50)
+    u1, _ = T.vx_jitter_v6(u, list(range(50)), 3, 0)
+    u2, _ = T.vx_jitter_v6(u, list(range(50)), 3, 0)
+    assert torch.equal(u1, u2) and float(u1[:, 4].min()) >= 0.0
+    assert torch.equal(MT.mirror_status(u1)[:, 4], u1[:, 4])
+    print("  vx draw fractions", {k: round(v, 4) for k, v in fr.items()}, "; deterministic, vx >= 0, mirror-safe")
+
+
+def test_adapter_loads_v6_and_old_formats_bit_identical(tmp_path=None):
+    from adapters.base import make_adapter
+    src = torch.load(SRC, map_location="cpu", weights_only=True)
+    d = Path(tempfile.mkdtemp())
+
+    def load(ck, name):
+        cache = d / name
+        (cache / "weights" / "visual_b2").mkdir(parents=True)
+        torch.save(ck, cache / "weights" / "visual_b2" / "head.pt")
+        ad = make_adapter("visual_b2", cache)
+        ad.open()
+        return ad
+
+    v6 = dict(src); v6["format"] = "visual_b2-v6"; v6["arm"] = "B2v6"
+    ad6 = load(v6, "v6")
+    assert ad6.info["format"] == "visual_b2-v6" and ad6.info["arm"] == "B2v6" and ad6.input_zoom == 1.3
+    assert ad6.info["mask_accel"] is True and ad6.model.mask_accel is True and isinstance(ad6.model, B2.VisualB2Kinematic)
+    ad5 = load(src, "v5")
+    assert ad5.info["format"] == "visual_b2-v5" and ad5.input_zoom == 1.3 and ad5.model.mask_accel is True
+    g = torch.Generator().manual_seed(2)
+    st = torch.rand(1, 3, 256, 1024, generator=g)
+    u = torch.tensor([[0.0, 1.0, 0.0, 0.0, 5.0, 0.1, -2.0, 0.3]])
+    p6 = ad6.forward({"stitch": st, "status": u})[0]
+    p5 = ad5.forward({"stitch": st, "status": u})[0]
+    assert torch.equal(p6, p5), "v6 checkpoint with B2 v5 weights gives the B2 v5 plan"
+    # wrong arm / zoom refused
+    for bad in ({**v6, "arm": "B2v5"}, {**v6, "input_zoom": 1.6}, {k: v for k, v in v6.items() if k != "input_zoom"}):
+        try:
+            load(bad, "bad" + str(len(os.listdir(d))))
+            raise AssertionError(f"accepted {bad.get('arm')} {bad.get('input_zoom')}")
+        except RuntimeError:
+            pass
+    # existing checkpoints bit-identical to the pre-v6 adapter (baseline recorded before the v6 commit)
+    base = Path("/workspace/b2v6-work")
+    note = "baseline not available"
+    if (base / "base_b2v5.npy").is_file():
+        import cv2
+        FR = Path("/workspace/gpubot/b2v5-film-stage3/mars_lap_full/kout/allframes")
+        import re
+        steps = sorted({re.search(r"_(step\d+)_cam", p.name).group(1) for p in FR.glob("*_cam_f0.png")})
+        plans = []
+        for s in steps:
+            frames = [{c: cv2.resize(cv2.imread(str(FR / f"visual_b2_mem_openscene_v3_{s}_{c}.png")),
+                                     (480 if c == "cam_f0" else 272, 256))[:, :, ::-1].copy() for c in ("cam_l0", "cam_f0", "cam_r0")}]
+            for cmd in ([1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]):
+                ad5.reset()
+                p, _, _ = ad5.step(frames, {"command": cmd, "velocity": [5.0, 0.0], "acceleration": [0.3, -0.2]})
+                plans.append(p.trajectory.numpy())
+        arr = np.stack(plans)
+        diff = float(np.abs(arr - np.load(base / "base_b2v5.npy")).max())
+        assert diff == 0.0, diff
+        note = f"head_B2v5.pt adapter plans on {len(steps)} lap frames x 3 commands: max abs diff {diff}"
+    print("  adapter: visual_b2-v6 loads via the v5 path (zoom 1.30, mask_accel True); bad arm/zoom refused;", note)
+
+
+def test_stage1_cpu_checks_and_device_assertions():
+    m, src = _model()
+    e = T.cpu_eval_model(m)
+    assert T.module_devices(e) == {torch.device("cpu")}
+    g = torch.Generator().manual_seed(7)
+    a = torch.randn(16, 324, 384, generator=g).half()
+    b = torch.randn(16, 324, 384, generator=g).half()
+    u = torch.zeros(16, 8)
+    u[torch.arange(16), torch.arange(16) % 3] = 1
+    u[:, 4] = 5.0
+    u[:, 6] = -1.0
+    d = {"a": a, "b": b, "u": u}
+    ids = torch.arange(16)
+    p = T.predict_cached(e, d, ids)
+    pm = T.predict_cached(e, d, ids, flip=True)
+    odd = float((pm - MT.mirror_plan(p)).abs().max())
+    assert odd == 0.0, odd
+    pb = T.predict_cached(e, d, ids, u_set={6: -2.0})
+    p0 = T.predict_cached(e, d, ids, u_set={6: 0.0})
+    brake = max(float((pb - p).abs().max()), float((pb - p0).abs().max()))
+    assert brake == 0.0, brake
+    # untrained v6 == B2 v5 head
+    with torch.no_grad():
+        ref = m.combine(a, b, u)
+    assert torch.equal(ref, p)
+    # device assertion catches a mismatch
+    assert T.assert_same_device("t", e, a.float(), expect="cpu") == "cpu"
+    try:
+        T.assert_same_device("t", e, torch.zeros(1, device="meta"))
+        raise AssertionError("mismatch not caught")
+    except AssertionError as ex:
+        assert "mixed devices" in str(ex)
+    if torch.cuda.is_available():
+        try:
+            T.assert_same_device("t", e.cuda())
+            raise AssertionError("cuda model not caught")
+        except AssertionError as ex:
+            assert "expected cpu" in str(ex)
+        e = e.cpu()
+    ks = T.kink_summary(p, min_frames=1)
+    # stage 2 guard helper
+    guard = T.stage2_kink_guard({"RIGHT": p[:6], "STRAIGHT": p[6:12]})
+    assert set(guard) >= {"RIGHT", "STRAIGHT", "pass", "kill_right_gt_4"}
+    print(f"  Stage 1 CPU: oddness_fp32 {odd}, braking_immunity {brake}, untrained v6 == B2 v5; device assertions ok; "
+          f"kink summary {json.dumps({k: v for k, v in ks.items() if k != 'per_frame_kink'})}; guard pass {guard['pass']}")
+
+
+def test_kernel_build_current_and_metadata():
+    spec = importlib.util.spec_from_file_location("bk_v6", JOB / "kaggle_b2_v6" / "build_kernel.py")
+    Bk = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(Bk)
+    built = JOB / "kaggle_b2_v6" / "kernel" / "train_b2_v6_kernel.py"
+    assert built.read_text() == Bk.build() == Bk.build(), "run kaggle_b2_v6/build_kernel.py"
+    compile(built.read_text(), str(built), "exec")
+    meta = json.loads((JOB / "kaggle_b2_v6" / "kernel" / "kernel-metadata.json").read_text())
+    assert meta["dataset_sources"] == ["hiddenslave/b2v5-head-private"] and meta["is_private"] == "true"
+    assert meta["enable_gpu"] == "true" and meta["enable_internet"] == "true" and meta["code_file"] == "train_b2_v6_kernel.py"
+    p, _ = T.find_source_head()
+    assert T.sha256_file(p) == T.SOURCE_SHA256
+    print("  kernel build current; sha256", hashlib.sha256(built.read_bytes()).hexdigest(), "; slug", meta["id"])
+
+
+def test_protected_files_unchanged():
+    repo = JOB.parent.parent
+    for f in ("kaggle_b2/train_b2_v5.py", "kaggle_b2v5_mem/train_b2v5_mem.py", "visual_b2_mem_model.py",
+              "adapters/visual_b2_mem.py", "visual_b2_model.py", "infer.py", "closed_loop_d1.py", "probe_grid.py", "registry.py"):
+        old = subprocess.run(["git", "-C", str(repo), "show", f"37b8230:gpu_jobs/mars-three/{f}"], capture_output=True)
+        assert old.returncode == 0 and old.stdout == (JOB / f).read_bytes(), f
+    print("  protected files unchanged vs 37b8230")
+
+
+def test_built_kernel_end_to_end_fake_shards():
+    trunk = JOB / "cache" / "weights" / "mirror_tied" / "vit_small_patch14_dinov2.lvd142m.safetensors"
+    if not SRC.is_file() or not trunk.is_file():
+        print("  SKIP e2e")
+        return
+    import test_visual_b2 as T2
+    base = Path(tempfile.mkdtemp())
+    T2._make_fake(base / "tmp" / "fake")
+    out = base / "out"
+    env = dict(os.environ, V6_FAKE="1", V6_OUT=str(out), V6_TMP=str(base / "tmp"), B2_TRUNK=str(trunk), V6_EPOCHS="3",
+               V6_MICRO="2", V6_ACCUM="1", CUDA_VISIBLE_DEVICES="")
+    for k in ("B2_TMP", "B2_OUT", "B2_FAKE"):
+        env.pop(k, None)
+    kern = str(JOB / "kaggle_b2_v6" / "kernel" / "train_b2_v6_kernel.py")
+    r = subprocess.run([PY, kern], env=env, capture_output=True, text=True, timeout=3000)
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert (out / "rc").read_text().strip() == "0"
+    res = json.loads((out / "results.json").read_text())
+    assert res["status"] == "complete", (res.get("status"), res.get("traceback"))
+    assert res["source_head"]["sha256"] == T.SOURCE_SHA256
+    ck = torch.load(out / "head_B2v6.pt", weights_only=True)
+    assert ck["format"] == "visual_b2-v6" and ck["arm"] == "B2v6" and ck["symmetric"] is True
+    assert ck["input_zoom"] == 1.3 and ck["mask_accel"] is True and ck["head_type"] == "kinematic_unicycle"
+    assert len(ck["trunk_state_dict"]) == 174 and len(ck["state_dict"]) == 46
+    assert ck["train"]["target"] == "unicycle_consistent_v6"
+    assert ck["source_head"] == {"name": "head_B2v5.pt", "sha256": T.SOURCE_SHA256}
+    src = torch.load(SRC, map_location="cpu", weights_only=True)
+    assert all(torch.equal(ck["trunk_state_dict"][k].float(), src["trunk_state_dict"][k].float()) for k in src["trunk_state_dict"]), \
+        "frozen trunk unchanged"
+    v = json.loads((out / "verdict_B2v6.json").read_text())
+    assert v["verdict"] in ("GO", "NO-GO", "STAGE1_TIMEOUT") and v["checks"]["oddness_fp32"] == 0.0
+    assert v["checks"]["speed_checks"]["braking_immunity"]["max_abs_diff_vs_native_m"] == 0.0
+    assert v["checks"]["device"] == "cpu" and "kink_sanity" in v["checks"]
+    assert "label_check" in res
+    # the saved head loads through the adapter
+    from adapters.base import make_adapter
+    cache = base / "cache"
+    (cache / "weights" / "visual_b2").mkdir(parents=True)
+    shutil.copy(out / "head_B2v6.pt", cache / "weights" / "visual_b2" / "head.pt")
+    ad = make_adapter("visual_b2", cache)
+    ad.open()
+    assert ad.info["format"] == "visual_b2-v6" and ad.info["arm"] == "B2v6"
+    print(f"  built kernel e2e on fake shards: {res['status']}, train rows {res['train']['train_rows']}, cache rows "
+          f"{res['cache']['rows']}, Stage 1 {v['verdict']} (device {v['checks']['device']}), adapter loads head_B2v6.pt")
+
+
+if __name__ == "__main__":
+    for t in [v for k, v in list(globals().items()) if k.startswith("test_")]:
+        t()
+        print("OK", t.__name__)

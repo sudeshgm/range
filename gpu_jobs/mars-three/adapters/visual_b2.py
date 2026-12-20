@@ -20,6 +20,9 @@ B2 v5 (range_iter/r7_visual_b2_v5_20261220.md): a checkpoint with format visual_
 kinematic head and centred zoom 1.30 as v4, and sets mask_accel on the model (status (ax, ay) zeroed inside the model before the head
 and mirror_status) from the checkpoint ("mask_accel", default True for visual_b2-v5). v1, v3 and v4 checkpoints always run with
 mask_accel False (their status is passed unchanged).
+
+B2 v6 (range_iter/r9_visual_b2_v6_20261220.md): a checkpoint with format visual_b2-v6 (arm B2v6, head_B2v6.pt) is an alias of the
+visual_b2-v5 path: same kinematic head, input_zoom must be present and 1.30, mask_accel from the checkpoint (default True).
 """
 
 from __future__ import annotations
@@ -43,6 +46,8 @@ ARM_V4 = "B2v4"
 INPUT_ZOOM_V4 = 1.30
 HEAD_FORMAT_V5 = "visual_b2-v5"
 ARM_V5 = "B2v5"
+HEAD_FORMAT_V6 = "visual_b2-v6"  # B2 v6: alias of the visual_b2-v5 path
+ARM_V6 = "B2v6"
 INPUT_ZOOM_V5 = 1.30
 ARM_V3 = B2.ARM_V3
 ARM = B2.ARM
@@ -78,9 +83,9 @@ class VisualB2Adapter(Adapter):
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         ck = torch.load(self.head_path(), map_location="cpu", weights_only=True)
         fmt = ck.get("format")
-        if fmt not in (HEAD_FORMAT, HEAD_FORMAT_V3, HEAD_FORMAT_V4, HEAD_FORMAT_V5):
-            raise RuntimeError(f"{self.head_path()}: format {fmt!r}, expected {HEAD_FORMAT}, {HEAD_FORMAT_V3}, {HEAD_FORMAT_V4} or {HEAD_FORMAT_V5}")
-        want_arm = {HEAD_FORMAT: ARM, HEAD_FORMAT_V3: ARM_V3, HEAD_FORMAT_V4: ARM_V4, HEAD_FORMAT_V5: ARM_V5}[fmt]
+        if fmt not in (HEAD_FORMAT, HEAD_FORMAT_V3, HEAD_FORMAT_V4, HEAD_FORMAT_V5, HEAD_FORMAT_V6):
+            raise RuntimeError(f"{self.head_path()}: format {fmt!r}, expected {HEAD_FORMAT}, {HEAD_FORMAT_V3}, {HEAD_FORMAT_V4}, {HEAD_FORMAT_V5} or {HEAD_FORMAT_V6}")
+        want_arm = {HEAD_FORMAT: ARM, HEAD_FORMAT_V3: ARM_V3, HEAD_FORMAT_V4: ARM_V4, HEAD_FORMAT_V5: ARM_V5, HEAD_FORMAT_V6: ARM_V6}[fmt]
         if ck.get("arm") != want_arm:
             raise RuntimeError(f"{self.head_path()}: arm {ck.get('arm')!r}, expected {want_arm}")
         if ck.get("symmetric") is not True:
@@ -95,7 +100,7 @@ class VisualB2Adapter(Adapter):
             head = MT.Head()
         else:
             head = B2.KinematicHead()
-            if fmt in (HEAD_FORMAT_V4, HEAD_FORMAT_V5):
+            if fmt in (HEAD_FORMAT_V4, HEAD_FORMAT_V5, HEAD_FORMAT_V6):
                 if "input_zoom" not in ck:
                     raise RuntimeError(f"{self.head_path()}: {fmt} checkpoint has no input_zoom")
                 self.input_zoom = float(ck["input_zoom"])
@@ -109,8 +114,8 @@ class VisualB2Adapter(Adapter):
         trunk = B2.TrainableTrunk(None, k=0)
         trunk.load_state_dict(ck["trunk_state_dict"], strict=True)
         cls = B2.VisualB2 if fmt == HEAD_FORMAT else B2.VisualB2Kinematic
-        self.mask_accel = bool(ck.get("mask_accel", True)) if fmt == HEAD_FORMAT_V5 else False
-        if fmt == HEAD_FORMAT_V5:
+        self.mask_accel = bool(ck.get("mask_accel", True)) if fmt in (HEAD_FORMAT_V5, HEAD_FORMAT_V6) else False
+        if fmt in (HEAD_FORMAT_V5, HEAD_FORMAT_V6):
             self.model = cls(trunk, head, mask_accel=self.mask_accel).eval().to(self.device)
         else:
             self.model = cls(trunk, head).eval().to(self.device)  # v1 / v3 / v4: unchanged construction, mask_accel False
@@ -126,7 +131,7 @@ class VisualB2Adapter(Adapter):
                      "weights_matched": "head + trunk: strict load_state_dict", "memory": "none (memory-free)"}
         if fmt in (HEAD_FORMAT_V3, HEAD_FORMAT_V4):
             self.info.update({"format": fmt, "input_zoom": self.input_zoom, "head_type": "kinematic_unicycle"})
-        if fmt == HEAD_FORMAT_V5:
+        if fmt in (HEAD_FORMAT_V5, HEAD_FORMAT_V6):
             self.info.update({"format": fmt, "input_zoom": self.input_zoom, "head_type": "kinematic_unicycle",
                               "mask_accel": self.mask_accel})
 
