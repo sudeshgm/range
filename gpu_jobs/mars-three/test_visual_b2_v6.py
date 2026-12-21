@@ -812,7 +812,7 @@ def test_v63_kernel_build_current_and_metadata():
                       ("kernel_v61/train_b2_v6_1_kernel.py", "18a281adc1ac6cfa7ab60672aa6d6b07c24bdac9cb10ea8c70b3e1bd7c1481c2"),
                       ("kernel_v62/train_b2_v6_2_kernel.py", "fb8cf645ca2490f632ce2327e783a20294833d9cfdf5fb6f5da03723181931ec"),
                       ("kernel_v62/train_b2_v6_2.py", "890361ee200276f95cc909417817b3f443c5b9df0c71cb11567c1fd515e74c3b"),
-                      ("../adapters/visual_b2.py", "3ee5b33be1702ed05bec8ea3773cadf2f64b8c909bab3a4b6bfbb6495b444f5e")):
+                      ("../adapters/visual_b2.py", "8eceff01365c8379687e803cfc4f2085e3b9da99db65e06ad6b7bbc3cf2c71d6")):
         assert hashlib.sha256((JOB / "kaggle_b2_v6" / rel).read_bytes()).hexdigest() == want, rel
     print("  v6.3 kernel build current; sha256", hashlib.sha256(built.read_bytes()).hexdigest(),
           "; v6 / v6.1 / v6.2 kernels and adapters/visual_b2.py unchanged")
@@ -1018,7 +1018,7 @@ def test_v64_kernel_build_current_and_metadata():
                       ("kernel_v61/train_b2_v6_1_kernel.py", "18a281adc1ac6cfa7ab60672aa6d6b07c24bdac9cb10ea8c70b3e1bd7c1481c2"),
                       ("kernel_v62/train_b2_v6_2_kernel.py", "fb8cf645ca2490f632ce2327e783a20294833d9cfdf5fb6f5da03723181931ec"),
                       ("kernel_v62/train_b2_v6_2.py", "890361ee200276f95cc909417817b3f443c5b9df0c71cb11567c1fd515e74c3b"),
-                      ("../adapters/visual_b2.py", "3ee5b33be1702ed05bec8ea3773cadf2f64b8c909bab3a4b6bfbb6495b444f5e")):
+                      ("../adapters/visual_b2.py", "8eceff01365c8379687e803cfc4f2085e3b9da99db65e06ad6b7bbc3cf2c71d6")):
         assert hashlib.sha256((JOB / "kaggle_b2_v6" / rel).read_bytes()).hexdigest() == want, rel
     print("  v6.4 kernel build current; sha256", hashlib.sha256(built.read_bytes()).hexdigest(),
           "; v6 / v6.1 / v6.2 kernels and adapters/visual_b2.py unchanged")

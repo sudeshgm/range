@@ -1,0 +1,14 @@
+{
+  "id": "KAGGLE_USER/b2-visual-v7",
+  "title": "b2-visual-v7",
+  "code_file": "train_b2_v7_kernel.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_internet": "true",
+  "dataset_sources": [],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}
