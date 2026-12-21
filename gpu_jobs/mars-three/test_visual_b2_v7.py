@@ -350,3 +350,30 @@ def _adapter_file(path, cache):
     ad = make_adapter("visual_b2", cache)
     ad.open()
     return ad
+
+
+EP3_CKPT = Path("/workspace/gpubot/b2-v7/train_out/out/ckpt_v7_latest.pt")
+
+
+def test_v7_resume_skips_initial_held_report_and_report_runs_on_device():
+    import inspect
+    W = _load_v7()
+    src = inspect.getsource(W.main)
+    assert 'held_epoch_report(m0, d, loader, "cpu")' not in src
+    assert "held_epoch_report(m0, d, loader, device)" in src
+    i_if = src.index("if resume is not None:\n            # resume")
+    i_else = src.index("else:", i_if)
+    i_rep = src.index("held_epoch_report(m0, d, loader, device)")
+    assert i_if < i_else < i_rep, "initial held-out report must be in the non-resume branch"
+    assert "cpu_eval_model(model).to(device).eval()" in src
+    assert "torch.set_rng_state(rng_state)" in src
+    tsrc = inspect.getsource(W.train)
+    assert "rep = held_epoch_report(model, d, loader, device)" in tsrc and '"cpu"' not in tsrc
+    built = (V7 / "train_b2_v7_kernel.py").read_text()
+    assert 'held_epoch_report(m0, d, loader, "cpu")' not in built and "held_epoch_report(m0, d, loader, device)" in built
+    note = ""
+    if EP3_CKPT.is_file():
+        ck = W.load_resume_ckpt(EP3_CKPT)  # raises on recipe mismatch
+        assert ck["config"] == W.train_config()
+        note = f"; epoch-{ck['epoch']} checkpoint {EP3_CKPT.name} passes recipe validation"
+    print("  v7 resume skips the initial held-out report; initial + per-epoch held_epoch_report run on device" + note)

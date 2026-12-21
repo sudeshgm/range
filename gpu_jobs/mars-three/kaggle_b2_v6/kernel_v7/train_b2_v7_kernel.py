@@ -2827,7 +2827,7 @@ _m.__file__ = 'train_b2_v5.py'
 exec(compile(_SRC, 'train_b2_v5.py', 'exec'), _m.__dict__)
 _sys.modules['train_b2_v5'] = _m
 
-# kaggle_b2_v6/kernel_v7/train_b2_v7.py sha256 257c9022b068fac2d5aba4266db190e65946550e1aa80409cf7ba9ea4f5ffe94
+# kaggle_b2_v6/kernel_v7/train_b2_v7.py sha256 3b3dae6c2c3172197bd130322e31518534905f66fba610f2d55d34eb84a9db45
 """Visual-Only B2 v7 training kernel (Idea Creator, range_iter/r10_visual_b2_v7_20261221.md, 21 Dec 2026).
 
 Standalone copy of kernel_v63/train_b2_v6_3.py (B2 v6.3: top K = 4 DINOv2 blocks 8-11 + final norm unfrozen, trained on images
@@ -4080,11 +4080,23 @@ def main() -> int:
         del cache
         gc.collect()
         src_trunk = init_trunk
-        m0 = cpu_eval_model(model)
-        results["held_curvature_gain_initial"] = held_epoch_report(m0, d, loader, "cpu").get("curvature_gain")
-        log_curvature_gain("B2 v7 initial (fresh pretrained trunk + fresh random head)",
-                           results["held_curvature_gain_initial"] or {})
-        del m0
+        if resume is not None:
+            # resume: the initial (pre-epoch-1) held-out report was already computed and logged by the run that saved the
+            # checkpoint; recomputing it is wasted work (it stalled Colab resumes), so skip it
+            results["held_curvature_gain_initial"] = None
+            results["held_curvature_gain_initial_skipped"] = "resume"
+            log(f"B2 v7 RESUME from epoch {int(resume['epoch'])}: initial held-out report skipped")
+        else:
+            rng_state, cuda_rng = torch.get_rng_state(), (torch.cuda.get_rng_state_all() if device == "cuda" else None)
+            m0 = cpu_eval_model(model).to(device).eval()  # eval copy of the initial model on the run device
+            results["held_curvature_gain_initial"] = held_epoch_report(m0, d, loader, device).get("curvature_gain")
+            log_curvature_gain("B2 v7 initial (fresh pretrained trunk + fresh random head)",
+                               results["held_curvature_gain_initial"] or {})
+            del m0
+            torch.set_rng_state(rng_state)  # the report must not disturb the training RNG stream
+            if cuda_rng is not None:
+                torch.cuda.set_rng_state_all(cuda_rng)
+            gc.collect()
         results["label_check"] = label_check(d)
         log("label check", json.dumps(results["label_check"]))
         t = time.time()
