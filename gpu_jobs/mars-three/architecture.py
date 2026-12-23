@@ -323,6 +323,16 @@ ARCH: dict[str, Arch] = {
                 detail="trajectory branch + control branch, conditioned on a target point (so NOT a fair entry; kept "
                        "for the record, skipped in every lap)",
                 source="TCP arXiv 2206.08129; Thinklab-SJTU/Bench2DriveZoo tcp/admlp (code)"),
+    "clover": Arch("navsim_navtrain", "proposal scoring", "ViT-S DINOv2-reg4 + LoRA (rank 32)", "no", "no",
+                   detail="DrivoR-based (16 register tokens per camera, 4 cameras 1148x672 -> 64 trajectory proposals + "
+                          "a PDM sub-score head); stage-2 checkpoint trained with closed-loop self-distillation from an EMA "
+                          "teacher (student half only at inference); ego_status[:, -1] only, current frame only",
+                   source="CLOVER arXiv 2605.15120; WilliamXuanYu/CLOVER @6aba8b7 (code)"),
+    "world4scorer": Arch("navsim_navtrain", "proposal scoring", "ViT-S DINOv2-reg4 + LoRA (rank 32)", "no", "no",
+                         detail="DrivoR-based 64 trajectory proposals whose scorer is one shared future predictor giving "
+                                "every candidate a predicted state, read by the PDM sub-score heads; the NAVSIM-v2 inertial "
+                                "re-ranking is an offline post-process, not used; ego_status[:, -1] only, current frame only",
+                         source="World4Scorer arXiv 2609.36438; World4Scorer/World4Scorer @1014600 (code; README 94.0 PDMS NAVSIM-v1)"),
 }
 
 

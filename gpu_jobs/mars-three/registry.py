@@ -1180,6 +1180,47 @@ ROVERS: dict[str, RoverSpec] = {
         plan=PlanSpec(poses=20, dt=0.25, fields="xy"),
         single_input="uniform grey front camera 960x640, straight command, zero speed",
     ),
+    # CLOVER (WilliamXuanYu/CLOVER @6aba8b7, Apache-2.0; arXiv 2605.15120): DrivoR-based proposal scoring. DINOv2
+    # ViT-S/14-reg4 + LoRA (rank 32) -> 16 register tokens per camera, 64 proposals (8 poses, 0.5 s), PDM sub-score scorer,
+    # argmax proposal. Checkpoint stage2.ckpt (release `ckpt`, 420,452,435 B): student 467 tensors loaded strictly +
+    # training-only teacher 467 tensors skipped. Camera-only (clover.yaml lidar_pc: []), NAVSIM rig f0, b0, l0, r0 at
+    # 1148x672, status = pose 0, velocity, acceleration, command.
+    "clover": RoverSpec(
+        name="clover",
+        adapter="adapters.clover:CloverAdapter",
+        repo="https://github.com/WilliamXuanYu/CLOVER.git",
+        repo_sha="6aba8b7b08a6b2cdba1ecee9325e51a544dd64c3",
+        weights=(WeightSource(kind="url_file", subdir="clover", files=("stage2.ckpt",),
+                              url="https://github.com/WilliamXuanYu/CLOVER/releases/download/ckpt/stage2.ckpt",
+                              # GitHub release asset digest (API), checked against the downloaded bytes on 2026-12-23
+                              known_sha256=(("stage2.ckpt",
+                                             "eb9469d4f615dee15075790d98c4a57883dc0799f4163a8800d19dd79e076b0a"),)),),
+        cams=tuple(navsim_rig_cam(n, 1148, 672) for n in ("cam_f0", "cam_b0", "cam_l0", "cam_r0")),
+        history_frames=1,
+        spawn_back=16.0,
+        single_input="gradient 1148x672 x4 cameras (f0 b0 l0 r0), straight command, zero speed",
+    ),
+    # World4Scorer (World4Scorer/World4Scorer @1014600, Apache-2.0; arXiv 2609.36438): DrivoR-based proposal scoring whose
+    # scorer is one shared future predictor giving every candidate a predicted state. DINOv2 ViT-S/14-reg4 + LoRA (rank 32),
+    # 16 register tokens per camera, 64 proposals (8 poses, 0.5 s). Checkpoint weights/w4s_navsim_ep23.ckpt (HF
+    # pei2333/World4Scorer, 242,341,096 B, seed 3 epoch 23): 431 tensors loaded strictly. Camera-only (drivoR.yaml
+    # lidar_pc: []), NAVSIM rig f0, b0, l0, r0 at 1148x672, status = pose 0, velocity, acceleration, command. The
+    # NAVSIM-v2 inertial re-ranking is not used.
+    "world4scorer": RoverSpec(
+        name="world4scorer",
+        adapter="adapters.world4scorer:World4ScorerAdapter",
+        repo="https://github.com/World4Scorer/World4Scorer.git",
+        repo_sha="1014600b0c007fc05908f3d6799d6a0642d6fd7c",
+        weights=(WeightSource(kind="hf", subdir="world4scorer", repo="pei2333/World4Scorer",
+                              files=("weights/w4s_navsim_ep23.ckpt",),
+                              # LFS sha256 from the HF API (revision 593ead34), = the README digest, checked on 2026-12-23
+                              known_sha256=(("weights/w4s_navsim_ep23.ckpt",
+                                             "22604f83dda8a2bd2dd05356fca8457f0c7dc78439f47db396e5c85d74971a44"),)),),
+        cams=tuple(navsim_rig_cam(n, 1148, 672) for n in ("cam_f0", "cam_b0", "cam_l0", "cam_r0")),
+        history_frames=1,
+        spawn_back=16.0,
+        single_input="gradient 1148x672 x4 cameras (f0 b0 l0 r0), straight command, zero speed",
+    ),
 }
 
 
