@@ -1180,6 +1180,53 @@ ROVERS: dict[str, RoverSpec] = {
         plan=PlanSpec(poses=20, dt=0.25, fields="xy"),
         single_input="uniform grey front camera 960x640, straight command, zero speed",
     ),
+    # WA-JEPA (AFARI-Research/WA-JEPA): V-JEPA 2.1 ViT-L world-action model, 4 cameras (l0 f0 r0 b0) x 4 history frames
+    # at 256x512 (cv2.resize, no crop) + 4 past ego poses + command/velocity/acceleration. HF AFARI-Research/WA-JEPA.
+    "wa_jepa": RoverSpec(
+        name="wa_jepa",
+        adapter="adapters.wa_jepa:WaJepaAdapter",
+        repo="https://github.com/AFARI-Research/WA-JEPA.git",
+        repo_sha="bec29660f5ea46ac73db8e2d0c33c8d1a72c23ad",
+        weights=(WeightSource(kind="hf", subdir="wa_jepa", repo="AFARI-Research/WA-JEPA",
+                              files=("model_state_dict.pt",),
+                              known_sha256=(("model_state_dict.pt",
+                                             "e1d3be013de7dbaa5a6c30925a0d2f91e6ce1a6b17a75ca73fe01a1abe6d6408"),)),),
+        cams=tuple(navsim_rig_cam(n, 512, 256) for n in ("cam_l0", "cam_f0", "cam_r0", "cam_b0")),
+        history_frames=4,
+        spawn_back=16.0,
+        single_input="uniform grey 512x256 x4 cams x4 frames, straight command, zero speed",
+    ),
+    # DA-WAM (LeapWM/da-wam): V-JEPA 2.1 ViT-L, front camera current + previous frame, [28:-28] crop -> 512x256,
+    # 32 proposals scored with candidate future latents. HF Ruiguo1/DA-WAM checkpoints/navsim_final.ckpt.
+    "da_wam": RoverSpec(
+        name="da_wam",
+        adapter="adapters.da_wam:DaWamAdapter",
+        repo="https://github.com/LeapWM/da-wam.git",
+        repo_sha="2a97cafde7d75f9d2e7642dc027e1432f3600cc1",
+        weights=(WeightSource(kind="hf", subdir="da_wam", repo="Ruiguo1/DA-WAM",
+                              files=("checkpoints/navsim_final.ckpt",),
+                              known_sha256=(("checkpoints/navsim_final.ckpt",
+                                             "7aa1d473c2a60a041c55bd4445a9c63726d53ef92afa20a9eb07f4ccd6a92de1"),)),),
+        cams=(navsim_rig_cam("cam_f0", 512, 256, crop_top=28, crop_bottom=28),),
+        history_frames=2,
+        spawn_back=16.0,
+        single_input="uniform grey front camera 512x256, two frames, straight command, zero speed",
+    ),
+    # DVGT-2 (wzzheng/DVGT): DINOv3 ViT-L/16 streaming geometry + diffusion trajectory head, 6 of DVGT's 8 OpenScene
+    # views (l1 / r1 have no Range rig pose) at 512x288, 4 frames; cameras only (enable_ego_status False).
+    "dvgt2": RoverSpec(
+        name="dvgt2",
+        adapter="adapters.dvgt2:Dvgt2Adapter",
+        repo="https://github.com/wzzheng/DVGT.git",
+        repo_sha="51cf3f6d11fdff8bc7e2bbe1a88f71665ccb2236",
+        weights=(WeightSource(kind="hf", subdir="dvgt2", repo="RainyNight/DVGT-2", files=("dvgt2.pt",),
+                              known_sha256=(("dvgt2.pt",
+                                             "a1dafdfbe022824f36fe379531d24b50398509375c06fef2aafb0008b0744af6"),)),),
+        cams=tuple(navsim_rig_cam(n, 512, 288) for n in ("cam_f0", "cam_b0", "cam_l0", "cam_l2", "cam_r0", "cam_r2")),
+        history_frames=4,
+        spawn_back=16.0,
+        single_input="uniform grey 512x288 x6 cams (f0 b0 l0 l2 r0 r2) x4 frames",
+    ),
 }
 
 
