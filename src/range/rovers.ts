@@ -42,6 +42,9 @@ export const ROVER_NAMES: Record<string, string> = {
   alpamayo15: "Alpamayo 1.5",
   simwam_waymo_rl: "SimWAM (Waymo RL)",
   simwam_waymo_il: "SimWAM (Waymo IL)",
+  sparsedrive_v2: "SparseDriveV2",
+  meanfuser: "MeanFuser",
+  beyonddrive: "MeanFuser + BeyondDrive",
 };
 
 /** Suffix on the trace key -> what the UI prints. An unsuffixed key is the route-rule lap. */

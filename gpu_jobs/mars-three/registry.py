@@ -1268,6 +1268,71 @@ ROVERS: dict[str, RoverSpec] = {
         spawn_back=16.0,
         single_input="uniform grey 512x288 x6 cams (f0 b0 l0 l2 r0 r2) x4 frames",
     ),
+    # SparseDriveV2 (swc-17/SparseDriveV2 @696ef779, ECCV 2026): factorized path x velocity vocabulary scoring,
+    # ResNet-34. HF wenchaosun/SparseDriveV2 sparsedrive_navsimv1_92p2.ckpt (536,373,288 B) + the 3 vocabulary files.
+    # cams config order cam_l0, cam_f0, cam_r0, each 1920x1080 -> 512x288, crop rows 32..288 (= crop_top 120 of the
+    # original). Camera only (lidar_pc: []); status = command + velocity + acceleration (adapters/sparsedrive_v2.py).
+    "sparsedrive_v2": RoverSpec(
+        name="sparsedrive_v2",
+        adapter="adapters.sparsedrive_v2:SparseDriveV2Adapter",
+        repo="https://github.com/swc-17/SparseDriveV2.git",
+        repo_sha="696ef77924eb9e0a4b4047d013a50e9854bfa026",
+        weights=(WeightSource(kind="hf", subdir="sparsedrive_v2", repo="wenchaosun/SparseDriveV2",
+                              files=("sparsedrive_navsimv1_92p2.ckpt", "path_1024.npy", "velocity_256.npy",
+                                     "trajectory_1024_256.npz"),
+                              # LFS sha256 from the HF API (revision 42c15531), verified on a full download 2026-12-23
+                              known_sha256=(("sparsedrive_navsimv1_92p2.ckpt",
+                                             "330072b133981f77b0b18b669216ad50b211552a82ea45ac52d507ec9021a735"),
+                                            ("path_1024.npy",
+                                             "97ff2e843c264fa15a38a6a3920985fd4bdb8f387ef409b2a97d44eb5c88f9c1"),
+                                            ("velocity_256.npy",
+                                             "acfaa8699401a20283c2744f7ea4beb4f8c734f3a3f145ca0366a3ba6abae2ee"),
+                                            ("trajectory_1024_256.npz",
+                                             "94868f922fcd7ac3a027057476ddf630948c908053fec483d8936e84b2ad8683"))),),
+        cams=(navsim_rig_cam("cam_l0", 512, 256, crop_top=120),
+              navsim_rig_cam("cam_f0", 512, 256, crop_top=120),
+              navsim_rig_cam("cam_r0", 512, 256, crop_top=120)),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
+    # MeanFuser (wjl2244/MeanFuser @8de8ba62, CVPR 2026): one-step MeanFlow proposals + ARM reconstruction, ResNet-34,
+    # latent (camera only). Google Drive meanfuser_pdms_89.0.ckpt (222,791,999 B). ltf's 1024x256 stitch +
+    # command + velocity + acceleration (adapters/meanfuser.py).
+    "meanfuser": RoverSpec(
+        name="meanfuser",
+        adapter="adapters.meanfuser:MeanfuserAdapter",
+        repo="https://github.com/wjl2244/MeanFuser.git",
+        repo_sha="8de8ba6244834645192e318dcc437d124cfd6872",
+        weights=(WeightSource(kind="gdrive_file", subdir="meanfuser", files=("meanfuser_pdms_89.0.ckpt",),
+                              url="https://drive.google.com/uc?id=16989kIYhM3wQgxjSKvRFfK9cdKZfuU2P",
+                              known_sha256=(("meanfuser_pdms_89.0.ckpt",
+                                             "023d3e7de4e5ed9bb2f7a00ac3e22e219ad8ef436883f390802a12aa759732bc"),)),),
+        cams=(navsim_rig_cam("cam_l0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 480, 256, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
+    # BeyondDrive = MeanFuser + BeyondDrive (wjl2244/BeyondDrive @f0c6abe7, ECCV 2026): MeanFuser trained with
+    # BeyondDrive's negative-sample loss (training only). Google Drive id 1yXXlCLWfywht1S1wGliNow5e56_0-9YN
+    # (222,797,305 B). Same inputs as meanfuser (adapters/meanfuser.py). BeyondDrive's FlowPolicy checkpoint is a
+    # LiDAR model (no lidar_latent; eval script latent=False) and is not a rover.
+    "beyonddrive": RoverSpec(
+        name="beyonddrive",
+        adapter="adapters.meanfuser:MeanfuserAdapter",
+        repo="https://github.com/wjl2244/BeyondDrive.git",
+        repo_sha="f0c6abe74c77c114f6084e528f0fde3c0b79d0f5",
+        weights=(WeightSource(kind="gdrive_file", subdir="beyonddrive",
+                              files=("meanfuser_beyonddrive_pdms_90.3.ckpt",),
+                              url="https://drive.google.com/uc?id=1yXXlCLWfywht1S1wGliNow5e56_0-9YN",
+                              known_sha256=(("meanfuser_beyonddrive_pdms_90.3.ckpt",
+                                             "32c4e72c996347f78769341fa2dfe7fd60c28c3f873d7ba440315776b8533e19"),)),),
+        cams=(navsim_rig_cam("cam_l0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 480, 256, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
 }
 
 

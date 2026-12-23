@@ -348,6 +348,18 @@ ARCH: dict[str, Arch] = {
                          "views (no l1/r1 rig here), 4 frames; cameras only",
                   extra_data="DINOv3 LVD-1689M pretraining; multi-dataset geometry pretraining (OpenScene, nuScenes, KITTI, Waymo, DDAD)",
                   source="DVGT-2 CVPR 2026 arXiv 2604.00813; wzzheng/DVGT @51cf3f6d (code)"),
+    "sparsedrive_v2": Arch("navsim_navtrain", "vocabulary scoring", "ResNet-34 + FPN (camera only)", "no", "no",
+                          detail="factorized vocabulary (1024 paths x 256 velocity profiles) scored by deformable aggregation over "
+                                 "cam_l0, cam_f0, cam_r0; learned PDM metric heads pick the trajectory; 8 poses at 0.5 s",
+                          source="SparseDriveV2 arXiv 2603.29163; swc-17/SparseDriveV2 @696ef779 (code; README PDMS 92.22 NAVSIM v1)"),
+    "meanfuser": Arch("navsim_navtrain", "diffusion", "ResNet-34 (TransFuser, camera only: learned LiDAR latent)", "yes", "no",
+                      detail="one-step MeanFlow sampling of 8 trajectory proposals from multi-Gaussian noise, ARM head "
+                             "reconstructs the plan; 1024x256 stitch; 8 poses at 0.5 s",
+                      source="MeanFuser arXiv 2602.20060; wjl2244/MeanFuser @8de8ba62 (code; README PDMS 89.0)"),
+    "beyonddrive": Arch("navsim_navtrain", "diffusion", "ResNet-34 (TransFuser, camera only: learned LiDAR latent)", "yes", "no",
+                        detail="MeanFuser + BeyondDrive: the MeanFuser network trained with BeyondDrive's negative-sample "
+                               "(repulsive) loss, inference unchanged; 8 poses at 0.5 s",
+                        source="BeyondDrive arXiv 2605.19771; wjl2244/BeyondDrive @f0c6abe7 navsim/agents/meanfuser (code; README PDMS 90.3)"),
 }
 
 
