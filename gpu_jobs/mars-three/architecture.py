@@ -333,6 +333,21 @@ ARCH: dict[str, Arch] = {
                                 "every candidate a predicted state, read by the PDM sub-score heads; the NAVSIM-v2 inertial "
                                 "re-ranking is an offline post-process, not used; ego_status[:, -1] only, current frame only",
                          source="World4Scorer arXiv 2609.36438; World4Scorer/World4Scorer @1014600 (code; README 94.0 PDMS NAVSIM-v1)"),
+    "wa_jepa": Arch("navsim_navtrain", "world model", "V-JEPA 2.1 ViT-L/16 encoder + joint flow predictor", "no", "yes",
+                    detail="4 cameras (l0 f0 r0 b0) x 4 history frames; flow matching jointly denoises future scene "
+                           "tokens and the 8-pose ego trajectory (4 steps); reads past ego poses and ego status + command",
+                    extra_data="V-JEPA 2.1 video pretraining (encoder)",
+                    source="WA-JEPA arXiv 2608.20974; AFARI-Research/WA-JEPA @bec29660 (code)"),
+    "da_wam": Arch("navsim_navtrain", "proposal scoring", "V-JEPA 2.1 ViT-L/16 (LoRA r32, frozen)", "no", "yes",
+                   detail="front camera current + previous frame; 32 proposals from a Drive-JEPA trajectory head, each "
+                          "gets a candidate-conditioned future latent, a scorer ranks proposal + future + scene",
+                   extra_data="V-JEPA 2.1 video pretraining (encoder)",
+                   source="DA-WAM arXiv 2608.19085; LeapWM/da-wam @2a97cafd (code)"),
+    "dvgt2": Arch("navsim_navtrain", "diffusion", "DINOv3 ViT-L/16 patch embed + 24-block streaming aggregator", "no", "yes",
+                  detail="streaming 3D geometry model with a diffusion trajectory head (20 anchors); 6 of 8 OpenScene "
+                         "views (no l1/r1 rig here), 4 frames; cameras only",
+                  extra_data="DINOv3 LVD-1689M pretraining; multi-dataset geometry pretraining (OpenScene, nuScenes, KITTI, Waymo, DDAD)",
+                  source="DVGT-2 CVPR 2026 arXiv 2604.00813; wzzheng/DVGT @51cf3f6d (code)"),
 }
 
 
