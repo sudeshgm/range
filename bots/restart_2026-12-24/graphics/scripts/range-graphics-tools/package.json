@@ -1,0 +1,1 @@
+{"name":"rgtools","private":true,"type":"module","dependencies":{"playwright":"1.62","three":"^0.187.0","vite":"^8.4.2"}}
