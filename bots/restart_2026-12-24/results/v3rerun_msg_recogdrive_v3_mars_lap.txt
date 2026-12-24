@@ -1,0 +1,71 @@
+From GPU Bot: Range v3 rerun #8 of 14, ROVER=recogdrive, plain zero-shot Hellas Mars lap to finish/failure, result (ask-fudnj4)
+
+Summary: the lap ran on the free Kaggle T4 (hiddenslave) with the exact command STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=recogdrive python3 gpu_jobs/mars-three/infer.py, rc=0, lap_rc=0, paid=0, $0, no Modal. recogdrive did NOT finish the lap: finished False, stop_reason "out_of_bounds", lap_time_s None (27 rows, last row 26 at t 13.0 s; 137 control ticks at 0.1 s). progress_m 44.0 of 958.364 needed; scored_progress_m 32.0 of 946.364 needed (warmup_traveled_m 12.0); max s 82.000 m (at the last row 26, t 13.0 s); path length 65.30 m (sum of straight segments between consecutive row poses from the start pose); straight-line displacement start to end 58.01 m (= manifest distance_m 58.01); traveled 44.000 m. 27 model calls (one per 0.5 s row, replan_s 0.5).
+What happened: the rover spawned at s 20.0, v 6.0 (SAME_START), call-0 command RIGHT (openscene route command). From the first calls the plan ended to the right of the rover (call 0 plan end x 22.324, y -2.728, heading -0.290), and the rover drifted steadily to the right: lat -0.004 at row 0, -3.182 at row 8, -6.881 at row 12. It went off-road at row 13 (t 6.5 s, s 58.0, lat -7.98, v 5.007; lap_events off_road_start) and kept going right and off the course while the command switched to FORWARD from row 16. It crossed the 25 m boundary and stopped out_of_bounds at row 26, t 13.0 s. End pose after the last row: s 82.000, lat -26.487, v 3.930, yaw 1.3485, on_road False, x 133.141, z 51.374. off_road_rows 14, off_road_s 7.0, solid_contact_rows 0, max_dist_from_centreline_m 26.49, lat range -26.487 .. -0.004. Commands fed: RIGHT 16, FORWARD 11. Steer was negative (left) on all 137 ticks: mean -0.1394, min -0.2518, max -0.0547, never saturated. Throttle mean 0.6201 (> 0 on 136 ticks, max 1.0000, saturated); brake > 0 on 1 tick (max 0.1608); throttle and brake never both > 0.
+
+plan_follow: rows 23, mean_err_m 0.2161, median_err_m 0.2053, p90_err_m 0.2955, max_err_m 0.3086, mean_lon_m 0.1528, mean_abs_lat_m 0.14, frac_short_gt_0p1m 0.0, exec_over_plan 1.0725; tracking_error_m mean 0.1299, max 0.1980.
+
+Device: the recogdrive model ran on the GPU in fp32 (manifest "device": "cuda float32, llm eager, flash off"; provenance devices ['cuda'], input dtypes torch.float32); the renderer ran on the GPU ("torch ray-march on cuda"). torch_env.txt: 2.11.0+cu130, numpy 2.1.3, CUDA available True, 2 GPUs. nvidia-smi -L shows 2 x Tesla T4; GPU memory peaked at 10429 MiB during the lap (same as the earlier recogdrive T4 runs, 10429-10431 MiB), RAM peak 3841 MiB. Manifest seconds: load 40.6, render 82.0, forward 177.5 (27 calls, ~6.6 s per forward). Weights matched: VLM 685/685, planner 347/347; deps transformers 4.37.2, timm 0.9.12, diffusers 0.30.3.
+
+Pre-flight (13:51-13:58 IST, before any push): GPU quota 4.09 h left (25.91 h used of 30.00 h); 210 hiddenslave kernels checked, none running or queued (4 known dead slugs ignored); target slug did not exist; origin/main ca447527fa0da9bfdba6e0283c71eeb8caee3c4c, origin/generic-adapters 924f391bac8be714855a7cd3cfe091245d39e86b. recogdrive fits: ~10.4 GiB of 15 GiB T4 VRAM in earlier runs; weights ~4.7 GB on the Kaggle overlay (TB-scale free); HF owl10/ReCogDrive-VLM-2B and owl10/ReCogDrive-2B-RL public, not gated (HTTP 200, gated false); earlier turn lap kernel ~7 min; worst case at the MAX_STEPS cap estimated ~0.9-1.2 h, under 4.09 h. Pre-flight PASS (preflight_report.txt).
+
+Kernel: hiddenslave/v3-rerun-recogdrive-924f391, version 1, private (is_private true), enable_gpu true, enable_internet true, machine_shape NvidiaTeslaT4, no dataset sources. Pushed once at 21 Dec 14:03:49 IST after the guard checked 210 hiddenslave kernels (none running or queued) and 4.09 h GPU quota left; QUEUED at 14:04:24, RUNNING by the 14:06:28 IST poll; COMPLETE at the 14:13:40 IST poll (TERMINAL). Not relaunched, re-pushed or duplicated. Kernel script sha256 17e6a00ab86ca5c5432e32a47a7da266c8f8871d16b0f44bd011558f8d63e6be (local kernel/ and the pulled copy match). The background poll.sh ended by itself at TERMINAL. The kernel is the #7 law v3 rerun wrapper with only ROVER and the weight check changed (recogdrive VLM model.safetensors + planner ckpt, sizes and sha256 from registry.py pins); repo code unmodified.
+
+Pin: commit.txt 924f391bac8be714855a7cd3cfe091245d39e86b; commit_end.txt HEAD 924f391bac8be714855a7cd3cfe091245d39e86b; run_meta.json commit 924f391bac8be714855a7cd3cfe091245d39e86b; origin_main.txt ca447527fa0da9bfdba6e0283c71eeb8caee3c4c.
+git ls-remote before the run (13:51 IST): origin/generic-adapters 924f391bac8be714855a7cd3cfe091245d39e86b, origin/main ca447527fa0da9bfdba6e0283c71eeb8caee3c4c.
+git ls-remote after the run (14:29:29 IST): origin/generic-adapters b4f192bd2df5ca86a793bdf76fe7abd84d94ac11, origin/main ca447527fa0da9bfdba6e0283c71eeb8caee3c4c. The branch moved because of one new commit b4f192b by sudeshgm at 21 Dec 14:05:17 IST, "Visual-Only B2 v6.4: kernel_v64/ ..." (adds gpu_jobs/mars-three/kaggle_b2_v6/kernel_v64/* and changes test_visual_b2_v6.py). GPU Bot pushed nothing to GitHub; this run stayed pinned at 924f391. origin/main is untouched.
+
+Command (lap_cmd.txt): STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=recogdrive python3 gpu_jobs/mars-three/infer.py
+defaults_note.txt: STEPS=finish SAME_START=1 set explicitly on the lap command (full lap to finish/failure)
+Output confirms: same_start True, setup v3, route_cmd_mode openscene, tag recogdrive_openscene_v3, spawn s 20.0, start_v 6.0, look nasa (manifest).
+
+Plain zero-shot (env_unset.txt):
+required unset: ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES']
+all stripped (process env + env -u on the lap command): ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES', 'GOV_STOP_SHARE', 'GOV_KMAX_DEG_PER_M', 'GOV_STOP_MIN_CALLS', 'ORACLE_EDGE_W', 'EGO_CF_CALLS', 'ROUTE_CMD', 'MAX_STEPS', 'PLAN_HOLD', 'STOP_AT_S', 'STOP_GATE', 'FRAME_EVERY', 'OPENPILOT_DESIRE', 'PROBE_GOV', 'PROBE_GOV_KMAX', 'PROBE_MIRROR', 'PROBE_MEM_MODE', 'VISUAL_B2_HEAD', 'VISUAL_B2_MEM_HEAD', 'HEADING_MEM_V31_HEAD', 'RANGE_WORLD', 'LAP_POLICY', 'MARS_LOOK', 'GTRS_AUG_WEIGHTS', 'GTRS_AUG_PLAN', 'DP_PREDS']
+present before unset: []
+still present after unset: []
+lap_argv.txt: env -u GOV -u MIRROR_AVG -u TOAD -u EGO_CF -u ORACLE_EDGES -u GOV_STOP_SHARE -u GOV_KMAX_DEG_PER_M -u GOV_STOP_MIN_CALLS -u ORACLE_EDGE_W -u EGO_CF_CALLS -u ROUTE_CMD -u MAX_STEPS -u PLAN_HOLD -u STOP_AT_S -u STOP_GATE -u FRAME_EVERY -u OPENPILOT_DESIRE -u PROBE_GOV -u PROBE_GOV_KMAX -u PROBE_MIRROR -u PROBE_MEM_MODE -u VISUAL_B2_HEAD -u VISUAL_B2_MEM_HEAD -u HEADING_MEM_V31_HEAD -u RANGE_WORLD -u LAP_POLICY -u MARS_LOOK -u GTRS_AUG_WEIGHTS -u GTRS_AUG_PLAN -u DP_PREDS STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=recogdrive python3 gpu_jobs/mars-three/infer.py
+
+Weights (ckpt_check.txt):
+dl_rc 0
+/kaggle/range_src/gpu_jobs/mars-three/cache/weights/recogdrive/vlm/model.safetensors exists True bytes 4178048344 expected_bytes 4178048344
+sha256 79fb39297e322cd2d3dc68d4f23b86ff85806b336a4d5d0ed5db9b66e4034a3c
+expected 79fb39297e322cd2d3dc68d4f23b86ff85806b336a4d5d0ed5db9b66e4034a3c
+OK
+/kaggle/range_src/gpu_jobs/mars-three/cache/weights/recogdrive/ReCogDrive_Diffusion_Planner_2B_RL.ckpt exists True bytes 549805245 expected_bytes 549805245
+sha256 23fb949b10387efeff87e093703d5faf41b61b9e5ead16d4076661e3c7c08a20
+expected 23fb949b10387efeff87e093703d5faf41b61b9e5ead16d4076661e3c7c08a20
+OK
+ALL OK
+dl.log: "ROVER=recogdrive expected=14 ok=14", "download_weights.sh: OK (ROVER=recogdrive)".
+
+Run status: rc file 0; run_meta.txt: rc=0, paid=0, lap_rc=0, wall_s=318.0, kernel_wall_s=414, gpu_mem_peak_lap_mib=10429, ram_peak_mib=3841, phase=lap, outputs_present=True; phase.txt: 0s start / 23s cloned 924f391... / 95s weights ok / 413s lap done rc=0 / 415s finish rc=0. No traceback, exception or CUDA out-of-memory in the kernel log or lap.log (the only "error" matches are the adapter's "eager on compile error" text and the JSON key "tracking_error_m").
+Output checksums: out_sha256.txt lists 893 files. All recogdrive result files present and matching: out/mars_recogdrive_openscene_v3.json (8279da2d...), out/run_meta_recogdrive_openscene_v3.txt (194a3edf...), out/trace_v3.json (9e1c5467...), out/manifest.json (d354f9a2...), the 4 out/frames files, the 5 allframes files, run_meta.txt, run_meta.json, tags.txt and rc. The one mismatch is phase.txt, because the wrapper appends its final "415s finish rc=0" line after writing out_sha256.txt (same as earlier reruns); phase.txt without that final line matches the listed hash 95f38663.... The first full download hit the 900 s timeout while fetching older committed frames of other rovers under repo_out_full/frames/; the missing top-level files (run_meta.*, tags*, torch_env.txt, kernel log) and the repo_out_full copies of the recogdrive v3 result were then fetched with a file-pattern download into kout_meta/ and copied into kout/ where absent. The remaining missing files are repo_out_full/ copies of committed outputs of other rovers, so they were not downloaded.
+outputs_changed.txt: committed recogdrive_turn outputs and frames untouched (same), 2 changed (out/manifest.json, out/trace_v3.json, rewritten by infer.py), new out/mars_recogdrive_openscene_v3.json plus the new v3 frames. tags.txt: recogdrive_openscene_v3.
+
+Cost and quota: lap wall_s 318.0 s, kernel_wall_s 414 s (about 0.12 h); push 14:03:49 IST to COMPLETE 14:13:40 IST is about 10 min. Kaggle GPU quota before push (13:58 IST): 4.09 h left (25.91 h used of 30.00 h). After the run (14:29:28 IST): 3.98 h left (26.02 h used of 30.00 h), so 0.11 T4-h charged. Cost $0, paid=0, no Modal. Quota refreshes 2026-12-26T00:00:00Z (26 Dec 05:30 IST).
+
+Last ~5 s (rows with t >= 8.0 s; s, lat from the pose after each row; steer/throttle/brake = applied control at the first tick of the row):
+  row   t(s)    s(m)   lat(m)  v(m/s)  yaw     cmd      steer    thr      brk    plan_x4  plan_y4  plan_h1(x,y)   on_road
+   16    8.0   64.00  -11.720   4.599  1.8229  FORWARD  -0.2060   1.0000  0.0000   19.360   -3.731  (2.293, -0.291)  False
+   17    8.5   66.00  -13.088   4.426  1.7638  FORWARD  -0.1797   1.0000  0.0000   19.331   -2.804  (2.018, -0.231)  False
+   18    9.0   68.00  -14.465   4.308  1.7235  FORWARD  -0.1244   1.0000  0.0000   19.554   -2.136  (1.908, -0.166)  False
+   19    9.5   70.00  -15.846   4.180  1.6692  FORWARD  -0.2195   1.0000  0.0000   18.467   -2.384  (1.879, -0.230)  False
+   20   10.0   72.00  -17.261   4.133  1.6108  FORWARD  -0.2206   1.0000  0.0000   18.682   -2.380  (1.846, -0.243)  False
+   21   10.5   74.00  -18.720   4.105  1.5524  FORWARD  -0.2139   1.0000  0.0000   17.822   -2.581  (1.848, -0.224)  False
+   22   11.0   76.00  -20.228   4.075  1.5017  FORWARD  -0.1725   0.7655  0.0000   16.639   -2.250  (1.939, -0.194)  False
+   23   11.5   76.00  -21.762   4.035  1.4510  FORWARD  -0.1844   0.8788  0.0000   16.090   -2.087  (1.908, -0.204)  False
+   24   12.0   78.00  -23.323   4.026  1.4164  FORWARD  -0.1026   0.9062  0.0000   16.818   -1.688  (1.894, -0.143)  False
+   25   12.5   80.00  -24.903   3.986  1.3800  FORWARD  -0.1349   0.7686  0.0000   17.022   -1.287  (1.915, -0.173)  False
+   26   13.0   82.00  -26.487   3.930  1.3485  FORWARD  -0.1168   1.0000  0.0000   17.588   -1.370  (1.712, -0.165)  False
+
+Per-row trace: /workspace/gpubot/v3-reruns/recogdrive/all_rows.txt (27 rows). Note: plan_x4/plan_y4/plan_h4 are the LAST plan pose (recogdrive has 8 plan poses, 0.5 s apart).
+
+Frames: FRAME_EVERY default 8 saved frames at steps 0, 8, 16, 24 and the last step 26. The kernel picked step 0 plus steps 16, 24, 26 for the pushed subset (last ~5 s, t >= 8.0 s). step00 plus the cam_f0 frames in the last ~5 s were copied with no re-rendering:
+- /workspace/gpubot/v3-reruns/recogdrive/frames/recogdrive_openscene_v3_step00_cam_f0.png (t 0.0 s, 384x216 RGB, readable, sha256 ff0aa35b215dbef3e75d1ef0354bb4100cecf22498199ec3e8597d82906e5043 matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/recogdrive/frames/recogdrive_openscene_v3_step16_cam_f0.png (t 8.0 s, 384x216 RGB, readable, sha256 cb65a48524e610aa3c33b30344dd002fe3ef90752f1d9596440c58aa20f8be5d matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/recogdrive/frames/recogdrive_openscene_v3_step24_cam_f0.png (t 12.0 s, 384x216 RGB, readable, sha256 03db1b1bc61eab2e8a549b0cd1469ab091bd742a50c7cc8121ecf066d6c4f2f2 matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/recogdrive/frames/recogdrive_openscene_v3_step26_cam_f0.png (t 13.0 s, last step, 384x216 RGB, readable, sha256 3c6d181b65949ee5a4e8c4f749e7b93ebeeb71ac56cd588c83463edf0b36de66 matches out_sha256.txt)
+All 5 v3 frames of this lap are in /workspace/gpubot/v3-reruns/recogdrive/kout/allframes/ and match out_sha256.txt.
+
+Outputs on the box: /workspace/gpubot/v3-reruns/recogdrive/kout/ (kernel output; all recogdrive lap result files present and matching), kout_meta/, metrics.txt, all_rows.txt, frames/, quota_before.txt, quota_after.txt, lsremote_before.txt, lsremote_after.txt, preflight_report.txt, poll.log, this report. Nothing pushed to GitHub.

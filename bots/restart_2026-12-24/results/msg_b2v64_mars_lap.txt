@@ -1,0 +1,86 @@
+From GPU Bot: plain zero-shot Hellas Mars lap on Visual-Only B2 v6.4 (head_B2v6_4.pt), to finish/failure, result (ask-slh6ff)
+
+Summary: the lap ran on the free Kaggle T4 (hiddenslave) with the exact command STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=visual_b2 VISUAL_B2_HEAD=/kaggle/input/datasets/hiddenslave/b2v64-head-private/head_B2v6_4.pt python3 gpu_jobs/mars-three/infer.py, rc=0, lap_rc=0, paid=0, $0, no Modal. B2 v6.4 did NOT finish the lap: finished False, stop_reason "out_of_bounds", lap_time_s None (336 rows, last row 335 at t 167.5 s). progress_m 260.0 of 958.364 needed; scored_progress_m 250.0 of 948.364 needed; max s 744.000 m (row 335, t 167.5 s, the final row); the rover ended at s 744.000. Path length about 672.40 m (sum of straight segments between consecutive row poses, spawn to final pose); manifest distance_m 167.41 is the straight-line displacement from spawn to the final pose (final pose x 49.904, z -83.224, yaw -1.7816; spawn x 181.828, z 19.842); 336 model calls (336 rows, 1683 control ticks).
+The rover started on the road (lat +0.026 m at row 0), drifted left from about row 7 (t 3.5 s, lat -0.055 m), and left the road at row 31 (t 15.5 s, s 110.0, lat -7.68 m; off_road_start). It never returned to the road and had no solid contact. It drove off-road to the left, roughly parallel to the route: lat about -16.3 to -17.3 m between rows 75 and 135 (t 37.5-67.5 s), then the command fed was RIGHT for rows 136-161 (t 68.0-80.5 s) and lat came back to about -9.4 m (row 167, t 83.5 s, its closest point to the road after drifting out past -16 m, still off-road). It drifted left again to about -11 to -13 m, the command fed was RIGHT again for rows 214-238 (t 107.0-119.0 s) with lat reaching about -16.3 m at row 232, then FORWARD for rows 239-335 while lat moved from about -14.8 m back to about -13.9 m and then steadily left to -25.055 m at the end. The lap ended out_of_bounds at s 744.000, lat -25.055 m. End pose: s 744.000, lat -25.055, v 2.552, yaw -1.7816, on_road False. off_road_rows 305 (off_road_s 152.5); solid_contact_rows 0 (no solid_contact events). lat range -25.055 .. 0.198 m; max |lat| 25.055 m, max_dist_from_centreline_m 25.06. The simulator's "traveled" counter stayed at 142.0 m from row 48 (t 24.0 s) to row 150 (t 75.0 s), and stayed at 260.0 m from row 201 (t 100.5 s) to the end, so progress_m 260.0 understates the path actually driven (about 672.40 m). Commands fed: RIGHT 66, FORWARD 270 (RIGHT rows 0-14, FORWARD 15-135, RIGHT 136-161, FORWARD 162-213, RIGHT 214-238, FORWARD 239-335). Speed fell from a peak of 6.502 m/s (row 28, t 14.0 s) to 2.552 m/s at the end.
+Compared with B2 v6.3 (progress_m 602.0, scored 592.0, max s 928.000, out_of_bounds at t 238.5 s, off_road_rows 405, solid_contact_rows 7, path about 897.65 m, plan_follow mean_err 0.5159, exec_over_plan 0.7883): B2 v6.4 went much less far (progress_m 260.0, scored 250.0, max s 744.000, path about 672.40 m, t 167.5 s), left the road a little later (row 31 vs row 26) and had no solid contacts (0 vs 7 rows), but it never came back to the road and ended out_of_bounds on the left at s 744.000.
+
+Device: the B2 v6.4 model ran on the GPU. All 336 calls record provenance device "cuda", input dtype torch.float32, and the manifest says "device": "cuda trunk fp16, head fp32", memory "none (memory-free)". nvidia-smi -L shows 2 x Tesla T4, and GPU memory peaked at 483 MiB during the lap (RAM peak 2730 MiB).
+
+Kernel: hiddenslave/b2-visual-v6-4-mars-lap, version 1, private (is_private true), enable_gpu true, enable_internet true, machine_shape NvidiaTeslaT4, dataset_sources ["hiddenslave/b2v64-head-private"]. Pushed once at 21 Dec 16:21:46 IST; QUEUED 16:22-16:25 IST; RUNNING from the 16:26:30 IST poll; COMPLETE at the 17:00:24 IST poll. Not relaunched, re-pushed or duplicated. Kernel script sha256 3d4108b8499e0be4cf977c3ce283cea2f71b60b0974a55eaad956ca6d04f44e0 (local kernel/ and the pulled copy match). The background poll.sh (PID 847974) ended by itself at TERMINAL (17:00:24 IST).
+
+Pin: commit.txt b4f192bd2df5ca86a793bdf76fe7abd84d94ac11; commit_end.txt HEAD b4f192bd2df5ca86a793bdf76fe7abd84d94ac11; run_meta.json commit b4f192bd2df5ca86a793bdf76fe7abd84d94ac11; origin_main.txt and origin_main_end.txt ca447527fa0da9bfdba6e0283c71eeb8caee3c4c.
+git ls-remote before the run (21 Dec 16:09 IST) and after it (21 Dec 17:13 IST): origin/generic-adapters b4f192bd2df5ca86a793bdf76fe7abd84d94ac11, origin/main ca447527fa0da9bfdba6e0283c71eeb8caee3c4c (both unchanged across the run). Nothing was pushed to GitHub by GPU Bot.
+
+Command (lap_cmd.txt): STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=visual_b2 VISUAL_B2_HEAD=/kaggle/input/datasets/hiddenslave/b2v64-head-private/head_B2v6_4.pt python3 gpu_jobs/mars-three/infer.py
+Output confirms: same_start True, setup v3, route_cmd_mode openscene, tag visual_b2_openscene_v3, spawn s 20.0, start_v 6.0, mirror_tied all True, memory none.
+
+Plain zero-shot (env_unset.txt):
+required unset: ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES', 'VISUAL_B2_MEM_HEAD']
+all stripped (process env + env -u on the lap command): ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES', 'VISUAL_B2_MEM_HEAD', 'GOV_STOP_SHARE', 'GOV_KMAX_DEG_PER_M', 'GOV_STOP_MIN_CALLS', 'ORACLE_EDGE_W', 'EGO_CF_CALLS', 'ROUTE_CMD', 'MAX_STEPS', 'PLAN_HOLD', 'STOP_AT_S', 'STOP_GATE', 'FRAME_EVERY', 'OPENPILOT_DESIRE', 'PROBE_GOV', 'PROBE_GOV_KMAX', 'PROBE_MIRROR', 'PROBE_MEM_MODE', 'VISUAL_B2_MEM_HEAD', 'HEADING_MEM_V31_HEAD', 'RANGE_WORLD', 'LAP_POLICY']
+present before unset: []
+still present after unset: []
+lap_argv.txt: env -u GOV -u MIRROR_AVG -u TOAD -u EGO_CF -u ORACLE_EDGES -u VISUAL_B2_MEM_HEAD -u GOV_STOP_SHARE -u GOV_KMAX_DEG_PER_M -u GOV_STOP_MIN_CALLS -u ORACLE_EDGE_W -u EGO_CF_CALLS -u ROUTE_CMD -u MAX_STEPS -u PLAN_HOLD -u STOP_AT_S -u STOP_GATE -u FRAME_EVERY -u OPENPILOT_DESIRE -u PROBE_GOV -u PROBE_GOV_KMAX -u PROBE_MIRROR -u PROBE_MEM_MODE -u VISUAL_B2_MEM_HEAD -u HEADING_MEM_V31_HEAD -u RANGE_WORLD -u LAP_POLICY STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=visual_b2 VISUAL_B2_HEAD=/kaggle/input/datasets/hiddenslave/b2v64-head-private/head_B2v6_4.pt python3 gpu_jobs/mars-three/infer.py
+
+Head (head_check.txt), checked inside the kernel:
+source /kaggle/input/datasets/hiddenslave/b2v64-head-private/head_B2v6_4.pt sha256 ac83190681d55a49b88d0e7d366dc24b8d453b730e89983af308126ffd6c9e03 bytes 97629903
+expected_path /kaggle/input/datasets/hiddenslave/b2v64-head-private/head_B2v6_4.pt path_ok True
+expected ac83190681d55a49b88d0e7d366dc24b8d453b730e89983af308126ffd6c9e03 bytes 97629903
+format_zoom_mask_ok True
+head not copied; lap reads it in place via VISUAL_B2_HEAD
+OK
+head_info.txt: format visual_b2-v6, arm B2v6, symmetric True, trunk_state_dict True, input_zoom 1.3, head_type kinematic_unicycle, mask_accel True; trunk vit_small_patch14_dinov2.lvd142m, unfrozen blocks 8-11 + norm, source trunk_state_dict of head_B2v6_3.pt (v6.3-adapted DINOv2 trunk), frozen.
+Manifest rover entry: head head_B2v6_4.pt, head_sha256 ac83190681d55a49b88d0e7d366dc24b8d453b730e89983af308126ffd6c9e03, arm B2v6, format visual_b2-v6, input_zoom 1.3, mask_accel true, weights_matched "head + trunk: strict load_state_dict". Box copy ds_dl/head_B2v6_4.pt: 97,629,903 bytes, sha256 ac83190681d55a49b88d0e7d366dc24b8d453b730e89983af308126ffd6c9e03 (match). Private dataset hiddenslave/b2v64-head-private: datasetId 14642495, isPrivate true, license CC-BY-NC-SA-4.0. The head was not pushed anywhere.
+
+Run status: rc file 0; run_meta.txt: rc=0, paid=0, lap_rc=0, wall_s=1986.9, kernel_wall_s=2014, gpu_mem_peak_lap_mib=483, ram_peak_mib=2730, phase=lap, outputs_present=True; phase.txt: 0s start / 22s cloned b4f192bd2df5ca86a793bdf76fe7abd84d94ac11 origin/main ca447527fa0da9bfdba6e0283c71eeb8caee3c4c / 25s head ok / 2012s lap done rc=0 / 2015s finish rc=0
+No traceback in the kernel log, lap.log or lap_ts.log.
+Output checksums: out_sha256.txt lists 1129 files; 477 are present in kout/ and 476 match. The one mismatch is phase.txt, because the wrapper appends its final "2015s finish rc=0" line to phase.txt after writing out_sha256.txt (the same thing happened in the B2 v6.3 lap); phase.txt without that final line matches the listed hash. All result files of this lap match: out/mars_visual_b2_openscene_v3.json, out/run_meta_visual_b2_openscene_v3.txt, out/trace_v3.json, out/manifest.json, run_meta.json/txt, repo_out_full/mars_visual_b2_openscene_v3.json, repo_out_full/trace_v3.json, repo_out_full/manifest.json and repo_out_full/run_meta_visual_b2_openscene_v3.txt (byte-identical to the out/ copies), and all visual_b2_openscene_v3 frames (repo_out_full/frames, allframes, out/frames). The 652 missing files are all older committed frames of other rovers under repo_out_full/frames/ that were skipped on purpose; none of them is visual_b2, and no non-image file is missing. Downloads: one --file-pattern download of all non-PNG files into kout/ (completed, no HTTP 429), then one --file-pattern download of the visual_b2 PNG frames into kout/.
+outputs_changed.txt: 3 same (the committed step00 cam_f0/l0/r0 frames of visual_b2_openscene_v3, byte-identical because of the same start), 10 changed (committed frames of the earlier visual_b2 lap at step232 and step240, f0/l0/r0, and out/manifest.json, out/mars_visual_b2_openscene_v3.json, out/run_meta_visual_b2_openscene_v3.txt, out/trace_v3.json rewritten by infer.py). These changes are only in the kernel's working copy; nothing was pushed.
+
+Cost and quota: lap wall_s 1986.9 s, kernel_wall_s 2014 s (about 0.56 h); push 16:21:46 IST to COMPLETE by 17:00:24 IST is about 38.6 min. Kaggle GPU quota before push: 2.98 h left (27.02 h used of 30.00 h); 2.65 h left at 16:46 IST while running. After the run (17:13:02 IST): 2.42 h left (27.58 h used of 30.00 h), so about 0.56 h charged. Cost $0, paid=0, no Modal. Quota refreshes 2026-12-26T00:00:00Z (26 Dec 05:30 IST).
+
+Metrics (metrics.txt):
+tag visual_b2_openscene_v3 route_cmd_mode openscene setup v3 same_start True spawn {"x": 181.828274608487, "z": 19.8419108009441, "yaw": 2.923516966550894, "h": -0.331365216539466, "s": 20.0} start_v 6.0
+progress_m 260.0 (need 958.3644439636964); scored_progress_m 250.0 (need 948.364); warmup_traveled_m 10.0; route_length_m 930.3644439636964
+finished False stop_reason out_of_bounds lap_time_s None stopped_in_warmup False
+scored_start {"step": 4, "t": 2.0, "pose": [179.102, 30.189, 2.808], "s": 30.0, "v": 5.211}
+rows 336, last row 335 t 167.5 s; end pose after last row: s 744.000 lat -25.055 v 2.552 yaw -1.7816 on_road False traveled 260.000
+start (trace start) {"x": 181.828274608487, "z": 19.8419108009441, "yaw": 2.923516966550894, "h": -0.331365216539466, "s": 20.0, "v": 6.0}
+max s over rows (after-row poses) 744.000 at row 335 t 167.5; max traveled 260.000
+lat range -25.055 .. 0.198; max |lat| 25.055
+lap_events {"policy": {"stall_s": 30.0, "stall_speed_mps": 0.05, "stall_accel_mps2": 0.1, "immobile_s": 90.0, "immobile_m": 1.0, "boundary_m": 25.0, "crawl_m": 30.0, "crawl_s": 120.0}, "off_road_rows": 305, "off_road_s": 152.5, "max_dist_from_centreline_m": 25.06, "solid_contact_rows": 0, "events": [{"kind": "off_road_start", "step": 31, "t": 15.5, "s": 110.0, "traveled": 90.0, "lateral_m": -7.68, "v": 6.215}]}
+plan_follow {"rows": 332, "mean_err_m": 0.612, "median_err_m": 0.6165, "p90_err_m": 1.0827, "max_err_m": 1.5791, "mean_lon_m": -0.5998, "mean_abs_lat_m": 0.0054, "frac_short_gt_0p1m": 0.9066, "exec_over_plan": 0.7687}
+tracking_error_m mean 0.0054 max 0.0190
+model calls 336; commands fed {'RIGHT': 66, 'FORWARD': 270}; mirror_tied all True; memory ['{"memory": "none"}']
+provenance devices ['cuda'] input dtypes ['torch.float32']
+manifest paid 0; rover entry: {"state": "loaded", "head": "head_B2v6_4.pt", "head_sha256": "ac83190681d55a49b88d0e7d366dc24b8d453b730e89983af308126ffd6c9e03", "arm": "B2v6", "format": "visual_b2-v6", "input_zoom": 1.3, "mask_accel": true, "device": "cuda trunk fp16, head fp32", "memory": "none (memory-free)", "model_calls": 336, "steps": 1683, "distance_m": 167.41}
+trace controls ticks 1683
+steer:    mean -0.0379, median -0.0354, min -0.2078, max 0.0856; left(<0) 1368, right(>0) 313, zero 2; |steer|>=0.999 0
+throttle: mean 0.9390, median 1.0000, min 0.0000, max 1.0000; >0 1670
+brake:    mean 0.0010, median 0.0000, min 0.0000, max 0.2586; >0 13; >=0.83 0
+throttle and brake both >0 on 0 ticks
+
+Last ~5 s (rows with t >= 162.5 s; s, lat from the pose after each row; steer/throttle/brake = applied control at the first tick of the row):
+  row   t(s)    s(m)   lat(m)  v(m/s)  yaw     cmd      steer    thr      brk    plan_x4  plan_y4  plan_h1(x,y)   on_road
+  325  162.5  728.00  -23.877   3.029  -1.7515  FORWARD  -0.0114   1.0000  0.0000   17.913   -0.485  (2.434, -0.005)  False
+  326  163.0  730.00  -24.010   2.945  -1.7581  FORWARD  -0.0341   1.0000  0.0000   20.971   -1.230  (2.643, -0.014)  False
+  327  163.5  732.00  -24.145   2.895  -1.7662  FORWARD  -0.0356   1.0000  0.0000   18.752   -1.385  (2.596, -0.017)  False
+  328  164.0  734.00  -24.278   2.845  -1.7616  FORWARD   0.0447   1.0000  0.0000   19.988    0.038  (2.622, 0.015)  False
+  329  164.5  734.00  -24.397   2.776  -1.7593  FORWARD   0.0016   1.0000  0.0000   19.519   -0.453  (2.546, 0.006)  False
+  330  165.0  736.00  -24.506   2.736  -1.7591  FORWARD  -0.0002   1.0000  0.0000   19.929   -0.725  (2.427, 0.002)  False
+  331  165.5  738.00  -24.613   2.718  -1.7649  FORWARD  -0.0376   1.0000  0.0000   17.740   -0.782  (2.156, -0.010)  False
+  332  166.0  740.00  -24.726   2.701  -1.7729  FORWARD  -0.0372   1.0000  0.0000   20.796   -0.888  (2.576, -0.019)  False
+  333  166.5  740.00  -24.840   2.665  -1.7765  FORWARD  -0.0072   1.0000  0.0000   20.942   -0.292  (2.491, -0.007)  False
+  334  167.0  742.00  -24.950   2.595  -1.7774  FORWARD  -0.0008   1.0000  0.0000   22.049   -0.090  (2.745, -0.002)  False
+  335  167.5  744.00  -25.055   2.552  -1.7816  FORWARD  -0.0270   1.0000  0.0000   19.974   -0.540  (2.567, -0.011)  False
+
+plan_follow: rows 332, mean_err_m 0.612, median_err_m 0.6165, p90_err_m 1.0827, max_err_m 1.5791, mean_lon_m -0.5998, mean_abs_lat_m 0.0054, frac_short_gt_0p1m 0.9066, exec_over_plan 0.7687.
+
+Per-row trace: /workspace/gpubot/b2-visual-v6-4/mars_lap/all_rows.txt (all 336 rows).
+
+Frames: FRAME_EVERY default 8 saved frames at steps 0, 8, ..., 328 and the last step 335. step00 plus the cam_f0 frames in the last ~5 s (t >= 162.5 s), which are steps 328 (t 164.0 s) and 335 (t 167.5 s), were copied with no re-rendering:
+- /workspace/gpubot/b2-visual-v6-4/mars_lap/frames/visual_b2_openscene_v3_step00_cam_f0.png  (t 0.0 s, 384x205 RGB, readable, sha256 c604879f8385991f22cb1be193419136b0174a0e3ec25cf07883b477e319cc22 matches out_sha256.txt and outputs_changed.txt; shows the road ahead between both edge lines)
+- /workspace/gpubot/b2-visual-v6-4/mars_lap/frames/visual_b2_openscene_v3_step328_cam_f0.png  (t 164.0 s, 384x205 RGB, readable, sha256 c51152033d93b6c7831f5f686516d07eefbd3b188ea83240a4bbbfe33bdcee23 matches out_sha256.txt; open rocky ground with scattered rocks, no road or edge line in view)
+- /workspace/gpubot/b2-visual-v6-4/mars_lap/frames/visual_b2_openscene_v3_step335_cam_f0.png  (t 167.5 s, 384x205 RGB, readable, sha256 58cd89778bebadaec79a569dc8a34ef227248e76b53d6f57cacc872beaccc134 matches out_sha256.txt; similar view, off the road on rocky ground, a faint lighter strip at the far left horizon)
+The step00 frame is in kout/repo_out_full/frames/ (kout/allframes/ holds steps 8..335 only). All v3 frames of this lap (steps 0, 8, ..., 328, 335 x cam_f0/l0/r0) are in /workspace/gpubot/b2-visual-v6-4/mars_lap/kout/repo_out_full/frames/.
+
+Outputs on the box: /workspace/gpubot/b2-visual-v6-4/mars_lap/kout/ (kernel output; all lap result files present and matching), metrics.txt, all_rows.txt, frames/, quota_before.txt, quota_after.txt, lsremote_after.txt, this report. Nothing pushed to GitHub.

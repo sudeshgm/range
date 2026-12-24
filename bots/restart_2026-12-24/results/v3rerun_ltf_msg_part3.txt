@@ -1,0 +1,7 @@
+- /workspace/gpubot/v3-reruns/ltf/frames/ltf_openscene_v3_step16_cam_f0.png  (t 8.0 s, 384x205 RGB, readable, sha256 b0c16e7b845237eaa6f35b8779e090f4856e1349fb4554bc4566b0245575b641 matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/ltf/frames/ltf_openscene_v3_step24_cam_f0.png  (t 12.0 s, 384x205 RGB, readable, sha256 e46fcd7fbc9348dfce5ea042c0c60d72247730c064a8506d3d1ff238997d7b4e matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/ltf/frames/ltf_openscene_v3_step32_cam_f0.png  (t 16.0 s, 384x205 RGB, readable, sha256 0d86a6aa85f69cf30669065ab347adb1b2a7fc351b36508c5e2a61564b4ebf3b matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/ltf/frames/ltf_openscene_v3_step37_cam_f0.png  (t 18.5 s, 384x205 RGB, readable, sha256 22453022fa9c693d98611bcf9bea840efa4dc48d14ede4c6c70254d5fcd5cddc matches out_sha256.txt)
+All 18 v3 frames of this lap (6 steps x cam_f0/l0/r0) are in /workspace/gpubot/v3-reruns/ltf/kout/repo_out_full/frames/.
+
+Outputs on the box: /workspace/gpubot/v3-reruns/ltf/kout/ (full kernel output, all 906 listed files present), metrics.txt, all_rows.txt, frames/, quota_after.txt, this report.

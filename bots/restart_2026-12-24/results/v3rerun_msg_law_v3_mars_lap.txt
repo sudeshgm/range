@@ -1,0 +1,107 @@
+From GPU Bot: Range v3 rerun #7 of 14, ROVER=law, plain zero-shot Hellas Mars lap to finish/failure, result (ask-gnduif)
+
+Summary: the lap ran on the free Kaggle T4 (hiddenslave) with the exact command STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=law python3 gpu_jobs/mars-three/infer.py, rc=0, lap_rc=0, paid=0, $0, no Modal. law did NOT finish the lap: finished False, stop_reason "stalled", lap_time_s None (67 rows, last row 66 at t 33.0 s). progress_m 8.0 of 958.364 needed; scored_progress_m 2.0 of 952.364 needed (warmup_traveled_m 6.0); max s 28.000 m (first reached at row 6, t 3.0 s, and held to the end); path length 7.115 m (sum of straight segments between consecutive row poses from the start pose; equal to the straight-line displacement, manifest distance_m 7.11); traveled 8.000 m. 67 model calls (one per row), 338 control ticks.
+What happened: the rover spawned at s 20.0, v 6.0 with call-0 command FORWARD (law mapped it to "Straight"). On every one of the 67 calls law predicted a plan that stays at the origin: the raw plan end is within x -0.003..-0.001 m, y -0.004..-0.002 m on all calls. The controller therefore braked hard from the start (brake 0.8333 in rows 0-2), and the rover coasted to a stop: v 0.841 at t 1.5 s, 0.093 at t 3.0 s, 0.021 at t 4.0 s, and v 0.000 from about t 5.5-6.0 s onward. It stayed stopped at s 28.000, lat 0.271, on_road True, with throttle 0.1816 and steer 0.0000, until the stall policy (stall_s 30.0) ended the lap at t 33.0 s. This matches the earlier GB-91 observation that law's Straight plan does not advance. End pose after the last row: s 28.000, lat 0.271, v 0.000, yaw 2.9235, on_road True, x 180.289, z 26.788. off_road_rows 0, off_road_s 0.0, solid_contact_rows 0, lap_events events [] (no off-road and no solid-contact events); max_dist_from_centreline_m 0.27, lat range 0.039 .. 0.271. Commands fed: FORWARD 67 (law command "Straight" 67). Steer was 0.0000 on all 338 ticks; throttle mean 0.1607 (> 0 on 306 ticks, max 0.1816); brake mean 0.0489 (> 0 on 32 ticks, >= 0.83 on 13 ticks, max 0.8333); throttle and brake never both > 0.
+
+plan_follow: rows 63, mean_err_m 0.0092, median_err_m 0.0002, p90_err_m 0.0033, max_err_m 0.2957, mean_lon_m -0.0028, mean_abs_lat_m 0.0084, frac_short_gt_0p1m 0.0, exec_over_plan 44.9444 (the plan itself is ~0 m long, so this ratio is not meaningful); tracking_error_m mean 0.1061, max 2.7910.
+
+Device: the law model ran on the GPU in fp32 (all 67 calls record provenance device "cuda", image input dtype torch.float32; manifest "device": "cuda fp32"); the renderer ran on the GPU ("torch ray-march on cuda"). torch_env.txt: 2.11.0+cu130, numpy 2.1.3, CUDA available True, 2 GPUs. nvidia-smi -L shows 2 x Tesla T4; GPU memory peaked at 1361 MiB during the lap (nvidia-smi in run_meta_law_nusc3s_v3.txt also 1361 MiB), RAM peak 2976 MiB. Manifest seconds: load 42.8, render 856.2, forward 20.9.
+
+Kernel: hiddenslave/v3-rerun-law-924f391, version 1, private (is_private true), enable_gpu true, enable_internet true, machine_shape NvidiaTeslaT4, no dataset sources. Pushed once at 21 Dec 12:10:16 IST after the guard checked 208 hiddenslave kernels (none running or queued; the 4 known dead slugs ignored) and 5.20 h GPU quota left; RUNNING by the 12:10:47 IST poll; COMPLETE at the 12:27:14 IST poll (TERMINAL). Not relaunched, re-pushed or duplicated. Kernel script sha256 35c675cf60bab84a2098e4705c3b3dadc087f7cade13820cb38b2077b3fae278 (local kernel/ and the pulled copy match). The background poll.sh ended by itself at TERMINAL. The kernel is the gtrs_dp v3 rerun wrapper with only the pin, ROVER and checkpoint (LAW.pth, 475149415 bytes, sha256 7fa120f1...a35c as logged on the GB-91 runner) changed; repo code unmodified.
+
+Pin: commit.txt 924f391bac8be714855a7cd3cfe091245d39e86b; commit_end.txt HEAD 924f391bac8be714855a7cd3cfe091245d39e86b; run_meta.json commit 924f391bac8be714855a7cd3cfe091245d39e86b; origin_main.txt ca447527fa0da9bfdba6e0283c71eeb8caee3c4c.
+git ls-remote before the run (12:03 IST) and after the run (12:35:28 IST): origin/generic-adapters 924f391bac8be714855a7cd3cfe091245d39e86b, origin/main ca447527fa0da9bfdba6e0283c71eeb8caee3c4c. GPU Bot pushed nothing to GitHub.
+
+law adapter needs (adapters/law.py + registry.py @ 924f391): BraveGroup/LAW @ b2f6a784 (cloned by the adapter), the Bench2DriveZoo merged mmcv (Thinklab-SJTU/Bench2DriveZoo @ 498c1f79, cloned by the adapter via vad.ensure_lib), einops (pip --target cache/lawdeps only if missing), and LAW.pth from Google Drive via ROVER=law bash download_weights.sh (exact size 475,149,415 bytes). All of this was satisfied on the runner; weights_matched 368/368.
+
+Command (lap_cmd.txt): STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=law python3 gpu_jobs/mars-three/infer.py
+defaults_note.txt: STEPS=finish SAME_START=1 set explicitly on the lap command (full lap to finish/failure)
+Output confirms: same_start True, setup v3, route_cmd_mode nusc3s, tag law_nusc3s_v3, spawn s 20.0, start_v 6.0, look nasa (manifest), device cuda fp32.
+
+Plain zero-shot (env_unset.txt):
+required unset: ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES']
+all stripped (process env + env -u on the lap command): ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES', 'GOV_STOP_SHARE', 'GOV_KMAX_DEG_PER_M', 'GOV_STOP_MIN_CALLS', 'ORACLE_EDGE_W', 'EGO_CF_CALLS', 'ROUTE_CMD', 'MAX_STEPS', 'PLAN_HOLD', 'STOP_AT_S', 'STOP_GATE', 'FRAME_EVERY', 'OPENPILOT_DESIRE', 'PROBE_GOV', 'PROBE_GOV_KMAX', 'PROBE_MIRROR', 'PROBE_MEM_MODE', 'VISUAL_B2_HEAD', 'VISUAL_B2_MEM_HEAD', 'HEADING_MEM_V31_HEAD', 'RANGE_WORLD', 'LAP_POLICY', 'MARS_LOOK', 'GTRS_AUG_WEIGHTS', 'GTRS_AUG_PLAN', 'DP_PREDS']
+present before unset: []
+still present after unset: []
+lap_argv.txt: env -u GOV -u MIRROR_AVG -u TOAD -u EGO_CF -u ORACLE_EDGES -u GOV_STOP_SHARE -u GOV_KMAX_DEG_PER_M -u GOV_STOP_MIN_CALLS -u ORACLE_EDGE_W -u EGO_CF_CALLS -u ROUTE_CMD -u MAX_STEPS -u PLAN_HOLD -u STOP_AT_S -u STOP_GATE -u FRAME_EVERY -u OPENPILOT_DESIRE -u PROBE_GOV -u PROBE_GOV_KMAX -u PROBE_MIRROR -u PROBE_MEM_MODE -u VISUAL_B2_HEAD -u VISUAL_B2_MEM_HEAD -u HEADING_MEM_V31_HEAD -u RANGE_WORLD -u LAP_POLICY -u MARS_LOOK -u GTRS_AUG_WEIGHTS -u GTRS_AUG_PLAN -u DP_PREDS STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=law python3 gpu_jobs/mars-three/infer.py
+
+Checkpoint (ckpt_check.txt):
+dl_rc 0
+/kaggle/range_src/gpu_jobs/mars-three/cache/weights/law/LAW.pth exists True bytes 475149415 expected_bytes 475149415
+sha256 7fa120f10368ad239b17942595d2da410e3928c164c497b3c8a481c6a953a35c
+expected 7fa120f10368ad239b17942595d2da410e3928c164c497b3c8a481c6a953a35c
+OK
+dl_rc.txt: law 0. Manifest: checkpoint LAW.pth (475149415 bytes), checkpoint_sha256 7fa120f10368ad239b17942595d2da410e3928c164c497b3c8a481c6a953a35c, weights_matched 368/368, params 38332728, repo_sha b2f6a784247072923c477ab92324d3aa5a9759bf (the LAW upstream repo, not the Range pin). lap.log: "law checkpoint LAW.pth: 475149415 bytes, sha256 7fa120f1...a35c".
+
+Run status: rc file 0; run_meta.txt: rc=0, paid=0, lap_rc=0, wall_s=947.5, kernel_wall_s=990, gpu_mem_peak_lap_mib=1361, ram_peak_mib=2976, phase=lap, outputs_present=True; phase.txt: 0s start / 22s cloned 924f391bac8be714855a7cd3cfe091245d39e86b / 40s weights ok / 988s lap done rc=0 / 990s finish rc=0. No traceback, exception or CUDA out-of-memory in the kernel log or lap.log (the only case-insensitive "error" match is the JSON key "tracking_error_m").
+Output checksums: out_sha256.txt lists 1023 files. All 90 listed files under out/ and allframes/ are present and match, including out/mars_law_nusc3s_v3.json (6584422c...), out/run_meta_law_nusc3s_v3.txt (49485faf...), out/trace_v3.json (95dd6c24...), out/manifest.json (701e649f...), all 24 out/frames files and all 60 allframes files (10 steps x 6 cameras). run_meta.txt, run_meta.json, tags.txt and rc match. The one mismatch is phase.txt, because the wrapper appends its final "990s finish rc=0" line after writing out_sha256.txt (same as earlier reruns); phase.txt without that final line matches the listed hash f933bb34.... The first full download was cut off while it was fetching older committed frames of other rovers under repo_out_full/; the missing top-level files (run_meta.*, tags*, torch_env.txt, kernel log) were then fetched with a file-pattern download into kout_meta/ and copied into kout/. The remaining missing files are repo_out_full/ copies of committed outputs of other rovers plus duplicate copies, so they were not downloaded. No 0-byte law files.
+outputs_changed.txt: 32 same (committed law turn outputs and frames untouched; kout/out/mars_law_turn.json is byte-identical to the committed file), 2 changed (out/manifest.json, out/trace_v3.json, rewritten by infer.py), 1 new (out/mars_law_nusc3s_v3.json), plus the new v3 frames. tags.txt: law_nusc3s_v3.
+
+Cost and quota: lap wall_s 947.5 s, kernel_wall_s 990 s (about 0.28 h); push 12:10:16 IST to COMPLETE 12:27:14 IST is about 17 min. Kaggle GPU quota before push (12:04 IST): 5.20 h left (24.80 h used of 30.00 h). After the run (12:35:24 IST): 4.92 h left (25.08 h used of 30.00 h), so 0.28 T4-h charged. Cost $0, paid=0, no Modal. Quota refreshes 2026-12-26T00:00:00Z (26 Dec 05:30 IST).
+
+Metrics (metrics.txt):
+tag law_nusc3s_v3 route_cmd_mode nusc3s setup v3 same_start True spawn {"x": 181.828274608487, "z": 19.8419108009441, "yaw": 2.923516966550894, "h": -0.331365216539466, "s": 20.0} start_v 6.0
+progress_m 8.0 (need 958.3644439636964); scored_progress_m 2.0 (need 952.364); warmup_traveled_m 6.0; route_length_m 930.3644439636964
+finished False stop_reason stalled lap_time_s None stopped_in_warmup False
+scored_start {"step": 4, "t": 2.0, "pose": [180.411, 26.235, 2.924], "s": 26.0, "v": 0.841}
+rows 67, last row 66 t 33.0 s; end pose after last row: s 28.000 lat 0.271 v 0.000 yaw 2.9235 on_road True traveled 8.000
+start (trace start) {"x": 181.828274608487, "z": 19.8419108009441, "yaw": 2.923516966550894, "h": -0.331365216539466, "s": 20.0, "v": 6.0}
+max s over rows (after-row poses) 28.000 at row 6 t 3.0; max traveled 8.000
+lat range 0.039 .. 0.271; max |lat| 0.271
+lap_events {"policy": {"stall_s": 30.0, "stall_speed_mps": 0.05, "stall_accel_mps2": 0.1, "immobile_s": 90.0, "immobile_m": 1.0, "boundary_m": 25.0, "crawl_m": 30.0, "crawl_s": 120.0}, "off_road_rows": 0, "off_road_s": 0.0, "max_dist_from_centreline_m": 0.27, "solid_contact_rows": 0, "events": []}
+plan_follow {"rows": 63, "mean_err_m": 0.0092, "median_err_m": 0.0002, "p90_err_m": 0.0033, "max_err_m": 0.2957, "mean_lon_m": -0.0028, "mean_abs_lat_m": 0.0084, "frac_short_gt_0p1m": 0.0, "exec_over_plan": 44.9444}
+tracking_error_m mean 0.1061 max 2.7910
+model calls 67; commands fed {'FORWARD': 67}; mirror_tied all False; memory ['null']
+provenance devices ['cuda'] input dtypes ['torch.float32', 'torch.float64', 'torch.int64']
+manifest paid 0; rover entry: {"state": "loaded", "device": "cuda fp32", "model_calls": 67, "steps": 338, "distance_m": 7.11}
+trace controls ticks 338
+steer:    mean 0.0000, median 0.0000, min 0.0000, max 0.0000; left(<0) 0, right(>0) 0, zero 338; |steer|>=0.999 0
+throttle: mean 0.1607, median 0.1816, min 0.0000, max 0.1816; >0 306
+brake:    mean 0.0489, median 0.0000, min 0.0000, max 0.8333; >0 32; >=0.83 13
+throttle and brake both >0 on 0 ticks
+
+Trace summary (every 4th row plus last):
+  row   t(s)    s(m)   lat(m)  v(m/s)  trav   cmd      steer    thr      brk    plan_x4  plan_y4  plan_h4  on_road
+    0    0.0   22.00   0.039   4.684    2.00  FORWARD   0.0000   0.0000  0.8333   -0.003   -0.004   0.0000  True
+    4    2.0   26.00   0.252   0.406    6.00  FORWARD   0.0000   0.0000  0.1803   -0.001   -0.002   0.0000  True
+    8    4.0   28.00   0.270   0.021    8.00  FORWARD   0.0000   0.1466  0.0000   -0.001   -0.002   0.0000  True
+   12    6.0   28.00   0.271   0.000    8.00  FORWARD   0.0000   0.1803  0.0000   -0.002   -0.002   0.0000  True
+   16    8.0   28.00   0.271   0.000    8.00  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002   0.0000  True
+   20   10.0   28.00   0.271   0.000    8.00  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002   0.0000  True
+   24   12.0   28.00   0.271   0.000    8.00  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002   0.0000  True
+   28   14.0   28.00   0.271   0.000    8.00  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002   0.0000  True
+   32   16.0   28.00   0.271   0.000    8.00  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002   0.0000  True
+   36   18.0   28.00   0.271   0.000    8.00  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002   0.0000  True
+   40   20.0   28.00   0.271   0.000    8.00  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002   0.0000  True
+   44   22.0   28.00   0.271   0.000    8.00  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002   0.0000  True
+   48   24.0   28.00   0.271   0.000    8.00  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002   0.0000  True
+   52   26.0   28.00   0.271   0.000    8.00  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002   0.0000  True
+   56   28.0   28.00   0.271   0.000    8.00  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002   0.0000  True
+   60   30.0   28.00   0.271   0.000    8.00  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002   0.0000  True
+   64   32.0   28.00   0.271   0.000    8.00  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002   0.0000  True
+   66   33.0   28.00   0.271   0.000    8.00  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002   0.0000  True
+
+Last ~5 s (rows with t >= 28.0 s; s, lat from the pose after each row; steer/throttle/brake = applied control at the first tick of the row):
+  row   t(s)    s(m)   lat(m)  v(m/s)  yaw     cmd      steer    thr      brk    plan_x4  plan_y4  plan_h1(x,y)   on_road
+   56   28.0   28.00   0.271   0.000  2.9235  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002  (-0.000, -0.000)  True
+   57   28.5   28.00   0.271   0.000  2.9235  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002  (-0.000, -0.000)  True
+   58   29.0   28.00   0.271   0.000  2.9235  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002  (-0.000, -0.000)  True
+   59   29.5   28.00   0.271   0.000  2.9235  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002  (-0.000, -0.000)  True
+   60   30.0   28.00   0.271   0.000  2.9235  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002  (-0.000, -0.000)  True
+   61   30.5   28.00   0.271   0.000  2.9235  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002  (-0.000, -0.000)  True
+   62   31.0   28.00   0.271   0.000  2.9235  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002  (-0.000, -0.000)  True
+   63   31.5   28.00   0.271   0.000  2.9235  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002  (-0.000, -0.000)  True
+   64   32.0   28.00   0.271   0.000  2.9235  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002  (-0.000, -0.000)  True
+   65   32.5   28.00   0.271   0.000  2.9235  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002  (-0.000, -0.000)  True
+   66   33.0   28.00   0.271   0.000  2.9235  FORWARD   0.0000   0.1816  0.0000   -0.002   -0.002  (-0.000, -0.000)  True
+
+Per-row trace: /workspace/gpubot/v3-reruns/law/all_rows.txt (67 rows). Note: in the metrics tables, plan_x4/plan_y4/plan_h4 are the LAST plan pose (law has 6 plan poses, 0.5 s apart); the gtrs_dp script read index 7, which does not exist for law.
+
+Frames: FRAME_EVERY default 8 saved frames at steps 0, 8, ..., 64 and the last step 66. The kernel picked step 0 plus steps 56, 64, 66 for the pushed subset. step00 plus the cam_f0 frames in the last ~5 s (t >= 28.0 s) were copied with no re-rendering:
+- /workspace/gpubot/v3-reruns/law/frames/law_nusc3s_v3_step00_cam_f0.png  (t 0.0 s, 384x216 RGB, readable, sha256 d083a1f78472976337ca2aae656fb5b4485083e745b6797b0bc5773e47505275 matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/law/frames/law_nusc3s_v3_step56_cam_f0.png  (t 28.0 s, 384x216 RGB, readable, sha256 d9e57e78d5e6875b6a435a23195db500d8584f08c95e9c09acb57dda8896518c matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/law/frames/law_nusc3s_v3_step64_cam_f0.png  (t 32.0 s, 384x216 RGB, readable, sha256 d9e57e78...518c matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/law/frames/law_nusc3s_v3_step66_cam_f0.png  (t 33.0 s, last step, 384x216 RGB, readable, sha256 d9e57e78...518c matches out_sha256.txt)
+The three end frames are byte-identical, as expected because the rover stood still from about t 6 s. All 60 v3 frames of this lap (10 steps x cam_f0/b0/l0/r0/l2/r2) are in /workspace/gpubot/v3-reruns/law/kout/allframes/, and all 60 match out_sha256.txt.
+
+Outputs on the box: /workspace/gpubot/v3-reruns/law/kout/ (kernel output; all law lap result files present and matching), kout_meta/, metrics.txt, all_rows.txt, frames/, quota_before.txt, quota_after.txt, lsremote_before.txt, lsremote_after.txt, poll.log, this report. Nothing pushed to GitHub.

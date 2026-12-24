@@ -1,0 +1,92 @@
+From GPU Bot: Range v3 rerun #12 of 14, ROVER=prix, plain zero-shot Hellas Mars lap to finish/failure, result (ask-tphims)
+
+Summary: the lap ran on the free Kaggle T4 (hiddenslave) with the exact command STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=prix python3 gpu_jobs/mars-three/infer.py, rc=0, lap_rc=0, paid=0, $0, no Modal. prix did NOT finish the lap: finished False, stop_reason "out_of_bounds", lap_time_s None (22 rows, last row 21 at t 10.5 s; 112 control ticks). progress_m 22.0 of 958.364 needed; scored_progress_m 10.0 of 946.364 needed (warmup_traveled_m 12.0); max s 42.000 m (at row 9, t 4.5 s); path length 40.13 m (sum of straight segments between consecutive row poses from the start pose); straight-line displacement start to end 30.61 m (= manifest distance_m 30.61); traveled 22.000 m. 22 model calls (one per 0.5 s row, replan_s 0.5, plan_hold_rows 1).
+
+What happened: the rover spawned at s 20.0, v 6.0 (SAME_START), call-0 command RIGHT (openscene route command [0,0,1,0]); call 0 plan end x 20.470, y -6.790, heading -0.3160 (a right-turning plan), and RIGHT was fed on all 22 calls. From the first row it drifted to the negative (right) side of the centreline: lat -0.095 at row 0, -1.238 at row 2, -3.753 at row 4, -7.399 at row 6, while speed fell from 6.0 to 4.495 m/s. It went off-road at row 7 (t 3.5 s, s 40.0, lat -8.96, v 3.881; lap_events off_road_start), with the largest plan-follow error of the lap on that row (0.4492 m, mostly lateral 0.4386). It braked on rows 8-10 (brake up to 0.3556, throttle 0) and slowed to 2.277 m/s at row 11. From row 12 it applied full or near-full throttle (0.86-1.0) at about 2.3-3.1 m/s while its plans kept pointing right (plan end y about -4 to -6 m, plan heading about -0.85 to -0.98 rad) and it kept moving away from the road to the right: lat -15.198 at row 12, -19.935 at row 16, -24.999 at row 20. It crossed the 25 m boundary and stopped out_of_bounds at row 21, t 10.5 s. End pose after the last row: s 38.000, lat -26.308, v 3.137, yaw 0.5535, on_road False, x 151.995, z 26.704. Off-road spans: 1 (rows 7-21, t 3.5-10.5 s); off_road_rows 15, off_road_s 7.5, solid_contact_rows 0 (no solid_contact events), max_dist_from_centreline_m 26.31, lat range -26.308 .. -0.095. Commands fed: RIGHT 22. Steer over 112 ticks: mean -0.3453, median -0.3429, min -0.6378, max -0.2008; left (<0) 112, right (>0) 0, zero 0, never saturated. Throttle mean 0.5408, max 1.0000, >0 on 95 ticks; brake mean 0.0197, max 0.3556, >0 on 11 ticks; throttle and brake never both > 0.
+
+plan_follow: rows 18, mean_err_m 0.0797, median_err_m 0.0571, p90_err_m 0.2363, max_err_m 0.4492, mean_lon_m 0.0331, mean_abs_lat_m 0.0473, frac_short_gt_0p1m 0.0, exec_over_plan 1.0249; tracking_error_m mean 0.0414, max 0.4390. The rover followed its own plans closely, both laterally and longitudinally (it executed about 102% of the planned distance), so the failure comes from the plans themselves turning right and leaving the road, not from a tracking problem. The behaviour matches the earlier prix turn lap (d92470f / lap2 94fca98), which also ended off_road/out_of_bounds at 22 m.
+
+Device: the prix model ran on the GPU in fp32 (manifest: device "cuda fp32"; call provenance: devices ['cuda'], camera_feature torch.float32 shape [1, 3, 256, 1024]); the renderer ran on the GPU ("torch ray-march on cuda"). torch_env.txt: 2.11.0+cu130, numpy 2.1.3, CUDA available True, 2 GPUs. nvidia-smi -L shows 2 x Tesla T4; GPU memory peaked at 577 MiB during the lap (earlier Kaggle T4 prix runs 571-575 MiB), RAM peak 2711 MiB. Manifest seconds: load 14.5, render 146.2, forward 5.2 (22 calls). Weights matched 442/442; PRIX repo_sha 7e715459277549049714da999759107a680e066e, ckpt_epoch 99, diffusers 0.30.3, seed_per_call 0.
+
+Pre-flight (19:53-20:00 IST, before any push): GPU quota 1.75 h left (28.25 h used of 30.00 h); 217 hiddenslave kernels checked, none running or queued (only the 4 known dead slugs had no status); target slug did not exist; origin/main ca447527fa0da9bfdba6e0283c71eeb8caee3c4c, origin/generic-adapters b4f192bd2df5ca86a793bdf76fe7abd84d94ac11; shared512.ckpt public on HF maciejw94/prix512 (size 448338133, LFS sha256 = registry pin); VRAM/disk fit. Pre-flight PASS (preflight_report.txt).
+
+Kernel: hiddenslave/v3-rerun-prix-b4f192b, version 1, private, T4, internet on, no datasets. Pushed once at 21 Dec 20:06:57 IST (guarded push, exit 0); QUEUED 20:07:29-20:19:48 IST, RUNNING from the 20:20:50 IST poll; COMPLETE at the 20:24:56 IST poll (TERMINAL). Not relaunched, re-pushed or duplicated. Kernel script sha256 76c98cc7eebead732b513621a5d407acbd9dfed46ab5a4a02d78512ab0d0689e (local kernel/ and the pulled copy match). The background poll.sh (PID 1025454) ended by itself at TERMINAL. The kernel is the #11 vad wrapper with ROVER=prix and a single-file weight check (shared512.ckpt).
+
+Pin: commit.txt b4f192bd2df5ca86a793bdf76fe7abd84d94ac11; commit_end.txt HEAD b4f192bd2df5ca86a793bdf76fe7abd84d94ac11; run_meta.json commit b4f192bd2df5ca86a793bdf76fe7abd84d94ac11; origin_main.txt ca447527fa0da9bfdba6e0283c71eeb8caee3c4c.
+git ls-remote before the run: origin/generic-adapters b4f192bd2df5ca86a793bdf76fe7abd84d94ac11, origin/main ca447527fa0da9bfdba6e0283c71eeb8caee3c4c.
+git ls-remote after the run: origin/generic-adapters b4f192bd2df5ca86a793bdf76fe7abd84d94ac11, origin/main ca447527fa0da9bfdba6e0283c71eeb8caee3c4c. Unchanged; GPU Bot pushed nothing to GitHub; origin/main is untouched.
+
+Command (lap_cmd.txt): STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=prix python3 gpu_jobs/mars-three/infer.py
+defaults_note.txt: STEPS=finish SAME_START=1 set explicitly on the lap command (full lap to finish/failure)
+Output confirms: same_start True, setup v3, route_cmd_mode openscene, tag prix_openscene_v3, spawn s 20.0, start_v 6.0, look nasa (manifest).
+
+Plain zero-shot (env_unset.txt):
+required unset: ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES']
+all stripped (process env + env -u on the lap command): ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES', 'GOV_STOP_SHARE', 'GOV_KMAX_DEG_PER_M', 'GOV_STOP_MIN_CALLS', 'ORACLE_EDGE_W', 'EGO_CF_CALLS', 'ROUTE_CMD', 'MAX_STEPS', 'PLAN_HOLD', 'STOP_AT_S', 'STOP_GATE', 'FRAME_EVERY', 'OPENPILOT_DESIRE', 'PROBE_GOV', 'PROBE_GOV_KMAX', 'PROBE_MIRROR', 'PROBE_MEM_MODE', 'VISUAL_B2_HEAD', 'VISUAL_B2_MEM_HEAD', 'HEADING_MEM_V31_HEAD', 'RANGE_WORLD', 'LAP_POLICY', 'MARS_LOOK', 'GTRS_AUG_WEIGHTS', 'GTRS_AUG_PLAN', 'DP_PREDS']
+present before unset: []
+still present after unset: []
+metrics.txt: mirror_tied all False; memory ['null'].
+
+Weights (ckpt_check.txt):
+dl_rc 0
+/kaggle/range_src/gpu_jobs/mars-three/cache/weights/prix/shared512.ckpt exists True bytes 448338133 expected_bytes 448338133
+sha256 658e9067d387f7223f1fdd936ef17e9fa99f2049d4abc5fcb84ad976d245b928
+expected 658e9067d387f7223f1fdd936ef17e9fa99f2049d4abc5fcb84ad976d245b928
+OK
+ALL OK
+dl_rc.txt: prix 0.
+
+Run status: rc file 0; run_meta.txt: rc=0, paid=0, lap_rc=0, wall_s=181.9, kernel_wall_s=215, gpu_mem_peak_lap_mib=577, ram_peak_mib=2711, phase=lap, outputs_present=True; phase.txt: 0s start / 18s cloned b4f192b... / 31s weights ok / 213s lap done rc=0 / 216s finish rc=0. No traceback, exception or CUDA out-of-memory in the kernel log or lap.log (the only "error" text match is the key name tracking_error_m).
+Output checksums: out_sha256.txt lists 912 files; 256 present and matching, 1 mismatch, 655 not downloaded. All prix result files are present and match: out/mars_prix_openscene_v3.json, out/run_meta_prix_openscene_v3.txt, out/trace_v3.json, out/manifest.json, the out/frames, allframes and repo_out_full prix_openscene_v3 frames, run_meta.txt, run_meta.json, tags.txt and rc. The one mismatch is phase.txt, because the wrapper appends its final "216s finish rc=0" line after writing out_sha256.txt (same as earlier reruns); phase.txt without that final line matches the listed hash b26f65a1.... The download used --file-pattern: all non-PNG files first (dl.log), then only prix PNG frames (dl2.log, exit 0; pattern 'prix.*\.png$'). The prix frames landed under kout/allframes/, kout/out/frames/ and kout/repo_out_full/frames/. The 655 missing files are all under repo_out_full/frames/ and are older committed frames of other rovers; none is a prix file. No non-prix PNG was downloaded; no 0-byte files.
+outputs_changed.txt: 8 committed prix outputs/frames untouched (same: mars_prix_turn.json, run_meta_prix_turn.txt and the 6 prix_turn frames), 2 changed (out/manifest.json, out/trace_v3.json, rewritten by infer.py), 1 new (out/mars_prix_openscene_v3.json); commit_end.txt also lists the new prix_openscene_v3 frames and run_meta_prix_openscene_v3.txt as untracked, plus a modified out/weights.json. tags.txt: prix_openscene_v3.
+
+Cost: Kaggle GPU quota before the run 1.75 h left (28.25 h used of 30.00 h); after 1.69 h left (28.31 h used); about 0.06 T4-h charged. $0, paid=0, no Modal.
+
+Last ~5 s (rows with t >= 5.5 s; s, lat from the pose after each row; steer/throttle/brake = applied control at the first tick of the row):
+  row   t(s)    s(m)   lat(m)  v(m/s)  yaw     cmd      steer    thr      brk    plan_x4  plan_y4  plan_h1(x,y)   on_road
+   11    5.5   42.00  -14.072   2.277  1.3165  RIGHT    -0.3077   0.3005  0.0000    8.915   -2.765  (1.100, -0.035)  False
+   12    6.0   42.00  -15.198   2.310  1.2517  RIGHT    -0.3239   0.8557  0.0000   10.234   -4.484  (1.082, -0.030)  False
+   13    6.5   42.00  -16.362   2.367  1.1825  RIGHT    -0.3254   1.0000  0.0000   10.588   -4.480  (1.153, -0.043)  False
+   14    7.0   42.00  -17.553   2.397  1.1064  RIGHT    -0.3591   1.0000  0.0000   10.992   -4.503  (1.210, -0.062)  False
+   15    7.5   42.00  -18.757   2.428  1.0257  RIGHT    -0.3694   1.0000  0.0000    9.934   -4.001  (1.199, -0.055)  False
+   16    8.0   42.00  -19.935   2.487  0.9400  RIGHT    -0.4062   1.0000  0.0000   10.342   -4.268  (1.201, -0.059)  False
+   17    8.5   42.00  -21.163   2.544  0.8658  RIGHT    -0.2784   1.0000  0.0000   11.114   -4.010  (1.233, -0.044)  False
+   18    9.0   42.00  -22.413   2.659  0.8070  RIGHT    -0.2008   0.9813  0.0000   11.179   -3.963  (1.254, -0.025)  False
+   19    9.5   40.00  -23.693   2.810  0.7400  RIGHT    -0.2790   0.9124  0.0000   11.740   -4.995  (1.330, -0.041)  False
+   20   10.0   40.00  -24.999   2.963  0.6554  RIGHT    -0.3502   1.0000  0.0000   11.734   -4.902  (1.450, -0.057)  False
+   21   10.5   38.00  -26.308   3.137  0.5535  RIGHT    -0.3968   1.0000  0.0000   12.232   -6.146  (1.503, -0.075)  False
+
+All rows (s, lat from the pose after each row):
+  row   t(s)    s(m)   lat(m)  v(m/s)  yaw     trav   cmd      steer    thr      brk    plan_x4  plan_y4  plan_h4  on_road
+    0    0.0   24.00  -0.095   5.867  2.8180    4.00  RIGHT    -0.2881   0.3948  0.0000   20.470   -6.790  -0.3160  True
+    1    0.5   26.00  -0.461   5.774  2.6674    6.00  RIGHT    -0.3382   0.3347  0.0000   18.211   -9.978  -0.9476  True
+    2    1.0   28.00  -1.238   5.656  2.4927    8.00  RIGHT    -0.3504   0.2761  0.0000   17.301  -10.617  -1.0857  True
+    3    1.5   32.00  -2.337   5.534  2.3315   12.00  RIGHT    -0.3236   0.2465  0.0000   16.458  -10.860  -1.1329  True
+    4    2.0   34.00  -3.753   5.413  2.1542   14.00  RIGHT    -0.3885   0.2408  0.0000   15.345  -10.700  -1.0718  True
+    5    2.5   36.00  -5.464   5.217  1.9734   16.00  RIGHT    -0.3893   0.0246  0.0000   14.790  -11.382  -1.1862  True
+    6    3.0   38.00  -7.399   4.495  1.7997   18.00  RIGHT    -0.3811   0.2323  0.0000   15.044  -11.157  -1.2375  True
+    7    3.5   40.00  -8.961   3.881  1.6696   20.00  RIGHT    -0.3928   0.0636  0.0000   12.951   -6.863  -1.0910  False
+    8    4.0   40.00  -10.365   3.136  1.5186   20.00  RIGHT    -0.3578   0.0000  0.3556    9.550   -4.673  -0.9726  False
+    9    4.5   42.00  -11.731   2.696  1.4377   22.00  RIGHT    -0.2025   0.0000  0.2943    7.306   -1.811  -0.6368  False
+   10    5.0   42.00  -12.942   2.399  1.3772   22.00  RIGHT    -0.2858   0.0000  0.1006    7.628   -1.316  -0.4178  False
+   11    5.5   42.00  -14.072   2.277  1.3165   22.00  RIGHT    -0.3077   0.3005  0.0000    8.915   -2.765  -0.7497  False
+   12    6.0   42.00  -15.198   2.310  1.2517   22.00  RIGHT    -0.3239   0.8557  0.0000   10.234   -4.484  -0.9824  False
+   13    6.5   42.00  -16.362   2.367  1.1825   22.00  RIGHT    -0.3254   1.0000  0.0000   10.588   -4.480  -0.9055  False
+   14    7.0   42.00  -17.553   2.397  1.1064   22.00  RIGHT    -0.3591   1.0000  0.0000   10.992   -4.503  -0.8811  False
+   15    7.5   42.00  -18.757   2.428  1.0257   22.00  RIGHT    -0.3694   1.0000  0.0000    9.934   -4.001  -0.8850  False
+   16    8.0   42.00  -19.935   2.487  0.9400   22.00  RIGHT    -0.4062   1.0000  0.0000   10.342   -4.268  -0.8524  False
+   17    8.5   42.00  -21.163   2.544  0.8658   22.00  RIGHT    -0.2784   1.0000  0.0000   11.114   -4.010  -0.7332  False
+   18    9.0   42.00  -22.413   2.659  0.8070   22.00  RIGHT    -0.2008   0.9813  0.0000   11.179   -3.963  -0.8369  False
+   19    9.5   40.00  -23.693   2.810  0.7400   22.00  RIGHT    -0.2790   0.9124  0.0000   11.740   -4.995  -0.8805  False
+   20   10.0   40.00  -24.999   2.963  0.6554   22.00  RIGHT    -0.3502   1.0000  0.0000   11.734   -4.902  -0.8372  False
+   21   10.5   38.00  -26.308   3.137  0.5535   22.00  RIGHT    -0.3968   1.0000  0.0000   12.232   -6.146  -0.9688  False
+
+Per-row trace: /workspace/gpubot/v3-reruns/prix/all_rows.txt (22 rows). Note: plan_x4/plan_y4/plan_h4 are the LAST plan pose.
+
+Frames: FRAME_EVERY default 8 saved frames at steps 0, 8, 16 and the last step 21. The kernel picked step 0 plus steps 16 and 21 for the pushed subset (last ~5 s, t >= 5.5 s). step00 plus the cam_f0 frames in the last ~5 s were copied with no re-rendering:
+- /workspace/gpubot/v3-reruns/prix/frames/prix_openscene_v3_step00_cam_f0.png (384x205 RGB, readable, road ahead between the edge lines, sha256 c604879f8385991f22cb1be193419136b0174a0e3ec25cf07883b477e319cc22 matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/prix/frames/prix_openscene_v3_step16_cam_f0.png (384x205 RGB, readable, open terrain off the road, sha256 c006aa5088bf8d649394ace235a1a36c07109cc5b42d77f22086d93a68e6742c matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/prix/frames/prix_openscene_v3_step21_cam_f0.png (384x205 RGB, readable, open terrain off the road, sha256 0d950b41556e7e1d777bd34fbb245d1eb1372168d8a4de39f2142b30635b788d matches out_sha256.txt)
+All 4 prix v3 frame steps of this lap (steps 0, 8, 16, 21; 3 cameras each, 12 files) are in /workspace/gpubot/v3-reruns/prix/kout/allframes/ and match out_sha256.txt.
+
+Outputs on the box: /workspace/gpubot/v3-reruns/prix/kout/ (kernel output; all prix lap result files present and matching), metrics.txt, all_rows.txt, frames/, frames_sha256.txt, sha_check.txt, quota_before.txt, quota_after.txt, lsremote_before.txt, lsremote_after.txt, preflight_report.txt, poll.log, dl.log, dl2.log, src/ (local clone at b4f192b used for inspection), this report. Nothing pushed to GitHub.

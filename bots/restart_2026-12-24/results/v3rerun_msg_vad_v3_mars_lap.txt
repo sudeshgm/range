@@ -1,0 +1,106 @@
+From GPU Bot: Range v3 rerun #11 of 14, ROVER=vad, plain zero-shot Hellas Mars lap to finish/failure, result (ask-kqh7vp)
+
+Summary: the lap ran on the free Kaggle T4 (hiddenslave) with the exact command STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=vad python3 gpu_jobs/mars-three/infer.py, rc=0, lap_rc=0, paid=0, $0, no Modal. vad did NOT finish the lap: finished False, stop_reason "out_of_bounds", lap_time_s None (37 rows, last row 36 at t 18.0 s; 187 control ticks at 0.1 s). progress_m 54.0 of 958.364 needed; scored_progress_m 42.0 of 946.364 needed (warmup_traveled_m 12.0); max s 94.000 m (at row 36, t 18.0 s); path length 84.21 m (sum of straight segments between consecutive row poses from the start pose); straight-line displacement start to end 83.95 m (= manifest distance_m 83.95); traveled 54.000 m. 37 model calls (one per 0.5 s row, replan_s 0.5, plan_hold_rows 1).
+What happened: the rover spawned at s 20.0, v 6.0 (SAME_START), call-0 command FORWARD (nusc3s route command); call 0 plan end x 37.424, y -0.310, heading -0.0104. It was fed FORWARD for rows 0-1, RIGHT for rows 2-15 and FORWARD from row 16. It stayed near the centreline only at the very start (lat 0.043 at row 0, 0.180 at row 1) and then drifted steadily to the positive (left) side: lat 0.716 at row 3, 2.201 at row 6, 3.731 at row 8, 6.949 at row 11, while speed rose from 6.15 m/s to a peak of 8.450 m/s (row 11), throttle 1.0 throughout. It went off-road at row 12 (t 6.0 s, s 66.0, lat 8.25, v 8.395; lap_events off_road_start) and kept drifting left. At row 15 (t 7.5 s, s 74.0, lat 12.19) it hit a solid contact and speed dropped from 7.769 to 2.433 m/s within that row; on row 16 (t 8.0 s) the plan was a stop (plan end 0.000, -0.000) and the rover braked hard (brake 0.8333 on all 5 ticks, throttle 0, v 1.958). From row 17 the model planned short forward moves again (plan end about 15-20 m ahead) and the rover crawled at about 1.9-2.9 m/s, throttle 1.0, while still drifting steadily to the left (lat 13.382 at row 17, 16.362 at row 24, 20.259 at row 30, 23.488 at row 34). A second solid_contact event is recorded at row 21 (t 10.5 s, s 80.0, lat 14.95, v 2.199). It crossed the 25 m boundary and stopped out_of_bounds at row 36, t 18.0 s. End pose after the last row: s 94.000, lat 25.255, v 2.880, yaw 2.8624, on_road False, x 155.374, z 99.513. Off-road spans: 1 (rows 12-36, t 6.0-18.0 s); off_road_rows 25, off_road_s 12.5, solid_contact_rows 5 (events list solid_contact at steps 15 and 21), max_dist_from_centreline_m 25.26, lat range 0.043 .. 25.255. Commands fed: FORWARD 23, RIGHT 14. Steer over 187 ticks: mean 0.0067, median 0.0195, min -0.2393, max 0.0471; left (<0) 86, right (>0) 96, zero 5, never saturated. Throttle mean 0.9733, max 1.0000, >0 on 182 ticks; brake mean 0.0223, max 0.8333, >0 on 5 ticks (all in row 16); throttle and brake never both > 0.
+
+plan_follow: rows 33, mean_err_m 2.3475, median_err_m 1.5533, p90_err_m 4.1036, max_err_m 5.4663, mean_lon_m -2.3153, mean_abs_lat_m 0.0545, frac_short_gt_0p1m 0.9697, exec_over_plan 0.4862; tracking_error_m mean 0.0512, max 0.8710. Laterally the rover stayed on its own plans (mean absolute lateral plan error about 0.05 m), but longitudinally it fell short: it executed only about 49% of the planned distance (about 3.1-4.2 m per 0.5 s row against plans of about 6.2-8.5 m early on, and about 1.4 m against plans of about 2.2-3.0 m while crawling). The plans themselves pointed off the road to the left (plan heading about -0.11 rad in the ego frame on rows 2-15 while the lateral offset grew), so the failure comes from the plans leaving the road, not from a lateral tracking problem.
+
+Device: the vad model ran on the GPU in fp32 (manifest: device "cuda fp32"; call provenance: devices ['cuda'], image inputs torch.float32, shape [1, 6, 3, 736, 1280]); the renderer ran on the GPU ("torch ray-march on cuda"). torch_env.txt: 2.11.0+cu130, numpy 2.1.3, CUDA available True, 2 GPUs. nvidia-smi -L shows 2 x Tesla T4; GPU memory peaked at 4685 MiB during the lap (same as the earlier Kaggle T4 vad lap2 peak of 4685 MiB), RAM peak 3750 MiB. Manifest seconds: load 41.9, render 570.4, forward 421.0 (37 calls). Weights matched 1062/1062; VAD repo_sha 1688c4b1c3a9e2e7873ca9700ff8058170c0e3c8, Bench2DriveZoo lib_sha 498c1f799dd90faf840dedb3f0d3234ec2e567db, config projects/configs/VAD/VAD_base_stage_2.py, ckpt_epoch 12.
+
+Pre-flight (18:51-18:58 IST, before any push): GPU quota 2.06 h left (27.94 h used of 30.00 h); hiddenslave kernels checked, none running or queued; target slug did not exist; origin/main ca447527fa0da9bfdba6e0283c71eeb8caee3c4c, origin/generic-adapters b4f192bd2df5ca86a793bdf76fe7abd84d94ac11; VAD_base.pth public on Google Drive; VRAM/disk fit. Pre-flight PASS (preflight_report.txt).
+
+Kernel: hiddenslave/v3-rerun-vad-b4f192b, version 1, private, T4, internet on, no datasets. Pushed once at 21 Dec 19:04:19 IST (guarded push, exit 0); QUEUED 19:04:52-19:13:06 IST, RUNNING from the 19:14:07 IST poll; COMPLETE at the 19:32:35 IST poll (TERMINAL). Not relaunched, re-pushed or duplicated. Kernel script sha256 79912241ee5da37075e3bf06ba5d4a863a859c6d8211fc66482634b0a53aea82 (local kernel/ and the pulled copy match). The background poll.sh (PID 978643) ended by itself at TERMINAL. The kernel is the #10 djepa wrapper with ROVER=vad and a single-file weight check.
+
+Pin: commit.txt b4f192bd2df5ca86a793bdf76fe7abd84d94ac11; commit_end.txt HEAD b4f192bd2df5ca86a793bdf76fe7abd84d94ac11; run_meta.json commit b4f192bd2df5ca86a793bdf76fe7abd84d94ac11; origin_main.txt ca447527fa0da9bfdba6e0283c71eeb8caee3c4c.
+git ls-remote before the run: origin/generic-adapters b4f192bd2df5ca86a793bdf76fe7abd84d94ac11, origin/main ca447527fa0da9bfdba6e0283c71eeb8caee3c4c.
+git ls-remote after the run: origin/generic-adapters b4f192bd2df5ca86a793bdf76fe7abd84d94ac11, origin/main ca447527fa0da9bfdba6e0283c71eeb8caee3c4c. Unchanged; GPU Bot pushed nothing to GitHub; origin/main is untouched.
+
+Command (lap_cmd.txt): STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=vad python3 gpu_jobs/mars-three/infer.py
+defaults_note.txt: STEPS=finish SAME_START=1 set explicitly on the lap command (full lap to finish/failure)
+Output confirms: same_start True, setup v3, route_cmd_mode nusc3s, tag vad_nusc3s_v3, spawn s 20.0, start_v 6.0, look nasa (manifest).
+
+Plain zero-shot (env_unset.txt):
+required unset: ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES']
+all stripped (process env + env -u on the lap command): ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES', 'GOV_STOP_SHARE', 'GOV_KMAX_DEG_PER_M', 'GOV_STOP_MIN_CALLS', 'ORACLE_EDGE_W', 'EGO_CF_CALLS', 'ROUTE_CMD', 'MAX_STEPS', 'PLAN_HOLD', 'STOP_AT_S', 'STOP_GATE', 'FRAME_EVERY', 'OPENPILOT_DESIRE', 'PROBE_GOV', 'PROBE_GOV_KMAX', 'PROBE_MIRROR', 'PROBE_MEM_MODE', 'VISUAL_B2_HEAD', 'VISUAL_B2_MEM_HEAD', 'HEADING_MEM_V31_HEAD', 'RANGE_WORLD', 'LAP_POLICY', 'MARS_LOOK', 'GTRS_AUG_WEIGHTS', 'GTRS_AUG_PLAN', 'DP_PREDS']
+present before unset: []
+still present after unset: []
+metrics.txt: mirror_tied all False; memory ['null'].
+
+Weights (ckpt_check.txt):
+dl_rc 0
+/kaggle/range_src/gpu_jobs/mars-three/cache/weights/vad/VAD_base.pth exists True bytes 707221363 expected_bytes 707221363
+sha256 4086547b921fee23139b09f0b79fd53a8b66dd02dd791ea80454d8237cefe4c4
+expected 4086547b921fee23139b09f0b79fd53a8b66dd02dd791ea80454d8237cefe4c4
+OK
+ALL OK
+dl_rc.txt: vad 0; the kernel dl.log shows VAD_base.pth (707M) fetched in about 8 s.
+
+Run status: rc file 0; run_meta.txt: rc=0, paid=0, lap_rc=0, wall_s=1054.5, kernel_wall_s=1097, gpu_mem_peak_lap_mib=4685, ram_peak_mib=3750, phase=lap, outputs_present=True; phase.txt: 0s start / 21s cloned b4f192b... / 40s weights ok / 1095s lap done rc=0 / 1097s finish rc=0. No traceback, exception or CUDA out-of-memory in the kernel log or lap.log (the only "error" text match is the key name tracking_error_m).
+Output checksums: out_sha256.txt lists 969 files; 319 present and matching, 1 mismatch, 649 not downloaded. All vad result files are present and match: out/mars_vad_nusc3s_v3.json (ccd477b2...), out/run_meta_vad_nusc3s_v3.txt (29caae26...), out/trace_v3.json (c5e2e305...), out/manifest.json (50a31cf1...), the out/frames and allframes vad_nusc3s_v3 frames (94 vad_nusc3s entries matched), run_meta.txt, run_meta.json, tags.txt and rc. The one mismatch is phase.txt, because the wrapper appends its final "1097s finish rc=0" line after writing out_sha256.txt (same as earlier reruns); phase.txt without that final line matches the listed hash da3d5a76.... The download used --file-pattern: all non-PNG files first (dl.log), then only vad PNG frames (dl2.log, exit 0; pattern 'vad.*\.png$'). The PNG step wrote into kout/allframes/, so the frame copies landed under kout/allframes/allframes/, kout/allframes/out/frames/ and kout/allframes/repo_out_full/frames/; they were matched against out_sha256.txt at those paths. The 649 missing files are all under repo_out_full/frames/ and are older committed frames of other rovers; none is a vad_nusc3s_v3 file. No non-vad PNG was downloaded; no 0-byte files.
+outputs_changed.txt: 14 committed vad outputs/frames untouched (same, including the committed vad_turn frames), 2 changed (out/manifest.json, out/trace_v3.json, rewritten by infer.py), 1 new (out/mars_vad_nusc3s_v3.json); commit_end.txt also lists the new vad_nusc3s_v3 frames and run_meta_vad_nusc3s_v3.txt as untracked, plus a modified out/weights.json. tags.txt: vad_nusc3s_v3.
+
+Cost and quota: lap wall_s 1054.5 s, kernel_wall_s 1097 s (about 0.30 h); push 19:04:19 IST to COMPLETE 19:32:35 IST is about 28 min (about 9 min queued). Kaggle GPU quota before push: 2.06 h left (27.94 h used of 30.00 h). At 19:28 IST, while running: 1.80 h left (28.20 h used). After the run (19:49:36 IST): 1.75 h left (28.25 h used of 30.00 h), so 0.31 T4-h charged. Cost $0, paid=0, no Modal. Quota refreshes 2026-12-26T00:00:00Z (26 Dec 05:30 IST).
+
+Last ~5 s (rows with t >= 13.0 s; s, lat from the pose after each row; steer/throttle/brake = applied control at the first tick of the row):
+  row   t(s)    s(m)   lat(m)  v(m/s)  yaw     cmd      steer    thr      brk    plan_x4  plan_y4  plan_h1(x,y)   on_road
+   26   13.0   84.00  17.477   2.553  2.7586  FORWARD   0.0439   1.0000  0.0000   18.020    0.879  (2.534, 0.021)  False
+   27   13.5   84.00  18.107   2.658  2.7683  FORWARD   0.0458   1.0000  0.0000   18.602    0.954  (2.662, 0.025)  False
+   28   14.0   86.00  18.784   2.743  2.7784  FORWARD   0.0454   1.0000  0.0000   19.128    0.967  (2.770, 0.028)  False
+   29   14.5   86.00  19.501   2.817  2.7889  FORWARD   0.0456   1.0000  0.0000   19.660    1.000  (2.890, 0.031)  False
+   30   15.0   88.00  20.259   2.842  2.7993  FORWARD   0.0443   1.0000  0.0000   20.175    1.014  (2.982, 0.033)  False
+   31   15.5   88.00  21.037   2.836  2.8095  FORWARD   0.0431   1.0000  0.0000   20.178    0.978  (2.978, 0.032)  False
+   32   16.0   90.00  21.837   2.803  2.8198  FORWARD   0.0452   1.0000  0.0000   20.088    1.002  (2.981, 0.033)  False
+   33   16.5   90.00  22.647   2.806  2.8305  FORWARD   0.0471   1.0000  0.0000   19.632    1.018  (2.921, 0.033)  False
+   34   17.0   92.00  23.488   2.825  2.8412  FORWARD   0.0456   1.0000  0.0000   19.788    1.013  (2.936, 0.033)  False
+   35   17.5   92.00  24.355   2.867  2.8519  FORWARD   0.0460   1.0000  0.0000   19.901    1.024  (2.963, 0.034)  False
+   36   18.0   94.00  25.255   2.880  2.8624  FORWARD   0.0434   1.0000  0.0000   20.202    0.996  (2.993, 0.033)  False
+
+All rows (s, lat from the pose after each row):
+  row   t(s)    s(m)   lat(m)  v(m/s)  yaw     trav   cmd      steer    thr      brk    plan_x4  plan_y4  plan_h4  on_road
+    0    0.0   24.00   0.043   6.150  2.9193    4.00  FORWARD  -0.0139   1.0000  0.0000   37.424   -0.310  -0.0104  True
+    1    0.5   26.00   0.180   6.411  2.9147    6.00  FORWARD  -0.0117   1.0000  0.0000   39.701   -0.328  -0.0102  True
+    2    1.0   30.00   0.414   6.677  2.8995   10.00  RIGHT    -0.0413   1.0000  0.0000   42.058   -2.949  -0.1291  True
+    3    1.5   32.00   0.716   6.919  2.8844   12.00  RIGHT    -0.0307   1.0000  0.0000   43.342   -2.901  -0.1228  True
+    4    2.0   36.00   1.114   7.149  2.8696   16.00  RIGHT    -0.0304   1.0000  0.0000   44.128   -2.908  -0.1216  True
+    5    2.5   40.00   1.606   7.366  2.8552   20.00  RIGHT    -0.0285   1.0000  0.0000   45.398   -2.915  -0.1186  True
+    6    3.0   44.00   2.201   7.572  2.8412   24.00  RIGHT    -0.0272   1.0000  0.0000   46.632   -2.910  -0.1154  True
+    7    3.5   48.00   2.907   7.771  2.8274   28.00  RIGHT    -0.0260   1.0000  0.0000   47.441   -2.907  -0.1136  True
+    8    4.0   50.00   3.731   7.961  2.8137   30.00  RIGHT    -0.0249   1.0000  0.0000   48.160   -2.899  -0.1114  True
+    9    4.5   54.00   4.680   8.141  2.8000   34.00  RIGHT    -0.0239   1.0000  0.0000   48.592   -2.896  -0.1102  True
+   10    5.0   58.00   5.752   8.313  2.7866   38.00  RIGHT    -0.0222   1.0000  0.0000   49.256   -2.893  -0.1092  True
+   11    5.5   62.00   6.949   8.450  2.7732   42.00  RIGHT    -0.0216   1.0000  0.0000   49.554   -2.894  -0.1089  True
+   12    6.0   66.00   8.252   8.395  2.7603   46.00  RIGHT    -0.0199   1.0000  0.0000   50.675   -2.872  -0.1056  False
+   13    6.5   70.00   9.619   8.108  2.7468   50.00  RIGHT    -0.0229   1.0000  0.0000   49.118   -2.893  -0.1094  False
+   14    7.0   72.00  11.007   7.769  2.7333   52.00  RIGHT    -0.0239   1.0000  0.0000   48.241   -2.893  -0.1117  False
+   15    7.5   74.00  12.192   2.433  2.7170   54.00  RIGHT    -0.0263   1.0000  0.0000   46.408   -2.901  -0.1171  False
+   16    8.0   76.00  12.916   1.958  2.7086   54.00  FORWARD   0.0000   0.0000  0.8333    0.000   -0.000   0.0000  False
+   17    8.5   76.00  13.382   1.863  2.7030   54.00  FORWARD   0.0175   1.0000  0.0000   22.838    0.414   0.0288  False
+   18    9.0   76.00  13.728   1.969  2.7037   54.00  FORWARD   0.0436   1.0000  0.0000   15.513    0.416   0.0444  False
+   19    9.5   78.00  14.105   2.075  2.7074   54.00  FORWARD   0.0179   1.0000  0.0000   15.401    0.432   0.0452  False
+   20   10.0   78.00  14.511   2.152  2.7131   54.00  FORWARD   0.0343   1.0000  0.0000   16.002    0.635   0.0632  False
+   21   10.5   80.00  14.948   2.199  2.7194   54.00  FORWARD   0.0367   1.0000  0.0000   16.489    0.697   0.0669  False
+   22   11.0   80.00  15.402   2.199  2.7262   54.00  FORWARD   0.0396   1.0000  0.0000   16.861    0.726   0.0680  False
+   23   11.5   80.00  15.865   2.216  2.7336   54.00  FORWARD   0.0406   1.0000  0.0000   16.246    0.744   0.0728  False
+   24   12.0   82.00  16.362   2.291  2.7413   54.00  FORWARD   0.0407   1.0000  0.0000   16.097    0.760   0.0753  False
+   25   12.5   82.00  16.893   2.420  2.7496   54.00  FORWARD   0.0430   1.0000  0.0000   16.831    0.817   0.0771  False
+   26   13.0   84.00  17.477   2.553  2.7586   54.00  FORWARD   0.0439   1.0000  0.0000   18.020    0.879   0.0773  False
+   27   13.5   84.00  18.107   2.658  2.7683   54.00  FORWARD   0.0458   1.0000  0.0000   18.602    0.954   0.0815  False
+   28   14.0   86.00  18.784   2.743  2.7784   54.00  FORWARD   0.0454   1.0000  0.0000   19.128    0.967   0.0805  False
+   29   14.5   86.00  19.501   2.817  2.7889   54.00  FORWARD   0.0456   1.0000  0.0000   19.660    1.000   0.0808  False
+   30   15.0   88.00  20.259   2.842  2.7993   54.00  FORWARD   0.0443   1.0000  0.0000   20.175    1.014   0.0797  False
+   31   15.5   88.00  21.037   2.836  2.8095   54.00  FORWARD   0.0431   1.0000  0.0000   20.178    0.978   0.0768  False
+   32   16.0   90.00  21.837   2.803  2.8198   54.00  FORWARD   0.0452   1.0000  0.0000   20.088    1.002   0.0791  False
+   33   16.5   90.00  22.647   2.806  2.8305   54.00  FORWARD   0.0471   1.0000  0.0000   19.632    1.018   0.0823  False
+   34   17.0   92.00  23.488   2.825  2.8412   54.00  FORWARD   0.0456   1.0000  0.0000   19.788    1.013   0.0812  False
+   35   17.5   92.00  24.355   2.867  2.8519   54.00  FORWARD   0.0460   1.0000  0.0000   19.901    1.024   0.0817  False
+   36   18.0   94.00  25.255   2.880  2.8624   54.00  FORWARD   0.0434   1.0000  0.0000   20.202    0.996   0.0781  False
+
+Per-row trace: /workspace/gpubot/v3-reruns/vad/all_rows.txt (37 rows). Note: plan_x4/plan_y4/plan_h4 are the LAST plan pose.
+
+Frames: FRAME_EVERY default 8 saved frames at steps 0, 8, 16, 24, 32 and the last step 36. The kernel picked step 0 plus steps 32 and 36 for the pushed subset (last ~5 s, t >= 13.0 s). step00 plus the cam_f0 frames in the last ~5 s were copied with no re-rendering:
+- /workspace/gpubot/v3-reruns/vad/frames/vad_nusc3s_v3_step00_cam_f0.png (384x216 RGB, readable, sha256 39016f2efbd22d7bafdee2f2c8a71cef6549c4b9d01fa96ab9f450592cea9b05 matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/vad/frames/vad_nusc3s_v3_step32_cam_f0.png (384x216 RGB, readable, sha256 c3e70e9d44106be1172396213d3815c6b20296266cac24ee339ade71e4769320 matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/vad/frames/vad_nusc3s_v3_step36_cam_f0.png (384x216 RGB, readable, sha256 8674b70a45f1deb6ddeb1ffc22c1b15410780cc82e12da2d4185e28652a0c042 matches out_sha256.txt)
+All 6 vad v3 frame steps of this lap (steps 0, 8, 16, 24, 32, 36; 6 cameras each, 36 files) are in /workspace/gpubot/v3-reruns/vad/kout/allframes/allframes/ and match out_sha256.txt.
+
+Outputs on the box: /workspace/gpubot/v3-reruns/vad/kout/ (kernel output; all vad lap result files present and matching), metrics.txt, all_rows.txt, frames/, frames_sha256.txt, quota_before.txt, quota_at_handoff.txt, quota_after.txt, lsremote_before.txt, lsremote_after.txt, preflight_report.txt, poll.log, dl.log, dl2.log, this report. Nothing pushed to GitHub.

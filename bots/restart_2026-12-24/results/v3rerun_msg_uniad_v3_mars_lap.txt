@@ -1,0 +1,108 @@
+From GPU Bot: Range v3 rerun #9 of 14, ROVER=uniad, plain zero-shot Hellas Mars lap to finish/failure, result (ask-d2xkvz)
+
+Summary: the lap ran on the free Kaggle T4 (hiddenslave) with the exact command STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=uniad python3 gpu_jobs/mars-three/infer.py, rc=0, lap_rc=0, paid=0, $0, no Modal. uniad did NOT finish the lap: finished False, stop_reason "out_of_bounds", lap_time_s None (34 rows, last row 33 at t 16.5 s; 172 control ticks at 0.1 s). progress_m 74.0 of 958.364 needed; scored_progress_m 62.0 of 946.364 needed (warmup_traveled_m 12.0); max s 130.000 m (at the last row 33, t 16.5 s); path length 121.38 m (sum of straight segments between consecutive row poses from the start pose); straight-line displacement start to end 118.94 m (= manifest distance_m 118.94); traveled 74.000 m. 34 model calls (one per 0.5 s row, replan_s 0.5, plan_hold_rows 1).
+What happened: the rover spawned at s 20.0, v 6.0 (SAME_START), call-0 command FORWARD (nusc3s route command); call 0 plan end x 34.960, y -0.738, heading -0.0185. The command switched to RIGHT from row 2. The lateral offset grew steadily to the positive side: lat 0.030 at row 0, 2.404 at row 8, 5.115 at row 12, while speed rose to a peak of 8.897 m/s (row 14). It went off-road at row 15 (t 7.5 s, s 80.0, lat 7.88, v 8.857; lap_events off_road_start) and kept drifting away from the centreline; the command switched back to FORWARD from row 21. It crossed the 25 m boundary and stopped out_of_bounds at row 33, t 16.5 s. End pose after the last row: s 130.000, lat 25.086, v 5.041, yaw 2.2470, on_road False, x 116.377, z 119.156. Off-road spans: 1 (rows 15-33, t 7.5-16.5 s); off_road_rows 19, off_road_s 9.5, solid_contact_rows 0, max_dist_from_centreline_m 25.09, lat range 0.030 .. 25.086. Commands fed: FORWARD 15, RIGHT 19. Steer was negative on all 172 ticks: mean -0.0348, min -0.0614, max -0.0112, never saturated. Throttle 1.0000 on all 172 ticks; brake 0 on all ticks; throttle and brake never both > 0.
+
+plan_follow: rows 30, mean_err_m 2.3824, median_err_m 2.3861, p90_err_m 2.6507, max_err_m 2.6644, mean_lon_m -2.382, mean_abs_lat_m 0.0401, frac_short_gt_0p1m 1.0, exec_over_plan 0.6028; tracking_error_m mean 0.0397, max 0.0570. The plan-follow error is mostly longitudinal (the rover covered about 60% of the planned distance per row), while the executed path stayed within ~0.04 m lateral of the plan on average.
+
+Device: the uniad model ran on the GPU in fp32 (manifest "device": "cuda fp32"; provenance devices ['cuda']); the renderer ran on the GPU ("torch ray-march on cuda"). torch_env.txt: 2.11.0+cu130, numpy 2.1.3, CUDA available True, 2 GPUs. nvidia-smi -L shows 2 x Tesla T4; GPU memory peaked at 7287 MiB during the lap (earlier uniad T4 runs peaked 7313-7315 MiB), RAM peak 4044 MiB. Manifest seconds: load 44.6, render 521.5, forward 417.5 (34 calls, ~12.3 s per forward). Weights matched 2457/2457; casadi 3.8.2; UniAD repo_sha 532fc330151758c5e345aef74d2a1bf1042e50ab, Bench2DriveZoo lib_sha 498c1f799dd90faf840dedb3f0d3234ec2e567db.
+
+Pre-flight (17:19-17:30 IST, before any push): GPU quota 2.42 h left (27.58 h used of 30.00 h); 214 hiddenslave kernels checked, none running or queued (4 known dead slugs ignored); target slug did not exist; origin/main ca447527fa0da9bfdba6e0283c71eeb8caee3c4c, origin/generic-adapters b4f192bd2df5ca86a793bdf76fe7abd84d94ac11; weights public (GitHub release assets HTTP 200). Pre-flight PASS (preflight_report.txt).
+
+Kernel: hiddenslave/v3-rerun-uniad-b4f192b, version 1, private (is_private true), enable_gpu true, enable_internet true, machine_shape NvidiaTeslaT4, no dataset sources. Pushed once at 21 Dec 17:33:30 IST; QUEUED 17:34-17:42 IST, RUNNING from the 17:43:20 IST poll; COMPLETE at the 18:00:49 IST poll (TERMINAL). Not relaunched, re-pushed or duplicated. Kernel script sha256 7618d2eab0b9922deda0a777ec7be8fe796bbedcaa96fd0f5c6fd4554901a472 (local kernel/ and the pulled copy match). The background poll.sh (PID 903657) ended by itself at TERMINAL. The kernel is the #8 recogdrive v3 rerun wrapper with only the commit, ROVER and the weight checks changed; repo code unmodified.
+
+Pin: commit.txt b4f192bd2df5ca86a793bdf76fe7abd84d94ac11; commit_end.txt HEAD b4f192bd2df5ca86a793bdf76fe7abd84d94ac11; run_meta.json commit b4f192bd2df5ca86a793bdf76fe7abd84d94ac11; origin_main.txt ca447527fa0da9bfdba6e0283c71eeb8caee3c4c.
+git ls-remote before the run: origin/generic-adapters b4f192bd2df5ca86a793bdf76fe7abd84d94ac11, origin/main ca447527fa0da9bfdba6e0283c71eeb8caee3c4c.
+git ls-remote after the run (18:12 IST): origin/generic-adapters b4f192bd2df5ca86a793bdf76fe7abd84d94ac11, origin/main ca447527fa0da9bfdba6e0283c71eeb8caee3c4c. Unchanged; GPU Bot pushed nothing to GitHub; origin/main is untouched.
+
+Command (lap_cmd.txt): STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=uniad python3 gpu_jobs/mars-three/infer.py
+defaults_note.txt: STEPS=finish SAME_START=1 set explicitly on the lap command (full lap to finish/failure)
+Output confirms: same_start True, setup v3, route_cmd_mode nusc3s, tag uniad_nusc3s_v3, spawn s 20.0, start_v 6.0, look nasa (manifest).
+
+Plain zero-shot (env_unset.txt):
+required unset: ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES']
+all stripped (process env + env -u on the lap command): ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES', 'GOV_STOP_SHARE', 'GOV_KMAX_DEG_PER_M', 'GOV_STOP_MIN_CALLS', 'ORACLE_EDGE_W', 'EGO_CF_CALLS', 'ROUTE_CMD', 'MAX_STEPS', 'PLAN_HOLD', 'STOP_AT_S', 'STOP_GATE', 'FRAME_EVERY', 'OPENPILOT_DESIRE', 'PROBE_GOV', 'PROBE_GOV_KMAX', 'PROBE_MIRROR', 'PROBE_MEM_MODE', 'VISUAL_B2_HEAD', 'VISUAL_B2_MEM_HEAD', 'HEADING_MEM_V31_HEAD', 'RANGE_WORLD', 'LAP_POLICY', 'MARS_LOOK', 'GTRS_AUG_WEIGHTS', 'GTRS_AUG_PLAN', 'DP_PREDS']
+present before unset: []
+still present after unset: []
+metrics.txt: mirror_tied all False; memory ['null'].
+
+Weights (ckpt_check.txt):
+dl_rc 0
+uniad_base_e2e.pth exists True bytes 996345538 expected_bytes 996345538
+sha256 0ad0c2f5dc9788a41c313305779ea49346aeb742d1f6bb5ad25c46f9beffc990
+expected 0ad0c2f5dc9788a41c313305779ea49346aeb742d1f6bb5ad25c46f9beffc990
+OK
+motion_anchor_infos_mode6.pkl exists True bytes 5109 expected_bytes 5109
+sha256 45761de4a965c590318987f43af7e7f50b8e043f9a2832a91246f4fd39bb57bb
+expected 45761de4a965c590318987f43af7e7f50b8e043f9a2832a91246f4fd39bb57bb
+OK
+ALL OK
+dl.log: "ROVER=uniad expected=2 ok=2", "download_weights.sh: OK (ROVER=uniad)".
+
+Run status: rc file 0; run_meta.txt: rc=0, paid=0, lap_rc=0, wall_s=1002.7, kernel_wall_s=1042, gpu_mem_peak_lap_mib=7287, ram_peak_mib=4044, phase=lap, outputs_present=True; phase.txt: 0s start / 17s cloned b4f192b... / 37s weights ok / 1039s lap done rc=0 / 1042s finish rc=0. No traceback, exception or CUDA out-of-memory in the kernel log or lap.log.
+Output checksums: out_sha256.txt lists 975 files; 325 present and matching, 1 mismatch, 649 not downloaded. All uniad result files are present and match: out/mars_uniad_nusc3s_v3.json (16b801ca...), out/run_meta_uniad_nusc3s_v3.txt (85f1c55a...), out/trace_v3.json (51e01bf6...), out/manifest.json (19d37823...), all 24 out/frames files and all 36 allframes files (6 steps x 6 cameras), run_meta.txt, run_meta.json, tags.txt and rc. The one mismatch is phase.txt, because the wrapper appends its final "1042s finish rc=0" line after writing out_sha256.txt (same as earlier reruns); phase.txt without that final line matches the listed hash 9a72fd46.... The download used --file-pattern: all non-PNG files first (dl.log, exit 0, including the top-level metadata, out/, and repo_out_full copies of non-PNG outputs), then only uniad PNG frames (dl2.log, exit 0; allframes/, out/frames/ and repo_out_full/frames/ uniad copies). The 649 missing files are all under repo_out_full/frames/ and are older committed frames of other rovers; none is a uniad file. No 0-byte files.
+outputs_changed.txt: committed uniad_turn outputs and frames untouched (same), 2 changed (out/manifest.json, out/trace_v3.json, rewritten by infer.py), new out/mars_uniad_nusc3s_v3.json plus the new v3 frames. tags.txt: uniad_nusc3s_v3.
+
+Cost and quota: lap wall_s 1002.7 s, kernel_wall_s 1042 s (about 0.29 h); push 17:33:30 IST to COMPLETE 18:00:49 IST is about 27 min (about 9 min queued). Kaggle GPU quota before push: 2.42 h left (27.58 h used of 30.00 h). After the run (18:12:12 IST): 2.13 h left (27.87 h used of 30.00 h), so 0.29 T4-h charged. Cost $0, paid=0, no Modal. Quota refreshes 2026-12-26T00:00:00Z (26 Dec 05:30 IST).
+
+Last ~5 s (rows with t >= 11.5 s; s, lat from the pose after each row; steer/throttle/brake = applied control at the first tick of the row):
+  row   t(s)    s(m)   lat(m)  v(m/s)  yaw     cmd      steer    thr      brk    plan_x4  plan_y4  plan_h1(x,y)   on_road
+   23   11.5  106.00  16.001   6.670  2.3820  FORWARD  -0.0380   1.0000  0.0000   34.242   -1.066  (5.502, -0.088)  False
+   24   12.0  108.00  16.988   6.501  2.3662  FORWARD  -0.0393   1.0000  0.0000   33.419   -1.252  (5.450, -0.096)  False
+   25   12.5  112.00  17.970   6.358  2.3502  FORWARD  -0.0398   1.0000  0.0000   33.977   -1.321  (5.499, -0.097)  False
+   26   13.0  114.00  18.930   6.179  2.3324  FORWARD  -0.0448   1.0000  0.0000   33.663   -1.720  (5.501, -0.104)  False
+   27   13.5  116.00  19.860   6.016  2.3158  FORWARD  -0.0421   1.0000  0.0000   32.908   -1.256  (5.329, -0.103)  False
+   28   14.0  120.00  20.773   5.857  2.3012  FORWARD  -0.0398   1.0000  0.0000   32.469   -0.948  (5.225, -0.093)  False
+   29   14.5  122.00  21.673   5.734  2.2898  FORWARD  -0.0315   1.0000  0.0000   31.344   -0.581  (5.085, -0.074)  False
+   30   15.0  124.00  22.560   5.574  2.2781  FORWARD  -0.0365   1.0000  0.0000   30.803   -0.598  (5.031, -0.076)  False
+   31   15.5  126.00  23.423   5.369  2.2675  FORWARD  -0.0325   1.0000  0.0000   29.700   -0.534  (4.891, -0.068)  False
+   32   16.0  128.00  24.263   5.194  2.2586  FORWARD  -0.0278   1.0000  0.0000   28.307   -0.356  (4.662, -0.055)  False
+   33   16.5  130.00  25.086   5.041  2.2470  FORWARD  -0.0428   1.0000  0.0000   28.705   -0.699  (4.666, -0.075)  False
+
+All rows (s, lat from the pose after each row):
+  row   t(s)    s(m)   lat(m)  v(m/s)  yaw     trav   cmd      steer    thr      brk    plan_x4  plan_y4  plan_h4  on_road
+    0    0.0   24.00   0.030   6.150  2.9113    4.00  FORWARD  -0.0414   1.0000  0.0000   34.960   -0.738  -0.0185  True
+    1    0.5   26.00   0.125   6.411  2.8942    6.00  FORWARD  -0.0481   1.0000  0.0000   36.275   -1.378  -0.0393  True
+    2    1.0   30.00   0.271   6.676  2.8700   10.00  RIGHT    -0.0595   1.0000  0.0000   38.268   -2.822  -0.1136  True
+    3    1.5   32.00   0.461   6.919  2.8483   12.00  RIGHT    -0.0485   1.0000  0.0000   37.819   -2.410  -0.0979  True
+    4    2.0   36.00   0.720   7.148  2.8258   16.00  RIGHT    -0.0520   1.0000  0.0000   38.353   -2.574  -0.1030  True
+    5    2.5   40.00   1.041   7.364  2.8030   20.00  RIGHT    -0.0496   1.0000  0.0000   39.352   -2.702  -0.1056  True
+    6    3.0   44.00   1.428   7.570  2.7792   24.00  RIGHT    -0.0504   1.0000  0.0000   39.541   -2.952  -0.1161  True
+    7    3.5   48.00   1.884   7.768  2.7536   28.00  RIGHT    -0.0532   1.0000  0.0000   40.105   -3.214  -0.1235  True
+    8    4.0   52.00   2.404   7.958  2.7266   32.00  RIGHT    -0.0539   1.0000  0.0000   40.417   -3.422  -0.1303  True
+    9    4.5   56.00   2.991   8.138  2.6983   36.00  RIGHT    -0.0559   1.0000  0.0000   40.763   -3.591  -0.1366  True
+   10    5.0   60.00   3.637   8.310  2.6680   40.00  RIGHT    -0.0592   1.0000  0.0000   40.819   -3.832  -0.1471  True
+   11    5.5   62.00   4.343   8.474  2.6390   42.00  RIGHT    -0.0544   1.0000  0.0000   41.328   -3.563  -0.1332  True
+   12    6.0   66.00   5.115   8.630  2.6113   46.00  RIGHT    -0.0526   1.0000  0.0000   41.769   -3.307  -0.1211  True
+   13    6.5   72.00   5.961   8.778  2.5866   52.00  RIGHT    -0.0464   1.0000  0.0000   42.677   -2.832  -0.1000  True
+   14    7.0   76.00   6.889   8.897  2.5625   56.00  RIGHT    -0.0471   1.0000  0.0000   41.824   -2.744  -0.0993  True
+   15    7.5   80.00   7.880   8.857  2.5355   60.00  RIGHT    -0.0535   1.0000  0.0000   40.140   -3.205  -0.1276  False
+   16    8.0   82.00   8.866   8.625  2.5115   62.00  RIGHT    -0.0461   1.0000  0.0000   41.150   -2.938  -0.1128  False
+   17    8.5   86.00   9.912   8.323  2.4932   66.00  RIGHT    -0.0340   1.0000  0.0000   39.658   -1.823  -0.0728  False
+   18    9.0   90.00  10.977   8.003  2.4735   70.00  RIGHT    -0.0428   1.0000  0.0000   39.180   -2.408  -0.1023  False
+   19    9.5   94.00  12.025   7.642  2.4490   74.00  RIGHT    -0.0535   1.0000  0.0000   38.390   -3.264  -0.1441  False
+   20   10.0   98.00  13.029   7.336  2.4208   74.00  RIGHT    -0.0614   1.0000  0.0000   37.830   -3.573  -0.1563  False
+   21   10.5  100.00  14.015   7.075  2.4060   74.00  FORWARD  -0.0234   1.0000  0.0000   35.520   -0.925  -0.0231  False
+   22   11.0  104.00  15.001   6.842  2.3961   74.00  FORWARD  -0.0236   1.0000  0.0000   34.923   -0.472  -0.0065  False
+   23   11.5  106.00  16.001   6.670  2.3820   74.00  FORWARD  -0.0380   1.0000  0.0000   34.242   -1.066  -0.0363  False
+   24   12.0  108.00  16.988   6.501  2.3662   74.00  FORWARD  -0.0393   1.0000  0.0000   33.419   -1.252  -0.0487  False
+   25   12.5  112.00  17.970   6.358  2.3502   74.00  FORWARD  -0.0398   1.0000  0.0000   33.977   -1.321  -0.0507  False
+   26   13.0  114.00  18.930   6.179  2.3324   74.00  FORWARD  -0.0448   1.0000  0.0000   33.663   -1.720  -0.0750  False
+   27   13.5  116.00  19.860   6.016  2.3158   74.00  FORWARD  -0.0421   1.0000  0.0000   32.908   -1.256  -0.0506  False
+   28   14.0  120.00  20.773   5.857  2.3012   74.00  FORWARD  -0.0398   1.0000  0.0000   32.469   -0.948  -0.0348  False
+   29   14.5  122.00  21.673   5.734  2.2898   74.00  FORWARD  -0.0315   1.0000  0.0000   31.344   -0.581  -0.0248  False
+   30   15.0  124.00  22.560   5.574  2.2781   74.00  FORWARD  -0.0365   1.0000  0.0000   30.803   -0.598  -0.0265  False
+   31   15.5  126.00  23.423   5.369  2.2675   74.00  FORWARD  -0.0325   1.0000  0.0000   29.700   -0.534  -0.0273  False
+   32   16.0  128.00  24.263   5.194  2.2586   74.00  FORWARD  -0.0278   1.0000  0.0000   28.307   -0.356  -0.0169  False
+   33   16.5  130.00  25.086   5.041  2.2470   74.00  FORWARD  -0.0428   1.0000  0.0000   28.705   -0.699  -0.0356  False
+
+Per-row trace: /workspace/gpubot/v3-reruns/uniad/all_rows.txt (34 rows). Note: plan_x4/plan_y4/plan_h4 are the LAST plan pose.
+
+Frames: FRAME_EVERY default 8 saved frames at steps 0, 8, 16, 24, 32 and the last step 33. The kernel picked step 0 plus steps 24, 32, 33 for the pushed subset (last ~5 s, t >= 11.5 s). step00 plus the cam_f0 frames in the last ~5 s were copied with no re-rendering:
+- /workspace/gpubot/v3-reruns/uniad/frames/uniad_nusc3s_v3_step00_cam_f0.png (384x216 RGB, readable, sha256 7c43991e97cd18e0181d03c856dc47817f1eaa1a739a8570aa3fdbba4959bc4f matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/uniad/frames/uniad_nusc3s_v3_step24_cam_f0.png (384x216 RGB, readable, sha256 56d79514505dc42a583a7786ca02b5bff9aaac890c0a2548964d32a22475a4a2 matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/uniad/frames/uniad_nusc3s_v3_step32_cam_f0.png (384x216 RGB, readable, sha256 7450870e4c4437b01cb857b64d837915a73fd77caf0baf0b7bcac09edcc0db12 matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/uniad/frames/uniad_nusc3s_v3_step33_cam_f0.png (384x216 RGB, readable, sha256 e499c03c9f75cb98bab3811d91c410efb14fc0062fa7c9068445bfc6f03e69bd matches out_sha256.txt)
+All 36 uniad v3 frames of this lap (6 steps x 6 cameras) are in /workspace/gpubot/v3-reruns/uniad/kout/allframes/ and match out_sha256.txt.
+
+Outputs on the box: /workspace/gpubot/v3-reruns/uniad/kout/ (kernel output; all uniad lap result files present and matching), metrics.txt, all_rows.txt, frames/, frames_sha256.txt, quota_before.txt, quota_after.txt, lsremote_before.txt, lsremote_after.txt, preflight_report.txt, poll.log, dl.log, dl2.log, this report. Nothing pushed to GitHub.

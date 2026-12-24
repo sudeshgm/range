@@ -1,0 +1,244 @@
+From GPU Bot: Range v3 rerun #1 of 14, ROVER=gtrs_dense, plain zero-shot Hellas Mars lap to finish/failure, result (ask-hbzl72)
+
+Summary: the lap ran on the free Kaggle T4 (hiddenslave) with the exact command `STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=gtrs_dense python3 gpu_jobs/mars-three/infer.py`, rc=0, lap_rc=0, paid=0, $0, no Modal. gtrs_dense FINISHED the lap: finished True, stop_reason "finished", lap_time_s 308.07 s (617 rows, last row 616 at t 308.0 s). progress_m 958.364 of 958.364 needed; scored_progress_m 948.364 of 948.364 needed; max s 928.0 m (row 583, t 291.5 s; s then wraps past the loop start, end s 48.0); path length about 965.6 m (sum of straight segments between consecutive row poses, start pose to final pose); manifest distance_m 28.05 is the straight-line displacement from spawn to the final pose (infer.py: moved = hypot(end - start)), small because the rover came back near the start after completing the loop; 617 model calls (617 rows, 3088 control ticks). Off-road: 0 rows, 0.0 s. Solid contacts: solid_contact_rows 4, one solid_contact event at step 544, t 272.0 s, s 868.0, lat 4.4 m. It stayed on the road the whole lap (max |lat| 5.156 m, max_dist_from_centreline_m 5.16).
+
+Kernel: hiddenslave/v3-rerun-gtrs-dense-37b8230, version 1, private (is_private true), enable_gpu true, enable_internet true, machine_shape NvidiaTeslaT4, no dataset sources. Pushed once at 20 Dec 12:17:23 IST; COMPLETE at the 13:37:00 IST poll. Not relaunched, re-pushed or duplicated. Kernel script sha256 46e98227fb3620b55280078bd60e11381101a6cfea4cc15e57f41173ceecec9d (local kernel/ and the pulled copy match). The background poll.sh (PID 1272862) ended by itself at TERMINAL; no second poll was started.
+
+Pin: commit.txt 37b82306cd1247c18c4b0c6425796f39d23e1c21; commit_end.txt HEAD 37b82306cd1247c18c4b0c6425796f39d23e1c21; run_meta.json commit 37b82306cd1247c18c4b0c6425796f39d23e1c21.
+git ls-remote after the run (20 Dec 13:55 IST): origin/main is still ca447527fa0da9bfdba6e0283c71eeb8caee3c4c. origin/generic-adapters is now 36b25d129603c8820282041877c3cf91fbcd30de, not 37b82306cd1247c18c4b0c6425796f39d23e1c21: one new commit 36b25d1 "Visual-Only B2 v6: kaggle_b2_v6/..." dated 2026-12-20 12:34:22 +0530 sits on top of 37b8230 (37b8230 is its ancestor; it touches adapters/visual_b2.py, kaggle_b2_v6/* and test_visual_b2_v6.py). GPU Bot did not push it. The run itself was pinned to and checked out 37b82306cd1247c18c4b0c6425796f39d23e1c21. Nothing was pushed to GitHub by GPU Bot; no cache/ or out/ left the box/private Kaggle.
+
+Command (lap_cmd.txt): STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=gtrs_dense python3 gpu_jobs/mars-three/infer.py
+defaults_note.txt: STEPS=finish SAME_START=1 set explicitly on the lap command (full lap to finish/failure)
+Output confirms: same_start True, setup v3, route_cmd_mode openscene, tag gtrs_dense_openscene_v3, spawn s 20.0, start_v 6.0, look nasa (manifest), device cuda fp32.
+
+Plain zero-shot (env_unset.txt):
+required unset: ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES']
+all stripped (process env + env -u on the lap command): ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES', 'GOV_STOP_SHARE', 'GOV_KMAX_DEG_PER_M', 'GOV_STOP_MIN_CALLS', 'ORACLE_EDGE_W', 'EGO_CF_CALLS', 'ROUTE_CMD', 'MAX_STEPS', 'PLAN_HOLD', 'STOP_AT_S', 'STOP_GATE', 'FRAME_EVERY', 'OPENPILOT_DESIRE', 'PROBE_GOV', 'PROBE_GOV_KMAX', 'PROBE_MIRROR', 'PROBE_MEM_MODE', 'VISUAL_B2_HEAD', 'VISUAL_B2_MEM_HEAD', 'HEADING_MEM_V31_HEAD', 'RANGE_WORLD', 'LAP_POLICY', 'MARS_LOOK']
+present before unset: []
+still present after unset: []
+lap_argv.txt: env -u GOV -u MIRROR_AVG -u TOAD -u EGO_CF -u ORACLE_EDGES -u GOV_STOP_SHARE -u GOV_KMAX_DEG_PER_M -u GOV_STOP_MIN_CALLS -u ORACLE_EDGE_W -u EGO_CF_CALLS -u ROUTE_CMD -u MAX_STEPS -u PLAN_HOLD -u STOP_AT_S -u STOP_GATE -u FRAME_EVERY -u OPENPILOT_DESIRE -u PROBE_GOV -u PROBE_GOV_KMAX -u PROBE_MIRROR -u PROBE_MEM_MODE -u VISUAL_B2_HEAD -u VISUAL_B2_MEM_HEAD -u HEADING_MEM_V31_HEAD -u RANGE_WORLD -u LAP_POLICY -u MARS_LOOK STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=gtrs_dense python3 gpu_jobs/mars-three/infer.py
+
+Checkpoint (ckpt_check.txt):
+dl_rc 0
+/kaggle/range_src/gpu_jobs/mars-three/cache/weights/gtrs_dense/gtrs_dense_vov.ckpt exists True bytes 945297414 expected_bytes 945297414
+sha256 8bab5fb86fe9071365e53a18328d5fa1c91000515f9446bcb05eadc34ae5b95d
+expected 8bab5fb86fe9071365e53a18328d5fa1c91000515f9446bcb05eadc34ae5b95d
+OK
+
+Run status: rc file 0; run_meta.txt: rc=0, paid=0, lap_rc=0, wall_s=4672.7, kernel_wall_s=4716, gpu_mem_peak_lap_mib=1339, ram_peak_mib=4429, phase=lap, outputs_present=True; phase.txt: 0s start / 20s cloned 37b82306cd1247c18c4b0c6425796f39d23e1c21 / 41s weights ok / 4714s lap done rc=0 / 4717s finish rc=0
+nvidia-smi -L: 2 x Tesla T4. GPU memory peak during lap 1339 MiB; RAM peak 4429 MiB.
+Output checksums: out_sha256.txt lists 1361 files; 1360 match. The one difference is phase.txt, because the wrapper appends its final "finish rc=0" line to phase.txt after writing out_sha256.txt (the same thing happened in the earlier B2 mars_lap_full run). The sha256 of phase.txt without that final line equals the listed hash 42e40c67...b167. All result files (mars json, trace, manifest, frames) match.
+outputs_changed.txt: 53 same (committed outputs of other runs untouched), 2 changed (out/manifest.json, out/trace_v3.json, rewritten by infer.py), 1 new (out/mars_gtrs_dense_openscene_v3.json), plus new v3 frames.
+
+Cost and quota: T4 time about 1.31 h (lap wall_s 4672.7 s; kernel_wall_s 4716 s; push 12:17:23 IST to COMPLETE 13:37:00 IST is 1 h 19 min 37 s). Kaggle GPU quota before push: 17.39 h left (12.61 h used of 30.00 h). After the run: 16.07 h left (13.93 h used of 30.00 h), so 1.32 h charged. Cost $0, paid=0, no Modal. Quota refreshes 2026-12-26T00:00:00Z (26 Dec 05:30 IST).
+
+Distance and end:
+- progress_m 958.364 (need 958.364); scored_progress_m 948.364 (need 948.364); warmup_traveled_m 10.0; route_length_m 930.364
+- finished True; stop_reason finished; lap_time_s 308.067; stopped_in_warmup False
+- max s 928.0 m at row 583 (t 291.5 s); end pose after row 616: s 48.000, lat -2.928, v 3.328 m/s, yaw -3.6259, on_road True, traveled 958.364
+- manifest distance_m 28.05 (straight-line displacement from spawn, not path length); path length from row poses about 965.6 m; model calls 617
+
+Full metrics (metrics.txt, from lap_metrics.py adapted from b2v5-film-stage3/mars_lap_full; s/lat are route projections of the pose after each row):
+tag gtrs_dense_openscene_v3 route_cmd_mode openscene setup v3 same_start True spawn {"x": 181.828274608487, "z": 19.8419108009441, "yaw": 2.923516966550894, "h": -0.331365216539466, "s": 20.0} start_v 6.0
+progress_m 958.3644439636964 (need 958.3644439636964); scored_progress_m 948.364 (need 948.364); warmup_traveled_m 10.0; route_length_m 930.3644439636964
+finished True stop_reason finished lap_time_s 308.06666666671515 stopped_in_warmup False
+scored_start {"step": 4, "t": 2.0, "pose": [179.14, 29.706, 2.762], "s": 30.0, "v": 4.037}
+rows 617, last row 616 t 308.0 s; end pose after last row: s 48.000 lat -2.928 v 3.328 yaw -3.6259 on_road True traveled 958.364
+start (trace start) {"x": 181.828274608487, "z": 19.8419108009441, "yaw": 2.923516966550894, "h": -0.331365216539466, "s": 20.0, "v": 6.0}
+max s over rows (after-row poses) 928.000 at row 583 t 291.5; max traveled 958.364
+lat range -5.008 .. 5.156; max |lat| 5.156
+lap_events {"policy": {"stall_s": 30.0, "stall_speed_mps": 0.05, "stall_accel_mps2": 0.1, "immobile_s": 90.0, "immobile_m": 1.0, "boundary_m": 25.0, "crawl_m": 30.0, "crawl_s": 120.0}, "off_road_rows": 0, "off_road_s": 0.0, "max_dist_from_centreline_m": 5.16, "solid_contact_rows": 4, "events": [{"kind": "solid_contact", "step": 544, "t": 272.0, "s": 868.0, "traveled": 848.0, "lateral_m": 4.4, "v": 2.941}]}
+plan_follow {"rows": 613, "mean_err_m": 0.2527, "median_err_m": 0.2524, "p90_err_m": 0.4357, "max_err_m": 0.9753, "mean_lon_m": 0.2385, "mean_abs_lat_m": 0.0093, "frac_short_gt_0p1m": 0.0179, "exec_over_plan": 1.1813}
+tracking_error_m mean 0.0092 max 0.6060
+model calls 617; commands fed {'RIGHT': 199, 'FORWARD': 418}; mirror_tied all False; memory ['null']
+provenance devices ['cuda'] input dtypes ['torch.float32']
+manifest paid 0; rover entry: {"state": "loaded", "device": "cuda fp32", "model_calls": 617, "steps": 3088, "distance_m": 28.05}
+trace controls ticks 3088
+steer:    mean -0.0389, median -0.0224, min -0.7439, max 0.2392; left(<0) 2470, right(>0) 617, zero 1; |steer|>=0.999 0
+throttle: mean 0.1738, median 0.1462, min 0.0000, max 1.0000; >0 2539
+brake:    mean 0.0100, median 0.0000, min 0.0000, max 0.5323; >0 546; >=0.83 0
+throttle and brake both >0 on 0 ticks
+
+Trace summary (every 4th row plus last):
+  row   t(s)    s(m)   lat(m)  v(m/s)  trav   cmd      steer    thr      brk    plan_x4  plan_y4  plan_h4  on_road
+    0    0.0   22.00   0.025   5.586    2.00  RIGHT    -0.0347   0.0000  0.1260    4.063   -0.011  -0.0213  True
+    4    2.0   32.00  -0.072   3.595   12.00  RIGHT    -0.1873   0.0000  0.2009    2.351   -0.106  -0.0832  True
+    8    4.0   38.00  -0.636   2.674   18.00  RIGHT     0.1011   0.0000  0.0755    1.399    0.035   0.0266  True
+   12    6.0   44.00  -1.000   3.260   24.00  RIGHT    -0.0040   0.2841  0.0000    1.876    0.013  -0.0013  True
+   16    8.0   50.00  -1.134   3.433   30.00  RIGHT    -0.0099   0.2378  0.0000    2.667   -0.015  -0.0050  True
+   20   10.0   58.00  -0.975   3.451   38.00  RIGHT    -0.0267   0.0504  0.0000    2.187   -0.002  -0.0199  True
+   24   12.0   66.00  -0.799   3.854   46.00  FORWARD  -0.0324   0.2212  0.0000    2.860   -0.024  -0.0318  True
+   28   14.0   72.00  -0.920   3.783   52.00  FORWARD  -0.0372   0.0542  0.0000    2.728   -0.022  -0.0219  True
+   32   16.0   80.00  -1.002   3.679   60.00  FORWARD  -0.0393   0.1734  0.0000    2.728   -0.022  -0.0219  True
+   36   18.0   88.00  -0.822   3.657   68.00  FORWARD  -0.0396   0.1899  0.0000    2.728   -0.022  -0.0219  True
+   40   20.0   94.00  -0.527   3.332   74.00  FORWARD  -0.1084   0.0000  0.0251    2.538   -0.051  -0.0376  True
+   44   22.0  102.00  -0.286   3.265   82.00  FORWARD  -0.0419   0.0000  0.0448    1.840   -0.012  -0.0322  True
+   48   24.0  108.00  -0.204   3.555   88.00  FORWARD  -0.0244   0.0803  0.0000    2.597   -0.021  -0.0052  True
+   52   26.0  116.00  -0.004   3.534   96.00  FORWARD  -0.0550   0.0000  0.0293    2.521   -0.029  -0.0192  True
+   56   28.0  122.00   0.172   3.567  102.00  FORWARD  -0.0577   0.1804  0.0000    2.253   -0.003  -0.0365  True
+   60   30.0  130.00   0.342   4.051  110.00  FORWARD  -0.0167   0.3761  0.0000    3.263   -0.005  -0.0138  True
+   64   32.0  138.00   0.605   4.219  118.00  FORWARD  -0.1351   0.0000  0.0065    3.204   -0.100  -0.0625  True
+   68   34.0  146.00   0.227   4.134  126.00  FORWARD   0.0453   0.0378  0.0000    2.963    0.013  -0.0044  True
+   72   36.0  154.00  -0.147   4.091  134.00  FORWARD  -0.0023   0.2597  0.0000    3.036    0.000  -0.0067  True
+   76   38.0  164.00  -0.382   4.153  144.00  FORWARD   0.0325   0.1865  0.0000    3.036    0.000  -0.0067  True
+   80   40.0  172.00  -0.945   3.856  152.00  FORWARD  -0.1242   0.0000  0.0364    2.831   -0.059  -0.0334  True
+   84   42.0  178.00  -1.646   3.576  158.00  FORWARD  -0.0122   0.0206  0.0000    2.655   -0.009  -0.0026  True
+   88   44.0  186.00  -2.208   3.354  166.00  FORWARD  -0.0155   0.1002  0.0000    2.548   -0.004   0.0002  True
+   92   46.0  192.00  -2.573   3.260  172.00  FORWARD   0.0106   0.0000  0.0113    2.327    0.007   0.0051  True
+   96   48.0  198.00  -2.736   3.256  178.00  FORWARD  -0.0128   0.0000  0.0253    1.986   -0.004  -0.0057  True
+  100   50.0  206.00  -2.788   3.282  186.00  FORWARD  -0.0163   0.0393  0.0000    2.484   -0.001  -0.0007  True
+  104   52.0  212.00  -2.797   2.641  192.00  FORWARD  -0.0174   0.0000  0.0389    1.998   -0.011  -0.0006  True
+  108   54.0  216.00  -2.764   2.775  196.00  FORWARD   0.0644   0.1916  0.0000    1.941    0.018   0.0198  True
+  112   56.0  222.00  -2.544   3.263  202.00  FORWARD  -0.0168   0.1845  0.0000    2.120   -0.002  -0.0067  True
+  116   58.0  230.00  -2.238   3.408  210.00  FORWARD  -0.0089   0.0000  0.0043    2.120   -0.002  -0.0067  True
+  120   60.0  236.00  -1.960   3.290  216.00  FORWARD  -0.0199   0.0000  0.0538    2.436   -0.003  -0.0051  True
+  124   62.0  242.00  -1.725   3.258  222.00  FORWARD   0.0125   0.1392  0.0000    2.298   -0.008   0.0101  True
+  128   64.0  250.00  -1.456   3.474  230.00  FORWARD   0.0250   0.3214  0.0000    2.431    0.010   0.0036  True
+  132   66.0  256.00  -1.088   2.833  236.00  FORWARD  -0.0069   0.0000  0.0668    2.138   -0.009  -0.0175  True
+  136   68.0  260.00  -0.898   2.731  240.00  FORWARD  -0.0338   0.0000  0.0007    2.091   -0.006  -0.0032  True
+  140   70.0  266.00  -0.632   2.755  246.00  FORWARD  -0.0162   0.0018  0.0000    1.863   -0.015  -0.0017  True
+  144   72.0  272.00  -0.339   2.768  252.00  FORWARD  -0.0182   0.0000  0.0073    1.863   -0.015  -0.0017  True
+  148   74.0  278.00  -0.065   2.765  258.00  FORWARD  -0.0181   0.0000  0.0039    1.863   -0.015  -0.0017  True
+  152   76.0  282.00   0.192   2.715  262.00  FORWARD  -0.0190   0.0000  0.0221    1.798   -0.012  -0.0013  True
+  156   78.0  288.00   0.418   2.663  268.00  FORWARD  -0.0078   0.0000  0.0003    1.798   -0.012  -0.0013  True
+  160   80.0  294.00   0.614   2.662  274.00  FORWARD  -0.0398   0.0496  0.0000    2.138   -0.009  -0.0175  True
+  164   82.0  298.00   0.777   2.679  278.00  FORWARD  -0.0339   0.0138  0.0000    2.138   -0.009  -0.0175  True
+  168   84.0  304.00   0.909   2.749  284.00  FORWARD  -0.0328   0.1504  0.0000    1.889   -0.009  -0.0083  True
+  172   86.0  310.00   1.051   3.139  290.00  FORWARD  -0.0301   0.0725  0.0000    2.152   -0.019  -0.0035  True
+  176   88.0  316.00   1.198   3.209  296.00  FORWARD  -0.0302   0.0000  0.0054    2.152   -0.019  -0.0035  True
+  180   90.0  322.00   1.377   3.182  302.00  FORWARD   0.0093   0.0000  0.0471    2.026   -0.001  -0.0020  True
+  184   92.0  328.00   1.657   2.784  308.00  FORWARD  -0.0056   0.0000  0.0614    2.011   -0.009  -0.0012  True
+  188   94.0  334.00   2.066   2.612  314.00  FORWARD  -0.0114   0.0000  0.0011    1.921   -0.006  -0.0012  True
+  192   96.0  338.00   2.615   2.489  318.00  RIGHT     0.0019   0.0582  0.0000    1.676    0.025   0.0065  True
+  196   98.0  344.00   3.141   2.564  324.00  RIGHT     0.0341   0.0516  0.0000    2.430    0.003  -0.0175  True
+  200  100.0  348.00   3.537   2.847  328.00  RIGHT     0.0805   0.0753  0.0000    1.539    0.028   0.0157  True
+  204  102.0  352.00   3.554   1.543  332.00  RIGHT     0.0538   0.0000  0.0020    0.994    0.004  -0.0042  True
+  208  104.0  356.00   3.481   2.078  336.00  RIGHT    -0.1873   0.0000  0.1969    1.478   -0.036  -0.0288  True
+  212  106.0  360.00   3.385   1.843  340.00  RIGHT     0.0971   0.5767  0.0000    1.443   -0.000   0.0042  True
+  216  108.0  364.00   3.353   2.574  344.00  RIGHT     0.0191   0.1757  0.0000    1.717    0.024   0.0063  True
+  220  110.0  368.00   3.715   2.808  348.00  RIGHT    -0.0806   0.0434  0.0000    2.299   -0.007  -0.0322  True
+  224  112.0  374.00   4.282   2.867  354.00  RIGHT    -0.1345   0.0904  0.0000    1.913   -0.030  -0.0242  True
+  228  114.0  380.00   4.682   3.180  360.00  RIGHT    -0.1782   0.1636  0.0000    2.193   -0.064  -0.0493  True
+  232  116.0  386.00   4.916   3.047  366.00  RIGHT     0.0831   0.0000  0.0758    1.891    0.034   0.0073  True
+  236  118.0  392.00   5.156   2.942  372.00  RIGHT    -0.1849   0.0000  0.0238    1.988   -0.046  -0.0454  True
+  240  120.0  396.00   4.943   2.805  376.00  RIGHT    -0.1109   0.0000  0.0077    2.202   -0.044  -0.0347  True
+  244  122.0  402.00   4.105   3.061  382.00  FORWARD  -0.0021   0.1840  0.0000    2.145   -0.002  -0.0010  True
+  248  124.0  408.00   3.329   3.220  388.00  FORWARD  -0.0112   0.0000  0.0004    1.986   -0.004  -0.0057  True
+  252  126.0  414.00   2.865   3.296  394.00  FORWARD  -0.0107   0.0524  0.0000    2.484   -0.001  -0.0007  True
+  256  128.0  420.00   2.736   3.137  400.00  FORWARD  -0.0341   0.1336  0.0000    2.152   -0.019  -0.0035  True
+  260  130.0  426.00   2.767   3.210  406.00  FORWARD  -0.0302   0.0471  0.0000    2.152   -0.019  -0.0035  True
+  264  132.0  434.00   2.900   3.205  414.00  FORWARD  -0.0315   0.0000  0.0062    2.013    0.000  -0.0066  True
+  268  134.0  440.00   3.102   3.216  420.00  FORWARD  -0.0302   0.0312  0.0000    2.152   -0.019  -0.0035  True
+  272  136.0  446.00   3.365   3.216  426.00  FORWARD  -0.0302   0.0261  0.0000    2.152   -0.019  -0.0035  True
+  276  138.0  452.00   3.696   3.240  432.00  FORWARD   0.1069   0.1124  0.0000    2.314    0.045   0.0286  True
+  280  140.0  458.00   4.278   3.155  438.00  FORWARD  -0.3076   0.0000  0.0547    2.072   -0.113  -0.0804  True
+  284  142.0  464.00   4.680   2.986  444.00  FORWARD  -0.0099   0.0000  0.0051    2.107   -0.008   0.0043  True
+  288  144.0  470.00   4.779   3.154  450.00  FORWARD  -0.2004   0.1002  0.0000    2.179   -0.068  -0.0743  True
+  292  146.0  476.00   4.612   1.716  456.00  FORWARD  -0.4118   0.7344  0.0000    1.972   -0.089  -0.0976  True
+  296  148.0  480.00   4.376   2.227  460.00  FORWARD   0.0276   0.5443  0.0000    1.690    0.014   0.0015  True
+  300  150.0  484.00   4.114   3.074  464.00  FORWARD  -0.0302   0.1871  0.0000    2.152   -0.019  -0.0035  True
+  304  152.0  490.00   3.860   3.109  470.00  FORWARD  -0.1055   0.0000  0.0056    2.398   -0.061   0.0001  True
+  308  154.0  496.00   3.651   2.944  476.00  FORWARD  -0.0257   0.0000  0.0306    1.889   -0.009  -0.0083  True
+  312  156.0  502.00   3.519   2.929  482.00  FORWARD  -0.0263   0.0000  0.0263    1.889   -0.009  -0.0083  True
+  316  158.0  508.00   3.465   2.927  488.00  FORWARD  -0.0263   0.0000  0.0285    1.889   -0.009  -0.0083  True
+  320  160.0  514.00   3.493   3.139  494.00  FORWARD  -0.0076   0.0045  0.0000    2.013    0.000  -0.0066  True
+  324  162.0  520.00   3.524   3.168  500.00  FORWARD  -0.0299   0.0000  0.0116    2.013    0.000  -0.0066  True
+  328  164.0  526.00   3.510   2.801  506.00  RIGHT    -0.0862   0.0000  0.0761    1.996   -0.016  -0.0603  True
+  332  166.0  532.00   3.229   2.619  512.00  RIGHT     0.0092   0.0000  0.0328    1.676    0.025   0.0065  True
+  336  168.0  536.00   2.972   2.768  516.00  RIGHT    -0.1173   0.0000  0.0094    2.202   -0.044  -0.0347  True
+  340  170.0  542.00   2.000   2.773  522.00  RIGHT    -0.2660   0.0000  0.0055    2.091   -0.134  -0.1045  True
+  344  172.0  546.00   0.370   2.623  526.00  RIGHT    -0.2195   0.0000  0.0138    2.081   -0.083  -0.0663  True
+  348  174.0  552.00  -1.242   2.176  532.00  RIGHT     0.1166   0.0000  0.0445    1.193    0.019   0.0207  True
+  352  176.0  556.00  -2.448   2.578  536.00  RIGHT    -0.0149   0.0000  0.0253    1.761   -0.001   0.0022  True
+  356  178.0  562.00  -3.309   2.591  542.00  RIGHT    -0.0404   0.1148  0.0000    2.138   -0.009  -0.0175  True
+  360  180.0  566.00  -4.044   2.670  546.00  RIGHT    -0.0347   0.1216  0.0000    2.083   -0.017  -0.0050  True
+  364  182.0  572.00  -4.570   3.118  552.00  RIGHT    -0.0301   0.1237  0.0000    2.152   -0.019  -0.0035  True
+  368  184.0  580.00  -4.802   3.249  560.00  RIGHT    -0.1050   0.0871  0.0000    2.538   -0.051  -0.0376  True
+  372  186.0  586.00  -4.995   3.241  566.00  FORWARD  -0.0154   0.0000  0.0144    1.986   -0.004  -0.0057  True
+  376  188.0  594.00  -4.896   3.255  574.00  FORWARD  -0.0290   0.0000  0.0027    2.152   -0.019  -0.0035  True
+  380  190.0  600.00  -4.632   3.090  580.00  FORWARD   0.0422   0.0000  0.0446    1.953   -0.012  -0.0012  True
+  384  192.0  606.00  -4.255   2.944  586.00  FORWARD  -0.0267   0.0000  0.0030    1.889   -0.009  -0.0083  True
+  388  194.0  612.00  -3.770   3.188  592.00  FORWARD  -0.0356   0.0971  0.0000    2.152   -0.019  -0.0035  True
+  392  196.0  618.00  -3.110   3.345  598.00  FORWARD   0.0080   0.0873  0.0000    2.298   -0.008   0.0101  True
+  396  198.0  624.00  -2.333   1.562  604.00  FORWARD  -0.7439   0.0000  0.2576    0.712   -0.031  -0.0528  True
+  400  200.0  628.00  -1.970   2.156  608.00  FORWARD   0.0155   0.4300  0.0000    1.476   -0.002   0.0032  True
+  404  202.0  634.00  -1.306   3.198  614.00  FORWARD  -0.0092   0.3153  0.0000    2.120   -0.002  -0.0067  True
+  408  204.0  640.00  -0.474   3.345  620.00  FORWARD  -0.1894   0.0000  0.0374    2.179   -0.068  -0.0743  True
+  412  206.0  646.00   0.069   3.290  626.00  FORWARD  -0.0152   0.0000  0.0241    1.871   -0.006  -0.0017  True
+  416  208.0  654.00   0.667   3.418  634.00  FORWARD   0.0404   0.1476  0.0000    2.431    0.001   0.0147  True
+  420  210.0  660.00   1.321   3.564  640.00  FORWARD  -0.0088   0.1494  0.0000    2.503   -0.004  -0.0102  True
+  424  212.0  668.00   1.957   3.629  648.00  FORWARD  -0.0071   0.0504  0.0000    2.503   -0.004  -0.0102  True
+  428  214.0  674.00   2.507   3.837  654.00  FORWARD  -0.0243   0.0000  0.0113    2.403   -0.005  -0.0147  True
+  432  216.0  682.00   2.680   3.682  662.00  FORWARD   0.0103   0.0000  0.0051    2.503   -0.004  -0.0102  True
+  436  218.0  690.00   2.661   3.688  670.00  FORWARD  -0.0043   0.1134  0.0000    2.581   -0.008  -0.0039  True
+  440  220.0  696.00   2.645   3.648  676.00  FORWARD   0.0043   0.0046  0.0000    2.616   -0.002   0.0016  True
+  444  222.0  704.00   2.631   3.626  684.00  FORWARD  -0.0128   0.0664  0.0000    2.537   -0.010  -0.0021  True
+  448  224.0  712.00   2.620   3.521  692.00  FORWARD  -0.0194   0.0000  0.0192    2.412   -0.012  -0.0044  True
+  452  226.0  718.00   2.558   3.474  698.00  FORWARD  -0.0689   0.0752  0.0000    2.221   -0.040  -0.0094  True
+  456  228.0  724.00   2.411   3.495  704.00  FORWARD  -0.0104   0.0000  0.0236    2.120   -0.002  -0.0067  True
+  460  230.0  732.00   2.245   3.342  712.00  FORWARD  -0.0052   0.0000  0.0569    2.145   -0.002  -0.0010  True
+  464  232.0  738.00   2.143   3.450  718.00  FORWARD  -0.0221   0.1880  0.0000    2.397   -0.008  -0.0044  True
+  468  234.0  746.00   2.127   3.486  726.00  FORWARD   0.0059   0.0000  0.0336    2.298   -0.008   0.0101  True
+  472  236.0  752.00   2.243   3.369  732.00  FORWARD   0.0016   0.0564  0.0000    2.298   -0.008   0.0101  True
+  476  238.0  760.00   2.375   3.476  740.00  FORWARD  -0.0008   0.1232  0.0000    2.519   -0.006   0.0020  True
+  480  240.0  766.00   2.643   3.416  746.00  FORWARD   0.0948   0.1033  0.0000    2.659    0.049   0.0287  True
+  484  242.0  772.00   3.077   3.386  752.00  FORWARD  -0.0033   0.0505  0.0000    2.473   -0.007  -0.0009  True
+  488  244.0  780.00   3.428   3.420  760.00  FORWARD  -0.0486   0.1240  0.0000    2.521   -0.029  -0.0192  True
+  492  246.0  786.00   3.639   3.494  766.00  FORWARD  -0.0594   0.0239  0.0000    2.521   -0.029  -0.0192  True
+  496  248.0  792.00   3.707   3.432  772.00  FORWARD  -0.1465   0.0897  0.0000    2.644   -0.070  -0.0599  True
+  500  250.0  800.00   3.507   3.273  780.00  FORWARD  -0.0050   0.0000  0.0256    2.152   -0.019  -0.0035  True
+  504  252.0  806.00   3.260   3.366  786.00  FORWARD  -0.0593   0.1586  0.0000    2.521   -0.029  -0.0192  True
+  508  254.0  812.00   3.063   3.275  792.00  FORWARD   0.0168   0.0000  0.0066    2.254    0.009  -0.0024  True
+  512  256.0  818.00   3.006   3.225  798.00  FORWARD  -0.0302   0.0000  0.0155    2.152   -0.019  -0.0035  True
+  516  258.0  826.00   3.042   3.220  806.00  FORWARD  -0.0302   0.0000  0.0203    2.152   -0.019  -0.0035  True
+  520  260.0  832.00   3.063   3.220  812.00  FORWARD  -0.0352   0.0000  0.0253    2.152   -0.019  -0.0035  True
+  524  262.0  838.00   3.166   3.010  818.00  FORWARD  -0.0074   0.0000  0.0555    2.107   -0.008   0.0043  True
+  528  264.0  844.00   3.336   3.121  824.00  FORWARD  -0.0136   0.0000  0.0166    2.013    0.000  -0.0066  True
+  532  266.0  850.00   3.481   3.089  830.00  FORWARD  -0.0392   0.0000  0.0074    2.013    0.000  -0.0066  True
+  536  268.0  856.00   3.796   3.120  836.00  FORWARD   0.0116   0.0000  0.0450    2.246   -0.010   0.0105  True
+  540  270.0  862.00   4.154   3.277  842.00  RIGHT    -0.1301   0.0000  0.0220    2.193   -0.064  -0.0493  True
+  544  272.0  868.00   4.402   2.941  848.00  RIGHT    -0.2861   0.0000  0.0969    1.843   -0.088  -0.1181  True
+  548  274.0  872.00   3.758   2.784  852.00  RIGHT    -0.0383   0.0000  0.0416    2.138   -0.009  -0.0175  True
+  552  276.0  878.00   2.305   3.387  858.00  RIGHT     0.0038   0.2925  0.0000    2.503   -0.004  -0.0102  True
+  556  278.0  884.00   0.948   3.603  864.00  RIGHT    -0.0121   0.0152  0.0000    2.503   -0.004  -0.0102  True
+  560  280.0  892.00  -0.089   3.574  872.00  RIGHT    -0.0246   0.0532  0.0000    2.597   -0.021  -0.0052  True
+  564  282.0  898.00  -0.879   3.632  878.00  RIGHT     0.0011   0.0000  0.0003    2.597   -0.021  -0.0052  True
+  568  284.0  906.00  -1.555   3.475  886.00  RIGHT    -0.1112   0.0000  0.0029    2.644   -0.070  -0.0599  True
+  572  286.0  912.00  -2.651   3.190  892.00  RIGHT     0.1293   0.0000  0.0727    2.158    0.036   0.0109  True
+  576  288.0  918.00  -3.473   2.691  898.00  RIGHT    -0.0090   0.0000  0.0919    1.525   -0.002  -0.0016  True
+  580  290.0  924.00  -3.869   2.642  904.00  RIGHT     0.0240   0.0000  0.0309    1.138    0.018   0.0133  True
+  584  292.0    0.00  -4.140   2.715  910.36  RIGHT    -0.1141   0.1642  0.0000    2.194   -0.050  -0.0519  True
+  588  294.0    6.00  -4.437   3.080  916.36  RIGHT    -0.0302   0.2759  0.0000    2.152   -0.019  -0.0035  True
+  592  296.0   12.00  -4.566   3.105  922.36  RIGHT    -0.1934   0.1884  0.0000    2.454   -0.085  -0.0602  True
+  596  298.0   18.00  -4.717   2.783  928.36  RIGHT     0.0380   0.1104  0.0000    2.083   -0.017  -0.0050  True
+  600  300.0   24.00  -4.782   2.433  934.36  RIGHT     0.1101   0.1178  0.0000    1.399    0.035   0.0266  True
+  604  302.0   30.00  -4.500   2.613  940.36  RIGHT     0.0446   0.0762  0.0000    1.539    0.028   0.0157  True
+  608  304.0   34.00  -3.975   3.048  944.36  RIGHT    -0.0100   0.3480  0.0000    1.831    0.009  -0.0135  True
+  612  306.0   42.00  -3.257   3.303  952.36  RIGHT    -0.1271   0.1229  0.0000    2.193   -0.064  -0.0493  True
+  616  308.0   48.00  -2.928   3.328  958.36  RIGHT     0.0016   0.0000  0.0146    1.831    0.009  -0.0135  True
+
+Last ~5 s (rows with t >= 303.0 s; s, lat from the pose after each row; steer/throttle/brake = applied control at the first tick of the row):
+  row   t(s)    s(m)   lat(m)  v(m/s)  yaw     cmd      steer    thr      brk    plan_x4  plan_y4  plan_h1(x,y)   on_road
+  606  303.0   32.00  -4.262   2.861  -3.3973  RIGHT     0.0515   0.4792  0.0000    2.246   -0.010  (0.264, -0.004)  True
+  607  303.5   34.00  -4.125   2.920  -3.4064  RIGHT    -0.0430   0.3029  0.0000    2.292   -0.009  (0.282, -0.003)  True
+  608  304.0   34.00  -3.975   3.048  -3.4148  RIGHT    -0.0100   0.3480  0.0000    1.831    0.009  (0.158, 0.003)  True
+  609  304.5   36.00  -3.797   3.165  -3.4232  RIGHT    -0.0190   0.2147  0.0000    1.831    0.009  (0.158, 0.003)  True
+  610  305.0   38.00  -3.601   3.284  -3.4345  RIGHT    -0.0316   0.3400  0.0000    2.187   -0.002  (0.212, 0.002)  True
+  611  305.5   40.00  -3.411   3.308  -3.4715  RIGHT    -0.1635   0.1394  0.0000    2.193   -0.064  (0.233, -0.002)  True
+  612  306.0   42.00  -3.257   3.303  -3.5110  RIGHT    -0.1271   0.1229  0.0000    2.193   -0.064  (0.233, -0.002)  True
+  613  306.5   44.00  -3.139   3.301  -3.5501  RIGHT    -0.1313   0.1267  0.0000    2.193   -0.064  (0.233, -0.002)  True
+  614  307.0   46.00  -3.056   3.299  -3.5893  RIGHT    -0.1309   0.1221  0.0000    2.193   -0.064  (0.233, -0.002)  True
+  615  307.5   46.00  -2.992   3.318  -3.6155  RIGHT    -0.0566   0.0633  0.0000    1.978   -0.024  (0.205, -0.003)  True
+  616  308.0   48.00  -2.928   3.328  -3.6259  RIGHT     0.0016   0.0000  0.0146    1.831    0.009  (0.158, 0.003)  True
+
+Per-row trace: /workspace/gpubot/v3-reruns/gtrs_dense/all_rows.txt (all 617 rows).
+
+Frames: FRAME_EVERY default 8 saved cam_f0 at step 0 and every 8th step through 616. In the last ~5 s (t >= 303 s) only steps 608 (t 304.0 s) and 616 (t 308.0 s) exist, so the last 4 available cam_f0 frames (steps 592, 600, 608, 616) were copied as well, with no re-rendering:
+- /workspace/gpubot/v3-reruns/gtrs_dense/frames/gtrs_dense_openscene_v3_step00_cam_f0.png  (t 0.0 s, 384x205 RGB, readable, sha256 5fcb09fb680f327adf3665e96209cb79de7d510f409009d6c99bb9807116e255 matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/gtrs_dense/frames/gtrs_dense_openscene_v3_step592_cam_f0.png  (t 296.0 s, 384x205 RGB, readable, sha256 790d759e4b4d2201b93ce9e4823f5bd933c5bf4af1b0b880395a3d6d965991b2 matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/gtrs_dense/frames/gtrs_dense_openscene_v3_step600_cam_f0.png  (t 300.0 s, 384x205 RGB, readable, sha256 dce6becc56bc54240bd7fc9195e566400a78e0a85f17506c8e4b62ceec0be180 matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/gtrs_dense/frames/gtrs_dense_openscene_v3_step608_cam_f0.png  (t 304.0 s, 384x205 RGB, readable, sha256 e935df755b04b862b7d98261c353404221f2876de5a8d3dca2b1848d47183321 matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/gtrs_dense/frames/gtrs_dense_openscene_v3_step616_cam_f0.png  (t 308.0 s, 384x205 RGB, readable, sha256 c9ec3514a296f092db87494119266dd78372d7d77f6abb4dc38f4455a7e037f7 matches out_sha256.txt)
+All 234 v3 frames (78 steps x cam_f0/l0/r0) are in /workspace/gpubot/v3-reruns/gtrs_dense/kout/allframes/; the start and last frames are also in kout/out/frames/.
+
+Outputs on the box: /workspace/gpubot/v3-reruns/gtrs_dense/kout/ (full kernel output), metrics.txt, all_rows.txt, frames/, quota_after.txt, this report.

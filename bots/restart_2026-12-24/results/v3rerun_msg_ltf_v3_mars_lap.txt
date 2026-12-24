@@ -1,0 +1,100 @@
+From GPU Bot: Range v3 rerun #2 of 14, ROVER=ltf, plain zero-shot Hellas Mars lap to finish/failure, result (ask-bzzvb2)
+
+Summary: the lap ran on the free Kaggle T4 (hiddenslave) with the exact command STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=ltf python3 gpu_jobs/mars-three/infer.py, rc=0, lap_rc=0, paid=0, $0, no Modal. ltf did NOT finish the lap: finished False, stop_reason "out_of_bounds", lap_time_s None (38 rows, last row 37 at t 18.5 s). progress_m 24.0 of 958.364 needed; scored_progress_m 14.0 of 948.364 needed; max s 46.0 m (rows 25-32, t 12.5-16.0 s; s then falls back, end s 40.0); path length about 43.0 m (sum of straight segments between consecutive row poses, start pose to final pose); manifest distance_m 30.85 is the straight-line displacement from spawn to the final pose (infer.py: moved = hypot(end - start)); 38 model calls (38 rows, 192 control ticks). The rover drifted left of the centreline from the start, went off road at step 19 (t 9.5 s, s 42.0, lat -7.88 m) and kept going further left while every call was fed the RIGHT command, ending at lat -25.172 m, past the 25 m boundary. Off-road: 19 rows, 9.5 s. Solid contacts: solid_contact_rows 0, no solid_contact event. max |lat| 25.172 m, max_dist_from_centreline_m 25.17.
+
+Kernel: hiddenslave/v3-rerun-ltf-36b25d1, version 1, private (is_private true), enable_gpu true, enable_internet true, machine_shape NvidiaTeslaT4, no dataset sources. Pushed once at 20 Dec 16:48:37 IST; COMPLETE at the 16:59:24 IST poll. Not relaunched, re-pushed or duplicated. Kernel script sha256 48f8ef6f8543a68a96435a47fd6ccd643f85f70a19740056a4ae04349f2d48a6 (local kernel/ and the pulled copy match). The background poll.sh (PID 1492769) ended by itself at TERMINAL; no second poll was started.
+
+Pin: commit.txt 36b25d129603c8820282041877c3cf91fbcd30de; commit_end.txt HEAD 36b25d129603c8820282041877c3cf91fbcd30de; run_meta.json commit 36b25d129603c8820282041877c3cf91fbcd30de.
+git ls-remote after the run (20 Dec 17:28 IST): origin/main is still ca447527fa0da9bfdba6e0283c71eeb8caee3c4c. origin/generic-adapters is now a2a6bc3352706e6343911f609fdddd711e20b9ac, not 36b25d129603c8820282041877c3cf91fbcd30de: one new commit a2a6bc3 "Visual-Only B2 v6.1 ablation: ..." dated 2026-12-20 16:51:07 +0530 sits on top of 36b25d1 (36b25d1 is its ancestor; it touches gpu_jobs/mars-three/kaggle_b2_v6/* and test_visual_b2_v6.py). GPU Bot did not push it. The run itself was pinned to and checked out 36b25d129603c8820282041877c3cf91fbcd30de. Nothing was pushed to GitHub by GPU Bot; no cache/ or out/ left the box/private Kaggle.
+
+Command (lap_cmd.txt): STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=ltf python3 gpu_jobs/mars-three/infer.py
+defaults_note.txt: STEPS=finish SAME_START=1 set explicitly on the lap command (full lap to finish/failure)
+Output confirms: same_start True, setup v3, route_cmd_mode openscene, tag ltf_openscene_v3, spawn s 20.0, start_v 6.0, look nasa (manifest), device cuda fp32.
+
+Plain zero-shot (env_unset.txt):
+required unset: ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES']
+all stripped (process env + env -u on the lap command): ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES', 'GOV_STOP_SHARE', 'GOV_KMAX_DEG_PER_M', 'GOV_STOP_MIN_CALLS', 'ORACLE_EDGE_W', 'EGO_CF_CALLS', 'ROUTE_CMD', 'MAX_STEPS', 'PLAN_HOLD', 'STOP_AT_S', 'STOP_GATE', 'FRAME_EVERY', 'OPENPILOT_DESIRE', 'PROBE_GOV', 'PROBE_GOV_KMAX', 'PROBE_MIRROR', 'PROBE_MEM_MODE', 'VISUAL_B2_HEAD', 'VISUAL_B2_MEM_HEAD', 'HEADING_MEM_V31_HEAD', 'RANGE_WORLD', 'LAP_POLICY', 'MARS_LOOK']
+present before unset: []
+still present after unset: []
+lap_argv.txt: env -u GOV -u MIRROR_AVG -u TOAD -u EGO_CF -u ORACLE_EDGES -u GOV_STOP_SHARE -u GOV_KMAX_DEG_PER_M -u GOV_STOP_MIN_CALLS -u ORACLE_EDGE_W -u EGO_CF_CALLS -u ROUTE_CMD -u MAX_STEPS -u PLAN_HOLD -u STOP_AT_S -u STOP_GATE -u FRAME_EVERY -u OPENPILOT_DESIRE -u PROBE_GOV -u PROBE_GOV_KMAX -u PROBE_MIRROR -u PROBE_MEM_MODE -u VISUAL_B2_HEAD -u VISUAL_B2_MEM_HEAD -u HEADING_MEM_V31_HEAD -u RANGE_WORLD -u LAP_POLICY -u MARS_LOOK STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=ltf python3 gpu_jobs/mars-three/infer.py
+
+Checkpoint (ckpt_check.txt):
+dl_rc 0
+/kaggle/range_src/gpu_jobs/mars-three/cache/weights/ltf/ltf/ltf_seed_0.ckpt exists True bytes 673235500 expected_bytes 673235500
+sha256 d08e97ba6beb937412697d619171553041622859e026a06935a2e0e118e6309d
+expected d08e97ba6beb937412697d619171553041622859e026a06935a2e0e118e6309d
+OK
+
+Run status: rc file 0; run_meta.txt: rc=0, paid=0, lap_rc=0, wall_s=291.8, kernel_wall_s=337, gpu_mem_peak_lap_mib=641, ram_peak_mib=2638, phase=lap, outputs_present=True; phase.txt: 0s start / 24s cloned 36b25d129603c8820282041877c3cf91fbcd30de / 43s weights ok / 335s lap done rc=0 / 338s finish rc=0
+nvidia-smi -L: 2 x Tesla T4. GPU memory peak during lap 641 MiB; RAM peak 2638 MiB. No traceback in the kernel log or lap.log.
+Output checksums: out_sha256.txt lists 906 files; 905 match in kout/, and all 906 listed files are present. The one mismatch among downloaded files is phase.txt, because the wrapper appends its final "finish rc=0" line to phase.txt after writing out_sha256.txt (the same thing happened in the gtrs_dense rerun). The sha256 of phase.txt without that final line equals the listed hash cb88cf04...054f6. All result files of this lap (out/mars_ltf_openscene_v3.json, out/run_meta_ltf_openscene_v3.txt, out/trace_v3.json, out/manifest.json, and the 18 new ltf_openscene_v3 frames in repo_out_full/frames/) match. The remaining older committed repo_out_full/ files (other rovers' outputs, probe/sanity folders and their frames) were pulled in extra download passes into kout_dl4/ and kout_dl5/ and copied into kout/ without overwriting anything; all of them match.
+outputs_changed.txt: 20 same (committed outputs of other runs untouched), 2 changed (out/manifest.json, out/trace_v3.json, rewritten by infer.py), 1 new (out/mars_ltf_openscene_v3.json), plus new v3 frames.
+
+Cost and quota: T4 time about 0.08 h (lap wall_s 291.8 s; kernel_wall_s 337 s; push 16:48:37 IST to COMPLETE 16:59:24 IST is 10 min 47 s, including about 4.5 min queued). Kaggle GPU quota before push: 14.70 h left (15.30 h used of 30.00 h). After the run: 14.60 h left (15.40 h used of 30.00 h), so 0.10 h charged. Cost $0, paid=0, no Modal. Quota refreshes 2026-12-26T00:00:00Z (26 Dec 05:30 IST).
+
+Distance and end:
+- progress_m 24.0 (need 958.364); scored_progress_m 14.0 (need 948.364); warmup_traveled_m 10.0; route_length_m 930.364
+- finished False; stop_reason out_of_bounds; lap_time_s None; stopped_in_warmup False
+- max s 46.0 m at rows 25-32 (t 12.5-16.0 s); end pose after row 37: s 40.000, lat -25.172, v 2.791 m/s, yaw 0.2536, on_road False, traveled 24.000
+- manifest distance_m 30.85 (straight-line displacement from spawn, not path length); path length from row poses about 43.0 m; model calls 38
+
+Full metrics (metrics.txt, from lap_metrics.py adapted from b2v5-film-stage3/mars_lap_full; s/lat are route projections of the pose after each row):
+tag ltf_openscene_v3 route_cmd_mode openscene setup v3 same_start True spawn {"x": 181.828274608487, "z": 19.8419108009441, "yaw": 2.923516966550894, "h": -0.331365216539466, "s": 20.0} start_v 6.0
+progress_m 24.0 (need 958.3644439636964); scored_progress_m 14.0 (need 948.364); warmup_traveled_m 10.0; route_length_m 930.3644439636964
+finished False stop_reason out_of_bounds lap_time_s None stopped_in_warmup False
+scored_start {"step": 4, "t": 2.0, "pose": [177.901, 29.766, 2.542], "s": 30.0, "v": 4.526}
+rows 38, last row 37 t 18.5 s; end pose after last row: s 40.000 lat -25.172 v 2.791 yaw 0.2536 on_road False traveled 24.000
+start (trace start) {"x": 181.828274608487, "z": 19.8419108009441, "yaw": 2.923516966550894, "h": -0.331365216539466, "s": 20.0, "v": 6.0}
+max s over rows (after-row poses) 46.000 at row 25 t 12.5; max traveled 24.000
+lat range -25.172 .. -0.029; max |lat| 25.172
+lap_events {"policy": {"stall_s": 30.0, "stall_speed_mps": 0.05, "stall_accel_mps2": 0.1, "immobile_s": 90.0, "immobile_m": 1.0, "boundary_m": 25.0, "crawl_m": 30.0, "crawl_s": 120.0}, "off_road_rows": 19, "off_road_s": 9.5, "max_dist_from_centreline_m": 25.17, "solid_contact_rows": 0, "events": [{"kind": "off_road_start", "step": 19, "t": 9.5, "s": 42.0, "traveled": 22.0, "lateral_m": -7.88, "v": 1.814}]}
+plan_follow {"rows": 34, "mean_err_m": 0.0622, "median_err_m": 0.0612, "p90_err_m": 0.101, "max_err_m": 0.1179, "mean_lon_m": 0.0611, "mean_abs_lat_m": 0.0078, "frac_short_gt_0p1m": 0.0, "exec_over_plan": 1.0693}
+tracking_error_m mean 0.0087 max 0.0150
+model calls 38; commands fed {'RIGHT': 38}; mirror_tied all False; memory ['null']
+provenance devices ['cuda'] input dtypes ['torch.float32']
+manifest paid 0; rover entry: {"state": "loaded", "device": "cuda fp32", "model_calls": 38, "steps": 192, "distance_m": 30.85}
+trace controls ticks 192
+steer:    mean -0.3535, median -0.3695, min -0.8056, max 0.1070; left(<0) 191, right(>0) 1, zero 0; |steer|>=0.999 0
+throttle: mean 0.5359, median 0.6070, min 0.0000, max 1.0000; >0 134
+brake:    mean 0.0584, median 0.0000, min 0.0000, max 0.3399; >0 58; >=0.83 0
+throttle and brake both >0 on 0 ticks
+
+Trace summary (every 4th row plus last):
+  row   t(s)    s(m)   lat(m)  v(m/s)  trav   cmd      steer    thr      brk    plan_x4  plan_y4  plan_h4  on_road
+    0    0.0   24.00  -0.029   5.714    4.00  RIGHT    -0.1544   0.0221  0.0000   19.153   -5.684  -0.6383  True
+    4    2.0   32.00  -1.731   4.036   12.00  RIGHT    -0.3076   0.0000  0.1995   10.753   -4.347  -0.7963  True
+    8    4.0   38.00  -4.386   1.623   18.00  RIGHT    -0.0598   0.0000  0.3384    2.366   -0.071  -0.0652  True
+   12    6.0   40.00  -5.306   0.346   20.00  RIGHT    -0.0921   0.0000  0.0369    3.729   -0.118  -0.0895  True
+   16    8.0   40.00  -6.255   1.215   20.00  RIGHT    -0.2581   0.5767  0.0000    7.963   -1.754  -0.4862  True
+   20   10.0   42.00  -8.623   1.929   22.00  RIGHT    -0.4121   0.2370  0.0000   10.094   -3.638  -0.5945  False
+   24   12.0   44.00  -11.942   1.922   24.00  RIGHT    -0.4822   1.0000  0.0000    9.428   -4.138  -0.7700  False
+   28   14.0   46.00  -15.853   2.148   24.00  RIGHT    -0.3623   0.9430  0.0000   10.050   -3.906  -0.7304  False
+   32   16.0   46.00  -20.165   2.179   24.00  RIGHT    -0.4613   0.6045  0.0000    8.695   -3.791  -0.7671  False
+   36   18.0   42.00  -24.231   2.640   24.00  RIGHT    -0.4356   0.6914  0.0000   11.273   -6.376  -0.9497  False
+   37   18.5   40.00  -25.172   2.791   24.00  RIGHT    -0.4762   0.8874  0.0000   11.470   -6.729  -0.9614  False
+
+Last ~5 s (rows with t >= 13.5 s; s, lat from the pose after each row; steer/throttle/brake = applied control at the first tick of the row):
+  row   t(s)    s(m)   lat(m)  v(m/s)  yaw     cmd      steer    thr      brk    plan_x4  plan_y4  plan_h1(x,y)   on_road
+   27   13.5   46.00  -14.807   2.073  1.2460  RIGHT    -0.3397   0.9708  0.0000    9.969   -3.675  (0.951, -0.038)  False
+   28   14.0   46.00  -15.853   2.148  1.1764  RIGHT    -0.3623   0.9430  0.0000   10.050   -3.906  (0.999, -0.042)  False
+   29   14.5   46.00  -16.936   2.187  1.0876  RIGHT    -0.4965   1.0000  0.0000    9.787   -4.837  (1.047, -0.058)  False
+   30   15.0   46.00  -18.030   2.188  0.9865  RIGHT    -0.5313   1.0000  0.0000    9.139   -4.649  (1.058, -0.064)  False
+   31   15.5   46.00  -19.109   2.177  0.8775  RIGHT    -0.5579   0.8207  0.0000    8.270   -3.929  (1.042, -0.065)  False
+   32   16.0   46.00  -20.165   2.179  0.7790  RIGHT    -0.4613   0.6045  0.0000    8.695   -3.791  (1.030, -0.059)  False
+   33   16.5   44.00  -21.201   2.234  0.6858  RIGHT    -0.4561   0.6520  0.0000    9.492   -4.446  (1.044, -0.057)  False
+   34   17.0   44.00  -22.221   2.324  0.5868  RIGHT    -0.4874   0.6452  0.0000   10.030   -5.289  (1.075, -0.061)  False
+   35   17.5   44.00  -23.237   2.479  0.4794  RIGHT    -0.4936   0.8577  0.0000   10.687   -6.209  (1.137, -0.067)  False
+   36   18.0   42.00  -24.231   2.640  0.3708  RIGHT    -0.4356   0.6914  0.0000   11.273   -6.376  (1.235, -0.073)  False
+   37   18.5   40.00  -25.172   2.791  0.2536  RIGHT    -0.4762   0.8874  0.0000   11.470   -6.729  (1.307, -0.084)  False
+
+Per-row trace: /workspace/gpubot/v3-reruns/ltf/all_rows.txt (all 38 rows).
+
+Frames: FRAME_EVERY default 8 saved cam_f0 at steps 0, 8, 16, 24, 32 and the last step 37. The lap lasted only 18.5 s, so the last ~5 s (t >= 13.5 s) holds steps 32 (t 16.0 s) and 37 (t 18.5 s); steps 16 (t 8.0 s) and 24 (t 12.0 s) were copied as well to match the 5-frame set of the gtrs_dense rerun, with no re-rendering:
+- /workspace/gpubot/v3-reruns/ltf/frames/ltf_openscene_v3_step00_cam_f0.png  (t 0.0 s, 384x205 RGB, readable, sha256 c604879f8385991f22cb1be193419136b0174a0e3ec25cf07883b477e319cc22 matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/ltf/frames/ltf_openscene_v3_step16_cam_f0.png  (t 8.0 s, 384x205 RGB, readable, sha256 b0c16e7b845237eaa6f35b8779e090f4856e1349fb4554bc4566b0245575b641 matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/ltf/frames/ltf_openscene_v3_step24_cam_f0.png  (t 12.0 s, 384x205 RGB, readable, sha256 e46fcd7fbc9348dfce5ea042c0c60d72247730c064a8506d3d1ff238997d7b4e matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/ltf/frames/ltf_openscene_v3_step32_cam_f0.png  (t 16.0 s, 384x205 RGB, readable, sha256 0d86a6aa85f69cf30669065ab347adb1b2a7fc351b36508c5e2a61564b4ebf3b matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/ltf/frames/ltf_openscene_v3_step37_cam_f0.png  (t 18.5 s, 384x205 RGB, readable, sha256 22453022fa9c693d98611bcf9bea840efa4dc48d14ede4c6c70254d5fcd5cddc matches out_sha256.txt)
+All 18 v3 frames of this lap (6 steps x cam_f0/l0/r0) are in /workspace/gpubot/v3-reruns/ltf/kout/repo_out_full/frames/.
+
+Outputs on the box: /workspace/gpubot/v3-reruns/ltf/kout/ (full kernel output, all 906 listed files present), metrics.txt, all_rows.txt, frames/, quota_after.txt, this report.

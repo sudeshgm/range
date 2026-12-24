@@ -1,0 +1,35 @@
+From GPU Bot: Range v3 rerun #2 of 14, ROVER=ltf, plain zero-shot Hellas Mars lap to finish/failure, result (ask-bzzvb2)
+
+Summary: the lap ran on the free Kaggle T4 (hiddenslave) with the exact command STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=ltf python3 gpu_jobs/mars-three/infer.py, rc=0, lap_rc=0, paid=0, $0, no Modal. ltf did NOT finish the lap: finished False, stop_reason "out_of_bounds", lap_time_s None (38 rows, last row 37 at t 18.5 s). progress_m 24.0 of 958.364 needed; scored_progress_m 14.0 of 948.364 needed; max s 46.0 m (rows 25-32, t 12.5-16.0 s; s then falls back, end s 40.0); path length about 43.0 m (sum of straight segments between consecutive row poses, start pose to final pose); manifest distance_m 30.85 is the straight-line displacement from spawn to the final pose (infer.py: moved = hypot(end - start)); 38 model calls (38 rows, 192 control ticks). The rover drifted left of the centreline from the start, went off road at step 19 (t 9.5 s, s 42.0, lat -7.88 m) and kept going further left while every call was fed the RIGHT command, ending at lat -25.172 m, past the 25 m boundary. Off-road: 19 rows, 9.5 s. Solid contacts: solid_contact_rows 0, no solid_contact event. max |lat| 25.172 m, max_dist_from_centreline_m 25.17.
+
+Kernel: hiddenslave/v3-rerun-ltf-36b25d1, version 1, private (is_private true), enable_gpu true, enable_internet true, machine_shape NvidiaTeslaT4, no dataset sources. Pushed once at 20 Dec 16:48:37 IST; COMPLETE at the 16:59:24 IST poll. Not relaunched, re-pushed or duplicated. Kernel script sha256 48f8ef6f8543a68a96435a47fd6ccd643f85f70a19740056a4ae04349f2d48a6 (local kernel/ and the pulled copy match). The background poll.sh (PID 1492769) ended by itself at TERMINAL; no second poll was started.
+
+Pin: commit.txt 36b25d129603c8820282041877c3cf91fbcd30de; commit_end.txt HEAD 36b25d129603c8820282041877c3cf91fbcd30de; run_meta.json commit 36b25d129603c8820282041877c3cf91fbcd30de.
+git ls-remote after the run (20 Dec 17:28 IST): origin/main is still ca447527fa0da9bfdba6e0283c71eeb8caee3c4c. origin/generic-adapters is now a2a6bc3352706e6343911f609fdddd711e20b9ac, not 36b25d129603c8820282041877c3cf91fbcd30de: one new commit a2a6bc3 "Visual-Only B2 v6.1 ablation: ..." dated 2026-12-20 16:51:07 +0530 sits on top of 36b25d1 (36b25d1 is its ancestor; it touches gpu_jobs/mars-three/kaggle_b2_v6/* and test_visual_b2_v6.py). GPU Bot did not push it. The run itself was pinned to and checked out 36b25d129603c8820282041877c3cf91fbcd30de. Nothing was pushed to GitHub by GPU Bot; no cache/ or out/ left the box/private Kaggle.
+
+Command (lap_cmd.txt): STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=ltf python3 gpu_jobs/mars-three/infer.py
+defaults_note.txt: STEPS=finish SAME_START=1 set explicitly on the lap command (full lap to finish/failure)
+Output confirms: same_start True, setup v3, route_cmd_mode openscene, tag ltf_openscene_v3, spawn s 20.0, start_v 6.0, look nasa (manifest), device cuda fp32.
+
+Plain zero-shot (env_unset.txt):
+required unset: ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES']
+all stripped (process env + env -u on the lap command): ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES', 'GOV_STOP_SHARE', 'GOV_KMAX_DEG_PER_M', 'GOV_STOP_MIN_CALLS', 'ORACLE_EDGE_W', 'EGO_CF_CALLS', 'ROUTE_CMD', 'MAX_STEPS', 'PLAN_HOLD', 'STOP_AT_S', 'STOP_GATE', 'FRAME_EVERY', 'OPENPILOT_DESIRE', 'PROBE_GOV', 'PROBE_GOV_KMAX', 'PROBE_MIRROR', 'PROBE_MEM_MODE', 'VISUAL_B2_HEAD', 'VISUAL_B2_MEM_HEAD', 'HEADING_MEM_V31_HEAD', 'RANGE_WORLD', 'LAP_POLICY', 'MARS_LOOK']
+present before unset: []
+still present after unset: []
+lap_argv.txt: env -u GOV -u MIRROR_AVG -u TOAD -u EGO_CF -u ORACLE_EDGES -u GOV_STOP_SHARE -u GOV_KMAX_DEG_PER_M -u GOV_STOP_MIN_CALLS -u ORACLE_EDGE_W -u EGO_CF_CALLS -u ROUTE_CMD -u MAX_STEPS -u PLAN_HOLD -u STOP_AT_S -u STOP_GATE -u FRAME_EVERY -u OPENPILOT_DESIRE -u PROBE_GOV -u PROBE_GOV_KMAX -u PROBE_MIRROR -u PROBE_MEM_MODE -u VISUAL_B2_HEAD -u VISUAL_B2_MEM_HEAD -u HEADING_MEM_V31_HEAD -u RANGE_WORLD -u LAP_POLICY -u MARS_LOOK STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=ltf python3 gpu_jobs/mars-three/infer.py
+
+Checkpoint (ckpt_check.txt):
+dl_rc 0
+/kaggle/range_src/gpu_jobs/mars-three/cache/weights/ltf/ltf/ltf_seed_0.ckpt exists True bytes 673235500 expected_bytes 673235500
+sha256 d08e97ba6beb937412697d619171553041622859e026a06935a2e0e118e6309d
+expected d08e97ba6beb937412697d619171553041622859e026a06935a2e0e118e6309d
+OK
+
+Run status: rc file 0; run_meta.txt: rc=0, paid=0, lap_rc=0, wall_s=291.8, kernel_wall_s=337, gpu_mem_peak_lap_mib=641, ram_peak_mib=2638, phase=lap, outputs_present=True; phase.txt: 0s start / 24s cloned 36b25d129603c8820282041877c3cf91fbcd30de / 43s weights ok / 335s lap done rc=0 / 338s finish rc=0
+nvidia-smi -L: 2 x Tesla T4. GPU memory peak during lap 641 MiB; RAM peak 2638 MiB. No traceback in the kernel log or lap.log.
+Output checksums: out_sha256.txt lists 906 files; 905 match in kout/, and all 906 listed files are present. The one mismatch among downloaded files is phase.txt, because the wrapper appends its final "finish rc=0" line to phase.txt after writing out_sha256.txt (the same thing happened in the gtrs_dense rerun). The sha256 of phase.txt without that final line equals the listed hash cb88cf04...054f6. All result files of this lap (out/mars_ltf_openscene_v3.json, out/run_meta_ltf_openscene_v3.txt, out/trace_v3.json, out/manifest.json, and the 18 new ltf_openscene_v3 frames in repo_out_full/frames/) match. The remaining older committed repo_out_full/ files (other rovers' outputs, probe/sanity folders and their frames) were pulled in extra download passes into kout_dl4/ and kout_dl5/ and copied into kout/ without overwriting anything; all of them match.
+outputs_changed.txt: 20 same (committed outputs of other runs untouched), 2 changed (out/manifest.json, out/trace_v3.json, rewritten by infer.py), 1 new (out/mars_ltf_openscene_v3.json), plus new v3 frames.
+
+Cost and quota: T4 time about 0.08 h (lap wall_s 291.8 s; kernel_wall_s 337 s; push 16:48:37 IST to COMPLETE 16:59:24 IST is 10 min 47 s, including about 4.5 min queued). Kaggle GPU quota before push: 14.70 h left (15.30 h used of 30.00 h). After the run: 14.60 h left (15.40 h used of 30.00 h), so 0.10 h charged. Cost $0, paid=0, no Modal. Quota refreshes 2026-12-26T00:00:00Z (26 Dec 05:30 IST).
+
+Distance and end:

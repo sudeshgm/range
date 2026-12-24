@@ -1,0 +1,128 @@
+From GPU Bot: Range v3 rerun #5 of 14, ROVER=drivor, plain zero-shot Hellas Mars lap to finish/failure, result (ask-xjdml2)
+
+Summary: the lap ran on the free Kaggle T4 machine (hiddenslave) with the exact command STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=drivor python3 gpu_jobs/mars-three/infer.py, rc=0, lap_rc=0, paid=0, $0, no Modal. drivor did NOT finish the lap: finished False, stop_reason "out_of_bounds", lap_time_s None (159 rows, last row 158 at t 79.0 s). progress_m 66.0 of 958.364 needed; scored_progress_m 56.0 of 948.364 needed; max s 88.0 m (first reached at row 134, t 67.0 s, and held to the end); path length about 85.97 m (sum of straight segments between consecutive row poses, start pose to final pose); manifest distance_m 79.16 is the straight-line displacement from spawn to the final pose; traveled 66.000 m (the simulator's progress-style traveled counter stopped growing after row 128 while the rover kept moving sideways off the road); 159 model calls (159 rows, 798 control ticks). The rover stayed near the centreline and crawled slowly (about 0.2-1 m/s) between roughly t 16 s and t 44 s, then sped up from row 108 (t 54 s) and drifted to the right, leaving the road at row 125 (t 62.5 s, s 84.0, lat +7.64 m, off_road_start event). It kept going right at about 1.3-1.5 m/s with full throttle until it passed the 25 m boundary: end pose s 88.000, lat +25.709, v 1.484, yaw 3.9734, on_road False. off_road_rows 34, off_road_s 17.0, max_dist_from_centreline_m 25.71, max |lat| 25.709 m, lat range -0.628 .. 25.709. Solid contacts: solid_contact_rows 0, no solid_contact event. Commands fed: RIGHT 83, FORWARD 76. Steer was more often right (455 of 798 ticks > 0, 291 < 0, 52 zero, mean 0.0600, range -0.5457 .. 0.6083); throttle mean 0.3258, full throttle 1.0 through the last seconds; brake on 326 ticks (max 0.5119).
+
+plan_follow: rows 155, mean_err_m 0.0555, median_err_m 0.0548, p90_err_m 0.0975, max_err_m 0.2046, mean_lon_m 0.0088, mean_abs_lat_m 0.0029, frac_short_gt_0p1m 0.0387, exec_over_plan 1.0183; tracking_error_m mean 0.0033, max 0.0140.
+
+Device: the drivor model ran on the GPU in fp32 (all 159 calls record provenance device "cuda", input dtype torch.float32; manifest "device": "cuda fp32"); the renderer ran on the GPU ("torch ray-march on cuda"). nvidia-smi -L shows 2 x Tesla T4; GPU memory peaked at 1101 MiB during the lap, RAM peak 3996 MiB.
+
+Kernel: hiddenslave/v3-rerun-drivor-a12f45d, version 1, private (is_private true), enable_gpu true, enable_internet true, machine_shape NvidiaTeslaT4, no dataset sources. Pushed once at 21 Dec 01:48:35 IST; RUNNING by the 01:49:09 IST poll; COMPLETE at the 02:17:00 IST poll. Not relaunched, re-pushed or duplicated. Kernel script sha256 23be02e26dc3dd2737419003dd243ff36c741d1cd20092c84b1b7b8b8aab8125 (local kernel/ and the pulled copy match). The background poll.sh ended by itself at TERMINAL; no poll was running when collection resumed and none was started.
+
+Pin: commit.txt a12f45dc6087099cdb0fe257b5c3611489bfffdd; commit_end.txt HEAD a12f45dc6087099cdb0fe257b5c3611489bfffdd; run_meta.json commit a12f45dc6087099cdb0fe257b5c3611489bfffdd; origin_main.txt ca447527fa0da9bfdba6e0283c71eeb8caee3c4c.
+git ls-remote before the run (01:42 IST) and after it (02:31 and 03:03 IST): origin/generic-adapters 5f9fefa9b7445f0faa1ecdeff798a74b97abbceb, origin/main ca447527fa0da9bfdba6e0283c71eeb8caee3c4c. The kernel checked out the pinned a12f45d explicitly. GPU Bot pushed nothing to GitHub.
+
+Command (lap_cmd.txt): STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=drivor python3 gpu_jobs/mars-three/infer.py
+defaults_note.txt: STEPS=finish SAME_START=1 set explicitly on the lap command (full lap to finish/failure)
+Output confirms: same_start True, setup v3, route_cmd_mode openscene, tag drivor_openscene_v3, spawn s 20.0, start_v 6.0, look nasa (manifest), device cuda fp32.
+
+Plain zero-shot (env_unset.txt):
+required unset: ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES']
+all stripped (process env + env -u on the lap command): ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES', 'GOV_STOP_SHARE', 'GOV_KMAX_DEG_PER_M', 'GOV_STOP_MIN_CALLS', 'ORACLE_EDGE_W', 'EGO_CF_CALLS', 'ROUTE_CMD', 'MAX_STEPS', 'PLAN_HOLD', 'STOP_AT_S', 'STOP_GATE', 'FRAME_EVERY', 'OPENPILOT_DESIRE', 'PROBE_GOV', 'PROBE_GOV_KMAX', 'PROBE_MIRROR', 'PROBE_MEM_MODE', 'VISUAL_B2_HEAD', 'VISUAL_B2_MEM_HEAD', 'HEADING_MEM_V31_HEAD', 'RANGE_WORLD', 'LAP_POLICY', 'MARS_LOOK', 'GTRS_AUG_WEIGHTS', 'GTRS_AUG_PLAN', 'DP_PREDS']
+present before unset: []
+still present after unset: []
+lap_argv.txt: env -u GOV -u MIRROR_AVG -u TOAD -u EGO_CF -u ORACLE_EDGES -u GOV_STOP_SHARE -u GOV_KMAX_DEG_PER_M -u GOV_STOP_MIN_CALLS -u ORACLE_EDGE_W -u EGO_CF_CALLS -u ROUTE_CMD -u MAX_STEPS -u PLAN_HOLD -u STOP_AT_S -u STOP_GATE -u FRAME_EVERY -u OPENPILOT_DESIRE -u PROBE_GOV -u PROBE_GOV_KMAX -u PROBE_MIRROR -u PROBE_MEM_MODE -u VISUAL_B2_HEAD -u VISUAL_B2_MEM_HEAD -u HEADING_MEM_V31_HEAD -u RANGE_WORLD -u LAP_POLICY -u MARS_LOOK -u GTRS_AUG_WEIGHTS -u GTRS_AUG_PLAN -u DP_PREDS STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=drivor python3 gpu_jobs/mars-three/infer.py
+
+Checkpoint (ckpt_check.txt):
+dl_rc 0
+/kaggle/range_src/gpu_jobs/mars-three/cache/weights/drivor/drivor_Nav1_train_only_85k_25epochs.ckpt exists True bytes 305525829 expected_bytes 305525829
+sha256 0c4d66b0022826972571ab5c7519c6b1b6f49d3257accd7f66bb119d14b3f89d
+expected 0c4d66b0022826972571ab5c7519c6b1b6f49d3257accd7f66bb119d14b3f89d
+OK
+dl_rc.txt: drivor 0. Manifest: checkpoint drivor_Nav1_train_only_85k_25epochs.ckpt (305525829 bytes), weights_matched 467/467, repo_sha fc6e5aa144bbcb5a046e22c18f1bd5cf3af8634a (the drivor upstream repo, not the Range pin).
+
+Run status: rc file 0; run_meta.txt: rc=0, paid=0, lap_rc=0, wall_s=1550.0, kernel_wall_s=1615, gpu_mem_peak_lap_mib=1101, ram_peak_mib=3996, phase=lap, outputs_present=True; phase.txt: 0s start / 28s cloned a12f45dc6087099cdb0fe257b5c3611489bfffdd / 63s weights ok / 1613s lap done rc=0 / 1615s finish rc=0. No traceback in the kernel log or lap.log.
+Output checksums: out_sha256.txt lists 1059 files; all 1059 are present in kout/ and 1058 match. The one mismatch is phase.txt, because the wrapper appends its final "finish rc=0" line to phase.txt after writing out_sha256.txt (same as in the earlier reruns); phase.txt without that final line matches the listed hash. All result files of this lap (out/mars_drivor_openscene_v3.json, out/run_meta_drivor_openscene_v3.txt, out/trace_v3.json, out/manifest.json, and the 84 drivor_openscene_v3 frames in allframes/, 21 steps x 4 cameras) match. The earlier full download into kout/ was cut off (exit 124) and left 541 listed files missing (no partial or 0-byte files). The missing files were fetched with --file-pattern into kout_dl2/ (run_meta, tags, torch_env and the kernel log), kout_dl3/ (184 repo_out_full files outside frames/) and kout_dl4/ (repo_out_full/frames/), and only the missing files were copied into kout/ without overwriting any existing file; every file present in both kout_dl4/ and kout/ (393 comparisons) is byte-identical.
+outputs_changed.txt: 14 same (committed drivor turn outputs untouched), 2 changed (out/manifest.json, out/trace_v3.json, rewritten by infer.py), 1 new (out/mars_drivor_openscene_v3.json), plus new v3 frames.
+
+Cost and quota: lap wall_s 1550.0 s, kernel_wall_s 1615 s (about 0.45 h); push 01:48:35 IST to COMPLETE 02:17:00 IST is about 28 min. Kaggle GPU quota before push: 11.86 h left (18.14 h used of 30.00 h). After the run (02:31:56 IST, rechecked 03:03:12 IST): 11.41 h left (18.59 h used of 30.00 h), so 0.45 T4-h charged. Cost $0, paid=0, no Modal. Quota refreshes 2026-12-26T00:00:00Z (26 Dec 05:30 IST).
+
+Metrics (metrics.txt):
+tag drivor_openscene_v3 route_cmd_mode openscene setup v3 same_start True spawn {"x": 181.828274608487, "z": 19.8419108009441, "yaw": 2.923516966550894, "h": -0.331365216539466, "s": 20.0} start_v 6.0
+progress_m 66.0 (need 958.3644439636964); scored_progress_m 56.0 (need 948.364); warmup_traveled_m 10.0; route_length_m 930.3644439636964
+finished False stop_reason out_of_bounds lap_time_s None stopped_in_warmup False
+scored_start {"step": 4, "t": 2.0, "pose": [179.686, 28.869, 2.879], "s": 30.0, "v": 2.806}
+rows 159, last row 158 t 79.0 s; end pose after last row: s 88.000 lat 25.709 v 1.484 yaw 3.9734 on_road False traveled 66.000
+start (trace start) {"x": 181.828274608487, "z": 19.8419108009441, "yaw": 2.923516966550894, "h": -0.331365216539466, "s": 20.0, "v": 6.0}
+max s over rows (after-row poses) 88.000 at row 134 t 67.0; max traveled 66.000
+lat range -0.628 .. 25.709; max |lat| 25.709
+lap_events {"policy": {"stall_s": 30.0, "stall_speed_mps": 0.05, "stall_accel_mps2": 0.1, "immobile_s": 90.0, "immobile_m": 1.0, "boundary_m": 25.0, "crawl_m": 30.0, "crawl_s": 120.0}, "off_road_rows": 34, "off_road_s": 17.0, "max_dist_from_centreline_m": 25.71, "solid_contact_rows": 0, "events": [{"kind": "off_road_start", "step": 125, "t": 62.5, "s": 84.0, "traveled": 64.0, "lateral_m": 7.64, "v": 0.874}]}
+plan_follow {"rows": 155, "mean_err_m": 0.0555, "median_err_m": 0.0548, "p90_err_m": 0.0975, "max_err_m": 0.2046, "mean_lon_m": 0.0088, "mean_abs_lat_m": 0.0029, "frac_short_gt_0p1m": 0.0387, "exec_over_plan": 1.0183}
+tracking_error_m mean 0.0033 max 0.0140
+model calls 159; commands fed {'RIGHT': 83, 'FORWARD': 76}; mirror_tied all False; memory ['null']
+provenance devices ['cuda'] input dtypes ['torch.float32']
+manifest paid 0; rover entry: {"state": "loaded", "device": "cuda fp32", "model_calls": 159, "steps": 798, "distance_m": 79.16}
+trace controls ticks 798
+steer:    mean 0.0600, median 0.0107, min -0.5457, max 0.6083; left(<0) 291, right(>0) 455, zero 52; |steer|>=0.999 0
+throttle: mean 0.3258, median 0.1006, min 0.0000, max 1.0000; >0 472
+brake:    mean 0.0521, median 0.0000, min 0.0000, max 0.5119; >0 326; >=0.83 0
+throttle and brake both >0 on 0 ticks
+
+
+Trace summary (every 4th row plus last):
+  row   t(s)    s(m)   lat(m)  v(m/s)  trav   cmd      steer    thr      brk    plan_x4  plan_y4  plan_h4  on_road
+    0    0.0   22.00   0.038   5.511    2.00  RIGHT    -0.0126   0.0000  0.1159   13.552   -0.125  -0.0255  True
+    4    2.0   30.00   0.395   1.991   10.00  RIGHT    -0.0847   0.0000  0.4185    2.241   -0.037  -0.0289  True
+    8    4.0   32.00   0.501   0.678   12.00  RIGHT    -0.0472   0.1703  0.0000    6.612   -0.292  -0.1291  True
+   12    6.0   36.00   0.594   2.385   16.00  RIGHT    -0.1067   0.7760  0.0000   11.319   -1.657  -0.3337  True
+   16    8.0   40.00   0.485   2.435   20.00  RIGHT    -0.1112   0.0000  0.0364    6.305   -0.467  -0.1406  True
+   20   10.0   44.00   0.271   0.947   24.00  RIGHT    -0.0891   0.0000  0.1465    1.273   -0.016  -0.0152  True
+   24   12.0   46.00   0.134   1.004   26.00  RIGHT    -0.0707   0.5492  0.0000    7.045   -0.299  -0.1142  True
+   28   14.0   48.00  -0.072   0.854   28.00  RIGHT    -0.1721   0.0000  0.1578    0.935    0.005  -0.0052  True
+   32   16.0   48.00  -0.167   0.300   28.00  RIGHT     0.1294   0.0000  0.0613    0.709    0.004   0.0010  True
+   36   18.0   50.00  -0.245   0.617   30.00  RIGHT     0.0194   0.0000  0.0245    1.827    0.004  -0.0132  True
+   40   20.0   50.00  -0.312   0.313   30.00  RIGHT     0.0096   0.0000  0.0525    1.127   -0.000  -0.0056  True
+   44   22.0   52.00  -0.395   0.919   32.00  RIGHT    -0.0160   0.0318  0.0000    2.762   -0.013  -0.0263  True
+   48   24.0   54.00  -0.459   0.751   34.00  RIGHT    -0.0581   0.3733  0.0000    5.863   -0.166  -0.0877  True
+   52   26.0   56.00  -0.547   1.012   36.00  RIGHT    -0.0382   0.0000  0.1148    1.543   -0.008  -0.0224  True
+   56   28.0   56.00  -0.589   0.195   36.00  RIGHT     0.4328   0.0000  0.0438    0.619    0.011  -0.0011  True
+   60   30.0   58.00  -0.604   0.214   38.00  RIGHT     0.0864   0.0000  0.0282    1.137    0.007  -0.0043  True
+   64   32.0   58.00  -0.611   0.212   38.00  RIGHT     0.0314   0.0000  0.0188    1.311    0.006  -0.0055  True
+   68   34.0   58.00  -0.617   0.215   38.00  RIGHT     0.0052   0.0000  0.0176    1.549    0.001  -0.0060  True
+   72   36.0   58.00  -0.622   0.202   38.00  RIGHT     0.0036   0.0000  0.0166    1.452    0.002  -0.0055  True
+   76   38.0   58.00  -0.626   0.205   38.00  RIGHT     0.0195   0.0000  0.0190    1.435    0.004  -0.0049  True
+   80   40.0   60.00  -0.622   0.460   40.00  RIGHT     0.0039   0.0000  0.0159    1.806    0.001  -0.0114  True
+   84   42.0   60.00  -0.613   0.218   40.00  FORWARD   0.0259   0.0000  0.0281    1.187    0.007  -0.0001  True
+   88   44.0   60.00  -0.596   0.727   40.00  FORWARD  -0.0380   0.4958  0.0000    5.557   -0.079  -0.0385  True
+   92   46.0   64.00  -0.507   0.983   44.00  FORWARD  -0.0545   0.0000  0.1800    1.167    0.007  -0.0017  True
+   96   48.0   64.00  -0.461   0.312   44.00  FORWARD   0.0105   0.1445  0.0000    3.648    0.009   0.0037  True
+  100   50.0   66.00  -0.410   0.541   46.00  FORWARD   0.0166   0.0000  0.0035    3.169    0.015  -0.0003  True
+  104   52.0   66.00  -0.347   0.405   46.00  FORWARD   0.0263   0.1634  0.0000    3.482    0.013   0.0054  True
+  108   54.0   68.00  -0.122   2.120   48.00  FORWARD   0.1065   1.0000  0.0000   14.043    4.973   0.8765  True
+  112   56.0   74.00   1.272   3.847   54.00  FORWARD   0.1080   0.5953  0.0000   13.877    4.849   0.8561  True
+  116   58.0   80.00   4.298   2.814   60.00  FORWARD   0.3108   0.0000  0.2487    5.430    1.333   0.4072  True
+  120   60.0   84.00   6.651   1.024   64.00  FORWARD   0.1182   0.0000  0.1583    3.343    0.101   0.0483  True
+  124   62.0   84.00   7.376   0.583   64.00  FORWARD   0.3618   0.4112  0.0000    7.269    1.265   0.3706  True
+  128   64.0   86.00   9.094   1.467   66.00  FORWARD   0.3834   1.0000  0.0000    9.914    3.055   0.5325  False
+  132   66.0   86.00  11.722   1.429   66.00  FORWARD   0.0787   0.1243  0.0000    3.746    0.099   0.0472  False
+  136   68.0   88.00  13.721   0.639   66.00  FORWARD   0.0895   0.0000  0.2601    0.774   -0.009   0.0202  False
+  140   70.0   88.00  14.644   0.663   66.00  FORWARD   0.3275   0.9507  0.0000    5.860    0.730   0.2152  False
+  144   72.0   88.00  16.493   1.148   66.00  FORWARD   0.5511   0.8375  0.0000    5.864    1.106   0.2781  False
+  148   74.0   88.00  18.918   1.270   66.00  FORWARD   0.2989   1.0000  0.0000   15.593    6.894   0.6761  False
+  152   76.0   88.00  21.526   1.342   66.00  FORWARD   0.1113   1.0000  0.0000   14.438    3.170   0.4535  False
+  156   78.0   88.00  24.269   1.427   66.00  FORWARD   0.1899   1.0000  0.0000   14.466    4.726   0.6500  False
+  158   79.0   88.00  25.709   1.484   66.00  FORWARD   0.2044   1.0000  0.0000   14.282    5.193   0.6979  False
+
+Last ~5 s (rows with t >= 74.0 s; s, lat from the pose after each row; steer/throttle/brake = applied control at the first tick of the row):
+  row   t(s)    s(m)   lat(m)  v(m/s)  yaw     cmd      steer    thr      brk    plan_x4  plan_y4  plan_h1(x,y)   on_road
+  148   74.0   88.00  18.918   1.270  3.7092  FORWARD   0.2989   1.0000  0.0000   15.593    6.894  (0.715, 0.021)  False
+  149   74.5   88.00  19.552   1.280  3.7475  FORWARD   0.3463   1.0000  0.0000   12.712    5.298  (0.736, 0.018)  False
+  150   75.0   88.00  20.198   1.305  3.7835  FORWARD   0.2909   1.0000  0.0000   12.546    4.921  (0.741, 0.017)  False
+  151   75.5   88.00  20.858   1.330  3.8120  FORWARD   0.2038   1.0000  0.0000   12.890    4.507  (0.755, 0.014)  False
+  152   76.0   88.00  21.526   1.342  3.8304  FORWARD   0.1113   1.0000  0.0000   14.438    3.170  (0.758, 0.013)  False
+  153   76.5   88.00  22.199   1.352  3.8513  FORWARD   0.1921   1.0000  0.0000   16.626    5.966  (0.741, 0.012)  False
+  154   77.0   88.00  22.878   1.373  3.8805  FORWARD   0.2758   1.0000  0.0000   13.521    5.139  (0.766, 0.013)  False
+  155   77.5   88.00  23.567   1.399  3.8990  FORWARD   0.0944   1.0000  0.0000   15.126    3.521  (0.774, 0.013)  False
+  156   78.0   88.00  24.269   1.427  3.9201  FORWARD   0.1899   1.0000  0.0000   14.466    4.726  (0.803, 0.012)  False
+  157   78.5   88.00  24.984   1.456  3.9464  FORWARD   0.2247   1.0000  0.0000   14.958    5.015  (0.814, 0.014)  False
+  158   79.0   88.00  25.709   1.484  3.9734  FORWARD   0.2044   1.0000  0.0000   14.282    5.193  (0.831, 0.015)  False
+
+Per-row trace: /workspace/gpubot/v3-reruns/drivor/all_rows.txt (all 159 rows).
+
+Frames: FRAME_EVERY default 8 saved frames at steps 0, 8, ..., 152 and the last step 158. step00 plus the cam_f0 frames from the end of the lap were copied with no re-rendering; the cam_f0 frames inside the last ~5 s (t >= 74.0 s) are steps 152 (t 76.0 s) and 158 (t 79.0 s):
+- /workspace/gpubot/v3-reruns/drivor/frames/drivor_openscene_v3_step00_cam_f0.png  (t 0.0 s, 384x225 RGB, readable, sha256 0739f8526a24524a78ae3538c390763a764c061fd29dc20cf510ea8f56eb6035 matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/drivor/frames/drivor_openscene_v3_step144_cam_f0.png  (t 72.0 s, just before the last 5 s window, 384x225 RGB, readable, sha256 263274a6f15aef041c5d8cab31cd0500803449b2d819ce30437509b0a055bab3 matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/drivor/frames/drivor_openscene_v3_step152_cam_f0.png  (t 76.0 s, 384x225 RGB, readable, sha256 2712863199fe72a6d69d8965e74745325bceff9f6e88b6d9319d197faea5651d matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/drivor/frames/drivor_openscene_v3_step158_cam_f0.png  (t 79.0 s, last step, 384x225 RGB, readable, sha256 7d2038dfd2d1a30bc8376b6ecd04009310433b1c7a43f5d17c74a3cedd31428b matches out_sha256.txt)
+All 84 v3 frames of this lap (21 steps x cam_f0/b0/l0/r0) are in /workspace/gpubot/v3-reruns/drivor/kout/allframes/.
+
+Outputs on the box: /workspace/gpubot/v3-reruns/drivor/kout/ (full kernel output, all 1059 listed files present), metrics.txt, all_rows.txt, frames/, quota_after.txt, this report. Nothing pushed to GitHub.

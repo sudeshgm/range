@@ -1,0 +1,98 @@
+From GPU Bot: Range v3 rerun #10 of 14, ROVER=djepa, plain zero-shot Hellas Mars lap to finish/failure, result (ask-2mawi5)
+
+Summary: the lap ran on the free Kaggle T4 (hiddenslave) with the exact command STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=djepa python3 gpu_jobs/mars-three/infer.py, rc=0, lap_rc=0, paid=0, $0, no Modal. djepa did NOT finish the lap: finished False, stop_reason "out_of_bounds", lap_time_s None (25 rows, last row 24 at t 12.0 s; 127 control ticks at 0.1 s). progress_m 42.0 of 958.364 needed; scored_progress_m 30.0 of 946.364 needed (warmup_traveled_m 12.0); max s 70.000 m (at row 23, t 11.5 s, and row 24); path length 59.29 m (sum of straight segments between consecutive row poses from the start pose); straight-line displacement start to end 49.45 m (= manifest distance_m 49.45); traveled 42.000 m. 25 model calls (one per 0.5 s row, replan_s 0.5, plan_hold_rows 1).
+What happened: the rover spawned at s 20.0, v 6.0 (SAME_START), call-0 command RIGHT (openscene route command); call 0 plan end x 24.239, y -1.752, heading -0.2384. It was fed RIGHT for rows 0-14 and FORWARD from row 15. It stayed near the centreline early (lat 0.047 at row 0, 0.200 at row 2, -1.745 at row 8) and then drifted steadily to the negative (right) side while turning: lat -2.752 at row 9, -5.700 at row 11. It went off-road at row 12 (t 6.0 s, s 56.0, lat -7.56, v 5.393; lap_events off_road_start) and kept drifting right; speed fell from 5.9 m/s to about 3.1 m/s (brief braking on rows 14-16), then it re-accelerated (throttle ~0.9-1.0 from row 19) while steering left harder. It crossed the 25 m boundary and stopped out_of_bounds at row 24, t 12.0 s. End pose after the last row: s 70.000, lat -25.250, v 3.152, yaw 1.0591, on_road False, x 140.107, z 46.388. Off-road spans: 1 (rows 12-24, t 6.0-12.0 s); off_road_rows 13, off_road_s 6.5, solid_contact_rows 0, max_dist_from_centreline_m 25.25, lat range -25.250 .. 0.200. Commands fed: RIGHT 15, FORWARD 10. Steer over 127 ticks: mean -0.1881, median -0.1918, min -0.3493, max 0.0027; left (<0) 125, right (>0) 2, never saturated. Throttle mean 0.5134, max 1.0000, >0 on 112 ticks; brake mean 0.0033, max 0.1095, >0 on 6 ticks; throttle and brake never both > 0.
+
+plan_follow: rows 21, mean_err_m 0.0997, median_err_m 0.0829, p90_err_m 0.1756, max_err_m 0.3055, mean_lon_m 0.0862, mean_abs_lat_m 0.0276, frac_short_gt_0p1m 0.0, exec_over_plan 1.0407; tracking_error_m mean 0.0233, max 0.2800. The rover followed its own plans closely (about 0.10 m mean error, executed about 104% of the planned distance), so the failure comes from the plans themselves steering off the road to the right, not from a tracking problem.
+
+Device: the djepa model ran on the GPU in fp32 (metrics provenance: devices ['cuda'], input dtypes ['torch.float32']); the renderer ran on the GPU ("torch ray-march on cuda"). torch_env.txt: 2.11.0+cu130, numpy 2.1.3, CUDA available True, 2 GPUs. nvidia-smi -L shows 2 x Tesla T4; GPU memory peaked at 1593 MiB during the lap (earlier djepa T4 runs peaked 1463-1597 MiB), RAM peak 7993 MiB. Manifest seconds: load 18.8, render 63.0, forward 7.8 (25 calls). Weights matched 396/396 (checkpoint_tensors 396); Drive-JEPA repo_sha 548bb8215e3aae18e162a0f12f1ba83b4d3eb57e.
+
+Pre-flight (18:15-18:22 IST, before any push): GPU quota 2.13 h left (27.87 h used of 30.00 h); 215 hiddenslave kernels checked, none running or queued (4 known dead slugs ignored); target slug did not exist; origin/main ca447527fa0da9bfdba6e0283c71eeb8caee3c4c, origin/generic-adapters b4f192bd2df5ca86a793bdf76fe7abd84d94ac11; weights public (HF dataset LinhanWang/Drive-JEPA API 200, gated False, private False, both files HTTP 200; github.com/linhanwang/Drive-JEPA public); VRAM/disk fit. Pre-flight PASS (preflight_report.txt).
+
+Kernel: hiddenslave/v3-rerun-djepa-b4f192b, version 1, private (is_private true), enable_gpu true, enable_internet true, machine_shape NvidiaTeslaT4, no dataset sources. Pushed once at 21 Dec 18:28:25 IST (guarded push, exit 0); QUEUED 18:28-18:36 IST, RUNNING from the 18:37:13 IST poll; COMPLETE at the 18:41:18 IST poll (TERMINAL). Not relaunched, re-pushed or duplicated. Kernel script sha256 e4ce9e0ba59418268a46dfb57ca90ddc407515576012efde4e1c54269568a227 (local kernel/ and the pulled copy match). The background poll.sh ended by itself at TERMINAL. The kernel is the #9 uniad v3 rerun wrapper with only ROVER and the weight checks changed (commit already b4f192b); repo code unmodified.
+
+Pin: commit.txt b4f192bd2df5ca86a793bdf76fe7abd84d94ac11; commit_end.txt HEAD b4f192bd2df5ca86a793bdf76fe7abd84d94ac11; run_meta.json commit b4f192bd2df5ca86a793bdf76fe7abd84d94ac11; origin_main.txt ca447527fa0da9bfdba6e0283c71eeb8caee3c4c.
+git ls-remote before the run: origin/generic-adapters b4f192bd2df5ca86a793bdf76fe7abd84d94ac11, origin/main ca447527fa0da9bfdba6e0283c71eeb8caee3c4c.
+git ls-remote after the run: origin/generic-adapters b4f192bd2df5ca86a793bdf76fe7abd84d94ac11, origin/main ca447527fa0da9bfdba6e0283c71eeb8caee3c4c. Unchanged; GPU Bot pushed nothing to GitHub; origin/main is untouched.
+
+Command (lap_cmd.txt): STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=djepa python3 gpu_jobs/mars-three/infer.py
+defaults_note.txt: STEPS=finish SAME_START=1 set explicitly on the lap command (full lap to finish/failure)
+Output confirms: same_start True, setup v3, route_cmd_mode openscene, tag djepa_openscene_v3, spawn s 20.0, start_v 6.0, look nasa (manifest).
+
+Plain zero-shot (env_unset.txt):
+required unset: ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES']
+all stripped (process env + env -u on the lap command): ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES', 'GOV_STOP_SHARE', 'GOV_KMAX_DEG_PER_M', 'GOV_STOP_MIN_CALLS', 'ORACLE_EDGE_W', 'EGO_CF_CALLS', 'ROUTE_CMD', 'MAX_STEPS', 'PLAN_HOLD', 'STOP_AT_S', 'STOP_GATE', 'FRAME_EVERY', 'OPENPILOT_DESIRE', 'PROBE_GOV', 'PROBE_GOV_KMAX', 'PROBE_MIRROR', 'PROBE_MEM_MODE', 'VISUAL_B2_HEAD', 'VISUAL_B2_MEM_HEAD', 'HEADING_MEM_V31_HEAD', 'RANGE_WORLD', 'LAP_POLICY', 'MARS_LOOK', 'GTRS_AUG_WEIGHTS', 'GTRS_AUG_PLAN', 'DP_PREDS']
+present before unset: []
+still present after unset: []
+metrics.txt: mirror_tied all False; memory ['null'].
+
+Weights (ckpt_check.txt):
+dl_rc 0
+/kaggle/range_src/gpu_jobs/mars-three/cache/weights/djepa/drive_jepa_perception_free_agent_vitl.ckpt exists True bytes 3720285081 expected_bytes 3720285081
+sha256 982960aed9e82900584d20c676ba9a7498add912bed94a3e7fa5f4d22bff6237
+expected 982960aed9e82900584d20c676ba9a7498add912bed94a3e7fa5f4d22bff6237
+OK
+/kaggle/range_src/gpu_jobs/mars-three/cache/weights/djepa/vitl_merge_3dataset_e50.pt exists True bytes 5127748765 expected_bytes 5127748765
+sha256 4649182770ef68f84a001780c6579435345948fd80f186fa3616ab078ced668f
+expected 4649182770ef68f84a001780c6579435345948fd80f186fa3616ab078ced668f
+OK
+ALL OK
+dl_rc.txt: djepa 0; dl.log ends with the 2 files fetched (download_weights.sh, ~36 s).
+
+Run status: rc file 0; run_meta.txt: rc=0, paid=0, lap_rc=0, wall_s=105.9, kernel_wall_s=245, gpu_mem_peak_lap_mib=1593, ram_peak_mib=7993, phase=lap, outputs_present=True; phase.txt: 0s start / 23s cloned b4f192b... / 137s weights ok / 243s lap done rc=0 / 245s finish rc=0. No traceback, exception or CUDA out-of-memory in the kernel log or lap.log.
+Output checksums: out_sha256.txt lists 893 files; 240 present and matching, 1 mismatch, 652 not downloaded. All djepa result files are present and match: out/mars_djepa_openscene_v3.json, out/run_meta_djepa_openscene_v3.txt, out/trace_v3.json, out/manifest.json, the out/frames and allframes djepa_openscene_v3 frames, run_meta.txt, run_meta.json, tags.txt and rc. The one mismatch is phase.txt, because the wrapper appends its final "245s finish rc=0" line after writing out_sha256.txt (same as earlier reruns); phase.txt without that final line matches the listed hash a490db55.... The download used --file-pattern: all non-PNG files first (dl.log, exit 0), then only djepa PNG frames (dl2.log, exit 0). The 652 missing files are all under repo_out_full/frames/ and are older committed frames (other rovers and committed djepa copies not re-created by this run); none is a new djepa_openscene_v3 file. No non-djepa PNG was downloaded; no 0-byte files.
+outputs_changed.txt: 14 committed djepa outputs/frames untouched (same), 2 changed (out/manifest.json, out/trace_v3.json, rewritten by infer.py), new out/mars_djepa_openscene_v3.json plus the new v3 frames. tags.txt: djepa_openscene_v3.
+
+Cost and quota: lap wall_s 105.9 s, kernel_wall_s 245 s (about 0.07 h); push 18:28:25 IST to COMPLETE 18:41:18 IST is about 13 min (about 9 min queued). Kaggle GPU quota before push: 2.13 h left (27.87 h used of 30.00 h). After the run (18:48:05 IST): 2.06 h left (27.94 h used of 30.00 h), so 0.07 T4-h charged. Cost $0, paid=0, no Modal. Quota refreshes 2026-12-26T00:00:00Z (26 Dec 05:30 IST).
+
+Last ~5 s (rows with t >= 7.0 s; s, lat from the pose after each row; steer/throttle/brake = applied control at the first tick of the row):
+  row   t(s)    s(m)   lat(m)  v(m/s)  yaw     cmd      steer    thr      brk    plan_x4  plan_y4  plan_h1(x,y)   on_road
+   14    7.0   60.00  -10.917   4.353  1.5508  RIGHT    -0.2362   0.0000  0.1039   14.723   -8.019  (2.251, -0.090)  False
+   15    7.5   62.00  -12.590   3.942  1.5121  FORWARD  -0.0054   0.0000  0.0685   15.459    1.064  (1.872, -0.025)  False
+   16    8.0   64.00  -14.092   3.593  1.4891  FORWARD  -0.0921   0.0000  0.1095   13.882    0.196  (1.776, -0.027)  False
+   17    8.5   64.00  -15.514   3.318  1.4687  FORWARD  -0.0608   0.1744  0.0000   14.214   -2.006  (1.611, -0.017)  False
+   18    9.0   66.00  -16.866   3.159  1.4405  FORWARD  -0.1133   0.4566  0.0000   14.907   -1.464  (1.498, -0.025)  False
+   19    9.5   66.00  -18.188   3.100  1.4021  FORWARD  -0.1573   0.9498  0.0000   14.633   -2.931  (1.473, -0.033)  False
+   20   10.0   68.00  -19.529   3.082  1.3522  FORWARD  -0.1928   0.9398  0.0000   14.504   -4.439  (1.454, -0.033)  False
+   21   10.5   68.00  -20.891   3.065  1.2906  FORWARD  -0.2398   1.0000  0.0000   14.622   -3.168  (1.469, -0.042)  False
+   22   11.0   68.00  -22.297   3.088  1.2293  FORWARD  -0.2284   0.8923  0.0000   15.214   -2.315  (1.454, -0.043)  False
+   23   11.5   70.00  -23.745   3.115  1.1515  FORWARD  -0.3149   1.0000  0.0000   14.082   -5.356  (1.488, -0.048)  False
+   24   12.0   70.00  -25.250   3.152  1.0591  FORWARD  -0.3483   0.9964  0.0000   15.251   -3.768  (1.474, -0.046)  False
+
+All rows (s, lat from the pose after each row):
+  row   t(s)    s(m)   lat(m)  v(m/s)  yaw     trav   cmd      steer    thr      brk    plan_x4  plan_y4  plan_h4  on_road
+    0    0.0   24.00   0.047   5.903  2.9234    4.00  RIGHT     0.0027   0.4170  0.0000   24.239   -1.752  -0.2384  True
+    1    0.5   26.00   0.148   5.855  2.8885    6.00  RIGHT    -0.0910   0.3583  0.0000   22.911   -6.629  -0.5958  True
+    2    1.0   28.00   0.200   5.818  2.8351    8.00  RIGHT    -0.1010   0.4028  0.0000   22.439   -6.664  -0.6874  True
+    3    1.5   32.00   0.184   5.791  2.7726   12.00  RIGHT    -0.1321   0.3956  0.0000   22.734   -6.918  -0.6211  True
+    4    2.0   34.00   0.063   5.787  2.7053   14.00  RIGHT    -0.1381   0.4512  0.0000   22.537   -6.388  -0.5841  True
+    5    2.5   38.00  -0.160   5.815  2.6378   18.00  RIGHT    -0.1366   0.5066  0.0000   23.070   -6.491  -0.5921  True
+    6    3.0   40.00  -0.505   5.821  2.5573   20.00  RIGHT    -0.1680   0.4317  0.0000   21.797   -8.418  -0.7949  True
+    7    3.5   44.00  -1.018   5.828  2.4602   24.00  RIGHT    -0.2044   0.4495  0.0000   21.576   -8.676  -0.8364  True
+    8    4.0   46.00  -1.745   5.803  2.3422   26.00  RIGHT    -0.2503   0.3434  0.0000   20.565  -10.674  -0.9580  True
+    9    4.5   50.00  -2.752   5.799  2.2012   30.00  RIGHT    -0.3011   0.3976  0.0000   20.480  -11.527  -0.9169  True
+   10    5.0   52.00  -4.068   5.758  2.0426   32.00  RIGHT    -0.3425   0.2807  0.0000   19.940  -11.773  -0.9351  True
+   11    5.5   54.00  -5.700   5.730  1.8890   34.00  RIGHT    -0.3271   0.3193  0.0000   21.319   -9.176  -0.5729  True
+   12    6.0   56.00  -7.557   5.393  1.7758   36.00  RIGHT    -0.2170   0.2885  0.0000   23.536   -5.960  -0.2707  False
+   13    6.5   58.00  -9.262   4.981  1.6708   38.00  RIGHT    -0.2824   0.0000  0.0000   19.757   -6.826  -0.4151  False
+   14    7.0   60.00  -10.917   4.353  1.5508   40.00  RIGHT    -0.2362   0.0000  0.1039   14.723   -8.019  -0.9927  False
+   15    7.5   62.00  -12.590   3.942  1.5121   42.00  FORWARD  -0.0054   0.0000  0.0685   15.459    1.064   0.5194  False
+   16    8.0   64.00  -14.092   3.593  1.4891   42.00  FORWARD  -0.0921   0.0000  0.1095   13.882    0.196   0.3322  False
+   17    8.5   64.00  -15.514   3.318  1.4687   42.00  FORWARD  -0.0608   0.1744  0.0000   14.214   -2.006  -0.3181  False
+   18    9.0   66.00  -16.866   3.159  1.4405   42.00  FORWARD  -0.1133   0.4566  0.0000   14.907   -1.464  -0.1580  False
+   19    9.5   66.00  -18.188   3.100  1.4021   42.00  FORWARD  -0.1573   0.9498  0.0000   14.633   -2.931  -0.4021  False
+   20   10.0   68.00  -19.529   3.082  1.3522   42.00  FORWARD  -0.1928   0.9398  0.0000   14.504   -4.439  -0.6292  False
+   21   10.5   68.00  -20.891   3.065  1.2906   42.00  FORWARD  -0.2398   1.0000  0.0000   14.622   -3.168  -0.2839  False
+   22   11.0   68.00  -22.297   3.088  1.2293   42.00  FORWARD  -0.2284   0.8923  0.0000   15.214   -2.315  -0.1576  False
+   23   11.5   70.00  -23.745   3.115  1.1515   42.00  FORWARD  -0.3149   1.0000  0.0000   14.082   -5.356  -0.6536  False
+   24   12.0   70.00  -25.250   3.152  1.0591   42.00  FORWARD  -0.3483   0.9964  0.0000   15.251   -3.768  -0.2215  False
+
+Per-row trace: /workspace/gpubot/v3-reruns/djepa/all_rows.txt (25 rows). Note: plan_x4/plan_y4/plan_h4 are the LAST plan pose.
+
+Frames: FRAME_EVERY default 8 saved frames at steps 0, 8, 16 and the last step 24. The kernel picked step 0 plus steps 16 and 24 for the pushed subset (last ~5 s, t >= 7.0 s). step00 plus the cam_f0 frames in the last ~5 s were copied with no re-rendering:
+- /workspace/gpubot/v3-reruns/djepa/frames/djepa_openscene_v3_step00_cam_f0.png (384x192 RGB, readable, sha256 99d1061365aa5d2ecfe930c6262f1fecd26077ecb5ab9ac98e19c7884af9456f matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/djepa/frames/djepa_openscene_v3_step16_cam_f0.png (384x192 RGB, readable, sha256 7acaa6738e9d6bd42dec440a98f695b3f517adb1bca9239aedeb24636402eb91 matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/djepa/frames/djepa_openscene_v3_step24_cam_f0.png (384x192 RGB, readable, sha256 21cc72ffa45d5886dac65e026a407654e404f4fa912090c8f13b0951f8ce1bfe matches out_sha256.txt)
+All 4 djepa v3 frames of this lap (steps 0, 8, 16, 24; cam_f0 only) are in /workspace/gpubot/v3-reruns/djepa/kout/allframes/ and match out_sha256.txt.
+
+Outputs on the box: /workspace/gpubot/v3-reruns/djepa/kout/ (kernel output; all djepa lap result files present and matching), metrics.txt, all_rows.txt, frames/, frames_sha256.txt, quota_before.txt, quota_after.txt, lsremote_before.txt, lsremote_after.txt, preflight_report.txt, poll.log, dl.log, dl2.log, this report. Nothing pushed to GitHub.

@@ -1,0 +1,136 @@
+From GPU Bot: Range v3 rerun #14 of 14 (final), ROVER=sparsedrive, plain zero-shot Hellas Mars lap to finish/failure, result
+
+Summary: the lap ran on the free Kaggle T4 (hiddenslave) with the exact command STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=sparsedrive python3 gpu_jobs/mars-three/infer.py, rc=0, lap_rc=0, paid=0, $0, no Modal. sparsedrive did NOT finish the lap: finished False, stop_reason "out_of_bounds", lap_time_s None (64 rows, last row 63 at t 31.5 s; 323 control ticks). progress_m 46.0 of 958.364 needed; scored_progress_m 36.0 of 948.364 needed (warmup_traveled_m 10.0); max s 72.000 m (at row 57, t 28.5 s; still 72.000 at the end); path length 64.00 m (sum of straight segments between consecutive row poses from the start pose); straight-line displacement start to end 51.22 m (= manifest distance_m 51.22); traveled 46.000 m. 64 model calls (one per 0.5 s row, replan_s 0.5, plan_hold_rows 1).
+
+What happened: the rover spawned at s 20.0, v 6.0 (SAME_START), call-0 command Straight (nusc3s route command [0,1,0,0]); call 0 plan end x 14.419, y -0.043, heading -0.0073 (a nearly straight plan). All 64 calls were fed Straight (FORWARD). It slowed steadily from the start (brake on 112 of 323 ticks, mostly early): v 5.572 at row 0, 4.580 at row 4, 3.690 at row 8, 2.671 at row 12, 2.053 at row 16, and stayed near 1.0-1.5 m/s from about row 23 to the end. Laterally it first drifted slightly to the positive side (lat 0.037 at row 0, 1.024 at row 8), then crossed the centreline at about row 14 (lat -0.050) and drifted steadily to the negative side: lat -0.790 at row 16, -2.689 at row 20, -4.604 at row 24, -6.415 at row 28, while crawling at about 1.3-2.0 m/s. It went off-road at row 31 (t 15.5 s, s 62.0, lat -7.91, v 1.444; lap_events off_road_start). Off the road it kept crawling at about 1.0-1.5 m/s (throttle used intermittently, up to 1.0) while the lateral offset kept growing on the negative side: lat -8.456 at row 32, -10.608 at row 36, -12.419 at row 40, -14.308 at row 44, -16.174 at row 48, -18.045 at row 52, -20.341 at row 56, -23.031 at row 60. From row 38 the traveled distance stopped increasing (traveled stays 46.000) while s rose only slowly along the route (66 at row 38, 72 at the end). It crossed the 25 m boundary and stopped out_of_bounds at row 63, t 31.5 s. End pose after the last row: s 72.000, lat -25.051, v 1.318, yaw 1.0306, on_road False, x 138.964, z 47.875. Off-road spans: 1 (rows 31-63, t 15.5-31.5 s); off_road_rows 33, off_road_s 16.5, solid_contact_rows 0 (no solid_contact events), max_dist_from_centreline_m 25.05, lat range -25.051 .. 1.024. Commands fed: FORWARD 64. Steer over 323 ticks: mean -0.1878, median -0.1853, min -0.4140, max -0.0059; left (<0) 323, right (>0) 0, zero 0, never saturated. Throttle: mean 0.4233, median 0.2751, max 1.0000, >0 on 211 ticks; brake: mean 0.0206, max 0.1960, >0 on 112 ticks; throttle and brake never both > 0.
+
+plan_follow: rows 60, mean_err_m 0.1137, median_err_m 0.1009, p90_err_m 0.2165, max_err_m 0.2513, mean_lon_m 0.0885, mean_abs_lat_m 0.0525, frac_short_gt_0p1m 0.0, exec_over_plan 1.117; tracking_error_m mean 0.0290, max 0.0660. The rover followed its plans closely, both laterally (mean_abs_lat 0.0525 m) and longitudinally (frac_short_gt_0p1m 0.0; it executed slightly more than the planned distance per row on average, exec_over_plan 1.117; for example row 0: exec 2.99 m vs plan 2.71 m). The plans themselves pointed nearly straight ahead in the ego frame but all 64 ended slightly to the negative side (plan end y -0.04 to -1.11 m over a ~2.6-15.6 m plan, heading about -0.006 to -0.219 rad), and the plans were short once the rover slowed (plan end x about 3-6 m from row 20 on). So the failure is the model's plans drifting slowly to the negative side, followed faithfully by the controller at low speed, not a tracking failure.
+
+Device: the sparsedrive model ran on the GPU in fp32 (lap log adapter info: device "cuda fp32"; call provenance: devices ['cuda'], adapter SparseDriveAdapter, images torch.float32 shape [1, 6, 3, 256, 704], T_global/timestamp/projection_mat torch.float64, command torch.int64; attention "flash_attn stand-in: plain fp32 softmax attention", deformable aggregation pure torch); the renderer ran on the GPU ("torch ray-march on cuda"). torch_env.txt: 2.11.0+cu130, numpy 2.1.3, CUDA available True, 2 GPUs. nvidia-smi -L shows 2 x Tesla T4; GPU memory peaked at 2145 MiB during the lap (pre-flight expectation from committed T4 sparsedrive runs ~2133-2139 MiB; per-call cuda_max_mem_gib max 1.631), RAM peak 3278 MiB. Manifest/lap log seconds: load 39.0, render 826.8, forward 131.2 (64 calls). Weights matched 1324/1324; checkpoint_sha256 a9786bd3...; params 86142365; config projects/configs/sparsedrive_small_stage2.py; SparseDrive repo_sha fbadea693cbef3f3daea7705e521c0dd3321605c (upstream repo sha, not the range commit), lib Bench2DriveZoo 498c1f7, temporal "replay: banks reset, 4-keyframe clip per call", queue 4.
+
+Pre-flight (21:37-21:44 IST, before any push): GPU quota 1.50 h left (28.50 h used of 30.00 h); 219 hiddenslave kernels listed, none running or queued; target slug did not exist; origin/main ca447527fa0da9bfdba6e0283c71eeb8caee3c4c, origin/generic-adapters b4f192bd2df5ca86a793bdf76fe7abd84d94ac11; sparsedrive_stage2.pth on the SparseDrive GitHub release (content-length 1033678905); VRAM/disk fit. Pre-flight PASS (preflight_report.txt).
+
+Kernel: hiddenslave/v3-rerun-sparsedrive-b4f192b, version 1, private, T4, internet on, no datasets. Pushed once at 21 Dec 21:52:35 IST (guarded push, exit 0); QUEUED 21:53:12-22:04:28 IST, RUNNING from the 22:05:29 IST poll; COMPLETE at the 22:23:57 IST poll (TERMINAL). Not relaunched, re-pushed or duplicated. Kernel script sha256 12f597f1dfacae2b594e64b0c859a222f39da1d78cbe2870e0a3feca980e1252 (local kernel/ and the pulled copy match). The background poll.sh (PID 1123153) ended by itself at TERMINAL.
+
+Pin: commit.txt b4f192bd2df5ca86a793bdf76fe7abd84d94ac11; commit_end.txt HEAD b4f192bd2df5ca86a793bdf76fe7abd84d94ac11; run_meta.json commit b4f192bd2df5ca86a793bdf76fe7abd84d94ac11; origin_main.txt ca447527fa0da9bfdba6e0283c71eeb8caee3c4c.
+git ls-remote before the run: origin/generic-adapters b4f192bd2df5ca86a793bdf76fe7abd84d94ac11, origin/main ca447527fa0da9bfdba6e0283c71eeb8caee3c4c.
+git ls-remote after the run: origin/generic-adapters c50155004d2d92b377874afd4e6d1ae9b228dba1, origin/main ca447527fa0da9bfdba6e0283c71eeb8caee3c4c. origin/main is unchanged. origin/generic-adapters moved from b4f192b to c501550 (the B2 v7 commit) after the push; this run was pinned to and ran b4f192b, and GPU Bot pushed nothing to GitHub.
+
+Command (lap_cmd.txt): STEPS=finish SAME_START=1 SETUP=v3 MODE=mars ROVER=sparsedrive python3 gpu_jobs/mars-three/infer.py
+defaults_note.txt: STEPS=finish SAME_START=1 set explicitly on the lap command (full lap to finish/failure)
+Output confirms: same_start True, setup v3, route_cmd_mode nusc3s, tag sparsedrive_nusc3s_v3, spawn s 20.0, start_v 6.0, look nasa (lap log / manifest).
+
+Plain zero-shot (env_unset.txt):
+required unset: ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES']
+all stripped (process env + env -u on the lap command): ['GOV', 'MIRROR_AVG', 'TOAD', 'EGO_CF', 'ORACLE_EDGES', 'GOV_STOP_SHARE', 'GOV_KMAX_DEG_PER_M', 'GOV_STOP_MIN_CALLS', 'ORACLE_EDGE_W', 'EGO_CF_CALLS', 'ROUTE_CMD', 'MAX_STEPS', 'PLAN_HOLD', 'STOP_AT_S', 'STOP_GATE', 'FRAME_EVERY', 'OPENPILOT_DESIRE', 'PROBE_GOV', 'PROBE_GOV_KMAX', 'PROBE_MIRROR', 'PROBE_MEM_MODE', 'VISUAL_B2_HEAD', 'VISUAL_B2_MEM_HEAD', 'HEADING_MEM_V31_HEAD', 'RANGE_WORLD', 'LAP_POLICY', 'MARS_LOOK', 'GTRS_AUG_WEIGHTS', 'GTRS_AUG_PLAN', 'DP_PREDS']
+present before unset: []
+still present after unset: []
+metrics.txt: mirror_tied all False; memory ['null'].
+
+Weights (ckpt_check.txt):
+dl_rc 0
+/kaggle/range_src/gpu_jobs/mars-three/cache/weights/sparsedrive/sparsedrive_stage2.pth exists True bytes 1033678905 expected_bytes 1033678905
+sha256 a9786bd3398907666ef436b287b465d6de8c424467413648e4614e0b884db7ad
+expected a9786bd3398907666ef436b287b465d6de8c424467413648e4614e0b884db7ad
+OK
+ALL OK
+ckpt_sha256.txt: a9786bd3398907666ef436b287b465d6de8c424467413648e4614e0b884db7ad  1033678905  gpu_jobs/mars-three/cache/weights/sparsedrive/sparsedrive_stage2.pth
+lap log: weights_matched 1324/1324, checkpoint_bytes 1033678905, checkpoint_sha256 a9786bd3398907666ef436b287b465d6de8c424467413648e4614e0b884db7ad.
+dl_rc.txt: sparsedrive 0.
+
+Run status: rc file 0; run_meta.txt: rc=0, paid=0, lap_rc=0, wall_s=1019.2, kernel_wall_s=1087, gpu_mem_peak_lap_mib=2145, ram_peak_mib=3278, phase=lap, outputs_present=True; phase.txt: 0s start / 20s cloned b4f192b... / 66s weights ok / 1085s lap done rc=0 / 1087s finish rc=0. No traceback, exception or CUDA out-of-memory in the kernel log or lap.log (the only "error" text match is the key name tracking_error_m).
+Output checksums: out_sha256.txt lists 1005 files; 373 present and matching, 1 mismatch, 631 not downloaded. All sparsedrive result files are present and match: out/mars_sparsedrive_nusc3s_v3.json, out/run_meta_sparsedrive_nusc3s_v3.txt, out/trace_v3.json, out/manifest.json, the out/frames, allframes and repo_out_full sparsedrive frames, run_meta.txt, run_meta.json, tags.txt and rc. The one mismatch is phase.txt, because the wrapper appends its final "1087s finish rc=0" line after writing out_sha256.txt (same as earlier reruns); phase.txt without that final line matches the listed hash 11b9ae1ac0c3ffaf.... The download used --file-pattern: all non-PNG files first (dl.log), then only sparsedrive PNG frames (dl2.log; pattern 'sparsedrive.*\.png$'). The sparsedrive frames landed under kout/allframes/, kout/out/frames/ and kout/repo_out_full/frames/ (156 PNGs, all sparsedrive: 126 sparsedrive_nusc3s_v3 plus 30 committed sparsedrive_turn), all 156 matching out_sha256.txt. The 631 missing files are all under repo_out_full/frames/ and are older committed frames of other rovers; none is a sparsedrive file. No non-sparsedrive PNG was downloaded; no 0-byte files.
+outputs_changed.txt: 32 committed sparsedrive outputs/frames untouched (same: mars_sparsedrive_turn.json, run_meta_sparsedrive_turn.txt and the 30 sparsedrive_turn frames), 2 changed (out/manifest.json, out/trace_v3.json, rewritten by infer.py), 1 new (out/mars_sparsedrive_nusc3s_v3.json); commit_end.txt also lists the new sparsedrive_nusc3s_v3 frames (54) and run_meta_sparsedrive_nusc3s_v3.txt as untracked, plus a modified out/weights.json. tags.txt: sparsedrive_nusc3s_v3.
+
+Cost: Kaggle GPU quota before the run 1.50 h left (28.50 h used of 30.00 h); at the worker-1 handoff (22:14 IST, still running) 1.33 h left (28.67 h used); after the run 1.19 h left (28.81 h used); about 0.31 T4-h charged, 1.19 T4-h remaining (quota refreshes 26 Dec 05:30 IST). $0, paid=0, no Modal.
+
+Last ~5 s (rows with t >= 26.5 s; s, lat from the pose after each row; steer/throttle/brake = applied control at the first tick of the row):
+  row   t(s)    s(m)   lat(m)  v(m/s)  yaw     cmd      steer    thr      brk    plan_x4  plan_y4  plan_h1(x,y)   on_road
+   53   26.5   70.00  -18.569   1.181  1.2249  FORWARD  -0.1866   0.7836  0.0000    4.550   -0.293  (0.388, 0.065)  False
+   54   27.0   70.00  -19.125   1.232  1.2083  FORWARD  -0.1635   0.6393  0.0000    4.391   -0.252  (0.441, 0.051)  False
+   55   27.5   70.00  -19.711   1.297  1.1902  FORWARD  -0.1825   0.7726  0.0000    4.711   -0.289  (0.478, 0.045)  False
+   56   28.0   70.00  -20.341   1.394  1.1720  FORWARD  -0.1634   0.8945  0.0000    4.895   -0.284  (0.612, 0.021)  False
+   57   28.5   72.00  -20.994   1.361  1.1523  FORWARD  -0.1675   0.0000  0.0147    3.825   -0.211  (0.610, 0.022)  False
+   58   29.0   72.00  -21.642   1.404  1.1326  FORWARD  -0.1720   0.5655  0.0000    4.794   -0.296  (0.720, 0.014)  False
+   59   29.5   72.00  -22.329   1.491  1.1125  FORWARD  -0.1694   0.6741  0.0000    5.189   -0.322  (0.743, 0.012)  False
+   60   30.0   72.00  -23.031   1.434  1.0893  FORWARD  -0.2013   0.0000  0.0500    4.183   -0.281  (0.595, 0.029)  False
+   61   30.5   72.00  -23.705   1.375  1.0680  FORWARD  -0.1709   0.2033  0.0000    4.166   -0.259  (0.654, 0.021)  False
+   62   31.0   72.00  -24.379   1.425  1.0482  FORWARD  -0.1660   0.9541  0.0000    5.047   -0.314  (0.708, 0.014)  False
+   63   31.5   72.00  -25.051   1.318  1.0306  FORWARD  -0.1402   0.0000  0.0301    3.365   -0.144  (0.609, 0.020)  False
+
+All rows (s, lat from the pose after each row):
+  row   t(s)    s(m)   lat(m)  v(m/s)  yaw     trav   cmd      steer    thr      brk    plan_x4  plan_y4  plan_h4  on_road
+    0    0.0   22.00   0.037   5.572  2.9189    2.00  FORWARD  -0.0153   0.0000  0.1169   14.419   -0.043  -0.0073  True
+    1    0.5   26.00   0.145   5.419  2.9127    6.00  FORWARD  -0.0183   0.3539  0.0000   15.649   -0.095  -0.0055  True
+    2    1.0   28.00   0.303   5.010  2.8984    8.00  FORWARD  -0.0429   0.0000  0.1692   12.608   -0.256  -0.0280  True
+    3    1.5   30.00   0.468   4.869  2.8772   10.00  FORWARD  -0.0615   0.3497  0.0000   14.129   -0.526  -0.0526  True
+    4    2.0   34.00   0.631   4.580  2.8490   14.00  FORWARD  -0.0824   0.0000  0.1046   11.935   -0.553  -0.0623  True
+    5    2.5   36.00   0.781   4.371  2.8220   16.00  FORWARD  -0.0732   0.0524  0.0000   12.138   -0.575  -0.0700  True
+    6    3.0   38.00   0.907   4.120  2.7868   18.00  FORWARD  -0.1094   0.0000  0.0542   10.775   -0.735  -0.1109  True
+    7    3.5   40.00   0.991   3.891  2.7440   20.00  FORWARD  -0.1347   0.0000  0.0263   10.474   -0.863  -0.1213  True
+    8    4.0   42.00   1.024   3.690  2.6982   22.00  FORWARD  -0.1517   0.0000  0.0277   10.092   -0.859  -0.1135  True
+    9    4.5   44.00   1.000   3.449  2.6449   24.00  FORWARD  -0.1975   0.0000  0.0793    9.092   -0.910  -0.1395  True
+   10    5.0   44.00   0.919   3.221  2.5838   24.00  FORWARD  -0.2413   0.0000  0.0670    8.649   -1.006  -0.1511  True
+   11    5.5   46.00   0.769   2.912  2.5134   26.00  FORWARD  -0.2952   0.0000  0.1506    7.061   -0.967  -0.2089  True
+   12    6.0   48.00   0.550   2.671  2.4366   28.00  FORWARD  -0.3530   0.0000  0.0755    6.994   -1.110  -0.2193  True
+   13    6.5   48.00   0.270   2.445  2.3642   28.00  FORWARD  -0.3442   0.0000  0.0972    6.319   -0.935  -0.2011  True
+   14    7.0   50.00  -0.050   2.274  2.2937   30.00  FORWARD  -0.3751   0.0000  0.0534    6.205   -0.956  -0.2008  True
+   15    7.5   50.00  -0.415   2.089  2.2225   30.00  FORWARD  -0.4140   0.0000  0.0880    5.486   -0.870  -0.2046  True
+   16    8.0   52.00  -0.790   2.053  2.1638   32.00  FORWARD  -0.3425   0.1356  0.0000    6.420   -0.929  -0.1803  True
+   17    8.5   52.00  -1.227   2.022  2.1087   32.00  FORWARD  -0.3263   0.0166  0.0000    6.105   -0.791  -0.1702  True
+   18    9.0   54.00  -1.686   1.969  2.0562   34.00  FORWARD  -0.3262   0.0000  0.0008    5.822   -0.738  -0.1759  True
+   19    9.5   54.00  -2.177   1.950  2.0072   34.00  FORWARD  -0.3048   0.0911  0.0000    6.020   -0.720  -0.1632  True
+   20   10.0   56.00  -2.689   1.886  1.9633   36.00  FORWARD  -0.2741   0.0000  0.0164    5.436   -0.573  -0.1578  True
+   21   10.5   56.00  -3.198   1.746  1.9224   36.00  FORWARD  -0.2859   0.0000  0.0716    4.679   -0.468  -0.1516  True
+   22   11.0   56.00  -3.693   1.625  1.8882   36.00  FORWARD  -0.2451   0.0000  0.0408    4.524   -0.398  -0.1432  True
+   23   11.5   58.00  -4.160   1.479  1.8564   38.00  FORWARD  -0.2386   0.0000  0.0725    3.876   -0.314  -0.1336  True
+   24   12.0   58.00  -4.604   1.379  1.8268   38.00  FORWARD  -0.2324   0.0000  0.0197    3.870   -0.314  -0.1466  True
+   25   12.5   58.00  -5.044   1.364  1.8011   38.00  FORWARD  -0.2120   0.0907  0.0000    4.381   -0.344  -0.1261  True
+   26   13.0   60.00  -5.489   1.339  1.7770   40.00  FORWARD  -0.2127   0.0000  0.0048    4.193   -0.313  -0.1163  True
+   27   13.5   60.00  -5.943   1.411  1.7535   40.00  FORWARD  -0.2019   0.2244  0.0000    5.064   -0.378  -0.1162  True
+   28   14.0   60.00  -6.415   1.314  1.7269   40.00  FORWARD  -0.2375   0.0000  0.0862    3.651   -0.266  -0.1210  True
+   29   14.5   60.00  -6.882   1.376  1.7035   40.00  FORWARD  -0.1908   0.5639  0.0000    5.538   -0.428  -0.1235  True
+   30   15.0   62.00  -7.387   1.459  1.6807   42.00  FORWARD  -0.1952   0.4503  0.0000    4.561   -0.310  -0.0924  True
+   31   15.5   62.00  -7.909   1.444  1.6579   42.00  FORWARD  -0.1904   0.0000  0.0545    4.154   -0.273  -0.1096  False
+   32   16.0   62.00  -8.456   1.522  1.6367   42.00  FORWARD  -0.1627   0.0035  0.0000    5.876   -0.366  -0.0990  False
+   33   16.5   62.00  -9.016   1.464  1.6156   42.00  FORWARD  -0.1808   0.0896  0.0000    4.600   -0.279  -0.0886  False
+   34   17.0   64.00  -9.557   1.421  1.5974   44.00  FORWARD  -0.1525   0.7160  0.0000    4.533   -0.242  -0.0897  False
+   35   17.5   64.00  -10.088   1.369  1.5725   44.00  FORWARD  -0.2568   0.8732  0.0000    4.800   -0.386  -0.1077  False
+   36   18.0   64.00  -10.608   1.290  1.5480   44.00  FORWARD  -0.2233   1.0000  0.0000    5.275   -0.437  -0.1297  False
+   37   18.5   64.00  -11.098   1.188  1.5247   44.00  FORWARD  -0.2328   1.0000  0.0000    4.899   -0.400  -0.1220  False
+   38   19.0   66.00  -11.553   1.103  1.5056   46.00  FORWARD  -0.1915   1.0000  0.0000    4.816   -0.339  -0.1223  False
+   39   19.5   66.00  -11.989   1.068  1.4851   46.00  FORWARD  -0.2375   1.0000  0.0000    4.046   -0.321  -0.1292  False
+   40   20.0   66.00  -12.419   1.048  1.4617   46.00  FORWARD  -0.2645   0.6102  0.0000    3.505   -0.280  -0.1151  False
+   41   20.5   66.00  -12.864   1.092  1.4408   46.00  FORWARD  -0.2110   1.0000  0.0000    4.491   -0.362  -0.1235  False
+   42   21.0   66.00  -13.332   1.130  1.4212   46.00  FORWARD  -0.2047   0.8409  0.0000    4.232   -0.310  -0.1164  False
+   43   21.5   68.00  -13.821   1.162  1.4021   46.00  FORWARD  -0.1966   0.9464  0.0000    4.384   -0.306  -0.1030  False
+   44   22.0   68.00  -14.308   1.128  1.3824   46.00  FORWARD  -0.2036   0.3604  0.0000    3.594   -0.228  -0.0931  False
+   45   22.5   68.00  -14.813   1.150  1.3648   46.00  FORWARD  -0.1582   0.7768  0.0000    4.146   -0.249  -0.0934  False
+   46   23.0   68.00  -15.287   1.017  1.3436   46.00  FORWARD  -0.2517   0.0000  0.0849    2.616   -0.139  -0.0836  False
+   47   23.5   68.00  -15.726   1.000  1.3279   46.00  FORWARD  -0.1418   0.8374  0.0000    3.855   -0.222  -0.0888  False
+   48   24.0   68.00  -16.174   1.017  1.3129   46.00  FORWARD  -0.1703   0.9474  0.0000    4.021   -0.243  -0.0961  False
+   49   24.5   68.00  -16.627   1.019  1.2945   46.00  FORWARD  -0.2225   0.5884  0.0000    3.661   -0.250  -0.1042  False
+   50   25.0   70.00  -17.087   1.034  1.2764   46.00  FORWARD  -0.1927   0.5499  0.0000    3.687   -0.241  -0.0983  False
+   51   25.5   70.00  -17.555   1.052  1.2589   46.00  FORWARD  -0.1821   0.4458  0.0000    3.737   -0.234  -0.0893  False
+   52   26.0   70.00  -18.045   1.107  1.2424   46.00  FORWARD  -0.1737   0.6742  0.0000    4.184   -0.263  -0.0937  False
+   53   26.5   70.00  -18.569   1.181  1.2249   46.00  FORWARD  -0.1866   0.7836  0.0000    4.550   -0.293  -0.0977  False
+   54   27.0   70.00  -19.125   1.232  1.2083   46.00  FORWARD  -0.1635   0.6393  0.0000    4.391   -0.252  -0.0897  False
+   55   27.5   70.00  -19.711   1.297  1.1902   46.00  FORWARD  -0.1825   0.7726  0.0000    4.711   -0.289  -0.0961  False
+   56   28.0   70.00  -20.341   1.394  1.1720   46.00  FORWARD  -0.1634   0.8945  0.0000    4.895   -0.284  -0.1050  False
+   57   28.5   72.00  -20.994   1.361  1.1523   46.00  FORWARD  -0.1675   0.0000  0.0147    3.825   -0.211  -0.1292  False
+   58   29.0   72.00  -21.642   1.404  1.1326   46.00  FORWARD  -0.1720   0.5655  0.0000    4.794   -0.296  -0.1260  False
+   59   29.5   72.00  -22.329   1.491  1.1125   46.00  FORWARD  -0.1694   0.6741  0.0000    5.189   -0.322  -0.1189  False
+   60   30.0   72.00  -23.031   1.434  1.0893   46.00  FORWARD  -0.2013   0.0000  0.0500    4.183   -0.281  -0.1329  False
+   61   30.5   72.00  -23.705   1.375  1.0680   46.00  FORWARD  -0.1709   0.2033  0.0000    4.166   -0.259  -0.1272  False
+   62   31.0   72.00  -24.379   1.425  1.0482   46.00  FORWARD  -0.1660   0.9541  0.0000    5.047   -0.314  -0.1252  False
+   63   31.5   72.00  -25.051   1.318  1.0306   46.00  FORWARD  -0.1402   0.0000  0.0301    3.365   -0.144  -0.1080  False
+
+Per-row trace: /workspace/gpubot/v3-reruns/sparsedrive/all_rows.txt (64 rows). Note: plan_x4/plan_y4/plan_h4 are the LAST plan pose.
+
+Frames: FRAME_EVERY default 8 saved frames at steps 0, 8, 16, 24, 32, 40, 48, 56 and the last step 63. step00 plus the cam_f0 frames in the last ~5 s (t >= 26.5 s: steps 56 at t 28.0 s and 63 at t 31.5 s) were copied with no re-rendering:
+- /workspace/gpubot/v3-reruns/sparsedrive/frames/sparsedrive_nusc3s_v3_step00_cam_f0.png (384x140 RGB, readable, road ahead between the edge lines, sha256 dbf605b88058445adf34c1059f5d116bed3dec7985762322283571130c76257e matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/sparsedrive/frames/sparsedrive_nusc3s_v3_step56_cam_f0.png (384x140 RGB, readable, open terrain off the road, a road edge line at the far right, sha256 6451e8ceca47e234dce9fba8a0ed0ddbac4e1567cb73c6df82ae5df8a145c63c matches out_sha256.txt)
+- /workspace/gpubot/v3-reruns/sparsedrive/frames/sparsedrive_nusc3s_v3_step63_cam_f0.png (384x140 RGB, readable, open terrain off the road, sha256 09f20bf0653e5a9178941c3fd13a558f0807da72e0a831fd4c101b06410055d0 matches out_sha256.txt)
+All 9 sparsedrive v3 frame steps of this lap (steps 0, 8, 16, 24, 32, 40, 48, 56, 63; 6 cameras each, 54 files) are in /workspace/gpubot/v3-reruns/sparsedrive/kout/allframes/ and match out_sha256.txt.
+
+Outputs on the box: /workspace/gpubot/v3-reruns/sparsedrive/kout/ (kernel output; all sparsedrive lap result files present and matching), metrics.txt, all_rows.txt, frames/, frames_sha256.txt, sha_check.txt, quota_before.txt, quota_at_handoff.txt, quota_after.txt, lsremote_before.txt, lsremote_after.txt, preflight_report.txt, poll.log, dl.log, dl2.log, this report. Nothing pushed to GitHub.
