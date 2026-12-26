@@ -1,0 +1,16 @@
+{
+  "id": "KAGGLE_USER/b2-visual-v6-6",
+  "title": "b2-visual-v6-6",
+  "code_file": "train_b2_v6_6_kernel.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_internet": "true",
+  "dataset_sources": [
+    "hiddenslave/b2v63-head-private"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}
