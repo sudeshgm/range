@@ -27,6 +27,11 @@ visual_b2-v5 path: same kinematic head, input_zoom must be present and 1.30, mas
 B2 v7 (range_iter/r10_visual_b2_v7_20261221.md): a checkpoint with format visual_b2-v7 (arm B2v7, head_B2v7.pt) uses the same
 kinematic head and mask_accel rule as visual_b2-v5 / visual_b2-v6, but the centred zoom must be present and equal to 1.15
 (INPUT_ZOOM_V7). v1 / v3 / v4 / v5 / v6 checkpoints take exactly their previous code paths (v4 / v5 / v6 at 1.30).
+
+B2 v6.7 (range_iter/r13_visual_b2_v6_7_20261227.md): a visual_b2-v6 checkpoint with arm B2v6 may also carry input_zoom 1.00
+(INPUT_ZOOM_V67, head_B2v6_7.pt: the head_B2v6_6.pt weights with only the input_zoom metadata changed). It loads through the
+unchanged visual_b2-v6 path and forward() applies no zoom (identical to centered_zoom_stitch at 1.00). Every other format keeps
+its previous zoom rule, and visual_b2-v6 still accepts 1.30 and refuses any other zoom.
 """
 
 from __future__ import annotations
@@ -56,6 +61,7 @@ INPUT_ZOOM_V5 = 1.30
 HEAD_FORMAT_V7 = "visual_b2-v7"  # B2 v7: v5 path with centred zoom 1.15
 ARM_V7 = "B2v7"
 INPUT_ZOOM_V7 = 1.15
+INPUT_ZOOM_V67 = 1.00  # B2 v6.7: visual_b2-v6 / B2v6 deployed without the centred zoom
 ARM_V3 = B2.ARM_V3
 ARM = B2.ARM
 TRUNK_MODEL_ID = "timm/vit_small_patch14_dinov2.lvd142m"
@@ -113,7 +119,12 @@ class VisualB2Adapter(Adapter):
                     raise RuntimeError(f"{self.head_path()}: {fmt} checkpoint has no input_zoom")
                 self.input_zoom = float(ck["input_zoom"])
                 want_zoom = INPUT_ZOOM_V7 if fmt == HEAD_FORMAT_V7 else INPUT_ZOOM_V4
-                if abs(self.input_zoom - want_zoom) > 1e-9:
+                # B2 v6.7 (range_iter/r13_visual_b2_v6_7_20261227.md): a visual_b2-v6 / B2v6 checkpoint may also carry
+                # input_zoom 1.00 (head_B2v6_7.pt = head_B2v6_6.pt weights with only this metadata changed). At 1.00 forward()
+                # leaves the stitch unchanged, which is exactly centered_zoom_stitch(stitch, 1.00). No other format or zoom.
+                v67_zoom = (fmt == HEAD_FORMAT_V6 and ck.get("arm") == ARM_V6
+                            and abs(self.input_zoom - INPUT_ZOOM_V67) <= 1e-9)
+                if abs(self.input_zoom - want_zoom) > 1e-9 and not v67_zoom:
                     raise RuntimeError(f"{self.head_path()}: input_zoom {self.input_zoom}, {fmt} expects {want_zoom}")
             else:
                 self.input_zoom = float(ck.get("input_zoom", B2.INPUT_ZOOM_V3))
