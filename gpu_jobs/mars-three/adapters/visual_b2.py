@@ -130,10 +130,22 @@ class VisualB2Adapter(Adapter):
                 self.input_zoom = float(ck.get("input_zoom", B2.INPUT_ZOOM_V3))
                 if not self.input_zoom >= 1.0:
                     raise RuntimeError(f"{self.head_path()}: input_zoom {self.input_zoom} < 1")
+        cls = B2.VisualB2 if fmt == HEAD_FORMAT else B2.VisualB2Kinematic
+        # B2 v6.10 (range_iter/r16_visual_b2_v6_10_20261228.md): opt in only when the checkpoint carries
+        # speed_retime == "path_retime_v1". Absent key: unchanged. Any other value raises.
+        speed_retime = None
+        if "speed_retime" in ck:
+            if ck["speed_retime"] != "path_retime_v1":
+                raise RuntimeError(f"{self.head_path()}: speed_retime {ck['speed_retime']!r}, expected 'path_retime_v1'")
+            if fmt != HEAD_FORMAT_V6 or ck.get("arm") != ARM_V6 or abs(float(ck.get("input_zoom", -1)) - 1.00) > 1e-9:
+                raise RuntimeError(f"{self.head_path()}: speed_retime requires format visual_b2-v6, arm B2v6, input_zoom 1.00")
+            import visual_b2_speed_model as SM
+            head = SM.SpeedKinematicHead()
+            cls = SM.VisualB2Speed
+            speed_retime = SM.SPEED_RETIME
         head.load_state_dict(ck["state_dict"], strict=True)
         trunk = B2.TrainableTrunk(None, k=0)
         trunk.load_state_dict(ck["trunk_state_dict"], strict=True)
-        cls = B2.VisualB2 if fmt == HEAD_FORMAT else B2.VisualB2Kinematic
         self.mask_accel = bool(ck.get("mask_accel", True)) if fmt in (HEAD_FORMAT_V5, HEAD_FORMAT_V6, HEAD_FORMAT_V7) else False
         if fmt in (HEAD_FORMAT_V5, HEAD_FORMAT_V6, HEAD_FORMAT_V7):
             self.model = cls(trunk, head, mask_accel=self.mask_accel).eval().to(self.device)
@@ -154,6 +166,8 @@ class VisualB2Adapter(Adapter):
         if fmt in (HEAD_FORMAT_V5, HEAD_FORMAT_V6, HEAD_FORMAT_V7):
             self.info.update({"format": fmt, "input_zoom": self.input_zoom, "head_type": "kinematic_unicycle",
                               "mask_accel": self.mask_accel})
+        if speed_retime is not None:
+            self.info["speed_retime"] = speed_retime
 
     def preprocess(self, frames: list[dict], ego: dict) -> dict:
         stitch = LTF.camera_feature([frames[-1][n] for n in LTF.CAMS])  # (1, 3, 256, 1024) in [0, 1]: byte-identical to ltfv7's
