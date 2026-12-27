@@ -127,6 +127,74 @@ def test_v69_per_row_zoom_and_perturbed_at_1_rejected():
     print("  per-row zoom: clean default 1.00, dyaw default 1.30, partner override 1.30, perturbed at 1.00 rejected")
 
 
+def test_v69_render_rows_uses_loader_pool_and_matches_serial():
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    W = _load(V69 / "train_v69.py", "train_v69_pool")
+    src = (V69 / "train_v69.py").read_text()
+    assert "is_pair & (cond == 0)" not in src
+    assert "is_pair.cpu() & (cond.cpu() == 0)" in src
+    assert "clean OpenScene rows only; no dyaw row" not in src
+
+    stacks = {}
+    rng = np.random.default_rng(11)
+    for fid in range(3):
+        stacks[fid] = rng.integers(0, 255, (3 * 270, 480, 3), dtype=np.uint8)
+    d = {
+        "dyaw": torch.tensor([0.0, math.radians(5), 0.0, math.radians(-10), math.radians(10), 0.0]),
+        "dlat": torch.zeros(6),
+        "cond": torch.tensor([0, 1, 0, 1, 1, 0]),
+        "frame": torch.tensor([0, 0, 1, 1, 2, 2]),
+    }
+
+    class _Table:
+        rows = [{"token": f"t{i}"} for i in range(3)]
+
+    class Serial:
+        table = _Table()
+        store = {}
+
+    class Pooled:
+        table = _Table()
+        store = {}
+        def __init__(self):
+            self.pool = ThreadPoolExecutor(max_workers=3)
+            self.threads = set()
+            self.calls = 0
+            orig = self.pool.map
+            def mapped(fn, items):
+                self.calls += 1
+                def wrap(x):
+                    self.threads.add(threading.get_ident())
+                    return fn(x)
+                return orig(wrap, items)
+            self.pool.map = mapped
+
+    orig_png = W.T5.frame_png
+    W.T5.frame_png = lambda token, store: stacks[int(token[1:])]
+    try:
+        serial = Serial()
+        pooled = Pooled()
+        rows = [0, 1, 2, 3, 4, 5, 0]
+        for zoom in (None, 1.30):
+            a = W.render_rows(serial, d, rows, zoom=zoom)
+            b = W.render_rows(pooled, d, rows, zoom=zoom)
+            assert len(a) == len(b) == len(rows)
+            for x, y in zip(a, b):
+                assert np.array_equal(x, y), zoom
+        assert pooled.calls >= 2, pooled.calls
+        # clean partner override and default dyaw zoom stay explicit
+        partner = W.render_rows(pooled, d, [0], zoom=1.30)
+        assert np.array_equal(partner[0], W.perturb_stack_at(stacks[0], 0.0, 0.0, 1.30))
+        dy = W.render_rows(pooled, d, [1])
+        assert np.array_equal(dy[0], W.perturb_stack_at(stacks[0], float(d["dyaw"][1]), 0.0, 1.30))
+        pooled.pool.shutdown(wait=True)
+    finally:
+        W.T5.frame_png = orig_png
+    assert float(W.T5.ZOOM) == 1.00
+    print("  loader.pool render matches serial output; zoom stays explicit; device-safe pair/clean assert")
+
+
 def test_v69_dyaw_smear_z130_bounds():
     W = _load(V69 / "train_v69.py", "train_v69_smear")
     sm = W.dyaw_smear_check_130()

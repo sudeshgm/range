@@ -564,25 +564,41 @@ def row_zoom(d: dict, row: int, zoom: float | None = None) -> float:
 
 def render_rows(loader, d: dict, rows, zoom: float | None = None) -> list[np.ndarray]:
     """Float32 [0, 255] stitches. zoom=None uses row_zoom (clean 1.00, perturbed 1.30). An explicit zoom renders every
-    requested row at that zoom, which is how a clean partner of a dyaw row is rendered at 1.30. Does not call Loader.batch
-    or T5.perturb_stack, and never changes T5.ZOOM."""
+    requested row at that zoom, which is how a clean partner of a dyaw row is rendered at 1.30. PNG decode and the
+    per-row warp run on loader.pool (the same worker pool Loader.batch uses). Does not call T5.perturb_stack, and never
+    changes T5.ZOOM. Output order matches the requested rows."""
     rows = [int(r) for r in rows]
     if not rows:
         return []
-    out = []
-    cache: dict[int, np.ndarray] = {}
+    pool = getattr(loader, "pool", None)
+
+    def _map(fn, items):
+        if pool is None:
+            return [fn(x) for x in items]
+        return list(pool.map(fn, items))
+
+    fids = [int(d["frame"][r]) for r in rows]
+    unique = list(dict.fromkeys(fids))
+
+    def _load(fid: int):
+        token = loader.table.rows[fid]["token"]
+        return fid, T5.frame_png(token, loader.store)
+
+    cache = dict(_map(_load, unique))
+    jobs = []
     for r in rows:
-        fid = int(d["frame"][r])
-        if fid not in cache:
-            token = loader.table.rows[fid]["token"]
-            cache[fid] = T5.frame_png(token, loader.store)
         z = row_zoom(d, r, zoom)
         dy, dl = float(d["dyaw"][r]), float(d["dlat"][r])
         if abs(z - 1.00) < 1e-12 and (dy != 0.0 or dl != 0.0):
             raise RuntimeError(f"v6.9: perturbed row {r} rendered at Z 1.00")
-        img = perturb_stack_at(cache[fid], dy, dl, z)
-        out.append(img if img.dtype != np.uint8 else img.astype(np.float32))
-    return out
+        jobs.append((cache[int(d["frame"][r])], dy, dl, z))
+
+    def _one(job):
+        stack, dy, dl, z = job
+        img = perturb_stack_at(stack, dy, dl, z)
+        return img if img.dtype != np.uint8 else img.astype(np.float32)
+
+    return _map(_one, jobs)
 
 
 def dyaw_smear_check_130() -> dict:
@@ -989,7 +1005,7 @@ def train(model, d, loader, device, epochs: int = EPOCHS, seed: int = TRAIN_SEED
     clean_rows = (cond == 0).to(device)  # v7: L_curv rows (training rows are already moving-filtered)
     head_params = list(head.parameters())
     trunk_params: list = []
-    # v6.9: clean OpenScene rows only; no dyaw row, no dlat row, no perturbed row, W_PAIR 0
+    # v6.9 r15b: clean rows at Z 1.00; dyaw rows kept for L_pair at Z 1.30; pure-dlat rows dropped; W_PAIR 1.0; W_CURV 0
     assert W_PAIR == 1.0, "v6.9: W_PAIR must be 1.0"
     assert W_CURV == 0.0, "v6.9: W_CURV must be 0"
     assert abs(ZOOM - 1.00) < 1e-12 and abs(T5.ZOOM - 1.00) < 1e-12, "v6.9: default ZOOM must be 1.00"
@@ -999,7 +1015,7 @@ def train(model, d, loader, device, epochs: int = EPOCHS, seed: int = TRAIN_SEED
     dyaw_train = (d["dyaw"][ids] != 0) & (dlat_rows.cpu() == 0)
     assert int(dyaw_train.sum()) > 0, "v6.9: dyaw rows must be kept"
     assert int(is_pair.sum()) == int(dyaw_train.sum()), "v6.9: every dyaw row must have its clean partner"
-    assert not bool((is_pair & (cond == 0)).any()), "v6.9: a clean row was marked as a pair row"
+    assert not bool((is_pair.cpu() & (cond.cpu() == 0)).any()), "v6.9: a clean row was marked as a pair row"
     row_counts = {"train_rows": int(n), "train_clean_rows": int((cond == 0).sum()),
                   "train_dyaw_rows": int((d["dyaw"][ids] != 0).sum()),
                   "train_dlat_rows": int((dlat_rows != 0).sum()),
