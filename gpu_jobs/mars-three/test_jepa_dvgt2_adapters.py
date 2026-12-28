@@ -10,6 +10,7 @@ keys, and the forward + trajectory contract on mock models (no weights, no repos
 """
 from __future__ import annotations
 
+import os
 import sys
 import types
 from pathlib import Path
@@ -264,9 +265,138 @@ def test_mock_forward_and_step_contract():
     print("  mock forwards: (1, 8, 3) plans, da_wam argmax proposal, dvgt2 top mode + RDF->FLU, step() contract")
 
 
+UPSTREAM_DVGT = Path("/workspace/idea_creator/research/range_iter/r4_scratch/clones/DVGT")
+
+
+def _real_dvgt2_forward():
+    """The upstream DVGT2.forward (wzzheng/DVGT @51cf3f6), compiled from its source file so the bench venv needs no
+    DVGT dependencies (iopath, hydra, ...). Returns (forward, path) or (None, None)."""
+    import ast
+    import os
+
+    cands = [Path(os.environ["DVGT2_REPO"])] if os.environ.get("DVGT2_REPO") else []
+    cands += [CACHE / "DVGT", UPSTREAM_DVGT]
+    for repo in cands:
+        src_path = repo / "dvgt" / "models" / "architectures" / "dvgt2.py"
+        if not src_path.exists():
+            continue
+        tree = ast.parse(src_path.read_text())
+        cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "DVGT2")
+        fn = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "forward")
+        mod = ast.Module(body=[fn], type_ignores=[])
+        ns = {"torch": torch, "Optional": object}
+        exec(compile(ast.fix_missing_locations(mod), str(src_path), "exec"), ns)  # noqa: S102
+        return ns["forward"], src_path
+    return None, None
+
+
+class _UpstreamDVGT2(torch.nn.Module):
+    """Carries the real upstream DVGT2.forward; the submodules are stubs."""
+
+    forward = None
+
+
+class _StubAggregator(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.w = torch.nn.Parameter(torch.ones(1))
+
+    def forward(self, images):
+        b, t, v = images.shape[:3]
+        g = torch.Generator().manual_seed(int(images.sum().item() * 1000) % 100000)
+        tokens = torch.randn(b, t, v, 12, 6, generator=g) * self.w
+        return [tokens, tokens * 0.5], 3, None
+
+
+class _StubEgoPoseHead(torch.nn.Module):
+    """Stands in for the ego-pose head + diffusion decoder: samples from torch.randn like the diffusion head."""
+
+    def __init__(self):
+        super().__init__()
+        self.w = torch.nn.Parameter(torch.ones(1))
+
+    def forward(self, ego_tokens, ego_status):
+        assert ego_status is None
+        b, t = ego_tokens.shape[:2]
+        reg = torch.randn(b, t, 20, 8, 3) * self.w + ego_tokens[..., :3].mean(dim=(2, 3))[:, :, None, None, :]
+        cls = ego_tokens.mean(dim=(2, 3, 4))[:, :, None] + torch.linspace(-1, 1, 20)
+        return {"diff_traj_reg_list": [reg], "diff_traj_cls_list": [cls]}
+
+
+class _StubPointHead(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.calls = 0
+
+    def forward(self, tokens, images, patch_start_idx, frames_chunk_size):
+        self.calls += 1
+        return torch.zeros(*images.shape[:4], 1, 1), torch.zeros(*images.shape[:4], 1)
+
+
+def _stub_dvgt2_model(cls):
+    """A DVGT2 instance (no __init__: no DINOv3 / anchors) with stub aggregator, ego-pose head and point head, so the
+    real upstream DVGT2.forward decides whether the point head runs."""
+    m = cls.__new__(cls)
+    torch.nn.Module.__init__(m)
+    m.frames_chunk_size = None
+    m.future_frame_window, m.relative_pose_window = 8, 1
+    m.ego_pose_window = 9
+    m.aggregator = _StubAggregator()
+    m.ego_pose_head = _StubEgoPoseHead()
+    m.point_head = _StubPointHead()
+    return m.eval()
+
+
+def test_dvgt2_point_head_skipped_same_trajectory():
+    fwd, repo = _real_dvgt2_forward()
+    if fwd is None:
+        raise AssertionError("upstream DVGT2 source not found (set DVGT2_REPO)")
+    import inspect
+
+    cls = _UpstreamDVGT2
+    cls.forward = fwd
+    src = inspect.getsource(fwd)
+    assert "if self.point_head is not None:" in src and src.index("self.ego_pose_head(") < src.index("self.point_head(")
+    _stub_dvgt_trajectory()
+    fr = frames_for("dvgt2", 4)
+    a = make_adapter("dvgt2", CACHE)
+    a.device, a.repo = "cpu", repo
+    inputs = a.preprocess(fr, EGO)
+
+    kept = _stub_dvgt2_model(cls)
+    a.model = kept
+    raw_kept, extra_kept = a.forward(inputs)
+    pred_kept = kept(images=inputs["images"], ego_status=None)
+    assert kept.point_head.calls >= 1 and "points" in pred_kept  # upstream runs it when present
+
+    skipped = _stub_dvgt2_model(cls)
+    point = skipped.point_head
+    old = os.environ.pop("DVGT2_POINT_HEAD", None)
+    try:
+        assert DV.skip_point_head(skipped) is True
+        assert skipped.point_head is None and skipped._modules.get("point_head") is None
+        a.model = skipped
+        raw_skip, extra_skip = a.forward(inputs)
+        pred_skip = skipped(images=inputs["images"], ego_status=None)
+        assert point.calls == 0 and "points" not in pred_skip and "points_conf" not in pred_skip
+        os.environ["DVGT2_POINT_HEAD"] = "1"
+        again = _stub_dvgt2_model(cls)
+        assert DV.skip_point_head(again) is False and again.point_head is not None
+    finally:
+        os.environ.pop("DVGT2_POINT_HEAD", None)
+        if old is not None:
+            os.environ["DVGT2_POINT_HEAD"] = old
+    assert torch.equal(raw_kept, raw_skip) and extra_kept == extra_skip, (raw_kept, raw_skip)
+    assert torch.equal(pred_kept["diff_traj_reg_list"][-1], pred_skip["diff_traj_reg_list"][-1])
+    assert torch.equal(pred_kept["diff_traj_cls_list"][-1], pred_skip["diff_traj_cls_list"][-1])
+    print(f"  dvgt2 point head ({repo}): upstream forward skips it when None; not run; trajectory bit-identical "
+          f"(mode {extra_skip['mode']}); DVGT2_POINT_HEAD=1 keeps it")
+
+
 def main():
     tests = [test_registry_entries_camera_only, test_rendered_cameras, test_wa_jepa_preprocess_and_command,
-             test_da_wam_preprocess_and_command, test_dvgt2_preprocess_cameras_only, test_mock_forward_and_step_contract]
+             test_da_wam_preprocess_and_command, test_dvgt2_preprocess_cameras_only, test_mock_forward_and_step_contract,
+             test_dvgt2_point_head_skipped_same_trajectory]
     for t in tests:
         t()
         print("OK", t.__name__)

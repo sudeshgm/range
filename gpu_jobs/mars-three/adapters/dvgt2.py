@@ -27,6 +27,13 @@ to construct the head, from the public dvgt_2_anchors.zip (datasets/RainyNight/D
 Deviations (none changes a weight): diffusion sampling starts from torch.randn; the adapter seeds it with
 DVGT2_SEED (default 0) at every call so a lap is reproducible. fp32 on every device (the official eval uses bf16
 autocast on Ampere+; T4 has no bf16).
+Point head skipped: in DVGT2.forward the ego-pose head (which holds the diffusion trajectory decoder) runs first,
+then point_head runs only "if self.point_head is not None" and only adds predictions["points"] / ["points_conf"],
+which the adapter never reads (the official closed-loop eval config sets eval_point_and_pose: False). On the Kaggle
+T4 the plain STEPS=10 probe ran out of memory inside point_head (DPT refinenet, 864 MiB request, 14.5 GiB in use),
+so after the strict 1951/1951 load, and before moving to the device, the adapter sets model.point_head = None.
+No weight, input, camera, history, precision, seeding or trajectory selection changes; the trajectory is identical.
+DVGT2_POINT_HEAD=1 keeps the point head (not needed for a lap).
 """
 
 from __future__ import annotations
@@ -155,9 +162,20 @@ def load_model(repo: Path, ckpt: Path, device: str) -> tuple[torch.nn.Module, di
                            f"{missing[:6]}, unexpected {len(unexpected)} {unexpected[:6]}, wrong shape {len(bad)} {bad[:6]}")
     model.load_state_dict(raw, strict=True)
     del blob, raw
+    params_m = round(sum(p.numel() for p in model.parameters()) / 1e6, 1)  # full model, incl. the point head
+    skipped = skip_point_head(model)  # unused outputs; frees T4 memory (see the module docstring)
     model.to(device).float().eval()
-    return model, {"weights_matched": f"{len(own)}/{len(own)}", "tensors": len(own),
-                   "params_m": round(sum(p.numel() for p in model.parameters()) / 1e6, 1)}
+    return model, {"weights_matched": f"{len(own)}/{len(own)}", "tensors": len(own), "params_m": params_m,
+                   "point_head": "skipped (unused points / points_conf; model.point_head = None)" if skipped
+                   else "kept (DVGT2_POINT_HEAD=1)"}
+
+
+def skip_point_head(model: torch.nn.Module) -> bool:
+    """Drop the unused DPT point head unless DVGT2_POINT_HEAD=1. Returns True if the point head is skipped."""
+    if os.environ.get("DVGT2_POINT_HEAD", "0") == "1":
+        return model.point_head is None
+    model.point_head = None
+    return True
 
 
 def images_tensor(frames: list[dict]) -> torch.Tensor:
