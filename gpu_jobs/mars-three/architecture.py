@@ -366,6 +366,12 @@ ARCH: dict[str, Arch] = {
                          "3-frame queue, CAN bus + 3-way command (ego_his_encoder=None, ego_lcf_feat_idx=None)",
                   extra_data="ImageNet ResNet-50 pretraining",
                   source="GenAD ECCV 2024 arXiv 2402.11502; wzzheng/GenAD @b16667f4 (code + nuScenes checkpoints.pth)"),
+    "pwm": Arch("navsim_navtrain", "world model", "Compressive MAGVIT-v2 VQ (208M) + Show-o Phi-1.5 (1.49B)", "no", "yes",
+                detail="collaborative state-action world model: tokenizes 2 s of 10 Hz cam_f0 history into context "
+                       "(448x256) and dynamic (224x128) VQ tokens + ego status (vel, acc, 4-way command), autoregressively "
+                       "forecasts 10 future dynamic frames then predicts 8 NAVSIM ego xyh poses at 0.5 s via action queries",
+                extra_data="Phi-1.5 LLM + Show-o pretraining",
+                source="PWM NeurIPS 2025 arXiv 2510.19654; 6550Zhao/Policy-World-Model @c67e4b90 (code + zzzz12334/Policy_World_Model NAVSIM ckpt)"),
 }
 
 

@@ -1358,6 +1358,58 @@ ROVERS: dict[str, RoverSpec] = {
         plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
         ego_can_bus=True,
     ),
+    # PWM (Policy World Model; Zhao, Fu, Wang, Wang, Lu, NeurIPS 2025, arXiv 2510.19654), official NAVSIM checkpoint
+    # from 6550Zhao/Policy-World-Model @c67e4b90 and zzzz12334/Policy_World_Model (Hugging Face). Single front camera
+    # cam_f0 at 10 Hz (sub_hz=10, 20-frame / 2 s history -> 448x256 context + 224x128 dynamic) + NAVSIM ego status
+    # (vx, vy, ax, ay, 4-way driving command). Compressive_magvit_v2 VQ (904/904 tensors, 207.8M, FP32) + Showo Phi-1.5
+    # (452/452 tensors, 1,493.3M, FP16 on CUDA T4 / FP32 on CPU, no BF16, no FlashAttention) -> 8 NAVSIM xyh poses at 0.5 s.
+    "pwm": RoverSpec(
+        name="pwm",
+        adapter="adapters.pwm:PwmAdapter",
+        repo="https://github.com/6550Zhao/Policy-World-Model.git",
+        repo_sha="c67e4b90364d8e94ff54fba4905ea2550c8ea138",
+        weights=(
+            WeightSource(
+                kind="hf",
+                subdir="pwm",
+                repo="zzzz12334/Policy_World_Model",
+                files=(
+                    "ckpt_sft_navsim/unwrapped_model/config.json",
+                    "ckpt_sft_navsim/unwrapped_model/pytorch_model.bin",
+                    "tokenizer/unwrapped_model/config.json",
+                    "tokenizer/unwrapped_model/diffusion_pytorch_model.safetensors",
+                ),
+                known_sha256=(
+                    ("ckpt_sft_navsim/unwrapped_model/config.json",
+                     "8ec11930aa521f0736b6b8380fcf38e020cdae8750697700829bc4b82be42383"),
+                    ("ckpt_sft_navsim/unwrapped_model/pytorch_model.bin",
+                     "d86bd78731a4a09691bf7c30c830638bc144f6db310d880bb3a0f69e5c6cd7e7"),
+                    ("tokenizer/unwrapped_model/config.json",
+                     "b8f4ce4075f64037cb74fb5253d97cec864bad01965012483fb3f7150cbe0ffd"),
+                    ("tokenizer/unwrapped_model/diffusion_pytorch_model.safetensors",
+                     "f2e857b787be90666409989b798349f81ec9f3a39979070c83d96a6d2e39bdd6"),
+                ),
+            ),
+            WeightSource(
+                kind="hf",
+                subdir="pwm/phi-1_5",
+                repo="microsoft/phi-1_5",
+                files=(
+                    "config.json",
+                    "tokenizer_config.json",
+                    "vocab.json",
+                    "merges.txt",
+                    "tokenizer.json",
+                    "added_tokens.json",
+                    "special_tokens_map.json",
+                ),
+            ),
+        ),
+        cams=(navsim_rig_cam("cam_f0", 448, 256),),
+        history_frames=1,
+        spawn_back=16.0,
+        sub_hz=10,
+    ),
 }
 
 
