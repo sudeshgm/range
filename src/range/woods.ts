@@ -132,6 +132,42 @@ const GLSL_FLOOR_V3 = (() => {
   return "float gAO = 1.0;\n" + g;
 })();
 
+/**
+ * Corridor-verge floor shading: same diffuse blend as GLSL_FLOOR, dropping redundant roughness and moss normal
+ * samplers so the road shader stays <= 14 active WebGL texture units (headroom under the 16-unit WebGL limit).
+ */
+const GLSL_FLOOR_VERGE = `
+  void woodsFloorVerge(vec2 w, out vec3 col, out vec3 nrm, out float rough) {
+    float n1 = wNoise(w * 0.06);
+    float n2 = wNoise(w * 0.23 + 3.1);
+    vec2 r = mat2(0.8, -0.6, 0.6, 0.8) * w;
+    vec4 fa = texture2D(floorMap, w / floorTile);
+    vec4 fb = texture2D(floorMap, r / (floorTile * 2.37) + 0.31);
+    float ab = smoothstep(0.3, 0.7, wNoise(w * 0.11 + 9.0));
+    col = mix(fa.rgb, fb.rgb, ab * 0.6);
+    nrm = normalize(mix(unpackN(texture2D(floorNor, w / floorTile)), unpackN(texture2D(floorNor, r / (floorTile * 2.37) + 0.31)), ab * 0.6));
+    rough = 0.90;
+    float mw = smoothstep(0.38, 0.62, n1 * 0.7 + n2 * 0.3);
+    col = mix(col, texture2D(mossMap, w / mossTile).rgb * vec3(0.85, 1.0, 0.8), mw * 0.85);
+    float sw = stoneMask(w);
+    col = mix(col, texture2D(stoneMap, w / stoneTile).rgb * vec3(0.9, 0.92, 0.9), sw);
+    nrm = normalize(mix(nrm, unpackN(texture2D(stoneNor, w / stoneTile)), sw));
+    rough = mix(rough, 0.86, sw);
+    col *= 0.82 + 0.3 * n2;
+    // shaded floor under a closed canopy: darker and less saturated than the open-sky scans
+    col = mix(vec3(dot(col, vec3(0.3, 0.55, 0.15))), col, 0.85) * vec3(0.44, 0.45, 0.38);
+  }
+`;
+
+/** woods_v3 corridor-verge floor: derives soft verge AO from albedo luminance without extra ORM samplers. */
+const GLSL_FLOOR_VERGE_V3 =
+  "float gAO = 1.0;\n" +
+  GLSL_FLOOR_VERGE.replace(
+    "col = mix(vec3(dot(col, vec3(0.3, 0.55, 0.15))), col, 0.85) * vec3(0.44, 0.45, 0.38);",
+    `col = mix(vec3(dot(col, vec3(0.3, 0.55, 0.15))), col, 0.85) * vec3(0.44, 0.45, 0.38);
+    gAO = clamp(0.60 + dot(col, vec3(0.3, 0.55, 0.15)) * 1.8, 0.55, 1.0);`,
+  );
+
 type Place = { x: number; y: number; z: number; s: number; ry: number; flat?: number; wide?: number; deep?: number; tint?: number };
 
 export class WoodsV2 {
@@ -259,14 +295,14 @@ export class WoodsV2 {
     // track atlas is shared. `*_orm.jpg` = R scanned AO, G scanned roughness, bound to the `*Rough` samplers.
     const t = (p: string, c: boolean) => v.tex(`${A}/${v3 && !p.startsWith("track") ? "v3" : "ground"}/${p}`, c);
     const ro = (n: string) => (v3 ? `${n}_orm.jpg` : `${n}_rough.jpg`);
-    const [fd, fn, fr, md, mn, mr, sd, sn, sr, od, on, bd, bn, tn, tm, tt, oo, bo] = await Promise.all([
+    const [fd, fn, fr, md, mn, sd, sn, sr, od, on, bd, tn, tm, tt, oo] = await Promise.all([
       t("floor_diff.jpg", true), t("floor_nor.jpg", false), t(ro("floor"), false),
-      t("mud_diff.jpg", true), t("mud_nor.jpg", false), t(ro("mud"), false),
+      t("mud_diff.jpg", true), t("mud_nor.jpg", false),
       t("stone_diff.jpg", true), t("stone_nor.jpg", false), t(ro("stone"), false),
       t("moss_diff.jpg", true), t("moss_nor.jpg", false),
-      t("bed_diff.jpg", true), t("bed_nor.jpg", false),
+      t("bed_diff.jpg", true),
       t("track_nor.jpg", false), t("track_mask.jpg", false), t("track_tint.jpg", false),
-      v3 ? t("moss_orm.jpg", false) : Promise.resolve(null), v3 ? t("bed_orm.jpg", false) : Promise.resolve(null),
+      v3 ? t("moss_orm.jpg", false) : Promise.resolve(null),
     ]);
     await this.envP;
     if (gen !== v.dressGen || this.stale()) return;
@@ -282,7 +318,7 @@ export class WoodsV2 {
       uniform sampler2D mossMap; uniform sampler2D mossNor; uniform float mossTile;
       uniform sampler2D stoneMap; uniform sampler2D stoneNor; uniform sampler2D stoneRough; uniform float stoneTile;
       varying vec2 vWXZ;
-      ${v3 ? "uniform sampler2D mossOrm; uniform sampler2D bedOrm; uniform float uAOK; uniform float uSpK;" : ""}
+      ${v3 ? "uniform sampler2D mossOrm; uniform float uAOK; uniform float uSpK;" : ""}
       ${GLSL_NOISE}
       ${v3 ? GLSL_FLOOR_V3 : GLSL_FLOOR}
     `;
@@ -324,19 +360,35 @@ export class WoodsV2 {
       tmat.customProgramCacheKey = () => (v3 ? "woods-v3-floor" : "woods-v2-floor");
       tmat.needsUpdate = true;
     }
-    // corridor: track + verge + fords
+    // corridor: track + verge + fords (<= 11 custom samplers + 3 Three.js built-ins = 14 <= 16 WebGL limit)
     const road = v.roadMesh as THREE.Mesh | null;
     if (road) {
       this.trackAttributes(road);
       const cmat = prep(road)!;
       const L = this.world.length / Math.max(1, Math.round(this.world.length / W.track.length));
+      const roadHead = `
+        uniform sampler2D floorMap; uniform sampler2D floorNor; uniform float floorTile;
+        uniform sampler2D mossMap; uniform float mossTile;
+        uniform sampler2D stoneMap; uniform sampler2D stoneNor; uniform float stoneTile;
+        uniform sampler2D mudMap; uniform sampler2D mudNor; uniform float mudTile;
+        uniform sampler2D bedMap; uniform float bedTile;
+        uniform sampler2D trackNor; uniform sampler2D trackMask; uniform sampler2D trackTint;
+        uniform float trackW; uniform float trackL; uniform float halfW;
+        varying vec2 vWXZ; varying vec4 vTrack; varying float vMudW;
+        ${v3 ? "uniform float uAOK; uniform float uSpK;" : ""}
+        ${GLSL_NOISE}
+        ${v3 ? GLSL_FLOOR_VERGE_V3 : GLSL_FLOOR_VERGE}
+      `;
       cmat.onBeforeCompile = (shader: any) => {
-        Object.assign(shader.uniforms, common, {
-          mudMap: { value: md }, mudNor: { value: mn }, mudRough: { value: mr }, mudTile: { value: W.sets.mud },
-          bedMap: { value: bd }, bedNor: { value: bn }, bedTile: { value: W.sets.bed },
+        Object.assign(shader.uniforms, {
+          floorMap: { value: fd }, floorNor: { value: fn }, floorTile: { value: W.floorTile },
+          mossMap: { value: od }, mossTile: { value: W.sets.moss },
+          stoneMap: { value: sd }, stoneNor: { value: sn }, stoneTile: { value: W.sets.stone },
+          mudMap: { value: md }, mudNor: { value: mn }, mudTile: { value: W.sets.mud },
+          bedMap: { value: bd }, bedTile: { value: W.sets.bed },
           trackNor: { value: tn }, trackMask: { value: tm }, trackTint: { value: tt },
           trackW: { value: W.track.width }, trackL: { value: L }, halfW: { value: this.world.halfWidth },
-          bedOrm: { value: bo },
+          ...(v3 ? this.u3 : {}),
         });
         vtx(
           shader,
@@ -347,12 +399,7 @@ export class WoodsV2 {
           .replace(
             "#include <common>",
             `#include <common>
-             ${head}
-             uniform sampler2D mudMap; uniform sampler2D mudNor; uniform sampler2D mudRough; uniform float mudTile;
-             uniform sampler2D bedMap; uniform sampler2D bedNor; uniform float bedTile;
-             uniform sampler2D trackNor; uniform sampler2D trackMask; uniform sampler2D trackTint;
-             uniform float trackW; uniform float trackL; uniform float halfW;
-             varying vec4 vTrack; varying float vMudW;
+             ${roadHead}
              vec3 wN; float wR;${v3 ? " float wAO = 1.0; float wWt = 0.0;" : ""}`,
           )
           .replace(
@@ -370,17 +417,18 @@ export class WoodsV2 {
                float mudW = smoothstep(0.35, 1.0, vMudW + (wNoise(w * 0.35) - 0.5) * 0.5);
                float fordW = 1.0 - smoothstep(0.0, 0.14, abs(vMudW - 0.45));
                float n3 = wNoise(w * 0.13 + 5.0);
-               // detail sets
+               // detail sets (mud roughness derived from albedo; ford cobbles reuse stoneNor to stay <= 14 samplers)
                vec3 mudC = texture2D(mudMap, w / mudTile).rgb;
                vec3 mudN = unpackN(texture2D(mudNor, w / mudTile));
-               float mudR = texture2D(mudRough, w / mudTile).g;
+               float mudL = dot(mudC, vec3(0.3, 0.55, 0.15));
+               float mudR = clamp(0.76 + mudL * 0.22, 0.78, 0.94);
                vec3 stC = texture2D(stoneMap, w / stoneTile).rgb;
                vec3 stN = unpackN(texture2D(stoneNor, w / stoneTile));
                float dryMix = smoothstep(0.35, 0.65, wNoise(w * 0.09 + 2.0)) * 0.55 + 0.2;
                vec3 dryC = mix(stC * vec3(0.95, 0.9, 0.85), mudC * 1.25, dryMix);
                vec3 dryN = normalize(mix(stN, mudN, dryMix));
                vec3 bedC = texture2D(bedMap, w / bedTile).rgb * 0.7;
-               vec3 bedN = unpackN(texture2D(bedNor, w / bedTile));
+               vec3 bedN = unpackN(texture2D(stoneNor, w / bedTile));
                vec3 col = mix(dryC, mudC * 0.85, mudW);
                vec3 dn = normalize(mix(dryN, mudN, mudW));
                float rgh = mix(mix(0.9, mudR, 0.5), mudR * 0.8, mudW);
@@ -403,7 +451,7 @@ export class WoodsV2 {
                dn = normalize(mix(blendN(tn, dn), vec3(0.0, 0.0, 1.0), water * 0.9));
                // verge: the forest floor creeps in from the road edge, then takes over
                vec3 fc; vec3 fnrm; float fr;
-               woodsFloor(w, fc, fnrm, fr);
+               woodsFloorVerge(w, fc, fnrm, fr);
                float verge = max(mk.b, smoothstep(halfW + 0.2, halfW + 1.4, abs(lat)));
                verge = max(verge * (1.0 - fordW * 0.6), step(trackW * 0.5 - 0.05, abs(lat)));
                col = mix(col, fc, verge);
@@ -420,11 +468,11 @@ export class WoodsV2 {
             if (!shader.fragmentShader.includes(a)) throw new Error(`woods v3 track patch: ${a}`);
             shader.fragmentShader = shader.fragmentShader.replace(a, b);
           };
-          patch("float mudR = texture2D(mudRough, w / mudTile).g;", "vec4 mudO = texture2D(mudRough, w / mudTile); float mudR = mudO.g;");
-          patch("vec3 stC = texture2D(stoneMap, w / stoneTile).rgb;", "vec3 stC = texture2D(stoneMap, w / stoneTile).rgb; vec4 stO = texture2D(stoneRough, w / stoneTile);");
-          patch("vec3 bedC = texture2D(bedMap, w / bedTile).rgb * 0.7;", "vec3 bedC = texture2D(bedMap, w / bedTile).rgb * 0.7; vec4 bdO = texture2D(bedOrm, w / bedTile);");
-          patch("float rgh = mix(mix(0.9, mudR, 0.5), mudR * 0.8, mudW);", "float rgh = mix(mix(0.9, mudR, 0.5), mudR * 0.8, mudW); float aoT = mix(mix(stO.r, mudO.r, dryMix), mudO.r, mudW);");
-          patch("col = mix(col, bedC, fordW * 0.75);", "col = mix(col, bedC, fordW * 0.75); aoT = mix(aoT, bdO.r, fordW * 0.75);");
+          patch(
+            "float rgh = mix(mix(0.9, mudR, 0.5), mudR * 0.8, mudW);",
+            "float rgh = mix(mix(0.9, mudR, 0.5), mudR * 0.8, mudW); float stAO = clamp(0.58 + dot(stC, vec3(0.3, 0.55, 0.15)) * 0.65, 0.52, 1.0); float mudAO = clamp(0.52 + mudL * 0.75, 0.48, 1.0); float bdAO = clamp(0.55 + dot(bedC, vec3(0.3, 0.55, 0.15)) * 0.85, 0.50, 1.0); float aoT = mix(mix(stAO, mudAO, dryMix), mudAO, mudW);",
+          );
+          patch("col = mix(col, bedC, fordW * 0.75);", "col = mix(col, bedC, fordW * 0.75); aoT = mix(aoT, bdAO, fordW * 0.75);");
           patch("col = mix(col, vec3(0.11, 0.095, 0.07), water * 0.8);", "col = mix(col, vec3(0.048, 0.046, 0.026), water * 0.85);"); // pass 3: puddles dark and brown-green, not pale
           patch("rgh = mix(rgh, 0.35, wet);", "rgh = mix(rgh, 0.2, wet);");
           patch("dn = normalize(mix(blendN(tn, dn), vec3(0.0, 0.0, 1.0), water * 0.9));", "dn = normalize(mix(blendN(tn, dn), vec3(0.0, 0.0, 1.0), water * 0.9)); dn = normalize(dn + water * vec3(wNoise(w * 11.0) - 0.5, wNoise(w * 11.0 + 7.0) - 0.5, 0.0) * 0.08); wWt = water;");
