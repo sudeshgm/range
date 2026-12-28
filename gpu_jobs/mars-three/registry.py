@@ -114,12 +114,12 @@ def nuscenes_rig_cam(channel: str, scale: float) -> CamSpec:
                    intrinsics=(fx * scale, fy * scale, cx * scale, cy * scale))
 
 
-def nuscenes_rig_crop_cam(channel: str, scale: float, width: int, height: int, crop_top: int) -> CamSpec:
+def nuscenes_rig_crop_cam(channel: str, scale: float, width: int, height: int, crop_top: int, crop_left: int = 0) -> CamSpec:
     """CamSpec at the real nuScenes pose of `channel`, rendered as the PIL resize (x scale) + crop of a 1600x900 image:
-    K x scale, then the principal point moved up by the crop (SparseDrive's test ResizeCropFlipImage on lidar2img)."""
+    K x scale, then the principal point shifted by (crop_left, crop_top) (SparseDrive / UniDriveVLA test ResizeCropFlipImage)."""
     name, fwd, left, up, yaw, pitch, fx, fy, cx, cy = NUSCENES_RIG[channel]
     return CamSpec(name, width, height, yaw_deg=yaw, forward=fwd, up=up, pitch_deg=pitch, left=left,
-                   intrinsics=(fx * scale, fy * scale, cx * scale, cy * scale - crop_top))
+                   intrinsics=(fx * scale, fy * scale, cx * scale - crop_left, cy * scale - crop_top))
 
 
 @dataclass(frozen=True)
@@ -1513,6 +1513,67 @@ ROVERS: dict[str, RoverSpec] = {
         route="navsim4",  # command-free model; auto resolves to nusc3s
         plan=PlanSpec(frame="navsim_ego", poses=6, dt=0.5, fields="xy"),
         ego_can_bus=True,
+    ),
+    # UniDriveVLA (Xiaomi Research, arXiv 2604.02190; xiaomi-research/unidrivevla @9ab5308c, Apache-2.0):
+    # Unified perception + planning driving VLA built on Qwen3-VL-2B-Instruct (with 196 LoRA layers r=64, alpha=128) +
+    # Qwen3 perception & action experts + SparseDrive-style UnifiedPerceptionDecoder (6 layers: 3 stage1 + VLM + 3 stage2)
+    # + 10-step Euler flow-matching trajectory decoder. Official nuScenes Stage-3 2B checkpoint from HF
+    # owl10/UniDriveVLA_Nusc_Base_Stage3 (UniDriveVLA_Stage3_Nuscenes_2B.pt: 6,119,289,574 B, sha256 3e0d8eeb...,
+    # 3,069 tensors, 3,369.5M params) + Qwen/Qwen3-VL-2B-Instruct tokenizer/processor configs (8 files, ~11.3 MB,
+    # all sha256-pinned). 6 nuScenes cameras at 960x544 (scale 544/900, crop_left=3) + 4-step ego history (1.5 s at
+    # 0.5 s) + 3-way nuScenes turn command (no LiDAR, no target point, no GT ego_status at test time). Pure FP16 +
+    # PyTorch SDPA (action_out_proj & RoPE inv_freq FP32; no BF16, no FlashAttention; 9.20 GB peak RSS on CPU,
+    # ~7.5-8.5 GB expected VRAM on 16 GB T4). Plan: 6 x 0.5 s LiDAR (x right, y forward) -> NAVSIM ego FLU (xy).
+    "unidrivevla": RoverSpec(
+        name="unidrivevla",
+        adapter="adapters.unidrivevla:UniDriveVlaAdapter",
+        repo="https://github.com/xiaomi-research/unidrivevla.git",
+        repo_sha="9ab5308c8146cd1124d11cbc315144852b56b5bb",
+        weights=(
+            WeightSource(
+                kind="hf",
+                subdir="unidrivevla",
+                repo="owl10/UniDriveVLA_Nusc_Base_Stage3",
+                files=("UniDriveVLA_Stage3_Nuscenes_2B.pt",),
+                known_sha256=(
+                    ("UniDriveVLA_Stage3_Nuscenes_2B.pt",
+                     "3e0d8eeb662ae919bb989c2896d5653bc5068426e1e528ddd83fde7dd6dee0db"),
+                ),
+            ),
+            WeightSource(
+                kind="hf",
+                subdir="unidrivevla_cfg",
+                repo="Qwen/Qwen3-VL-2B-Instruct",
+                files=(
+                    "config.json",
+                    "generation_config.json",
+                    "preprocessor_config.json",
+                    "chat_template.json",
+                    "tokenizer_config.json",
+                    "tokenizer.json",
+                    "vocab.json",
+                    "merges.txt",
+                ),
+                known_sha256=(
+                    ("config.json", "bec4b3d446efa05807365c9e1cec03ac590836879d02f3a6da879971154bdd3b"),
+                    ("generation_config.json", "1e241830b48b397cb0900101421df5450baddc7adf01e5fc86b5615865f3bae4"),
+                    ("preprocessor_config.json", "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516"),
+                    ("chat_template.json", "6f8a6a55027e3da5160105556cda5dd69f6423f1c32645f6730d32de7773d0c4"),
+                    ("tokenizer_config.json", "c2da771801886ad9ae98181793ffd3dfb7f1af30f6f7c6a4e15d7dbba52e2399"),
+                    ("tokenizer.json", "a5d85b6dcc535e6b93115a9ef287e6132fdbf30270da6218194ba742261173c7"),
+                    ("vocab.json", "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"),
+                    ("merges.txt", "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3"),
+                ),
+            ),
+        ),
+        # 6 nuScenes cameras in VAD/SparseDrive order at ResizeCropFlipImage test geometry:
+        # resize = max(544/900, 960/1600) = 544/900 -> 967x544, center-cropped crop_w = 3 -> 960x544
+        cams=tuple(nuscenes_rig_crop_cam(ch, 544.0 / 900.0, 960, 544, 0, crop_left=3) for ch in NUSCENES_RIG),
+        history_frames=4,  # 1.5 s ego history at 0.5 s intervals (hist_steps=4 in LoadAnnotations3D_E2E)
+        spawn_back=16.0,
+        route="navsim4",  # mapped to nuScenes 3-way [Right, Left, Straight] via adapters.vad.vad_command
+        plan=PlanSpec(poses=6, dt=0.5, fields="xy"),  # 6 x 0.5 s LiDAR (x right, y forward) -> NAVSIM ego FLU
+        ego_can_bus=True,  # pose snapshot for T_global / T_global_inv and timestamp
     ),
 }
 

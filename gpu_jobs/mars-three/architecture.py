@@ -386,6 +386,10 @@ ARCH: dict[str, Arch] = {
                                  "autoregressively emits 6 NAVSIM ego FLU [x, y] waypoints at 0.5 s",
                           extra_data="Qwen2.5-VL-3B-Instruct pretraining + Impromptu-VLA 80k unstructured driving QA pretraining",
                           source="Impromptu-VLA arXiv 2505.23757; ahydchh/Impromptu-VLA @84f0f851 (code + aaaaaap/ImpromptuVLAModel 3B_AD_finetune)"),
+    "unidrivevla": Arch("nuscenes", "diffusion", "Qwen3-VL-2B (ViT + 28-layer LLM + perception/action experts, 3.37B)", "no", "yes",
+                        detail="unified perception + planning driving VLA: 6 nuScenes cameras (960x544) through Qwen3-VL ViT + 3-layer SparseDrive-style UnifiedPerceptionDecoder -> Qwen3-VL-2B + perception expert -> 3 stage-2 decoder layers -> 10-step Euler flow-matching action expert conditioned on 4-step ego history and 3-way turn command (no GT ego_status at test time); predicts 6 x 0.5 s LiDAR waypoints",
+                        extra_data="Qwen3-VL-2B-Instruct pretraining + nuScenes driving QA co-training",
+                        source="UniDriveVLA arXiv 2604.02190; xiaomi-research/unidrivevla @9ab5308c (code + owl10/UniDriveVLA_Nusc_Base_Stage3 2B)"),
 }
 
 
