@@ -390,6 +390,14 @@ ARCH: dict[str, Arch] = {
                         detail="unified perception + planning driving VLA: 6 nuScenes cameras (960x544) through Qwen3-VL ViT + 3-layer SparseDrive-style UnifiedPerceptionDecoder -> Qwen3-VL-2B + perception expert -> 3 stage-2 decoder layers -> 10-step Euler flow-matching action expert conditioned on 4-step ego history and 3-way turn command (no GT ego_status at test time); predicts 6 x 0.5 s LiDAR waypoints",
                         extra_data="Qwen3-VL-2B-Instruct pretraining + nuScenes driving QA co-training",
                         source="UniDriveVLA arXiv 2604.02190; xiaomi-research/unidrivevla @9ab5308c (code + owl10/UniDriveVLA_Nusc_Base_Stage3 2B)"),
+    "resworld": Arch("nuscenes", "world model", "ResNet-50 + CustomFPN (RCSample / GeoBEV view transform)", "yes", "yes",
+                     detail="temporal residual world model: per-frame BEV of 3 keyframes (current, t-1, t-2) from 6 nuScenes "
+                            "cameras (704x256), CAN-bus and navigation-command SE gates, TokenLearner 16 scene tokens -> latent "
+                            "decoder -> waypoint decoder (initial plan); residual tokens = differences of consecutive frame "
+                            "tokens -> residual latent decoder conditioned on the initial plan -> TokenFuser predicted BEV -> "
+                            "deformable refinement -> 3 command modes x 6 offsets",
+                     extra_data="GeoBEV-pretrained ResNet-50 backbone (nuImage + nuScenes)",
+                     source="ResWorld arXiv 2602.10884; mengtan00/ResWorld @a5ae9730 (code + resworld.pth)"),
 }
 
 

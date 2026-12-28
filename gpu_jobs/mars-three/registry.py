@@ -1575,6 +1575,31 @@ ROVERS: dict[str, RoverSpec] = {
         plan=PlanSpec(poses=6, dt=0.5, fields="xy"),  # 6 x 0.5 s LiDAR (x right, y forward) -> NAVSIM ego FLU
         ego_can_bus=True,  # pose snapshot for T_global / T_global_inv and timestamp
     ),
+    # ResWorld (Temporal Residual World Model for End-to-End Autonomous Driving; Zhang et al., ICLR 2026,
+    # arXiv 2602.10884), official nuScenes checkpoint: mengtan00/ResWorld @a5ae9730, resworld.pth from the README's
+    # Google Drive link (323,621,057 B, sha256 3a605c0d..., 704 tensors, 80.8M params, FP32). BEVDet-style ResNet-50 +
+    # RCSample view transform on 3 keyframes, temporal-residual scene tokens, 3 command modes x 6 offsets.
+    # Runs on ResWorld's own modules over the Bench2DriveZoo merged pure-Python mmcv (adapters/resworld.py).
+    # 6 nuScenes cameras (704x256) + the rover's own pose / CAN bus + 3-way command (ego_lcf_feat_idx=None).
+    "resworld": RoverSpec(
+        name="resworld",
+        adapter="adapters.resworld:ResworldAdapter",
+        repo="https://github.com/mengtan00/ResWorld.git",
+        repo_sha="a5ae973001dd6001d95b3389020a9e263d73a56e",
+        weights=(WeightSource(kind="gdrive_file", subdir="resworld", files=("resworld.pth",),
+                              url="https://drive.google.com/uc?id=12mlspkNBLhMrwpRZJGlC4hfWU07Yt9V9",
+                              known_sha256=(("resworld.pth",
+                                             "3a605c0d79baea5d4d6b5de6440c4b24be6d7ded90c2610b5503537e8cd05c34"),)),),
+        # BEVDet camera order; test aug resize 704/1600 = 0.44 (1600x900 -> 704x396), crop the top 140 rows -> 704x256
+        cams=tuple(nuscenes_rig_crop_cam(ch, 0.44, 704, 256, 140)
+                   for ch in ("CAM_FRONT_LEFT", "CAM_FRONT", "CAM_FRONT_RIGHT", "CAM_BACK_LEFT", "CAM_BACK",
+                              "CAM_BACK_RIGHT")),
+        history_frames=3,  # multi_adj_frame_id_cfg (1, 3, 1): current + 2 previous keyframes, 0.5 s apart
+        spawn_back=16.0,
+        route="navsim4",  # adapters/resworld.py maps the NAVSIM one-hot onto nuScenes (Right, Left, Straight)
+        plan=PlanSpec(poses=6, dt=0.5, fields="xy"),  # ego_fut_preds: 6 offsets, LiDAR frame (x right / y forward)
+        ego_can_bus=True,
+    ),
 }
 
 
