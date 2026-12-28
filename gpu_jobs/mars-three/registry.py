@@ -1600,6 +1600,26 @@ ROVERS: dict[str, RoverSpec] = {
         plan=PlanSpec(poses=6, dt=0.5, fields="xy"),  # ego_fut_preds: 6 offsets, LiDAR frame (x right / y forward)
         ego_can_bus=True,
     ),
+    # UncAD (Towards Safe End-to-end Autonomous Driving via Online Map Uncertainty; Yang et al., ICRA 2025),
+    # official nuScenes VAD_unc checkpoint: pengxuanyang/UncAD @50dd4b58, VAD_UncAD.pth from the README's Google
+    # Drive link (711,151,988 B, sha256 15c59e18..., 1133 tensors). Camera-only VAD with a Laplace map head and
+    # 3 command modes x 6 motion modes; the official uncertainty-aware select picks the planned trajectory.
+    "uncad": RoverSpec(
+        name="uncad",
+        adapter="adapters.uncad:UncadAdapter",
+        repo="https://github.com/pengxuanyang/UncAD.git",
+        repo_sha="50dd4b586a82d7ed235b3432dc5ce89e506bd162",
+        weights=(WeightSource(kind="gdrive_file", subdir="uncad", files=("VAD_UncAD.pth",),
+                              url="https://drive.google.com/uc?id=1v8ckftOywZe4r6rzp7WwifRR3KpMH8os",
+                              known_sha256=(("VAD_UncAD.pth",
+                                             "15c59e18d1fb6dcdc4bc88a526204b343cf0db582a5909eb98f98e43bfa3ff2c"),)),),
+        cams=tuple(nuscenes_rig_cam(ch, 0.8) for ch in NUSCENES_RIG),
+        history_frames=4,
+        spawn_back=16.0,
+        route="navsim4",
+        plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
+        ego_can_bus=True,
+    ),
 }
 
 

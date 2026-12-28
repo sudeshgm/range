@@ -398,6 +398,11 @@ ARCH: dict[str, Arch] = {
                             "deformable refinement -> 3 command modes x 6 offsets",
                      extra_data="GeoBEV-pretrained ResNet-50 backbone (nuImage + nuScenes)",
                      source="ResWorld arXiv 2602.10884; mengtan00/ResWorld @a5ae9730 (code + resworld.pth)"),
+    "uncad": Arch("nuscenes", "modular perception + planning", "ResNet-50", "yes", "yes",
+                  detail="VAD-style vectorized map + agent queries over a 200x200 BEV on 4 keyframes; Laplace map "
+                         "uncertainties; planning head outputs 3 command modes x 6 motion modes x 6 offsets; the official "
+                         "uncertainty-aware select rescoring uses the model's own predicted map and agents",
+                  source="UncAD ICRA 2025; pengxuanyang/UncAD @50dd4b58 (code + VAD_UncAD.pth)"),
 }
 
 
