@@ -94805,10 +94805,10 @@
       ],
       "input": "rendered Hellas frames (cam_l0 272x256, cam_f0 480x256, cam_r0 272x256), ego status from the simulated plant, route command",
       "control": "replan every 0.5 s; follow the latest plan's path at 10 Hz (pure pursuit max(4 m, 1 s x v) for steer, plan time + 2 s for speed) through the inverted plant, straight-line look-ahead, brake/steer friction-circle coordination, interpolated road height",
-      "steps": 448,
+      "steps": 453,
       "dt": 0.5,
       "plan_hold_rows": 1,
-      "model_calls": 89,
+      "model_calls": 90,
       "model_call_steps": [
         0,
         1,
@@ -94898,9 +94898,10 @@
         85,
         86,
         87,
-        88
+        88,
+        89
       ],
-      "world_json": "0ad5db7bb91754c1",
+      "world_json": "01d521dc4a13b29a",
       "port_check": {
         "height_max_err": 1.9539925233402755e-13,
         "index_mismatch": 0,
@@ -94909,16 +94910,16 @@
       "renderer": "torch ray-march on cuda",
       "look": "nasa",
       "seconds": {
-        "load": 11.7,
-        "render": 548.0,
-        "forward": 8.0
+        "load": 10.0,
+        "render": 537.2,
+        "forward": 7.5
       },
-      "distance_m": 208.72,
-      "final_v": 5.121,
+      "distance_m": 219.04,
+      "final_v": 4.972,
       "on_road": false,
       "tracking_error_m": {
-        "mean": 0.043,
-        "max": 0.178
+        "mean": 0.037,
+        "max": 0.161
       },
       "plan_end_first_call": [
         24.9503,
@@ -94931,15 +94932,15 @@
         0.0,
         6
       ],
-      "commands": 448,
+      "commands": 453,
       "finished": false,
       "stop_reason": "out_of_bounds",
-      "off_road_s": 34.0,
-      "max_dist_from_centreline_m": 25.77,
+      "off_road_s": 33.5,
+      "max_dist_from_centreline_m": 25.44,
       "solid_contact_rows": 0,
       "route_length_m": 930.364,
       "need_m": 958.364,
-      "progress_m": 86.0,
+      "progress_m": 102.0,
       "lap_time_s": null,
       "frames": [
         "frames/heading_mem_d1v31_openscene_v3_step00_cam_f0.png",
@@ -94977,7 +94978,10 @@
         "frames/heading_mem_d1v31_openscene_v3_step80_cam_r0.png",
         "frames/heading_mem_d1v31_openscene_v3_step88_cam_f0.png",
         "frames/heading_mem_d1v31_openscene_v3_step88_cam_l0.png",
-        "frames/heading_mem_d1v31_openscene_v3_step88_cam_r0.png"
+        "frames/heading_mem_d1v31_openscene_v3_step88_cam_r0.png",
+        "frames/heading_mem_d1v31_openscene_v3_step89_cam_f0.png",
+        "frames/heading_mem_d1v31_openscene_v3_step89_cam_l0.png",
+        "frames/heading_mem_d1v31_openscene_v3_step89_cam_r0.png"
       ],
       "route_cmd_mode": "openscene",
       "output_tag": "heading_mem_d1v31_openscene_v3",
@@ -95068,8 +95072,14 @@
         ],
         [
           0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
           0.0,
           1.0,
+          0.0,
           0.0
         ],
         [
@@ -95532,30 +95542,30 @@
       "crawl_s": 120.0,
       "warmup_rows": 4,
       "plan_follow": {
-        "rows": 85,
-        "mean_err_m": 0.1378,
-        "median_err_m": 0.152,
-        "p90_err_m": 0.2101,
-        "max_err_m": 0.2756,
-        "mean_lon_m": 0.1195,
-        "mean_abs_lat_m": 0.0398,
+        "rows": 86,
+        "mean_err_m": 0.1394,
+        "median_err_m": 0.1348,
+        "p90_err_m": 0.2199,
+        "max_err_m": 0.2839,
+        "mean_lon_m": 0.1265,
+        "mean_abs_lat_m": 0.0342,
         "frac_short_gt_0p1m": 0.0,
-        "exec_over_plan": 1.0536
+        "exec_over_plan": 1.0547
       },
       "scored_start": {
         "step": 4,
         "t": 2.0,
         "pose": [
-          177.927,
-          31.095,
-          2.623
+          177.901,
+          31.09,
+          2.621
         ],
         "s": 32.0,
-        "v": 5.926
+        "v": 5.945
       },
       "stopped_in_warmup": false,
       "warmup_traveled_m": 12.0,
-      "scored_progress_m": 74.0,
+      "scored_progress_m": 90.0,
       "scored_need_m": 946.364
     },
     "visual_b2_openscene_v3": {
