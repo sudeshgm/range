@@ -1620,6 +1620,52 @@ ROVERS: dict[str, RoverSpec] = {
         plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
         ego_can_bus=True,
     ),
+    # ChainFlow-VLA (AFARI-Research/ChainFlow-VLA @0f3565f6, NeurIPS 2026; arXiv 2605.23270): DrivoR-style DINOv2
+    # ViT-S/14-reg4 + LoRA scene encoder on 4 NAVSIM cameras, autoregressive Chain proposals, a residual DDIM Flow
+    # refiner conditioned on InternVL (ReCogDrive-VLM-2B) last hidden states, and a PDM sub-score scorer that picks the
+    # plan. Stage 2 trainval checkpoint weights/stage_2/stage2_navtrainval_9485.ckpt (569,006,258 B, 843 tensors, PDMS
+    # 94.85). The released eval reads cached VLM hidden states per NAVSIM token; the adapter runs the same official
+    # InternVL forward online on the native cam_f0 frame. Cameras rendered at native 1920x1080 (VLM tiles); the planner
+    # images are PIL-resized to 1148x672 in the adapter as the official feature builder does.
+    "chainflow_vla": RoverSpec(
+        name="chainflow_vla",
+        adapter="adapters.chainflow_vla:ChainflowVLAAdapter",
+        repo="https://github.com/AFARI-Research/ChainFlow-VLA.git",
+        repo_sha="0f3565f66546139a0183bc5807d5f7234ae2d4b0",
+        weights=(WeightSource(kind="hf", subdir="chainflow_vla", repo="AFARI-Research/ChainFlow-VLA",
+                              files=("weights/stage_2/stage2_navtrainval_9485.ckpt",),
+                              known_sha256=(("weights/stage_2/stage2_navtrainval_9485.ckpt",
+                                             "054df4273a7a78f4618fc2e12abb68344b3b7484cea6689bfb0cef3be4bad304"),)),
+                 WeightSource(kind="hf", subdir="chainflow_vla/vlm", repo="owl10/ReCogDrive-VLM-2B",
+                              files=("model.safetensors", "config.json", "configuration_intern_vit.py",
+                                     "configuration_internvl_chat.py", "conversation.py", "modeling_intern_vit.py",
+                                     "modeling_internvl_chat.py", "tokenizer_config.json", "vocab.json", "merges.txt",
+                                     "added_tokens.json", "special_tokens_map.json", "generation_config.json"),
+                              known_sha256=(
+                                  ("model.safetensors", "79fb39297e322cd2d3dc68d4f23b86ff85806b336a4d5d0ed5db9b66e4034a3c"),
+                                  ("config.json", "6c7249180e5312db63e2279d06232a920f077157d56491bb59de319ed37c8656"),
+                                  ("configuration_intern_vit.py",
+                                   "22dd687a5f142985407675fc6b1dc688c2ded93e54192543ecf28ef495a6efa8"),
+                                  ("configuration_internvl_chat.py",
+                                   "6524e6deae6c318543d1022a599f011120f5a970eaa25f1118e7f5d0e346710c"),
+                                  ("conversation.py", "b1b9f280e9cb9211e519e2b8071002b57cc742aadb2f49b05fa674ee3c7d83ee"),
+                                  ("modeling_intern_vit.py",
+                                   "1978e330ea5533dda4d1379096aded271fc741347fc48cb4924846b56a2a6a4b"),
+                                  ("modeling_internvl_chat.py",
+                                   "5d8f26ccfeb8434c0bcc295050725add4b2f2b0ffb4d1ab550c877a648386597"),
+                                  ("tokenizer_config.json",
+                                   "23c362651f75758f131d4798dd8fe3afe2c376063f5c514c5df46c20919db82c"),
+                                  ("vocab.json", "87a257b04b17642a0688c98cd1df89c398bda4fee532d6f88b38a659ecb4ac8d"),
+                                  ("merges.txt", "455e0caaa06abffc663e9282dfe71dde07fd1991eaf24146bf08793c4dba4497"),
+                                  ("added_tokens.json", "f2008ed2a42163fdfe6e1942bf8d1e901bb877384c5ad740a8ab7f31f857e91e"),
+                                  ("special_tokens_map.json",
+                                   "1f6bc2d8338493b8e0ad8da35655b592c0bc6d41e1deae60f3c57f21599045f2"),
+                                  ("generation_config.json",
+                                   "69d76e6b0a3b31f0de871f8f5b968957e0532fd9b17214aabf151da4bdbe1804")))),
+        cams=tuple(navsim_rig_cam(n, 1920, 1080) for n in ("cam_f0", "cam_b0", "cam_l0", "cam_r0")),
+        history_frames=1,  # cameras[-1] and ego_status[:, -1]; the 4 history poses come from ego status
+        spawn_back=16.0,
+    ),
 }
 
 

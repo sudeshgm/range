@@ -102,6 +102,14 @@ ARCH: dict[str, Arch] = {
                           "PDM sub-score head; ego_status[:, -1] only, current frame only (code); the checkpoint here is "
                           "the navtrain-only one",
                    source="DrivoR arXiv 2601.05083; valeoai/DrivoR @fc6e5aa (code)"),
+    "chainflow_vla": Arch("navsim_navtrain", "VLM + diffusion", "ViT-S DINOv2-reg4 + LoRA (rank 32) + InternVL3-2B (ReCogDrive-VLM-2B)",
+                       "no", "yes",
+                       detail="DrivoR-style 16 register tokens per camera (4 cameras, 1148x672) -> autoregressive Chain proposals "
+                              "(64) -> residual DDIM Flow refiner (12 steps) conditioned on the InternVL last hidden state of the front "
+                              "camera prompt (4 past ego poses + turn command) -> PDM sub-score scorer picks the plan; the released eval "
+                              "reads cached VLM hidden states, Range runs the same VLM forward online; stage-2 trainval checkpoint",
+                       extra_data="VLM: ReCogDrive-VLM-2B (driving-pretrained InternVL3-2B)",
+                       source="ChainFlow-VLA arXiv 2605.23270; AFARI-Research/ChainFlow-VLA @0f3565f6 (code + HF weights)"),
     "gtrs_aug": Arch("navsim_navtrain", "vocabulary scoring", "V2-99 VoVNet (DD3D-pretrained init)", "no", "no",
                      detail="GTRS-Aug: Hydra-style 8192-trajectory vocabulary scoring trained as a DINO student / EMA "
                             "teacher with rotated and photometrically augmented views, plus a top-256 offset-refinement "
