@@ -245,8 +245,10 @@ def test_mock_forward_and_step_contract():
     c.model, c.device, c.repo = _DVModel(), "cpu", Path("/nonexistent")
     raw, extra = c.forward(c.preprocess(fr["dvgt2"], EGO))
     rdf = torch.arange(24).reshape(8, 3).float() / 5
-    assert raw.shape == (1, 8, 3) and extra == {"mode": 7, "modes": 20}
-    assert torch.allclose(raw[0], torch.stack([rdf[:, 1], -rdf[:, 0], -rdf[:, 2]], dim=-1))
+    assert raw.shape == (1, 8, 3) and extra == {"mode": 7, "modes": 20, "gt_scale_factor": 0.1}
+    flu = torch.stack([rdf[:, 1], -rdf[:, 0], -rdf[:, 2]], dim=-1)
+    flu[:, :2] /= 0.1  # upstream post_process_for_eval divides x, y by gt_scale_factor 0.1
+    assert torch.allclose(raw[0], flu)
     assert c.model.seen == (1, 4, 6, 3, 288, 512)
     raw2, _ = c.forward(c.preprocess(fr["dvgt2"], EGO))
     assert torch.equal(raw, raw2)
@@ -393,10 +395,49 @@ def test_dvgt2_point_head_skipped_same_trajectory():
           f"(mode {extra_skip['mode']}); DVGT2_POINT_HEAD=1 keeps it")
 
 
+def test_dvgt2_gt_scale_factor_restores_metres():
+    """Upstream DVGT2.post_process_for_eval divides trajectories[..., :2] by gt_scale_factor (0.1): x and y x10,
+    heading unchanged; the model's own output tensors are not mutated."""
+    _stub_dvgt_trajectory()
+    fr = frames_for("dvgt2", 4)
+    c = make_adapter("dvgt2", CACHE)
+    c.model, c.device, c.repo = _DVModel(), "cpu", Path("/nonexistent")
+    inputs = c.preprocess(fr, EGO)
+    raw, extra = c.forward(inputs)
+    saved = DV.GT_SCALE_FACTOR
+    try:
+        DV.GT_SCALE_FACTOR = 0.2  # any other value is refused
+        try:
+            c.forward(inputs)
+        except RuntimeError as e:
+            assert "gt_scale_factor" in str(e)
+        else:
+            raise AssertionError("dvgt2 accepted gt_scale_factor 0.2")
+    finally:
+        DV.GT_SCALE_FACTOR = saved
+    assert extra["gt_scale_factor"] == 0.1
+    rdf = torch.arange(24).reshape(8, 3).float() / 5  # the stub's top mode 7, RDF [right, forward, theta]
+    flu = torch.stack([rdf[:, 1], -rdf[:, 0], -rdf[:, 2]], dim=-1)
+    assert torch.allclose(raw[0, :, :2], flu[:, :2] * 10.0)  # x, y: / 0.1
+    assert torch.allclose(raw[0, :, 2], flu[:, 2])  # heading unchanged
+    assert not torch.allclose(raw[0, :, :2], flu[:, :2])
+    # the stub's regression tensor (RDF, mode 7) is untouched by the scaling
+    torch.manual_seed(0)
+    pred = c.model(images=inputs["images"], ego_status=None)
+    assert torch.equal(pred["diff_traj_reg_list"][-1][0, -1, 7], rdf)
+    # upstream source, if present: post_process_for_eval scales trajectories[..., :2]
+    src = UPSTREAM_DVGT / "dvgt" / "models" / "architectures" / "dvgt2.py"
+    if src.exists():
+        text = src.read_text()
+        assert "elif key == 'trajectories':" in text and "outputs[key][..., :2] /= s" in text
+    print("  dvgt2 gt_scale_factor 0.1: x, y scaled by 10, heading unchanged, model output not mutated")
+
+
 def main():
     tests = [test_registry_entries_camera_only, test_rendered_cameras, test_wa_jepa_preprocess_and_command,
              test_da_wam_preprocess_and_command, test_dvgt2_preprocess_cameras_only, test_mock_forward_and_step_contract,
-             test_dvgt2_point_head_skipped_same_trajectory]
+             test_dvgt2_point_head_skipped_same_trajectory,
+             test_dvgt2_gt_scale_factor_restores_metres]
     for t in tests:
         t()
         print("OK", t.__name__)

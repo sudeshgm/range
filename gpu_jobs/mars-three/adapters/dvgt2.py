@@ -34,6 +34,12 @@ T4 the plain STEPS=10 probe ran out of memory inside point_head (DPT refinenet, 
 so after the strict 1951/1951 load, and before moving to the device, the adapter sets model.point_head = None.
 No weight, input, camera, history, precision, seeding or trajectory selection changes; the trajectory is identical.
 DVGT2_POINT_HEAD=1 keeps the point head (not needed for a lap).
+Trajectory scale: the model works in units scaled by gt_scale_factor 0.1 (configs/_base_/default_dataset.yaml; the
+trajectory anchors are multiplied by it in TrajectoryPoseDecoder). Upstream restores metres in
+DVGT2.post_process_for_eval: outputs['trajectories'][..., :2] /= gt_scale_factor (heading unchanged), with
+gt_scale_factor passed through configs/eval/dvgt2/closed_loop_default.yaml model_wrapper_conf.eval_config. The
+adapter does the same in dvgt_forward after the RDF -> FLU conversion, on a clone, and records gt_scale_factor.
+Without it the plan was 10x too short (attempt-2 lap at 89c6309).
 """
 
 from __future__ import annotations
@@ -62,6 +68,7 @@ CAMS = ("cam_f0", "cam_b0", "cam_l0", "cam_l2", "cam_r0", "cam_r2")  # OpenScene
 IMG_H, IMG_W = 288, 512
 HISTORY = 4
 TENSORS = 1951
+GT_SCALE_FACTOR = 0.1  # configs/_base_/default_dataset.yaml; re-read from the composed closed-loop config at build
 PIP_PACKAGES = ("einops", "hydra-core", "omegaconf", "iopath", "safetensors", "diffusers", "opencv-python-headless")
 PIP_MODULES = ("einops", "hydra", "omegaconf", "iopath", "safetensors", "diffusers", "cv2")
 
@@ -136,6 +143,10 @@ def build_model(repo: Path) -> torch.nn.Module:
         cfg = compose(config_name="eval/dvgt2/closed_loop_default.yaml")
     from omegaconf import OmegaConf
 
+    global GT_SCALE_FACTOR
+    GT_SCALE_FACTOR = float(cfg.gt_scale_factor)  # closed-loop eval: model_wrapper_conf.eval_config.gt_scale_factor
+    if GT_SCALE_FACTOR != 0.1:
+        raise RuntimeError(f"DVGT-2 closed-loop gt_scale_factor {GT_SCALE_FACTOR} is not 0.1")
     mcfg = OmegaConf.to_container(cfg.model, resolve=True)
     mcfg["dino_v3_weight_path"] = None
     prev_cwd, prev_hub = os.getcwd(), torch.hub.load
@@ -166,6 +177,7 @@ def load_model(repo: Path, ckpt: Path, device: str) -> tuple[torch.nn.Module, di
     skipped = skip_point_head(model)  # unused outputs; frees T4 memory (see the module docstring)
     model.to(device).float().eval()
     return model, {"weights_matched": f"{len(own)}/{len(own)}", "tensors": len(own), "params_m": params_m,
+                   "gt_scale_factor": GT_SCALE_FACTOR,
                    "point_head": "skipped (unused points / points_conf; model.point_head = None)" if skipped
                    else "kept (DVGT2_POINT_HEAD=1)"}
 
@@ -211,14 +223,18 @@ def dvgt_forward(model: torch.nn.Module, inputs: dict, device: str, repo: Path) 
         best = scores[:, -1].argmax(dim=-1)
         pick = traj[:, -1][torch.arange(traj.shape[0], device=traj.device), best]
         out = convert_rdf_traj_to_flu_traj(pick)[None] if pick.ndim == 2 else convert_rdf_traj_to_flu_traj(pick)
-    out = out.detach().float().cpu()
+    out = out.detach().float().cpu().clone()  # upstream post_process_for_eval: x, y back to metres
+    scale = float(GT_SCALE_FACTOR)
+    if scale != 0.1:
+        raise RuntimeError(f"DVGT-2 gt_scale_factor {scale} is not 0.1")
+    out[..., :2] /= scale
     if out.ndim == 2:
         out = out[None]
     if tuple(out.shape[-2:]) != (8, 3):
         raise RuntimeError(f"DVGT-2 trajectory shape {tuple(out.shape)} is not (B, 8, 3)")
     if not torch.isfinite(out).all():
         raise RuntimeError("DVGT-2 trajectory has non-finite values")
-    return out, {"mode": int(best[0]), "modes": int(scores.shape[-1])}
+    return out, {"mode": int(best[0]), "modes": int(scores.shape[-1]), "gt_scale_factor": scale}
 
 
 class Dvgt2Adapter(Adapter):
