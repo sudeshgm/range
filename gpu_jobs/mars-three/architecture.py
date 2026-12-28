@@ -372,6 +372,14 @@ ARCH: dict[str, Arch] = {
                        "forecasts 10 future dynamic frames then predicts 8 NAVSIM ego xyh poses at 0.5 s via action queries",
                 extra_data="Phi-1.5 LLM + Show-o pretraining",
                 source="PWM NeurIPS 2025 arXiv 2510.19654; 6550Zhao/Policy-World-Model @c67e4b90 (code + zzzz12334/Policy_World_Model NAVSIM ckpt)"),
+    "worlddrive": Arch("navsim_navtrain", "world model",
+                       "CogVideoX-2B 3D Causal VAE (216M) + Trajectory-aware Planner & Future-aware Rewarder (61.4M)", "no", "yes",
+                       detail="unified vision-motion world model planner: 4 history frames of cam_f0 (1024x512, [28:-28] crop) "
+                              "encoded by frozen CogVideoX-2B 3D Causal VAE + 8D ego status -> 256-anchor Transformer decoder "
+                              "(imitation + 5 PDM metric heads) -> top-5 Future-aware Rewarder (distilled from frozen TA-DWM) "
+                              "selects the best 8-pose NAVSIM ego xyh trajectory at 0.5 s",
+                       extra_data="CogVideoX-2B 3D Causal VAE pretraining",
+                       source="WorldDrive NeurIPS 2026 arXiv 2603.14948; TabGuigui/WorldDrive @5885f8af (code + tabguigui/WorldDrive stage2 89.2 PDMS ckpt)"),
 }
 
 

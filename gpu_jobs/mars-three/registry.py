@@ -1410,6 +1410,47 @@ ROVERS: dict[str, RoverSpec] = {
         spawn_back=16.0,
         sub_hz=10,
     ),
+    "worlddrive": RoverSpec(
+        name="worlddrive",
+        adapter="adapters.worlddrive:WorldDriveAdapter",
+        repo="https://github.com/TabGuigui/WorldDrive.git",
+        repo_sha="5885f8af5d0b4fe46c794953899257c9bf127d81",
+        weights=(
+            WeightSource(
+                kind="hf",
+                subdir="worlddrive",
+                repo="tabguigui/WorldDrive",
+                files=(
+                    "worlddrive_stage2_train_89p2_pdms.ckpt",
+                    "trajectory_anchors_256.npy",
+                ),
+                known_sha256=(
+                    ("worlddrive_stage2_train_89p2_pdms.ckpt",
+                     "a9facb540cc8a76641629dc768e99464961d4964e377841e227db78f534ee158"),
+                    ("trajectory_anchors_256.npy",
+                     "44f64a763473c3a80482aaa3f78669445f56af40a1c00741a351c6c0650e758b"),
+                ),
+            ),
+            WeightSource(
+                kind="hf",
+                subdir="worlddrive/cogvideox_2b",
+                repo="zai-org/CogVideoX-2b",
+                files=(
+                    "vae/config.json",
+                    "vae/diffusion_pytorch_model.safetensors",
+                ),
+                known_sha256=(
+                    ("vae/config.json",
+                     "fb212585242726f5d963271357731c78481da25cc29bdd5c2b9cb058c43f8688"),
+                    ("vae/diffusion_pytorch_model.safetensors",
+                     "a410e48d988c8224cef392b68db0654485cfd41f345f4a3a81d3e6b765bb995e"),
+                ),
+            ),
+        ),
+        cams=(navsim_rig_cam("cam_f0", 1024, 512, crop_top=28, crop_bottom=28),),
+        history_frames=4,
+        spawn_back=16.0,
+    ),
 }
 
 
