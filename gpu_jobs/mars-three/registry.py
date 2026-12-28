@@ -895,9 +895,13 @@ ROVERS: dict[str, RoverSpec] = {
         repo="https://github.com/vita-epfl/RAP.git",
         repo_sha="5fd8630ae54442dd41827de4a9afe1690e3f02bb",
         weights=(WeightSource(kind="hf", subdir="rapdino_waymo", repo="Lanl11/RAP_ckpts",
-                              files=("RAP_DINO_waymo_seed1.ckpt",),
+                              # both released Waymo seeds: upstream run_waymo_submission.py ensembles every *.ckpt in the folder
+                              files=("RAP_DINO_waymo_seed1.ckpt", "RAP_DINO_waymo_seed2.ckpt"),
+                              # LFS sha256 from the Hugging Face API tree of Lanl11/RAP_ckpts
                               known_sha256=(("RAP_DINO_waymo_seed1.ckpt",
-                                             "3e8a884eed17353cf06ee466e33aba87c5c38b14d7c11ddfb1b2c242086a796f"),)),),
+                                             "3e8a884eed17353cf06ee466e33aba87c5c38b14d7c11ddfb1b2c242086a796f"),
+                                            ("RAP_DINO_waymo_seed2.ckpt",
+                                             "b5e7ea0a5332ea039237c13f5e93fbd2a92d2d6a71a01b6f802d93491ea0f28e"))),),
         cams=(CamSpec("cam_b0", 768, 354, yaw_deg=180.0, forward=-0.9, up=2.1, intrinsics=(504.0, 504.0, 384.0, 177.0)),
               CamSpec("cam_f0", 768, 512, forward=1.54, up=2.115, intrinsics=(824.0, 824.0, 384.0, 256.0)),
               CamSpec("cam_l0", 768, 512, yaw_deg=45.0, forward=1.49, left=0.12, up=2.115,

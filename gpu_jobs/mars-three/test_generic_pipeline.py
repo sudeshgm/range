@@ -168,6 +168,7 @@ FROZEN_DIGESTS = {
     "openpilot/driving_supercombo.onnx": "586696c9557db8523c1bf47d21e6dcb6bfd7a6076eab39e550dbaa21cf80840c",
     "rapdino/RAP_DINO_navsimv1.ckpt": "4823cc6c1dcb7801138eef2dd835287380817741d88d0c9e02b2b93cc4baf4da",
     "rapdino_waymo/RAP_DINO_waymo_seed1.ckpt": "3e8a884eed17353cf06ee466e33aba87c5c38b14d7c11ddfb1b2c242086a796f",
+    "rapdino_waymo/RAP_DINO_waymo_seed2.ckpt": "b5e7ea0a5332ea039237c13f5e93fbd2a92d2d6a71a01b6f802d93491ea0f28e",
     "vira/ViRA_Diffusion.ckpt": "004aff8659782088729c5c89c64bd636a354ebf6161bdd089fafa6fff4dffd55",
     "argus_plus/argus_dinov2_vitb14.pth": "81553e07b58f8f40791c51191c2300a8bfc092fe20fc2b18365a7801538a30b8",
     "argus_plus/vit_base_patch14_reg4_dinov2.lvd142m.safetensors": "c24ecfb4a1d8ca79193f6b9efcffc461872a09ddac43a0931357e4802931a006",

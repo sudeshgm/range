@@ -13,11 +13,19 @@ route polyline, NO map, NO navigation text: the only route information is the tu
 Plan: 10 poses 0.5 s apart (x forward, y left, heading, ego frame at the current pose). The two checkpoints share
 one architecture (926 tensors, 956.8 M parameters, identical shapes; checked against the checkpoint headers).
 
+rapdino_waymo ensemble: upstream's Waymo submission (navsim/planning/script/run_waymo_submission.py) runs every *.ckpt in
+the checkpoint folder, concatenates all proposals and their scores over the checkpoints (nms_trajectories, which does no
+suppression) and returns the single highest-scoring proposal. HF Lanl11/RAP_ckpts releases two Waymo seeds, so
+rapdino_waymo loads RAP_DINO_waymo_seed1.ckpt and RAP_DINO_waymo_seed2.ckpt and does the same selection (rap_ensemble_forward).
+Both stay on the GPU in fp32 (about 3.8 GB of tensors each; the previous single-seed lap peaked at 6839 MiB on a 16 GB T4).
+The forward extra records which seed and proposal won. rapdino (NAVSIM) keeps its single checkpoint.
+
 Checkpoints (huggingface.co/Lanl11/RAP_ckpts, Apache-2.0, not gated; README: RAP-DINO 888M):
   RAP_DINO_navsimv1.ckpt   3 936 976 557 B   NAVSIM v1 (navtrain, nuPlan) + RAP rasterization-augmented data, epoch 17
   RAP_DINO_waymo_seed1.ckpt 10 618 394 439 B Waymo Open Dataset end-to-end driving (the 2025 challenge entry); the file
                            also holds optimizer state (the model tensors are 3.8 GB fp32). Starts from the NAVSIM model
                            and is fine-tuned on Waymo E2E (11 epochs, 264 steps at lr 1e-5; backbone 2e-6).
+  RAP_DINO_waymo_seed2.ckpt 10 618 394 119 B the second released Waymo seed, ensembled with seed1 (see above).
 Deviations from the official loader (none changes a weight):
   * ImgEncoder calls AutoModel.from_pretrained("facebook/dinov3-vith16plus-pretrain-lvd1689m"), a gated repo. The
     checkpoints already contain every backbone weight (615 tensors), so the backbone is built from its config
@@ -117,17 +125,26 @@ def navsim_cams_as_pinholes(cams):
     return tuple(out)
 
 
-def camera_feature(images: list, pad_top: list[int] | None = None, target_h: int | None = None) -> torch.Tensor:
+def camera_feature(images: list, pad_top: list[int] | None = None, target_h: int | None = None,
+                   pad_before_norm: bool = False) -> torch.Tensor:
     """(1, 4, 3, H, W): (x - mean) / std on the RGB arrays (no flip), then zero padding (bottom / right to a multiple
-    of 32, as PadMultiViewImage). pad_top: rows of zeros above an image (the Waymo rear camera, centred in 1280)."""
+    of 32, as PadMultiViewImage). pad_top: rows added above an image to centre it in target_h rows (the Waymo rear
+    camera). pad_before_norm=False pads those rows with 0.0 after normalization (mean gray); pad_before_norm=True pads
+    them with black pixels (0) before normalization, as upstream does: dataset.return_cameras pads cam_b0 with
+    constant_values=0 before _get_bev_feature's NormalizeMultiviewImage, so the strips enter the backbone as
+    (0 - mean) / std. rapdino_waymo uses pad_before_norm=True; rapdino (NAVSIM, no rear padding) is unchanged."""
     mean = torch.tensor(MEAN).view(3, 1, 1)
     std = torch.tensor(STD).view(3, 1, 1)
     tensors = []
     for i, img in enumerate(images):
         t = torch.from_numpy(np.ascontiguousarray(img)).float().permute(2, 0, 1)
-        t = (t - mean) / std
         top = (pad_top or [0] * len(images))[i]
-        if top or (target_h and t.shape[1] < target_h):
+        rear_pad = bool(top or (target_h and t.shape[1] < target_h))
+        if rear_pad and pad_before_norm:
+            bottom = (target_h or t.shape[1] + top) - t.shape[1] - top
+            t = torch.nn.functional.pad(t, (0, 0, top, bottom), value=0.0)  # black, before normalization
+        t = (t - mean) / std
+        if rear_pad and not pad_before_norm:
             bottom = (target_h or t.shape[1] + top) - t.shape[1] - top
             t = torch.nn.functional.pad(t, (0, 0, top, bottom), value=0.0)
         tensors.append(t)
@@ -283,34 +300,93 @@ def rap_forward(model: torch.nn.Module, features: dict, device: str) -> tuple[to
     return trajectory, {"proposal": best, "proposals": int(score.shape[1]), "pdm_score": round(float(score[0, best]), 4)}
 
 
+def seed_name(ckpt_name: str) -> str:
+    """'RAP_DINO_waymo_seed2.ckpt' -> 'seed2'."""
+    stem = Path(ckpt_name).stem
+    return stem.rsplit("_", 1)[-1]
+
+
+def rap_ensemble_forward(models: list, names: list[str], features: dict, device: str) -> tuple[torch.Tensor, dict]:
+    """Upstream run_waymo_submission: every checkpoint returns all proposals and scores (forward return_score=True,
+    agent_lightning_module.predict_step); nms_trajectories concatenates them over the checkpoints (dim=1) and takes
+    scores.argmax over all of them. Models run one after another on the same inputs. The winning proposal keeps its
+    heading, as the single-checkpoint path does (upstream drops it and interpolates x, y only)."""
+    feats = {k: v.to(device) for k, v in features.items()}
+    props, scores = [], []
+    with torch.no_grad():
+        for m in models:
+            out = m(feats, None, True)
+            props.append(out["trajectory"].detach().float().cpu())
+            scores.append(out["score"].detach().float().cpu())
+    trajs = torch.cat(props, dim=1)
+    sc = torch.cat(scores, dim=1)
+    if trajs.shape[-2:] != (NUM_POSES, 3) or sc.shape != trajs.shape[:2]:
+        raise RuntimeError(f"RAP ensemble shapes {tuple(trajs.shape)} / {tuple(sc.shape)} unexpected")
+    best = int(sc.argmax(dim=1)[0].item())
+    trajectory = trajs[torch.arange(trajs.size(0)), best]
+    if not torch.isfinite(trajectory).all():
+        raise RuntimeError("RAP trajectory has non-finite values")
+    per = int(props[0].shape[1])
+    winner = best // per
+    extra = {"proposal": best % per, "proposals": per, "pdm_score": round(float(sc[0, best]), 4),
+             "ensemble": {"checkpoints": list(names), "winning_seed": seed_name(names[winner]),
+                          "winning_checkpoint": names[winner],
+                          "best_score_per_checkpoint": {seed_name(n): round(float(s[0].max()), 4)
+                                                       for n, s in zip(names, scores)},
+                          "selection": "highest pdm score across all proposals of all checkpoints "
+                                       "(run_waymo_submission.nms_trajectories)"}}
+    return trajectory, extra
+
+
 class RapdinoAdapter(Adapter):
     """Shared by rapdino (NAVSIM rig, 768x432 padded to 448) and rapdino_waymo (Waymo rig, 768x512)."""
 
-    def weights_file(self) -> Path:
+    def weights_files(self) -> list[Path]:
+        """Every checkpoint of the rover: one for rapdino, seed1 + seed2 for rapdino_waymo (the upstream ensemble)."""
         w = self.spec.weights[0]
-        path = self.cache / "weights" / w.subdir / w.files[0]
-        if not path.exists() or path.stat().st_size < 1_000_000_000:
-            raise FileNotFoundError(f"RAP weight missing: expected {path}. Run bash gpu_jobs/mars-three/download_weights.sh "
-                                    f"with ROVER={self.rover} first. No command invented.")
-        return path
+        paths = []
+        for f in w.files:
+            path = self.cache / "weights" / w.subdir / f
+            if not path.exists() or path.stat().st_size < 1_000_000_000:
+                raise FileNotFoundError(f"RAP weight missing: expected {path}. Run bash gpu_jobs/mars-three/download_weights.sh "
+                                        f"with ROVER={self.rover} first. No command invented.")
+            paths.append(path)
+        return paths
+
+    def weights_file(self) -> Path:
+        return self.weights_files()[0]
 
     def setup(self) -> None:
-        self.ckpt = self.weights_file()
+        self.ckpts = self.weights_files()
+        self.ckpt = self.ckpts[0]
         self.versions = ensure_deps(self.cache)
         self.repo = ensure_repo(self.cache / "RAP")
 
     def load(self) -> None:
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
-        self.model, cfg = load_rap(self.repo, self.ckpt, self.device)
+        self.models, cfgs = [], []
+        for p in self.ckpts:  # loaded one after another (mmap), each blob freed before the next
+            m, cfg = load_rap(self.repo, p, self.device)
+            self.models.append(m)
+            cfgs.append(cfg)
+        self.model = self.models[0]
+        cfg = cfgs[0]
         self.prepare_preprocess()
         self.info = {"checkpoint": self.ckpt.name, "repo_sha": REPO_SHA, "device": f"{self.device} fp32",
                      "deps": self.versions, "config": cfg, "weights_matched": cfg["weights_matched"]}
+        if len(self.models) > 1:
+            self.info["checkpoints"] = [p.name for p in self.ckpts]
+            self.info["ensemble"] = ("highest-scoring proposal across all checkpoints "
+                                     "(run_waymo_submission.nms_trajectories)")
+            self.info["weights_matched"] = {p.name: c["weights_matched"] for p, c in zip(self.ckpts, cfgs)}
 
     def prepare_preprocess(self) -> None:
         self.waymo = self.rover == "rapdino_waymo"
         if self.waymo:
+            # rear camera centred in 512 rows; cy is NOT shifted by the pad: upstream return_cameras pads cam_b0
+            # without updating K[1, 2], and the 0.4 scale then scales that unshifted K.
             self.pad_top = [(WAYMO_H - c.height) // 2 for c in self.spec.cams]
-            self.rig = rig_matrices(self.spec.cams, 0.0, (WAYMO_H, WAYMO_W), dict(zip(CAMS, self.pad_top)))
+            self.rig = rig_matrices(self.spec.cams, 0.0, (WAYMO_H, WAYMO_W))
         else:
             self.pad_top = [0] * 4
             self.rig = rig_matrices(navsim_cams_as_pinholes(self.spec.cams), registry.NAVSIM_EGO_ORIGIN_HEIGHT, (448, 768))
@@ -319,11 +395,14 @@ class RapdinoAdapter(Adapter):
         cmd = torch.tensor(ego["command"], dtype=torch.float32)
         vel = torch.tensor(ego["velocity"], dtype=torch.float32)
         acc = torch.tensor(ego["acceleration"], dtype=torch.float32)
-        camera = camera_feature([frames[-1][n] for n in CAMS], self.pad_top, WAYMO_H if self.waymo else None)
+        camera = camera_feature([frames[-1][n] for n in CAMS], self.pad_top, WAYMO_H if self.waymo else None,
+                                pad_before_norm=self.waymo)
         ego_t = torch.cat([torch.zeros(3), vel, acc, cmd])[None, None]  # pose of the current frame = 0
         return {"camera_feature": camera, "ego_status": ego_t, "lidar2img": self.rig[0], "img_shape": self.rig[1]}
 
     def forward(self, inputs: dict) -> tuple[torch.Tensor, dict]:
+        if len(getattr(self, "models", [self.model])) > 1:
+            return rap_ensemble_forward(self.models, [p.name for p in self.ckpts], inputs, self.device)
         return rap_forward(self.model, inputs, self.device)
 
     def single(self) -> dict:

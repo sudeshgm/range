@@ -3,8 +3,8 @@
 B1's frozen DINOv2 ViT-S/14 trunk on the ltfv7 stitch [l0 | f0 | r0] and its flip, plus ONE trainable head that also reads a
 heading-memory token; the mirror combination P = 1/2 [g(a, u, m) + M g(b, M u, M m)] happens inside the model's forward
 (heading_mem_model.py). No wrapper in the Range loop.
-Inputs: the three ltfv7 cameras, the turn-level command, velocity, acceleration, and the ego yaw rate from ego["can_bus_frames"]
-(RoverSpec.ego_can_bus; infer.py EgoTrack, left +). Nothing else: no route, goal, target, centreline or LiDAR.
+Inputs: the three ltfv7 cameras, the turn-level command, velocity, acceleration, and the ego yaw rate as the 0.5 s finite
+difference of ego["history"] (left +), as in training (can_bus_frames, the instantaneous tick rate, is not read). Nothing else: no route, goal, target, centreline or LiDAR.
 The heading memory is a recurrent state kept by this adapter across calls: it integrates yaw rate and speed since the last command
 change, resets when the command changes, and its bounded turn prior (open-loop part capped at 45 deg) is logged per call in the trace
 (extra["heading_mem"]).
@@ -35,6 +35,12 @@ TRUNK_FILE = TRUNK_SPEC.files[0]
 TRUNK_SHA256 = dict(TRUNK_SPEC.known_sha256)[TRUNK_FILE]
 TRUNK_BYTES = 88_240_510
 HEAD_FORMAT = "heading_mem_d1-v1"
+
+
+def yaw_rate_from_history(ego: dict) -> float:
+    """Yaw change over the last 0.5 s, left + (the training replay convention). 0.0 if fewer than 2 history poses."""
+    hist = ego.get("history", [])
+    return -float(hist[-2][2]) / HM.DT_CALL if len(hist) >= 2 else 0.0
 
 
 class HeadingMemAdapter(Adapter):
@@ -112,13 +118,13 @@ class HeadingMemAdapter(Adapter):
         cmd = [float(v) for v in ego["command"]]
         vel = [float(v) for v in ego["velocity"]]
         acc = torch.tensor(ego["acceleration"], dtype=torch.float32)
-        can = ego.get("can_bus_frames")
-        if can:
-            yaw_rate = float(can[-1]["yaw_rate"])
-            src = "can_bus"
-        else:  # no CAN frames (e.g. a caller that does not set ego_can_bus): yaw change of the ego history over the last 0.5 s
-            yaw_rate = -float(ego["history"][-2][2]) / HM.DT_CALL if len(ego.get("history", [])) >= 2 else 0.0
-            src = "history"
+        # Yaw-rate fix: ALWAYS the 0.5 s finite difference yaw_rate = -ego["history"][-2][2] / 0.5 (left +), never the
+        # instantaneous can_bus yaw rate (last 1/60 s plant tick). Training replayed the memory from logged poses as
+        # wrap(h_k - h_(k-1)) / DT over consecutive 0.5 s frames (kaggle_d1/train_d1.py
+        # log_memory); infer.py stores history[k][2] = remainder(yaw_k - yaw_now), so -history[-2][2] = wrap(yaw_now - yaw_prev).
+        # Same rule as adapters/visual_b2_mem.py.
+        yaw_rate = yaw_rate_from_history(ego)
+        src = "history_dyaw"
         reset = self.mem.update(cmd, yaw_rate, vel[0], HM.DT_CALL)
         injected = None
         if self.probe_inject is not None:  # probe_grid PROBE_MEM_MODE=injected only; never set in the driving loop

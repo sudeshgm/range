@@ -1,7 +1,7 @@
 """D1 v3.1 heading-memory planner (Idea Creator's range_iter/r6_d1_v3_1_20261217.md), ROVER=heading_mem_d1v31.
 
 Same inputs and plumbing as heading_mem_d1v3 (adapters/heading_mem_v3.py): the three ltfv7 cameras, the turn command, velocity,
-acceleration and the ego yaw rate from ego["can_bus_frames"]. The model is heading_mem_v31_model.py: the v3 FiLM head with the v3.1
+acceleration and the ego yaw rate as the 0.5 s finite difference of ego["history"] (left +), as in training. The model is heading_mem_v31_model.py: the v3 FiLM head with the v3.1
 memory dynamics (onset-anchored ref_lat for the lateral offset, no leak, clip +-12 m; slow 30 s heading reference clamped +-60 deg).
 The head (format heading_mem_d1v31-v1) is trained by kaggle_d1v31/train_d1v31.py on public OpenScene mini only and placed by hand at
 cache/weights/heading_mem_d1v31/head.pt (or HEADING_MEM_V31_HEAD); no download source. cc-by-nc-sa-4.0, research only.
@@ -31,6 +31,12 @@ TRUNK_FILE = TRUNK_SPEC.files[0]
 TRUNK_SHA256 = dict(TRUNK_SPEC.known_sha256)[TRUNK_FILE]
 TRUNK_BYTES = 88_240_510
 HEAD_FORMAT = V31.HEAD_FORMAT
+
+
+def yaw_rate_from_history(ego: dict) -> float:
+    """Yaw change over the last 0.5 s, left + (the training replay convention). 0.0 if fewer than 2 history poses."""
+    hist = ego.get("history", [])
+    return -float(hist[-2][2]) / V31.DT_CALL if len(hist) >= 2 else 0.0
 
 
 class HeadingMemV31Adapter(Adapter):
@@ -102,13 +108,13 @@ class HeadingMemV31Adapter(Adapter):
         cmd = [float(v) for v in ego["command"]]
         vel = [float(v) for v in ego["velocity"]]
         acc = torch.tensor(ego["acceleration"], dtype=torch.float32)
-        can = ego.get("can_bus_frames")
-        if can:
-            yaw_rate = float(can[-1]["yaw_rate"])
-            src = "can_bus"
-        else:
-            yaw_rate = -float(ego["history"][-2][2]) / V31.DT_CALL if len(ego.get("history", [])) >= 2 else 0.0
-            src = "history"
+        # Yaw-rate fix: ALWAYS the 0.5 s finite difference yaw_rate = -ego["history"][-2][2] / 0.5 (left +), never the
+        # instantaneous can_bus yaw rate (last 1/60 s plant tick). Training replayed the memory from logged poses as
+        # wrap(h_k - h_(k-1)) / DT over consecutive 0.5 s frames (kaggle_d1v31/train_d1v31.py
+        # log_memory); infer.py stores history[k][2] = remainder(yaw_k - yaw_now), so -history[-2][2] = wrap(yaw_now - yaw_prev).
+        # Same rule as adapters/visual_b2_mem.py.
+        yaw_rate = yaw_rate_from_history(ego)
+        src = "history_dyaw"
         reset = self.mem.update(cmd, yaw_rate, vel[0], V31.DT_CALL)
         injected = None
         if self.probe_inject is not None:  # probe_grid PROBE_MEM_MODE=injected only

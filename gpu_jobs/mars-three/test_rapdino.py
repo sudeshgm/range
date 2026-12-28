@@ -43,7 +43,10 @@ def test_registry_entries():
         assert (s.history_frames, s.spawn_back, s.route, s.lidar, s.route_target, s.ego_can_bus, s.sub_hz) == (1, 16.0, "navsim4", "", "", False, 0)
         assert (s.plan.poses, s.plan.dt, s.plan.fields, s.plan.frame) == (10, 0.5, "xyh", "navsim_ego")
         w = s.weights[0]
-        assert (w.kind, w.repo, w.files) == ("hf", "Lanl11/RAP_ckpts", (file,)) and dict(w.known_sha256) == {file: sha}
+        files = (file,) if name == "rapdino" else (file, "RAP_DINO_waymo_seed2.ckpt")
+        shas = {file: sha} if name == "rapdino" else {file: sha, "RAP_DINO_waymo_seed2.ckpt":
+                                                    "b5e7ea0a5332ea039237c13f5e93fbd2a92d2d6a71a01b6f802d93491ea0f28e"}
+        assert (w.kind, w.repo, w.files) == ("hf", "Lanl11/RAP_ckpts", files) and dict(w.known_sha256) == shas
         assert [c.name for c in s.cams] == list(R.CAMS)
     n = registry.get("rapdino")
     assert [(c.width, c.height) for c in n.cams] == [(768, 432)] * 4
@@ -80,7 +83,8 @@ def test_rigs():
     for idx, yaw in ((1, 0.0), (2, 45.0), (3, -45.0), (0, 180.0)):
         y = np.radians(yaw)
         u, v, z = project(wa.rig[0][0, idx], (30 * np.cos(y), 30 * np.sin(y), 2.0))
-        assert z > 0 and abs(u - 384) < 45 and abs(v - 256) < 40, (idx, u, v)  # camera offsets from the origin shift the bearing by a few degrees
+        cy = 177.0 if idx == 0 else 256.0  # rear: cy not shifted by the 79-row pad (upstream return_cameras leaves K[1, 2])
+        assert z > 0 and abs(u - 384) < 45 and abs(v - cy) < 40, (idx, u, v)  # camera offsets from the origin shift the bearing by a few degrees
     print("  rigs: NAVSIM lidar2img == iPad's; centre-ray checks for NAVSIM (f0 l0 r0) and Waymo (f0 l0 r0 rear)")
 
 
@@ -98,10 +102,15 @@ def test_camera_feature():
     wimgs = [g.integers(1, 256, (354, 768, 3), dtype=np.uint8)] + [g.integers(1, 256, (512, 768, 3), dtype=np.uint8) for _ in range(3)]
     wa = make_adapter("rapdino_waymo", CACHE)
     wa.prepare_preprocess()
-    f = R.camera_feature(wimgs, wa.pad_top, R.WAYMO_H)
+    f = R.camera_feature(wimgs, wa.pad_top, R.WAYMO_H, pad_before_norm=True)  # as rapdino_waymo preprocess
     assert f.shape == (1, 4, 3, 512, 768) and wa.pad_top == [79, 0, 0, 0]
-    assert (f[0, 0, :, :79] == 0).all() and (f[0, 0, :, 433:] == 0).all() and (f[0, 0, :, 79:433] != 0).any()
-    print("  camera_feature: iPad's with RGB order, bottom pad to 32; Waymo rear padded 79 rows top and bottom")
+    black = ((0.0 - torch.tensor(R.MEAN)) / torch.tensor(R.STD)).view(3, 1, 1)
+    for strip in (f[0, 0, :, :79], f[0, 0, :, 433:]):
+        assert torch.allclose(strip, black.expand_as(strip), atol=1e-6)  # black pixels, normalized: (0 - mean) / std
+    assert (f[0, 0, :, 79:433] != 0).any()
+    # the other three Waymo cameras are not padded vertically
+    assert not torch.allclose(f[0, 1, :, :79], black.expand_as(f[0, 1, :, :79]), atol=1e-6)
+    print("  camera_feature: iPad's with RGB order, bottom pad to 32; Waymo rear padded 79 rows top and bottom with black")
 
 
 def test_preprocess_cameras_and_status_only():
@@ -174,13 +183,98 @@ def test_forward_random_weights():
           f"first pose {[round(x, 3) for x in t[0, 0].tolist()]}")
 
 
+def test_waymo_rear_matches_upstream_padding_and_cy():
+    """rapdino_waymo: black pad before normalization and unshifted cy, as vita-epfl/RAP dataset.return_cameras +
+    bev_feature_build (normalize, scale 0.4, pad to 32). rapdino (NAVSIM) keeps its old camera_feature exactly."""
+    g = np.random.default_rng(7)
+    wimgs = [g.integers(0, 256, (354, 768, 3), dtype=np.uint8)] + [g.integers(0, 256, (512, 768, 3), dtype=np.uint8) for _ in range(3)]
+    wa = make_adapter("rapdino_waymo", CACHE)
+    wa.prepare_preprocess()
+    inp = wa.preprocess([{n: im for n, im in zip(R.CAMS, wimgs)}],
+                        {"command": [0.0, 1.0, 0.0, 0.0], "velocity": [1.0, 0.0], "acceleration": [0.0, 0.0]})
+    f = inp["camera_feature"]
+    # upstream order: pad the rear image with 0 at the rendered size, then (x - mean) / std
+    mean = np.array(R.MEAN, np.float32)
+    std = np.array(R.STD, np.float32)
+    rear = np.zeros((512, 768, 3), np.float32)
+    rear[79:433] = wimgs[0].astype(np.float32)
+    ref = [(im.astype(np.float32) - mean) / std for im in [rear] + wimgs[1:]]
+    for i in range(4):
+        assert np.allclose(f[0, i].permute(1, 2, 0).numpy(), ref[i], atol=1e-5), i
+    # cy: the rear camera's principal point stays at the rendered cy (177), not 177 + 79
+    l2i = inp["lidar2img"][0]
+    u, v, z = project(l2i[0], (-0.9 - 30.0, 0.0, 2.1))  # 30 m behind the rear camera, on its optical axis height
+    assert z > 0 and abs(v - 177.0) < 1.0, (u, v, z)
+    unpadded = R.rig_matrices(wa.spec.cams, 0.0, (R.WAYMO_H, R.WAYMO_W))
+    assert torch.equal(inp["lidar2img"], unpadded[0])
+    shifted = R.rig_matrices(wa.spec.cams, 0.0, (R.WAYMO_H, R.WAYMO_W), dict(zip(R.CAMS, wa.pad_top)))
+    assert not torch.equal(inp["lidar2img"], shifted[0])
+    # NAVSIM rapdino: unchanged, bottom pad to 448 with 0 after normalization
+    na = make_adapter("rapdino", CACHE)
+    na.prepare_preprocess()
+    nimgs = [g.integers(0, 256, (432, 768, 3), dtype=np.uint8) for _ in range(4)]
+    nf = na.preprocess([{n: im for n, im in zip(R.CAMS, nimgs)}],
+                       {"command": [0.0, 1.0, 0.0, 0.0], "velocity": [1.0, 0.0], "acceleration": [0.0, 0.0]})["camera_feature"]
+    assert torch.equal(nf, R.camera_feature(nimgs)) and (nf[:, :, :, 432:] == 0).all()
+    print("  rapdino_waymo rear: black pad before normalization, cy unshifted (177); rapdino NAVSIM camera_feature unchanged")
+
+
+class _StubRap:
+    """Stands in for RAPModel: returns fixed proposals / scores; checks the return_score contract."""
+
+    def __init__(self, props, scores):
+        self.props = torch.tensor(props, dtype=torch.float32)[None]
+        self.scores = torch.tensor(scores, dtype=torch.float32)[None]
+        self.calls = 0
+
+    def __call__(self, features, targets, return_score=False):
+        self.calls += 1
+        assert return_score is True and targets is None
+        return {"trajectory": self.props, "score": self.scores}
+
+
+def test_waymo_ensemble_selects_best_across_checkpoints():
+    rng = np.random.default_rng(11)
+    p1 = rng.normal(size=(64, 10, 3)).astype(np.float32)
+    p2 = rng.normal(size=(64, 10, 3)).astype(np.float32)
+    s1 = rng.uniform(0, 1, 64).astype(np.float32)
+    s2 = rng.uniform(0, 1, 64).astype(np.float32)
+    s2[5] = 1.5  # seed2 holds the global best
+    names = ["RAP_DINO_waymo_seed1.ckpt", "RAP_DINO_waymo_seed2.ckpt"]
+    feats = {"camera_feature": torch.zeros(1)}
+    m1, m2 = _StubRap(p1, s1), _StubRap(p2, s2)
+    traj, extra = R.rap_ensemble_forward([m1, m2], names, feats, "cpu")
+    # upstream nms_trajectories: cat over checkpoints, argmax over all scores
+    allt = torch.cat([torch.tensor(p1)[None], torch.tensor(p2)[None]], dim=1)
+    alls = torch.cat([torch.tensor(s1)[None], torch.tensor(s2)[None]], dim=1)
+    best = alls.argmax(dim=1)
+    assert torch.equal(traj, allt[torch.arange(1), best]) and torch.equal(traj[0], torch.tensor(p2[5]))
+    assert extra["ensemble"]["winning_seed"] == "seed2" and extra["proposal"] == 5
+    assert m1.calls == 1 and m2.calls == 1
+    s1b = s1.copy()
+    s1b[9] = 2.0  # now seed1 wins
+    traj, extra = R.rap_ensemble_forward([_StubRap(p1, s1b), _StubRap(p2, s2)], names, feats, "cpu")
+    assert torch.equal(traj[0], torch.tensor(p1[9])) and extra["ensemble"]["winning_seed"] == "seed1" and extra["proposal"] == 9
+    # one checkpoint: same proposal as the single-model argmax
+    traj, extra = R.rap_ensemble_forward([_StubRap(p1, s1)], names[:1], feats, "cpu")
+    assert torch.equal(traj[0], torch.tensor(p1[int(s1.argmax())]))
+    # adapter dispatch: two loaded models -> ensemble; the NAVSIM rover -> single path
+    wa = make_adapter("rapdino_waymo", CACHE)
+    wa.device, wa.models, wa.ckpts = "cpu", [_StubRap(p1, s1), _StubRap(p2, s2)], [Path(n) for n in names]
+    wa.model = wa.models[0]
+    _, extra = wa.forward(feats)
+    assert extra["ensemble"]["winning_seed"] == "seed2"
+    print("  rapdino_waymo ensemble: highest score across both seeds' proposals, winning seed recorded in extra")
+
+
 def main():
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
-    for t in [test_registry_entries, test_rigs, test_camera_feature, test_preprocess_cameras_and_status_only,
+    for t in [test_registry_entries, test_rigs, test_camera_feature, test_waymo_rear_matches_upstream_padding_and_cy,
+              test_waymo_ensemble_selects_best_across_checkpoints, test_preprocess_cameras_and_status_only,
               test_architecture_matches_checkpoint_headers, test_forward_random_weights]:
         t()
         print("OK", t.__name__)
-    print(f"OK {6} tests")
+    print(f"OK {8} tests")
 
 
 if __name__ == "__main__":

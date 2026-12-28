@@ -210,8 +210,10 @@ def test_adapter_random_head():
                                                      "cam_r0": fr["cam_l0"][:, ::-1]}.items()}
 
         def ego(cmd, w, v=1.2):
-            return {"command": cmd, "velocity": [v, 0.0], "acceleration": [0.0, 0.0], "history": [[0, 0, 0]] * 4,
-                    "can_bus_frames": [{"yaw_rate": w}] * 4, "gravity": 3.71}
+            # history[-2][2] = remainder(yaw_prev - yaw_now) = -w * 0.5 s; the instantaneous can_bus rate is a decoy (ignored)
+            return {"command": cmd, "velocity": [v, 0.0], "acceleration": [0.0, 0.0],
+                    "history": [[0, 0, 0], [0, 0, 0], [0, 0, -w * HM.DT_CALL], [0, 0, 0]],
+                    "can_bus_frames": [{"yaw_rate": 7.0}] * 4, "gravity": 3.71}
 
         worst = 0.0
         seq = [(S, 0.0)] * 3 + [(R, -0.03)] * 12 + [(S, 0.01)] * 4
@@ -226,7 +228,7 @@ def test_adapter_random_head():
             plans_m.append(a2.step([fm], ego(mc[tuple(cmd)], -w)))
         for (p, e, _), (pm, em, _) in zip(plans, plans_m):
             worst = max(worst, (pm.trajectory - MT.mirror_plan(p.trajectory)).abs().max().item() / max(1.0, p.trajectory.abs().max().item()))
-            assert e["heading_mem"]["yaw_rate_source"] == "can_bus"
+            assert e["heading_mem"]["yaw_rate_source"] == "history_dyaw"
         resets = [i for i, (p, e, _) in enumerate(plans) if e["heading_mem"]["reset"]]
         assert resets == [0, 3, 15], resets
         assert plans[0][0].trajectory.shape == (1, 8, 3)
