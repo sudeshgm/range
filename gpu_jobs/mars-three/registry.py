@@ -1337,6 +1337,27 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         spawn_back=16.0,
     ),
+    # GenAD (Generative End-to-End Autonomous Driving; Zheng, Song, Guo et al., ECCV 2024, arXiv 2402.11502),
+    # official nuScenes checkpoint from wzzheng/GenAD (Apache-2.0) @b16667f4. Checkpoint checkpoints.pth from the
+    # official Google Drive link (826,573,385 B; meta: VADCustomNuScenesDataset, epoch 58, iter 203986, use_lidar=False).
+    # Runs on wzzheng/GenAD's own merged pure-Python closed-loop/mmcv/ library (adapters/genad.py). Cameras (0.4 scale:
+    # 640x360 -> pad 640x384) + CAN bus + 3-way driving command only (ego_his_encoder=None, ego_lcf_feat_idx=None).
+    "genad": RoverSpec(
+        name="genad",
+        adapter="adapters.genad:GenadAdapter",
+        repo="https://github.com/wzzheng/GenAD.git",
+        repo_sha="b16667f4a51612b577360c5df4fcdebc3e6f0d55",
+        weights=(WeightSource(kind="gdrive_file", subdir="genad", files=("checkpoints.pth",),
+                              url="https://drive.google.com/uc?id=1F-2riER160-3pFMXF2KdiINwOWPSbcdG",
+                              known_sha256=(("checkpoints.pth",
+                                             "4db9c18fa4e8a3bafdbbb0b9476b9d8e9acbd1b8cc836951dfe684a451f66123"),)),),
+        cams=tuple(nuscenes_rig_cam(ch, 0.4) for ch in NUSCENES_RIG),
+        history_frames=3,  # queue_length = 3 (2 previous keyframes + current, 0.5 s apart)
+        spawn_back=16.0,
+        route="navsim4",  # adapters/genad.py maps NAVSIM one-hot onto nuScenes (Right, Left, Straight); auto -> nusc3s
+        plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
+        ego_can_bus=True,
+    ),
 }
 
 

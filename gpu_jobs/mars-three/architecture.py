@@ -360,6 +360,12 @@ ARCH: dict[str, Arch] = {
                         detail="MeanFuser + BeyondDrive: the MeanFuser network trained with BeyondDrive's negative-sample "
                                "(repulsive) loss, inference unchanged; 8 poses at 0.5 s",
                         source="BeyondDrive arXiv 2605.19771; wjl2244/BeyondDrive @f0c6abe7 navsim/agents/meanfuser (code; README PDMS 90.3)"),
+    "genad": Arch("nuscenes", "world model", "ResNet-50 + FPN (BEVFormer, 100x100 BEV)", "yes", "yes",
+                  detail="generative end-to-end driving: instance-centric scene representation + VAE latent future "
+                         "distribution + GRU ego/agent trajectory rollout; 6 nuScenes cameras at 0.4 scale (640x360), "
+                         "3-frame queue, CAN bus + 3-way command (ego_his_encoder=None, ego_lcf_feat_idx=None)",
+                  extra_data="ImageNet ResNet-50 pretraining",
+                  source="GenAD ECCV 2024 arXiv 2402.11502; wzzheng/GenAD @b16667f4 (code + nuScenes checkpoints.pth)"),
 }
 
 
