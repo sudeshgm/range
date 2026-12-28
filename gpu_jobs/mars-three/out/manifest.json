@@ -111020,6 +111020,7 @@
       "weights_matched": "1951/1951",
       "tensors": 1951,
       "params_m": 1710.0,
+      "gt_scale_factor": 0.1,
       "point_head": "skipped (unused points / points_conf; model.point_head = None)",
       "same_start": true,
       "spawn": {
@@ -111037,10 +111038,10 @@
       ],
       "input": "rendered Hellas frames (cam_f0 512x288, cam_b0 512x288, cam_l0 512x288, cam_l2 512x288, cam_r0 512x288, cam_r2 512x288), ego status from the simulated plant, route command",
       "control": "replan every 0.5 s; follow the latest plan's path at 10 Hz (pure pursuit max(4 m, 1 s x v) for steer, plan time + 2 s for speed) through the inverted plant, straight-line look-ahead, brake/steer friction-circle coordination, interpolated road height",
-      "steps": 238,
+      "steps": 107,
       "dt": 0.5,
       "plan_hold_rows": 1,
-      "model_calls": 47,
+      "model_calls": 21,
       "model_call_steps": [
         0,
         1,
@@ -111062,33 +111063,7 @@
         17,
         18,
         19,
-        20,
-        21,
-        22,
-        23,
-        24,
-        25,
-        26,
-        27,
-        28,
-        29,
-        30,
-        31,
-        32,
-        33,
-        34,
-        35,
-        36,
-        37,
-        38,
-        39,
-        40,
-        41,
-        42,
-        43,
-        44,
-        45,
-        46
+        20
       ],
       "world_json": "01d521dc4a13b29a",
       "port_check": {
@@ -111099,37 +111074,37 @@
       "renderer": "torch ray-march on cuda",
       "look": "nasa",
       "seconds": {
-        "load": 17.3,
-        "render": 570.9,
-        "forward": 772.6
+        "load": 17.6,
+        "render": 288.1,
+        "forward": 339.9
       },
-      "distance_m": 59.23,
-      "final_v": 2.339,
+      "distance_m": 72.31,
+      "final_v": 5.525,
       "on_road": false,
       "tracking_error_m": {
-        "mean": 0.004,
-        "max": 0.011
+        "mean": 0.006,
+        "max": 0.012
       },
       "plan_end_first_call": [
-        8.7504,
-        0.3794,
+        87.5037,
+        3.794,
         0.0815
       ],
       "command": [
-        0.087,
+        0.0117,
+        1.0,
         0.0,
-        0.8176,
         6
       ],
-      "commands": 238,
+      "commands": 107,
       "finished": false,
       "stop_reason": "out_of_bounds",
-      "off_road_s": 13.5,
-      "max_dist_from_centreline_m": 25.14,
+      "off_road_s": 5.5,
+      "max_dist_from_centreline_m": 25.73,
       "solid_contact_rows": 0,
       "route_length_m": 930.364,
       "need_m": 958.364,
-      "progress_m": 34.0,
+      "progress_m": 42.0,
       "lap_time_s": null,
       "frames": [
         "frames/dvgt2_openscene_v3_step00_cam_b0.png",
@@ -111150,30 +111125,12 @@
         "frames/dvgt2_openscene_v3_step16_cam_l2.png",
         "frames/dvgt2_openscene_v3_step16_cam_r0.png",
         "frames/dvgt2_openscene_v3_step16_cam_r2.png",
-        "frames/dvgt2_openscene_v3_step24_cam_b0.png",
-        "frames/dvgt2_openscene_v3_step24_cam_f0.png",
-        "frames/dvgt2_openscene_v3_step24_cam_l0.png",
-        "frames/dvgt2_openscene_v3_step24_cam_l2.png",
-        "frames/dvgt2_openscene_v3_step24_cam_r0.png",
-        "frames/dvgt2_openscene_v3_step24_cam_r2.png",
-        "frames/dvgt2_openscene_v3_step32_cam_b0.png",
-        "frames/dvgt2_openscene_v3_step32_cam_f0.png",
-        "frames/dvgt2_openscene_v3_step32_cam_l0.png",
-        "frames/dvgt2_openscene_v3_step32_cam_l2.png",
-        "frames/dvgt2_openscene_v3_step32_cam_r0.png",
-        "frames/dvgt2_openscene_v3_step32_cam_r2.png",
-        "frames/dvgt2_openscene_v3_step40_cam_b0.png",
-        "frames/dvgt2_openscene_v3_step40_cam_f0.png",
-        "frames/dvgt2_openscene_v3_step40_cam_l0.png",
-        "frames/dvgt2_openscene_v3_step40_cam_l2.png",
-        "frames/dvgt2_openscene_v3_step40_cam_r0.png",
-        "frames/dvgt2_openscene_v3_step40_cam_r2.png",
-        "frames/dvgt2_openscene_v3_step46_cam_b0.png",
-        "frames/dvgt2_openscene_v3_step46_cam_f0.png",
-        "frames/dvgt2_openscene_v3_step46_cam_l0.png",
-        "frames/dvgt2_openscene_v3_step46_cam_l2.png",
-        "frames/dvgt2_openscene_v3_step46_cam_r0.png",
-        "frames/dvgt2_openscene_v3_step46_cam_r2.png"
+        "frames/dvgt2_openscene_v3_step20_cam_b0.png",
+        "frames/dvgt2_openscene_v3_step20_cam_f0.png",
+        "frames/dvgt2_openscene_v3_step20_cam_l0.png",
+        "frames/dvgt2_openscene_v3_step20_cam_l2.png",
+        "frames/dvgt2_openscene_v3_step20_cam_r0.png",
+        "frames/dvgt2_openscene_v3_step20_cam_r2.png"
       ],
       "route_cmd_mode": "openscene",
       "output_tag": "dvgt2_openscene_v3",
@@ -111252,162 +111209,6 @@
         ],
         [
           0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          1.0,
-          0.0,
-          0.0
-        ],
-        [
-          0.0,
-          1.0,
-          0.0,
-          0.0
-        ],
-        [
-          0.0,
           1.0,
           0.0,
           0.0
@@ -111476,31 +111277,31 @@
       "crawl_s": 120.0,
       "warmup_rows": 4,
       "plan_follow": {
-        "rows": 43,
-        "mean_err_m": 0.0574,
-        "median_err_m": 0.0496,
-        "p90_err_m": 0.1104,
-        "max_err_m": 0.138,
-        "mean_lon_m": -0.0434,
-        "mean_abs_lat_m": 0.0043,
-        "frac_short_gt_0p1m": 0.093,
-        "exec_over_plan": 0.965
+        "rows": 17,
+        "mean_err_m": 8.7392,
+        "median_err_m": 8.5753,
+        "p90_err_m": 9.6454,
+        "max_err_m": 9.7006,
+        "mean_lon_m": -8.7392,
+        "mean_abs_lat_m": 0.0055,
+        "frac_short_gt_0p1m": 1.0,
+        "exec_over_plan": 0.2855
       },
       "scored_start": {
         "step": 4,
         "t": 2.0,
         "pose": [
-          180.44,
-          27.61,
-          3.01
+          179.13,
+          32.502,
+          2.941
         ],
-        "s": 28.0,
-        "v": 2.679
+        "s": 32.0,
+        "v": 6.92
       },
       "stopped_in_warmup": false,
-      "warmup_traveled_m": 8.0,
-      "scored_progress_m": 26.0,
-      "scored_need_m": 950.364
+      "warmup_traveled_m": 12.0,
+      "scored_progress_m": 30.0,
+      "scored_need_m": 946.364
     }
   },
   "rover": "ltf",
