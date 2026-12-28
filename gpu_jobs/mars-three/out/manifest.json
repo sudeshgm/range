@@ -79535,7 +79535,15 @@
         "proposals": 64,
         "params_m": 889.4
       },
-      "weights_matched": "926/926",
+      "weights_matched": {
+        "RAP_DINO_waymo_seed1.ckpt": "926/926",
+        "RAP_DINO_waymo_seed2.ckpt": "926/926"
+      },
+      "checkpoints": [
+        "RAP_DINO_waymo_seed1.ckpt",
+        "RAP_DINO_waymo_seed2.ckpt"
+      ],
+      "ensemble": "highest-scoring proposal across all checkpoints (run_waymo_submission.nms_trajectories)",
       "same_start": true,
       "spawn": {
         "x": 181.828274608487,
@@ -79552,10 +79560,10 @@
       ],
       "input": "rendered Hellas frames (cam_b0 768x354, cam_f0 768x512, cam_l0 768x512, cam_r0 768x512), ego status from the simulated plant, route command",
       "control": "replan every 0.5 s; follow the latest plan's path at 10 Hz (pure pursuit max(4 m, 1 s x v) for steer, plan time + 2 s for speed) through the inverted plant, straight-line look-ahead, brake/steer friction-circle coordination, interpolated road height",
-      "steps": 903,
+      "steps": 488,
       "dt": 0.5,
       "plan_hold_rows": 1,
-      "model_calls": 180,
+      "model_calls": 97,
       "model_call_steps": [
         0,
         1,
@@ -79653,92 +79661,9 @@
         93,
         94,
         95,
-        96,
-        97,
-        98,
-        99,
-        100,
-        101,
-        102,
-        103,
-        104,
-        105,
-        106,
-        107,
-        108,
-        109,
-        110,
-        111,
-        112,
-        113,
-        114,
-        115,
-        116,
-        117,
-        118,
-        119,
-        120,
-        121,
-        122,
-        123,
-        124,
-        125,
-        126,
-        127,
-        128,
-        129,
-        130,
-        131,
-        132,
-        133,
-        134,
-        135,
-        136,
-        137,
-        138,
-        139,
-        140,
-        141,
-        142,
-        143,
-        144,
-        145,
-        146,
-        147,
-        148,
-        149,
-        150,
-        151,
-        152,
-        153,
-        154,
-        155,
-        156,
-        157,
-        158,
-        159,
-        160,
-        161,
-        162,
-        163,
-        164,
-        165,
-        166,
-        167,
-        168,
-        169,
-        170,
-        171,
-        172,
-        173,
-        174,
-        175,
-        176,
-        177,
-        178,
-        179
+        96
       ],
-      "world_json": "0ad5db7bb91754c1",
+      "world_json": "01d521dc4a13b29a",
       "port_check": {
         "height_max_err": 1.9539925233402755e-13,
         "index_mismatch": 0,
@@ -79747,15 +79672,15 @@
       "renderer": "torch ray-march on cuda",
       "look": "nasa",
       "seconds": {
-        "load": 26.7,
-        "render": 1538.5,
-        "forward": 761.2
+        "load": 36.5,
+        "render": 803.5,
+        "forward": 839.0
       },
-      "distance_m": 13.92,
+      "distance_m": 14.77,
       "final_v": 0.0,
       "on_road": false,
       "tracking_error_m": {
-        "mean": 0.194,
+        "mean": 0.049,
         "max": 1.837
       },
       "plan_end_first_call": [
@@ -79769,15 +79694,15 @@
         0.0,
         6
       ],
-      "commands": 903,
+      "commands": 488,
       "finished": false,
       "stop_reason": "stalled",
-      "off_road_s": 65.0,
-      "max_dist_from_centreline_m": 14.15,
+      "off_road_s": 39.0,
+      "max_dist_from_centreline_m": 9.34,
       "solid_contact_rows": 0,
       "route_length_m": 930.364,
       "need_m": 958.364,
-      "progress_m": 4.0,
+      "progress_m": 12.0,
       "lap_time_s": null,
       "frames": [
         "frames/rapdino_waymo_openscene_v3_step00_cam_b0.png",
@@ -79788,54 +79713,10 @@
         "frames/rapdino_waymo_openscene_v3_step08_cam_f0.png",
         "frames/rapdino_waymo_openscene_v3_step08_cam_l0.png",
         "frames/rapdino_waymo_openscene_v3_step08_cam_r0.png",
-        "frames/rapdino_waymo_openscene_v3_step104_cam_b0.png",
-        "frames/rapdino_waymo_openscene_v3_step104_cam_f0.png",
-        "frames/rapdino_waymo_openscene_v3_step104_cam_l0.png",
-        "frames/rapdino_waymo_openscene_v3_step104_cam_r0.png",
-        "frames/rapdino_waymo_openscene_v3_step112_cam_b0.png",
-        "frames/rapdino_waymo_openscene_v3_step112_cam_f0.png",
-        "frames/rapdino_waymo_openscene_v3_step112_cam_l0.png",
-        "frames/rapdino_waymo_openscene_v3_step112_cam_r0.png",
-        "frames/rapdino_waymo_openscene_v3_step120_cam_b0.png",
-        "frames/rapdino_waymo_openscene_v3_step120_cam_f0.png",
-        "frames/rapdino_waymo_openscene_v3_step120_cam_l0.png",
-        "frames/rapdino_waymo_openscene_v3_step120_cam_r0.png",
-        "frames/rapdino_waymo_openscene_v3_step128_cam_b0.png",
-        "frames/rapdino_waymo_openscene_v3_step128_cam_f0.png",
-        "frames/rapdino_waymo_openscene_v3_step128_cam_l0.png",
-        "frames/rapdino_waymo_openscene_v3_step128_cam_r0.png",
-        "frames/rapdino_waymo_openscene_v3_step136_cam_b0.png",
-        "frames/rapdino_waymo_openscene_v3_step136_cam_f0.png",
-        "frames/rapdino_waymo_openscene_v3_step136_cam_l0.png",
-        "frames/rapdino_waymo_openscene_v3_step136_cam_r0.png",
-        "frames/rapdino_waymo_openscene_v3_step144_cam_b0.png",
-        "frames/rapdino_waymo_openscene_v3_step144_cam_f0.png",
-        "frames/rapdino_waymo_openscene_v3_step144_cam_l0.png",
-        "frames/rapdino_waymo_openscene_v3_step144_cam_r0.png",
-        "frames/rapdino_waymo_openscene_v3_step152_cam_b0.png",
-        "frames/rapdino_waymo_openscene_v3_step152_cam_f0.png",
-        "frames/rapdino_waymo_openscene_v3_step152_cam_l0.png",
-        "frames/rapdino_waymo_openscene_v3_step152_cam_r0.png",
-        "frames/rapdino_waymo_openscene_v3_step160_cam_b0.png",
-        "frames/rapdino_waymo_openscene_v3_step160_cam_f0.png",
-        "frames/rapdino_waymo_openscene_v3_step160_cam_l0.png",
-        "frames/rapdino_waymo_openscene_v3_step160_cam_r0.png",
-        "frames/rapdino_waymo_openscene_v3_step168_cam_b0.png",
-        "frames/rapdino_waymo_openscene_v3_step168_cam_f0.png",
-        "frames/rapdino_waymo_openscene_v3_step168_cam_l0.png",
-        "frames/rapdino_waymo_openscene_v3_step168_cam_r0.png",
         "frames/rapdino_waymo_openscene_v3_step16_cam_b0.png",
         "frames/rapdino_waymo_openscene_v3_step16_cam_f0.png",
         "frames/rapdino_waymo_openscene_v3_step16_cam_l0.png",
         "frames/rapdino_waymo_openscene_v3_step16_cam_r0.png",
-        "frames/rapdino_waymo_openscene_v3_step176_cam_b0.png",
-        "frames/rapdino_waymo_openscene_v3_step176_cam_f0.png",
-        "frames/rapdino_waymo_openscene_v3_step176_cam_l0.png",
-        "frames/rapdino_waymo_openscene_v3_step176_cam_r0.png",
-        "frames/rapdino_waymo_openscene_v3_step179_cam_b0.png",
-        "frames/rapdino_waymo_openscene_v3_step179_cam_f0.png",
-        "frames/rapdino_waymo_openscene_v3_step179_cam_l0.png",
-        "frames/rapdino_waymo_openscene_v3_step179_cam_r0.png",
         "frames/rapdino_waymo_openscene_v3_step24_cam_b0.png",
         "frames/rapdino_waymo_openscene_v3_step24_cam_f0.png",
         "frames/rapdino_waymo_openscene_v3_step24_cam_l0.png",
@@ -80461,504 +80342,6 @@
           0.0,
           1.0,
           0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
-        ],
-        [
-          0.0,
-          0.0,
-          1.0,
-          0.0
         ]
       ],
       "setup": "v3",
@@ -80976,15 +80359,15 @@
       "crawl_s": 120.0,
       "warmup_rows": 4,
       "plan_follow": {
-        "rows": 176,
-        "mean_err_m": 0.2707,
-        "median_err_m": 0.1219,
-        "p90_err_m": 0.7216,
-        "max_err_m": 1.2616,
-        "mean_lon_m": -0.112,
-        "mean_abs_lat_m": 0.1825,
-        "frac_short_gt_0p1m": 0.3523,
-        "exec_over_plan": 0.8738
+        "rows": 93,
+        "mean_err_m": 0.0573,
+        "median_err_m": 0.0297,
+        "p90_err_m": 0.0953,
+        "max_err_m": 0.7038,
+        "mean_lon_m": 0.0059,
+        "mean_abs_lat_m": 0.0159,
+        "frac_short_gt_0p1m": 0.0,
+        "exec_over_plan": 1.0773
       },
       "scored_start": {
         "step": 4,
@@ -80999,7 +80382,7 @@
       },
       "stopped_in_warmup": false,
       "warmup_traveled_m": 10.0,
-      "scored_progress_m": -6.0,
+      "scored_progress_m": 2.0,
       "scored_need_m": 948.364
     },
     "rapdino_openscene_v3": {
