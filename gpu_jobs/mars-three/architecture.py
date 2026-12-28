@@ -380,6 +380,12 @@ ARCH: dict[str, Arch] = {
                               "selects the best 8-pose NAVSIM ego xyh trajectory at 0.5 s",
                        extra_data="CogVideoX-2B 3D Causal VAE pretraining",
                        source="WorldDrive NeurIPS 2026 arXiv 2603.14948; TabGuigui/WorldDrive @5885f8af (code + tabguigui/WorldDrive stage2 89.2 PDMS ckpt)"),
+    "impromptu_vla": Arch("nuscenes", "single regression", "Qwen2.5-VL-3B (ViT + 36-layer LLM, 3.75B)", "no", "yes",
+                          detail="end-to-end driving VLA (Base+Impromptu+nuScenes 3B_AD_finetune): single nuScenes CAM_FRONT "
+                                 "(max_pixels=262144 -> 672x364, 312 visual tokens) + 1.5 s ego pose/vel/acc history (command-free) "
+                                 "autoregressively emits 6 NAVSIM ego FLU [x, y] waypoints at 0.5 s",
+                          extra_data="Qwen2.5-VL-3B-Instruct pretraining + Impromptu-VLA 80k unstructured driving QA pretraining",
+                          source="Impromptu-VLA arXiv 2505.23757; ahydchh/Impromptu-VLA @84f0f851 (code + aaaaaap/ImpromptuVLAModel 3B_AD_finetune)"),
 }
 
 
