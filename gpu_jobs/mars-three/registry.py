@@ -1685,6 +1685,24 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         spawn_back=16.0,
     ),
+    # Projected Curve Refiner (PCR) v1 (Idea Creator r20_projected_curve_refiner_v1_20261229.md): memory-free
+    # mirror-tied visual planner (frozen v6.3 DINOv2 ViT-S/14 trunk with full 9x36 token grid, train_zoom = input_zoom = 1.00,
+    # mask_accel True, exact mirror tie). Predicts one smooth two-curvature unicycle curve and refines it twice by
+    # projecting 10 arc-length points (+-2 m lateral normals) into the token grid. Trained on public OpenScene trainval
+    # (8 smallest shards, human labels only, no teacher). Checkpoint head_PCRv1.pt (format visual_pcr-v1, arm PCRv1,
+    # symmetric true) placed at cache/weights/visual_pcr/head.pt (or VISUAL_PCR_HEAD); no download. Stateless.
+    "visual_pcr": RoverSpec(
+        name="visual_pcr",
+        adapter="adapters.visual_pcr:VisualPcrAdapter",
+        repo="https://huggingface.co/timm/vit_small_patch14_dinov2.lvd142m",
+        repo_sha="4610ca143709d58a633b6397a74412c2c3842454",
+        weights=(),
+        cams=(navsim_rig_cam("cam_l0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 480, 256, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
 }
 
 

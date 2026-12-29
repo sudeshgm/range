@@ -335,6 +335,13 @@ ARCH: dict[str, Arch] = {
                               "train_zoom=input_zoom=1.00; 8 poses at 0.5 s; public OpenScene trainval (8 smallest shards, human labels only, no teacher)",
                        unverified=("training_data",),
                        source="range_iter/r19b_azimuth_field_planner_v1_1_20261229.md (Idea Creator); visual_afp_model.py; kaggle_b2_v6/kernel_afp_v1_1/train_afp_v1_1.py"),
+    "visual_pcr": Arch("other", "single regression", "frozen B2 v6.3 DINOv2 ViT-S/14 trunk (9x36 grid) + 1.57 M-parameter projected curve refiner (2 rounds)", "no", "no",
+                       detail="Projected Curve Refiner (PCR) v1: memory-free mirror-tied planner on unchanged frozen v6.3 trunk; "
+                              "predicts one smooth two-curvature unicycle curve k=(k_start, k_end) rad/m over 4 s and refines it twice "
+                              "by projecting 10 arc-length points (8 m to max(1.5*L, 20 m), +-2 m normals) into the 9x36 token grid; "
+                              "train_zoom=input_zoom=1.00; 8 poses at 0.5 s; public OpenScene trainval (8 smallest shards, human labels only, no teacher)",
+                       unverified=("training_data",),
+                       source="range_iter/r20_projected_curve_refiner_v1_20261229.md (Idea Creator); visual_pcr_model.py; kaggle_b2_v6/kernel_pcr_v1/train_pcr_v1.py"),
     "tcp": Arch("bench2drive", "waypoints + control", "ResNet-34", "no", "no",
                 detail="trajectory branch + control branch, conditioned on a target point (so NOT a fair entry; kept "
                        "for the record, skipped in every lap)",
