@@ -53,7 +53,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-import provenance
+import pinned_fetch as provenance
 import registry
 from adapters.base import Adapter, legacy_single_command, run
 

@@ -69,7 +69,7 @@ import torch
 import torch.nn as nn
 
 import plan as plan_mod
-import provenance
+import pinned_fetch as provenance
 import registry
 from adapters import sparsedrive as SD
 from adapters import sparsedrive_ops as O
@@ -853,6 +853,7 @@ class UniDriveVlaAdapter(Adapter):
     def setup(self) -> None:
         self.repo = self.cache / "repos" / self.rover
         provenance.ensure_repo(self.repo, self.spec.repo, self.spec.repo_sha)
+        provenance.ensure_weights(self.cache / "weights", self.spec.weights)
         self.deps_dir = ensure_deps(self.cache / "pydeps" / self.rover, self.repo)
         self.ckpt_path = self.cache / "weights" / self.spec.weights[0].subdir / CKPT_FILE
         self.vlm_cfg_dir = self.cache / "weights" / self.spec.weights[1].subdir

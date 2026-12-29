@@ -43,7 +43,7 @@ import torch
 from PIL import Image
 from torchvision import transforms
 
-import provenance
+import pinned_fetch as provenance
 import registry
 from adapters.base import Adapter, legacy_single_command, run
 

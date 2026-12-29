@@ -56,7 +56,7 @@ from PIL import Image
 import torch
 
 import plan as plan_mod
-import provenance
+import pinned_fetch as provenance
 import registry
 from adapters.base import Adapter, run
 
