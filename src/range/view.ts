@@ -336,6 +336,10 @@ export class CourseView {
   /** Trace rovers beyond DRIVERS (ltf, hydra_mdp_turn, ...): id -> paint. */
   private extraCars = new Map<DriverId, number>();
   private hidden = new Set<DriverId>();
+  /** Ids of cars passed to the last sync(); other mounted models are unused and stay hidden at the origin. */
+  private syncedCars = new Set<DriverId>();
+  /** Mounted models placed by sync(); freshly (re)mounted models stay hidden until the next sync(). */
+  private placedCars = new WeakSet<THREE.Object3D>();
   private focus = new THREE.Vector3();
   private look = new THREE.Vector3();
   private desired = new THREE.Vector3();
@@ -433,6 +437,7 @@ export class CourseView {
   }
 
   setWorld(world: World) {
+    this.syncedCars.clear();
     this.clearStage();
     this.woods?.dispose();
     this.woods = null;
@@ -1069,6 +1074,7 @@ export class CourseView {
     for (const car of cars) {
       const built = this.cars.get(car.id);
       if (!built) continue;
+      this.placedCars.add(built.group);
       const y = car.h + 0.02;
       built.group.position.set(car.x, y, car.z);
       built.group.rotation.order = "YXZ";
@@ -1101,6 +1107,8 @@ export class CourseView {
       }
       if (car.id === focusId) focus = car;
     }
+    this.syncedCars = new Set(cars.map((car) => car.id));
+    this.updateCarVisibility();
     if (!focus) focus = cars[0];
     this.eyeFocus = focus ?? null;
     if (!focus) return;
@@ -1881,7 +1889,7 @@ export class CourseView {
               : makeVehicle(d.paint, fallback);
       if (this.circuit && kind === "race") this.circuit.addContact(built.group);
       this.stage.add(built.group);
-      built.group.visible = !this.hidden.has(d.id);
+      built.group.visible = false;
       this.cars.set(d.id, built);
       if (!this.spin.has(d.id)) this.spin.set(d.id, 0);
     }
@@ -1896,7 +1904,13 @@ export class CourseView {
 
   setHidden(ids: DriverId[]) {
     this.hidden = new Set(ids);
-    for (const [id, built] of this.cars) built.group.visible = !this.hidden.has(id);
+    this.updateCarVisibility();
+  }
+
+  private updateCarVisibility() {
+    for (const [id, built] of this.cars) {
+      built.group.visible = this.syncedCars.has(id) && this.placedCars.has(built.group) && !this.hidden.has(id);
+    }
   }
 
   /** CSS-pixel position over the canvas of a point above a car (call after render). */

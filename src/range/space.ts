@@ -1465,7 +1465,7 @@ export class SpaceScene {
       if (prev) v.stage.remove(prev.group);
       const built: Built = this.moon ? makeLRV(d.paint, this.tyre) : makeEuropaRover(d.paint);
       v.stage.add(built.group);
-      built.group.visible = !v.hidden.has(d.id);
+      built.group.visible = false;
       v.cars.set(d.id, built);
       if (!v.spin.has(d.id)) v.spin.set(d.id, 0);
     }
