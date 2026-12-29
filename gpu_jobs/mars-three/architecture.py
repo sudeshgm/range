@@ -342,6 +342,13 @@ ARCH: dict[str, Arch] = {
                               "train_zoom=input_zoom=1.00; 8 poses at 0.5 s; public OpenScene trainval (8 smallest shards, human labels only, no teacher)",
                        unverified=("training_data",),
                        source="range_iter/r20_projected_curve_refiner_v1_20261229.md (Idea Creator); visual_pcr_model.py; kaggle_b2_v6/kernel_pcr_v1/train_pcr_v1.py"),
+    "visual_scr": Arch("other", "single regression", "frozen B2 v6.3 DINOv2 ViT-S/14 trunk (9x36 grid) + 1.01 M-parameter split curve-recovery planner", "no", "no",
+                       detail="Split Curve-Recovery Planner (SCR) v1: memory-free mirror-tied planner on unchanged frozen v6.3 trunk; "
+                              "one pass, plan split into a sustained curve (kap, ramp) over normalised arc position and a bounded "
+                              "heading correction off = 12 deg * tanh(...); two learned queries (curve, correction); "
+                              "train_zoom=input_zoom=1.00; 8 poses at 0.5 s; public OpenScene trainval (8 smallest shards, human labels only, no teacher)",
+                       unverified=("training_data",),
+                       source="range_iter/r21_split_curve_recovery_planner_v1_20261229.md (Idea Creator); visual_scr_model.py; kaggle_b2_v6/kernel_scr_v1/train_scr_v1.py"),
     "tcp": Arch("bench2drive", "waypoints + control", "ResNet-34", "no", "no",
                 detail="trajectory branch + control branch, conditioned on a target point (so NOT a fair entry; kept "
                        "for the record, skipped in every lap)",

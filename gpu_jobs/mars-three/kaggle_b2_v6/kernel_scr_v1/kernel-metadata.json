@@ -1,0 +1,16 @@
+{
+  "id": "KAGGLE_USER/scr-v1",
+  "title": "scr-v1",
+  "code_file": "train_scr_v1_kernel.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_internet": "true",
+  "dataset_sources": [
+    "hiddenslave/b2v63-head-private"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}
