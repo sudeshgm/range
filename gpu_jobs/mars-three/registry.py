@@ -1666,6 +1666,25 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,  # cameras[-1] and ego_status[:, -1]; the 4 history poses come from ego status
         spawn_back=16.0,
     ),
+    # Azimuth-Field Planner (AFP) v1 (Idea Creator, range_iter/r19_azimuth_field_planner_20261229.md): new polar
+    # azimuth-field head on the unchanged frozen B2 v6.3 DINOv2 ViT-S/14 trunk (train_zoom = input_zoom = 1.00,
+    # mask_accel True, exact mirror tie). Predicts 72-bin azimuth logits per future time via a shift-equivariant
+    # 1-D transformer (relative bin-offset bias only, command via FiLM only) + local soft-argmax (+-3 bins) readout
+    # + polar range MLP. Trained on public OpenScene trainval (8 smallest shards, human labels only, no teacher).
+    # Checkpoint head_AFPv1.pt (format visual_afp-v1, arm AFPv1, symmetric true) placed at
+    # cache/weights/visual_afp/head.pt (or VISUAL_AFP_HEAD); no download. Stateless.
+    "visual_afp": RoverSpec(
+        name="visual_afp",
+        adapter="adapters.visual_afp:VisualAfpAdapter",
+        repo="https://huggingface.co/timm/vit_small_patch14_dinov2.lvd142m",
+        repo_sha="4610ca143709d58a633b6397a74412c2c3842454",
+        weights=(),
+        cams=(navsim_rig_cam("cam_l0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 480, 256, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
 }
 
 
