@@ -823,8 +823,8 @@ def train(
                 p = SCR.plan(ds_p, kap_p, ramp_p, off_p)
                 l_final = B1.loss_fn(p, y[j])
                 l_aux = B2.kinematic_aux_loss(p, y[j])
-                l_curve = 0.5 * ((kap_p - kap_t[j]).abs() + (ramp_p - ramp_t[j]).abs()).mean() / SCR.K_SCALE
-                l_off = 0.5 * (off_p - off_t[j]).abs().mean() / OFF_NORM
+                l_curve = ((kap_p - kap_t[j]).abs() + (ramp_p - ramp_t[j]).abs()).mean() / SCR.K_SCALE
+                l_off = (off_p - off_t[j]).abs().mean() / OFF_NORM
 
                 jp_mask = is_pair[j]
                 jp = j[jp_mask]

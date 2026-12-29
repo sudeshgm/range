@@ -2979,7 +2979,7 @@ _m.__file__ = 'train_b2_v5.py'
 exec(compile(_SRC, 'train_b2_v5.py', 'exec'), _m.__dict__)
 _sys.modules['train_b2_v5'] = _m
 
-# kaggle_b2_v6/kernel_scr_v1/train_scr_v1.py sha256 25731ea1167c4489edc46d1e017256fa828773668c78e6aa496890c40d7a3057
+# kaggle_b2_v6/kernel_scr_v1/train_scr_v1.py sha256 3ecb098912c3a3918f4f480ff78f777fe255e4f4539327c2ffd218686f331948
 """Split Curve-Recovery Planner (SCR) v1 training kernel (Idea Creator range_iter/r21_split_curve_recovery_planner_v1_20261229.md).
 
 Human OpenScene labels only, no teacher or distillation, no Range/sim data, no road-edge cues.
@@ -3804,8 +3804,8 @@ def train(
                 p = SCR.plan(ds_p, kap_p, ramp_p, off_p)
                 l_final = B1.loss_fn(p, y[j])
                 l_aux = B2.kinematic_aux_loss(p, y[j])
-                l_curve = 0.5 * ((kap_p - kap_t[j]).abs() + (ramp_p - ramp_t[j]).abs()).mean() / SCR.K_SCALE
-                l_off = 0.5 * (off_p - off_t[j]).abs().mean() / OFF_NORM
+                l_curve = ((kap_p - kap_t[j]).abs() + (ramp_p - ramp_t[j]).abs()).mean() / SCR.K_SCALE
+                l_off = (off_p - off_t[j]).abs().mean() / OFF_NORM
 
                 jp_mask = is_pair[j]
                 jp = j[jp_mask]

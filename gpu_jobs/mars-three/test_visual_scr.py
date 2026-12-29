@@ -175,6 +175,8 @@ def test_split_targets_and_v611_parity():
         assert ts.frame_aug(f, 3, 621) == v611.frame_aug(f, 3, 621)
 
     assert (ts.W_FINAL, ts.W_AUX, ts.W_PAIR, ts.W_CONSIST, ts.W_CURVE, ts.W_OFF) == (1.0, 0.5, 1.0, 1.0, 0.5, 0.5)
+    _src = Path(ts.__file__).read_text()
+    assert "l_curve = ((kap_p" in _src and "l_off = (off_p" in _src  # 0.5 weight applied once
     assert not hasattr(ts, "W_STAGE")
     assert abs(ts.OFF_NORM - math.radians(10.0)) < 1e-12
     assert ts.CONSIST_MARGIN_Y == 0.25
