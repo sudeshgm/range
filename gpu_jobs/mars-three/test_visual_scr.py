@@ -181,7 +181,7 @@ def test_split_targets_and_v611_parity():
     assert abs(ts.OFF_NORM - math.radians(10.0)) < 1e-12
     assert ts.CONSIST_MARGIN_Y == 0.25
     assert ts.LR_HEAD == 2e-4 and ts.WD_HEAD == 0.05
-    assert ts.EPOCHS == 8 and ts.TRAIN_SEED == 621 and ts.HARD_CAP_MIN == 90.0
+    assert ts.EPOCHS == 8 and ts.TRAIN_SEED == 621 and ts.HARD_CAP_MIN == 120.0
     assert ts.MICRO == 16 and ts.ACCUM == 4
     assert ts.ZOOM == 1.00 and ts.DEPLOY_ZOOM == 1.00
     assert ts.VX_ZERO_P == 0.05 and ts.VX_JITTER_P == 0.35 and ts.VX_KEEP_P == 0.60

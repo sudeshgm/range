@@ -79,7 +79,7 @@ ACCUM = int(os.environ.get("V6_ACCUM", "4"))
 LR_HEAD = 2e-4
 WD_HEAD = 0.05
 GRAD_CLIP = 1.0
-HARD_CAP_MIN = float(os.environ.get("V6_HARD_CAP_MIN", "90"))  # wall clock from process start (T0), so prep counts
+HARD_CAP_MIN = float(os.environ.get("V6_HARD_CAP_MIN", "120"))  # wall clock from process start (T0), so prep counts
 
 # Spec r21 loss weights (all fp32, autocast off; no stage loss, no W_CURV, no W_SMOOTH)
 W_FINAL = 1.0
