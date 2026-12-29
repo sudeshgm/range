@@ -12,6 +12,7 @@
  * No textures: every material is a plain colour, so no texture samplers are added.
  */
 import * as THREE from "three";
+import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 
 export type RaceLook = "default" | "f1_v1";
 /** f1_v1 is the default Circuit car; ?racelook=default picks the old Kenney race.glb. */
@@ -66,7 +67,111 @@ function loft(sections: number[][]) {
   return flat;
 }
 
-export function makeF1(paint: number) {
+
+/**
+ * Smooth loft: rounded cross-sections (superellipse-like ring of `seg` points) through sections
+ * [z, halfWidth, yBottom, yTop, topHalfWidth?], resampled along z with Catmull-Rom so the surface curves.
+ */
+function smoothLoft(sections: number[][], seg = 20, perSpan = 4) {
+  const pts = sections.map((s) => { const [z, hw, yb, yt, thw = hw] = s; return [z, hw, yb, yt, thw]; });
+  const cr = (p0, p1, p2, p3, t) => 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
+  const rows: number[][] = [];
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    for (let k = 0; k < perSpan; k++) {
+      const t = k / perSpan;
+      rows.push([0, 1, 2, 3, 4].map((c) => cr(p0[c], p1[c], p2[c], p3[c], t)));
+    }
+  }
+  rows.push(pts[pts.length - 1]);
+  const pos: number[] = [];
+  const ring = (r: number[]) => {
+    const [z, hw, yb, yt, thw] = r;
+    const out: number[][] = [];
+    const yc = (yb + yt) / 2, hh = Math.max(1e-4, (yt - yb) / 2);
+    for (let k = 0; k < seg; k++) {
+      const a = (k / seg) * Math.PI * 2;
+      const cx = Math.cos(a), sy = Math.sin(a);
+      const e = 0.55; // exponent < 1 -> fuller, rounded corners
+      const ux = Math.sign(cx) * Math.pow(Math.abs(cx), e);
+      const uy = Math.sign(sy) * Math.pow(Math.abs(sy), e);
+      const wdt = uy > 0 ? hw + (thw - hw) * uy : hw;
+      out.push([ux * wdt, yc + uy * hh, z]);
+    }
+    return out;
+  };
+  const R = rows.map(ring);
+  for (let i = 0; i + 1 < R.length; i++) {
+    for (let k = 0; k < seg; k++) {
+      const k2 = (k + 1) % seg;
+      const a = R[i][k], b = R[i][k2], c = R[i + 1][k], d = R[i + 1][k2];
+      pos.push(...a, ...c, ...b, ...b, ...c, ...d);
+    }
+  }
+  // caps
+  for (const [ri, flip] of [[0, false], [R.length - 1, true]] as const) {
+    const r = rows[ri];
+    const c = [0, (r[2] + r[3]) / 2, r[0]];
+    for (let k = 0; k < seg; k++) {
+      const a = R[ri][k], b = R[ri][(k + 1) % seg];
+      if (flip) pos.push(...c, ...a, ...b);
+      else pos.push(...c, ...b, ...a);
+    }
+  }
+  // v2: weld coincident vertices so the normals are smooth across the surface (no faceted look)
+  const g = mergeVertices(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)), 1e-4);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Wing element: aerofoil-like section extruded across x, with a slight spanwise arch. */
+function wingElement(span: number, chord: number, thick: number, camber: number) {
+  const prof: number[][] = [];
+  const N = 14;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const z = (t - 0.5) * chord;
+    const yt = thick * Math.sqrt(Math.max(0, 1 - Math.pow(2 * t - 1, 2))) * (1 - 0.3 * t) + camber * Math.sin(Math.PI * t);
+    prof.push([z, yt]);
+  }
+  for (let i = N; i >= 0; i--) {
+    const t = i / N;
+    const z = (t - 0.5) * chord;
+    const yb = -thick * 0.45 * Math.sqrt(Math.max(0, 1 - Math.pow(2 * t - 1, 2))) + camber * Math.sin(Math.PI * t) * 0.8;
+    prof.push([z, yb]);
+  }
+  const shape = new THREE.Shape();
+  prof.forEach(([z, y], i) => (i ? shape.lineTo(z, y) : shape.moveTo(z, y)));
+  shape.closePath();
+  const g = new THREE.ExtrudeGeometry(shape, { depth: span, bevelEnabled: false, curveSegments: 4 });
+  g.rotateY(-Math.PI / 2);
+  g.translate(span / 2, 0, 0);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Tyre as a lathe: flat tread, rounded shoulders, bulged sidewall, bead. Axis along x after rotation. */
+function tyreGeometry(width: number) {
+  const R = WHEEL_R;
+  const hw = width / 2;
+  const rimR = R * 0.6;
+  const p: THREE.Vector2[] = [];
+  p.push(new THREE.Vector2(rimR, -hw + 0.01));
+  p.push(new THREE.Vector2(R * 0.8, -hw));
+  p.push(new THREE.Vector2(R * 0.93, -hw + 0.004));
+  p.push(new THREE.Vector2(R * 0.985, -hw + 0.03));
+  p.push(new THREE.Vector2(R, -hw + 0.07));
+  p.push(new THREE.Vector2(R, hw - 0.07));
+  p.push(new THREE.Vector2(R * 0.985, hw - 0.03));
+  p.push(new THREE.Vector2(R * 0.93, hw - 0.004));
+  p.push(new THREE.Vector2(R * 0.8, hw));
+  p.push(new THREE.Vector2(rimR, hw - 0.01));
+  const g = new THREE.LatheGeometry(p, 48);
+  g.rotateZ(-Math.PI / 2);
+  return g;
+}
+
+export function makeF1(paint: number, v2 = false) {
   const group = new THREE.Group();
   const body = new THREE.MeshPhysicalMaterial({ color: paint, metalness: 0.35, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08, side: THREE.DoubleSide });
   const carbon = new THREE.MeshStandardMaterial({ color: 0x141517, roughness: 0.45, metalness: 0.25, side: THREE.DoubleSide });
@@ -78,6 +183,23 @@ export function makeF1(paint: number) {
   const helmet = new THREE.MeshPhysicalMaterial({ color: 0xf2f2ee, roughness: 0.2, metalness: 0.1, clearcoat: 1 });
   const visor = new THREE.MeshPhysicalMaterial({ color: 0x1a1d24, roughness: 0.05, metalness: 0.6, clearcoat: 1 });
   const rain = new THREE.MeshStandardMaterial({ color: 0x6a0a08, roughness: 0.2, metalness: 0.1, emissive: 0x1a0504, emissiveIntensity: 0.35 });
+  if (v2) {
+    // glossy clear-coat paint in the driver colour; satin carbon, machined metal rims
+    body.metalness = 0.08;
+    body.roughness = 0.22;
+    body.clearcoat = 1;
+    body.clearcoatRoughness = 0.03;
+    body.envMapIntensity = 1.6;
+    carbon.roughness = 0.38;
+    carbon.metalness = 0.15;
+    carbonGloss.roughness = 0.22;
+    carbonGloss.envMapIntensity = 1.4;
+    rim.color.set(0xb4b8be); // machined alloy, reads as metal rather than a dark disc
+    rim.roughness = 0.28;
+    rim.metalness = 0.95;
+    rim.side = THREE.DoubleSide; // one side's lathe faces inward; draw both so both rims read as metal
+    metal.color.set(0xc4c8ce);
+  }
 
   const add = (m: THREE.Mesh, parent: THREE.Object3D = group) => {
     m.castShadow = true;
@@ -91,7 +213,7 @@ export function makeF1(paint: number) {
     return add(m, parent);
   };
   const lf = (sections: number[][], mat: THREE.Material, x = 0) => {
-    const m = new THREE.Mesh(loft(sections), mat);
+    const m = new THREE.Mesh(v2 ? smoothLoft(sections) : loft(sections), mat);
     m.position.x = x;
     return add(m);
   };
@@ -119,6 +241,33 @@ export function makeF1(paint: number) {
   for (const sx of [-1, 1]) rod([sx * 0.05, 0.2, -2.3], [sx * 0.05, 0.1, -2.36], 0.016, carbon);
 
   // ---- front wing
+  if (v2) {
+    const we = (span: number, chord: number, thick: number, camber: number, mat: THREE.Material, y: number, z: number, tilt: number) => {
+      const m = new THREE.Mesh(wingElement(span, chord, thick, camber), mat);
+      m.position.set(0, y, z);
+      m.rotation.x = tilt;
+      return add(m);
+    };
+    we(1.8, 0.42, 0.03, 0.012, carbonGloss, 0.065, -2.5, 0.06);
+    we(1.7, 0.2, 0.022, 0.02, body, 0.12, -2.38, 0.28);
+    we(1.6, 0.14, 0.018, 0.018, body, 0.175, -2.29, 0.45);
+    for (const sx of [-1, 1]) {
+      // shaped endplate: rounded outline
+      const sh = new THREE.Shape();
+      sh.moveTo(-2.72, 0.03);
+      sh.lineTo(-2.16, 0.03);
+      sh.quadraticCurveTo(-2.14, 0.2, -2.22, 0.27);
+      sh.lineTo(-2.6, 0.29);
+      sh.quadraticCurveTo(-2.73, 0.27, -2.72, 0.03);
+      const eg = new THREE.ExtrudeGeometry(sh, { depth: 0.018, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 2 });
+      eg.rotateY(-Math.PI / 2);
+      const ep = new THREE.Mesh(eg, body);
+      ep.position.x = sx * 0.9 - 0.009;
+      add(ep);
+      const flap = bx(0.02, 0.03, 0.26, carbon, sx * 0.9, 0.285, -2.36);
+      void flap;
+    }
+  } else {
   bx(1.8, 0.022, 0.4, carbonGloss, 0, 0.07, -2.5);
   const f1 = bx(1.66, 0.016, 0.18, body, 0, 0.125, -2.37);
   f1.rotation.x = 0.25;
@@ -127,6 +276,7 @@ export function makeF1(paint: number) {
   for (const sx of [-1, 1]) {
     bx(0.018, 0.22, 0.52, body, sx * 0.9, 0.16, -2.44);
     bx(0.02, 0.035, 0.3, carbon, sx * 0.9, 0.28, -2.36);
+  }
   }
 
   // ---- monocoque and cockpit
@@ -192,13 +342,41 @@ export function makeF1(paint: number) {
 
   // ---- rear wing, beam wing, endplates, crash structure, diffuser, rain light
   lf([[1.8, 0.08, 0.28, 0.44, 0.06], [2.2, 0.07, 0.3, 0.42, 0.05]], carbon);
+  if (v2) {
+    const rwe = (chord: number, thick: number, mat: THREE.Material, y: number, z: number, tilt: number) => {
+      const m = new THREE.Mesh(wingElement(0.92, chord, thick, 0.02), mat);
+      m.position.set(0, y, z);
+      m.rotation.x = tilt;
+      add(m);
+    };
+    rwe(0.24, 0.025, carbonGloss, 0.62, 2.08, -0.1);
+    rwe(0.3, 0.026, body, 0.88, 2.08, -0.2);
+    rwe(0.16, 0.02, body, 0.96, 2.19, -0.45);
+  } else {
   bx(0.92, 0.025, 0.22, carbonGloss, 0, 0.62, 2.08);
   const rw = bx(0.92, 0.022, 0.28, body, 0, 0.88, 2.08);
   rw.rotation.x = -0.18;
   const rw2 = bx(0.92, 0.018, 0.14, body, 0, 0.96, 2.19);
   rw2.rotation.x = -0.42;
+  }
   for (const sx of [-1, 1]) {
-    lf([[1.86, 0.01, 0.56, 1.02], [2.3, 0.01, 0.6, 1.0, 0.01]], body, sx * 0.47);
+    if (v2) {
+      // shaped rear-wing endplate: rounded top, cut-away trailing edge
+      const es = new THREE.Shape();
+      es.moveTo(1.84, 0.6);
+      es.lineTo(2.2, 0.58);
+      es.quadraticCurveTo(2.33, 0.6, 2.3, 0.74);
+      es.lineTo(2.24, 0.97);
+      es.quadraticCurveTo(2.22, 1.02, 2.14, 1.02);
+      es.lineTo(1.9, 0.99);
+      es.quadraticCurveTo(1.83, 0.97, 1.84, 0.88);
+      es.closePath();
+      const eg = new THREE.ExtrudeGeometry(es, { depth: 0.016, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.003, bevelSegments: 2, curveSegments: 8 });
+      eg.rotateY(-Math.PI / 2);
+      const epm = new THREE.Mesh(eg, body);
+      epm.position.x = sx * 0.47 + 0.008;
+      add(epm);
+    } else lf([[1.86, 0.01, 0.56, 1.02], [2.3, 0.01, 0.6, 1.0, 0.01]], body, sx * 0.47);
     rod([sx * 0.07, 0.46, 1.92], [sx * 0.07, 0.64, 2.06], 0.014, carbon);
   }
   lf([[1.7, 0.46, 0.04, 0.08], [2.08, 0.5, 0.04, 0.2]], carbon);
@@ -225,6 +403,38 @@ export function makeF1(paint: number) {
   const steered: THREE.Group[] = [];
   const mkWheel = (width: number) => {
     const spin = new THREE.Group();
+    if (v2) {
+      const t2 = new THREE.Mesh(tyreGeometry(width), tyre);
+      add(t2, spin);
+      for (const side of [-1, 1]) {
+        // rim: dished disc with a lip, centre-lock nut and a ring of small holes (clean, no spokes)
+        const rr = WHEEL_R * 0.6;
+        const prof = [
+          new THREE.Vector2(0.0, 0.0),
+          new THREE.Vector2(rr * 0.35, -0.012),
+          new THREE.Vector2(rr * 0.8, -0.006),
+          new THREE.Vector2(rr * 0.97, 0.006),
+          new THREE.Vector2(rr, 0.02),
+        ];
+        const rg = new THREE.LatheGeometry(prof, 40);
+        rg.rotateZ(side > 0 ? -Math.PI / 2 : Math.PI / 2);
+        const r = new THREE.Mesh(rg, rim);
+        r.position.x = side * (width / 2 - 0.012);
+        add(r, spin);
+        const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.04, 0.03, 6), metal);
+        nut.rotation.z = Math.PI / 2;
+        nut.position.x = side * (width / 2 + 0.004);
+        add(nut, spin);
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2 + 0.2;
+          const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.006, 10), dark);
+          hole.rotation.z = Math.PI / 2;
+          hole.position.set(side * (width / 2 - 0.016), Math.cos(a) * rr * 0.62, Math.sin(a) * rr * 0.62);
+          add(hole, spin);
+        }
+      }
+      return spin;
+    }
     const t = new THREE.Mesh(new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, width, 40), tyre);
     t.rotation.z = Math.PI / 2;
     add(t, spin);

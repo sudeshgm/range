@@ -9,6 +9,7 @@ import { heightAt, projectGeom, type World } from "./worlds";
 import { readWoodsLook, WoodsV2, type WoodsLook } from "./woods";
 import { loadSuvV4Tex, makeSuvV2, makeSuvV4, readSuvLook, SUV_V4_URL, type SuvLook, type SuvV4Tex } from "./suv";
 import { makeF1, readRaceLook, type RaceLook } from "./race";
+import { CircuitV2, readCircuitLook, type CircuitLook } from "./circuit-scene";
 import { isSpaceWorld, SpaceScene } from "./space";
 
 export type ViewCar = Pick<Car, "id" | "x" | "z" | "yaw" | "h" | "pitch" | "roll" | "v" | "wheel" | "brake">;
@@ -375,6 +376,9 @@ export class CourseView {
   readonly suvLook: SuvLook = readSuvLook();
   /** Circuit cars: "f1_v1" (default: procedural open-wheel F1-style car, src/range/race.ts) or "default" (Kenney race.glb); ?racelook= overrides. */
   readonly raceLook: RaceLook = readRaceLook();
+  /** Circuit scene: "circuit_v2" (default: surroundings, guardrail, kerbs, sky/HDRI lighting, asphalt detail; src/range/circuit-scene.ts) or "default" (the previous Circuit look); `?circuitlook=` overrides. */
+  readonly circuitLook: CircuitLook = readCircuitLook();
+  private circuit: CircuitV2 | null = null;
   suvV4Tex: SuvV4Tex | null = null;
   private woods: WoodsV2 | null = null;
   private eyeV3 = false;
@@ -432,6 +436,8 @@ export class CourseView {
     this.clearStage();
     this.woods?.dispose();
     this.woods = null;
+    this.circuit?.dispose();
+    this.circuit = null;
     this.space?.dispose();
     this.space = null;
     const woodsV2 = this.woodsV2(world);
@@ -541,6 +547,10 @@ export class CourseView {
     if (woodsV2) {
       this.woods = new WoodsV2(this, world);
       this.woods.build();
+    }
+    if (world.id === "circuit" && this.circuitLook === "circuit_v2") {
+      this.circuit = new CircuitV2(this, world);
+      this.circuit.build();
     }
 
     this.cars.clear();
@@ -1692,6 +1702,7 @@ export class CourseView {
     const world = this.world;
     if (!world) return false;
     if (this.woodsV2(world)) return this.groundReady && Boolean(this.woods?.ready());
+    if (this.circuit) return this.groundReady && this.circuit.ready();
     if (this.space) return this.space.ready();
     if (!this.nasaLook(world)) return this.groundReady;
     return this.groundReady && this.skyReady;
@@ -1739,6 +1750,12 @@ export class CourseView {
       if (gen !== this.dressGen || this.world?.id !== world.id) return;
       this.applyTex(this.terrainMesh, gd, gn);
       this.applyTex(this.roadMesh, rd, rn);
+      // circuit_v2 loads its own textures concurrently; keep its roughness whichever finishes last
+      if (this.circuit) {
+        for (const mesh of [this.terrainMesh, this.roadMesh]) {
+          if (mesh) (mesh.material as THREE.MeshStandardMaterial).roughness = 0.96;
+        }
+      }
       if (world.id === "hellas") {
         this.rust(this.terrainMesh);
         this.rust(this.roadMesh);
@@ -1854,7 +1871,7 @@ export class CourseView {
       if (prev) this.stage.remove(prev.group);
       const built =
         kind === "race" && this.raceLook === "f1_v1"
-          ? makeF1(d.paint)
+          ? makeF1(d.paint, this.circuitLook === "circuit_v2")
           : kind === "truck" && this.suvLook === "suv_v4" && this.vehicleTemplates.has("suv_v4")
           ? makeSuvV4(this.vehicleTemplates.get("suv_v4")!, d.paint, this.woodsLook === "woods_v3", this.suvV4Tex)
           : kind === "truck" && (this.suvLook === "suv_v2" || this.suvLook === "suv_v3")
@@ -1862,6 +1879,7 @@ export class CourseView {
             : template
               ? this.fromTemplate(template, d.paint, kind === "rover" ? 0.12 : 0.62)
               : makeVehicle(d.paint, fallback);
+      if (this.circuit && kind === "race") this.circuit.addContact(built.group);
       this.stage.add(built.group);
       built.group.visible = !this.hidden.has(d.id);
       this.cars.set(d.id, built);
