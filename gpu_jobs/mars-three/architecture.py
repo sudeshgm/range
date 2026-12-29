@@ -327,14 +327,14 @@ ARCH: dict[str, Arch] = {
                            unverified=("training_data",),
                            source="range_iter/r8_b2v5_film_stage3_20261220.md (Idea Creator); visual_b2_mem_model.py; "
                                   "kaggle_b2v5_mem/train_b2v5_mem.py"),
-    "visual_afp": Arch("other", "single regression", "frozen B2 v6.3 DINOv2 ViT-S/14 trunk + 1.8 M-parameter shift-equivariant 72-bin azimuth-field decoder & polar range head", "no", "no",
-                       detail="Azimuth-Field Planner (AFP) v1: memory-free mirror-tied polar planner on unchanged frozen v6.3 trunk; "
-                              "9-row learned attention -> 36 cols interpolated onto 72 symmetric azimuth bins (-100..+100 deg); "
-                              "2-layer 1-D transformer with local relative bin bias only + FiLM from accel-masked status; "
-                              "local soft-argmax (+-3 bins) peak readout + softplus step-length range head; train_zoom=input_zoom=1.00; "
-                              "8 poses at 0.5 s; public OpenScene trainval (8 smallest shards, human labels only, no teacher)",
+    "visual_afp": Arch("other", "single regression", "frozen B2 v6.3 DINOv2 ViT-S/14 trunk + 2.1 M-parameter 140-bin azimuth-field decoder, command prior & coupled polar readout", "no", "no",
+                       detail="Azimuth-Field Planner (AFP) v1.1: memory-free mirror-tied polar planner on unchanged frozen v6.3 trunk; "
+                              "9-row learned attention -> 36 cols interpolated onto 140 uniform 1 deg azimuth bins (-69.5..+69.5 deg); "
+                              "2-layer full-attention 1-D transformer (relative bias clamped +-70) + FiLM + zero-init command prior; "
+                              "coupled range-weighted quadratic readout of local soft-argmax (+-3 bins) + softplus range head; "
+                              "train_zoom=input_zoom=1.00; 8 poses at 0.5 s; public OpenScene trainval (8 smallest shards, human labels only, no teacher)",
                        unverified=("training_data",),
-                       source="range_iter/r19_azimuth_field_planner_20261229.md (Idea Creator); visual_afp_model.py; kaggle_b2_v6/kernel_afp_v1/train_afp_v1.py"),
+                       source="range_iter/r19b_azimuth_field_planner_v1_1_20261229.md (Idea Creator); visual_afp_model.py; kaggle_b2_v6/kernel_afp_v1_1/train_afp_v1_1.py"),
     "tcp": Arch("bench2drive", "waypoints + control", "ResNet-34", "no", "no",
                 detail="trajectory branch + control branch, conditioned on a target point (so NOT a fair entry; kept "
                        "for the record, skipped in every lap)",

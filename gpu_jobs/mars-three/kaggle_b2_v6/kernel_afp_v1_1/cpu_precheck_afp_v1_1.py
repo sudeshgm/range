@@ -1,0 +1,302 @@
+#!/usr/bin/env python3
+"""Azimuth-Field Planner (AFP) v1.1 Gate 1 CPU precheck (Idea Creator r19b_azimuth_field_planner_v1_1_20261229.md).
+No GPU. Mars renders are diagnostic only.
+
+Gate 1 HARD checks (ANY FAIL -> exit 2, STOP before Stage 2):
+  1  Integrity: weights_only=True load; format visual_afp-v1.1 / arm AFPv1.1 / symmetric True;
+     teacher None / distillation False; train_zoom == input_zoom == 1.00; mask_accel True;
+     trunk 0/174 changed vs head_B2v6_3.pt (max abs diff 0.0); oddness_fp32 <= 1e-5;
+     wrappers unset; dlat_rows == 0; epochs == 6; results status complete.
+  2  Held OpenScene: held_recovery_1s >= 0.60 * oracle_recovery_1s (oracle computed on actual held rows before epoch 1).
+  3  Mars audit_v66lap renders: yaw restoring sign == 6/6.
+
+Gate 1 DIAGNOSTIC ONLY (reported, never blocks Gate 1):
+  kap4_gain, lookahead_ratio, lat_slope, lat_slope_s350, dy4/deg, dh1/deg, readout_jump vs label_jump,
+  road_sign_LEFT / STRAIGHT / RIGHT.
+
+Usage:
+  python3 gpu_jobs/mars-three/kaggle_b2_v6/kernel_afp_v1_1/cpu_precheck_afp_v1_1.py \
+      --head /workspace/gpubot/afp-v1-1/train/kout/head_AFPv1_1.pt \
+      --v63 /workspace/gpubot/b2-visual-v6-3/kout/head_B2v6_3.pt \
+      --results /workspace/gpubot/afp-v1-1/train/kout/results.json \
+      --renders /workspace/idea_creator/research/range_iter/audit_v71/mars \
+      --head-renders /workspace/idea_creator/research/range_iter/audit_v66lap/renders \
+      --out /workspace/gpubot/afp-v1-1/precheck_afp_v1_1.json
+Exit code 0 = PASS (go to Stage 2), 2 = FAIL / STOP.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import os
+import shutil
+import statistics
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+import torch
+
+HERE = Path(__file__).resolve().parent
+JOB = HERE.parent.parent
+for _p in (JOB, JOB / "adapters"):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
+
+V63_SHA = "f7810fa2c700b15ca6b1a74d5443573a87eb9864cf43cc730d1ec09f32e2644b"
+STATIONS = [40, 100, 200, 350, 450, 540]
+ROAD_KAPPA = {40: -0.6284, 100: -0.4414, 200: -0.1204, 350: -0.6684, 450: -0.3178, 540: -0.8033}
+KEYS = ("cam_l0", "cam_f0", "cam_r0")
+WRAPPERS = ("GOV", "MIRROR_AVG", "TOAD", "EGO_CF", "ORACLE_EDGES")
+ORACLE_REC_FRAC = 0.60
+
+
+def sha256_file(p) -> str:
+    h = hashlib.sha256()
+    with Path(p).open("rb") as f:
+        for ch in iter(lambda: f.read(1 << 20), b""):
+            h.update(ch)
+    return h.hexdigest()
+
+
+def open_adapter(head: Path, root: Path):
+    import registry
+    from adapters.visual_afp import VisualAfpAdapter
+
+    d = root / "weights" / "visual_afp"
+    d.mkdir(parents=True, exist_ok=True)
+    dst = d / head.name
+    if not dst.exists():
+        dst.symlink_to(head.resolve())
+    os.environ["VISUAL_AFP_HEAD"] = head.name
+    ad = VisualAfpAdapter(registry.get("visual_afp"), root)
+    ad.open()
+    return ad
+
+
+def plan(ad, fr: dict, v: float) -> np.ndarray:
+    ego = {"command": [0.0, 1.0, 0.0, 0.0], "velocity": [float(v), 0.0], "acceleration": [0.0, 0.0]}
+    ad.reset()
+    pl, _ex, _pr = ad.step([fr], ego)
+    return np.asarray(pl.trajectory[0], dtype=np.float64)
+
+
+def plan_metrics(p: np.ndarray) -> dict:
+    pts = np.vstack([np.zeros((1, 2)), p[:, :2]])
+    ds = np.linalg.norm(np.diff(pts, axis=0), axis=1)
+    arc = np.cumsum(ds)
+    k2 = math.degrees(float(p[3, 2])) / float(arc[3]) if arc[3] > 1e-6 else 0.0
+    k4 = math.degrees(float(p[7, 2])) / float(arc[7]) if arc[7] > 1e-6 else 0.0
+    return {"k2": k2, "k4": k4, "arc2s": float(arc[3]), "arc4s": float(arc[7])}
+
+
+def oddness_fp32(ad) -> float:
+    import mirror_tied_model as MT
+
+    rng = np.random.default_rng(19)
+    mx = 0.0
+    for cmd in ([1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]):
+        st = torch.from_numpy(rng.random((1, 3, 256, 1024), dtype=np.float32))
+        x = MT.stitch_to_trunk_input(st)
+        u = torch.tensor([cmd + [4.0, 0.2, 0.1, -0.3]], dtype=torch.float32)
+        with torch.no_grad():
+            p1 = ad.model(x, u).float()
+            p2 = ad.model(torch.flip(x, dims=[-1]), MT.mirror_status(u)).float()
+        mx = max(mx, float((p2 - MT.mirror_plan(p1)).abs().max()))
+    return mx
+
+
+def sd_diff(a: dict, b: dict) -> dict:
+    assert set(a) == set(b), (len(a), len(b))
+    changed = sorted(k for k in a if not torch.equal(a[k].cpu().float(), b[k].cpu().float()))
+    mx = 0.0
+    for k in a:
+        x, y = a[k].cpu(), b[k].cpu()
+        if x.is_floating_point():
+            mx = max(mx, float((x.double() - y.double()).abs().max()) if x.numel() else 0.0)
+        elif not torch.equal(x, y):
+            mx = float("inf")
+    return {"tensors": len(a), "changed": len(changed), "max_abs_diff": mx, "bit_identical": not changed and mx == 0.0}
+
+
+def lookahead_k(p: np.ndarray, v: float = 4.0) -> float:
+    L = max(4.0, float(v))
+    pts = np.vstack([np.zeros((1, 2)), np.asarray(p, float)[:, :2]])
+    t = None
+    for a, b in zip(pts[:-1], pts[1:]):
+        e = b - a
+        qa = e @ e
+        if qa <= 1e-12:
+            continue
+        qb = 2 * (a @ e)
+        qc = a @ a - L * L
+        disc = qb * qb - 4 * qa * qc
+        if disc >= 0:
+            r = (-qb + math.sqrt(disc)) / (2 * qa)
+            if 0 <= r <= 1:
+                t = a + r * e
+                break
+    if t is None:
+        t = pts[np.argmax(np.linalg.norm(pts, axis=1))]
+    return math.degrees(2 * t[1] / (t @ t))
+
+
+def renders_eval(ad, renders: Path) -> dict:
+    P = {}
+    for s in STATIONS:
+        for lat in (-4, 0, 4):
+            z = np.load(renders / f"s{s}_lat{lat}.npz")
+            fr = {k: z[k] for k in KEYS}
+            P[(s, lat, 4.0)] = plan(ad, fr, 4.0)
+            if lat == 0:
+                P[(s, lat, 6.0)] = plan(ad, fr, 6.0)
+    M = {s: plan_metrics(P[(s, 0, 4.0)]) for s in STATIONS}
+    ratios_k2 = {s: abs(M[s]["k2"] / ROAD_KAPPA[s]) for s in STATIONS}
+    ratios_la = {s: abs(lookahead_k(P[(s, 0, 4.0)], 4.0) / ROAD_KAPPA[s]) for s in STATIONS}
+    slope_per = {s: float((P[(s, 4, 4.0)][7, 1] - P[(s, -4, 4.0)][7, 1]) / 8.0) for s in STATIONS}
+    x4_v4 = {s: float(P[(s, 0, 4.0)][7, 0]) for s in STATIONS}
+    return {
+        "median_abs_lookahead_k_over_road": float(np.median(list(ratios_la.values()))),
+        "lookahead_ratio_per_station": {str(s): ratios_la[s] for s in STATIONS},
+        "median_abs_kap2s_over_road": float(np.median(list(ratios_k2.values()))),
+        "kap2s_ratio_per_station": {str(s): ratios_k2[s] for s in STATIONS},
+        "lat_slope": float(np.mean(list(slope_per.values()))),
+        "lat_slope_s350": float(slope_per[350]),
+        "lat_slope_per_station": {str(s): slope_per[s] for s in STATIONS},
+        "median_plan_x4_v4": float(np.median(list(x4_v4.values()))),
+        "plan_x4_v4_per_station": {str(s): x4_v4[s] for s in STATIONS},
+    }
+
+
+def yaw_restoration_guard(ad, head_renders: Path) -> dict:
+    dy4, dh1, signs = [], [], []
+    per = {}
+    for s in STATIONS:
+        zm = np.load(head_renders / f"s{s}_lat0_h-10.npz")
+        z0 = np.load(head_renders / f"s{s}_lat0_h0.npz")
+        pm = plan(ad, {k: zm[k] for k in KEYS}, 4.0)
+        p0 = plan(ad, {k: z0[k] for k in KEYS}, 4.0)
+        d4 = (float(pm[7, 1]) - float(p0[7, 1])) / 10.0
+        d1 = (math.degrees(float(pm[1, 2])) - math.degrees(float(p0[1, 2]))) / 10.0
+        dy4.append(d4)
+        dh1.append(d1)
+        signs.append(1 if d4 > 0 else 0)
+        per[str(s)] = {"dy4_per_deg": d4, "dh1_per_deg": d1}
+    med_dy4 = float(statistics.median(dy4))
+    med_dh1 = float(statistics.median(dh1))
+    n_sign = int(sum(signs))
+    return {
+        "per_station": per,
+        "restoring_sign": f"{n_sign}/6",
+        "restoring_sign_count": n_sign,
+        "median_dy4_per_deg": med_dy4,
+        "median_dh1_per_deg": med_dh1,
+        "restoring_sign_6_of_6": n_sign == 6,
+    }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--head", required=True)
+    ap.add_argument("--v63", default="/workspace/gpubot/b2-visual-v6-3/kout/head_B2v6_3.pt")
+    ap.add_argument("--results", default=None)
+    ap.add_argument("--renders", default="/workspace/idea_creator/research/range_iter/audit_v71/mars")
+    ap.add_argument("--head-renders", default="/workspace/idea_creator/research/range_iter/audit_v66lap/renders")
+    ap.add_argument("--out", default=None)
+    a = ap.parse_args()
+
+    head = Path(a.head)
+    v63 = Path(a.v63)
+    ck = torch.load(head, map_location="cpu", weights_only=True)
+    ck63 = torch.load(v63, map_location="cpu", weights_only=True)
+    res = json.loads(Path(a.results).read_text()) if a.results and Path(a.results).is_file() else None
+
+    wrappers_set = {w: os.environ.get(w) for w in WRAPPERS if os.environ.get(w)}
+    trunk_cmp = sd_diff(ck["trunk_state_dict"], ck63["trunk_state_dict"])
+    tmp = Path(tempfile.mkdtemp(prefix="afp_v11_precheck_"))
+    try:
+        ad = open_adapter(head, tmp)
+        odd = oddness_fp32(ad)
+        mars = renders_eval(ad, Path(a.renders))
+        yaw = yaw_restoration_guard(ad, Path(a.head_renders))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    tr = ck.get("train") or {}
+    oracle = (res or {}).get("held_oracle") or tr.get("held_oracle") or {}
+    held_final = (res.get("history", [{}])[-1].get("held_report") if (res and res.get("history")) else None) or tr.get("held_report_final") or {}
+    kap4_gain = (held_final.get("curvature_gain") or {}).get("median_abs_kap4_pred_over_gt")
+    rec_1s = held_final.get("held_recovery_heading_per_deg_1s")
+    oracle_rec_1s = oracle.get("oracle_recovery_1s")
+    rec_1s_threshold = (ORACLE_REC_FRAC * float(oracle_rec_1s)) if oracle_rec_1s is not None else None
+    drop_info = (res or {}).get("pure_dlat_drop") or tr.get("pure_dlat_drop") or {}
+    dlat_rem = drop_info.get("remaining_dlat_rows")
+
+    # HARD checks only (r19b Gate 1): integrity + held recovery 1 s >= 60% of oracle + Mars yaw sign 6/6
+    checks = {
+        "v63_sha_ok": sha256_file(v63) == V63_SHA,
+        "trunk_bit_identical_vs_v63": bool(trunk_cmp["bit_identical"]),
+        "meta_format_arm_sym": (ck.get("format") == "visual_afp-v1.1" and ck.get("arm") == "AFPv1.1" and ck.get("symmetric") is True),
+        "no_teacher_no_distill": (ck.get("teacher") is None and ck.get("distillation") is False),
+        "train_zoom_1_00": abs(float(ck.get("train_zoom", -1)) - 1.00) < 1e-9,
+        "input_zoom_1_00": abs(float(ck.get("input_zoom", -1)) - 1.00) < 1e-9 and abs(ad.input_zoom - 1.00) < 1e-9,
+        "mask_accel_true": ck.get("mask_accel") is True,
+        "oddness_fp32_zero": odd <= 1e-5,
+        "wrappers_unset": not wrappers_set,
+        "dlat_rows_zero": dlat_rem == 0,
+        "epochs_6": int(ck.get("epochs", 0)) == 6,
+        "results_complete": (res is None or res.get("status") == "complete"),
+        "held_recovery_1s_ge_60pct_oracle": (
+            rec_1s is not None and rec_1s_threshold is not None and float(rec_1s) >= rec_1s_threshold
+        ),
+        "mars_yaw_sign_6_of_6": bool(yaw["restoring_sign_6_of_6"]),
+    }
+    verdict = "PASS" if all(checks.values()) else "FAIL"
+    report = {
+        "verdict": verdict,
+        "head": str(head),
+        "head_sha256": sha256_file(head),
+        "torch_version": str(torch.__version__),
+        "trunk_compare_v63": trunk_cmp,
+        "oddness_fp32": odd,
+        "wrappers_set": wrappers_set,
+        "held_oracle": oracle,
+        "held_openscene": {
+            "kap4_gain_final": kap4_gain,
+            "held_recovery_1s_final": rec_1s,
+            "held_recovery_1s_threshold_60pct_oracle": rec_1s_threshold,
+            "held_recovery_4s_final": held_final.get("held_recovery_heading_per_deg_4s"),
+            "readout_jump_final": held_final.get("readout_jump"),
+            "label_jump": held_final.get("label_jump"),
+            "road_sign_LEFT": held_final.get("road_sign_LEFT"),
+            "road_sign_STRAIGHT": held_final.get("road_sign_STRAIGHT"),
+            "road_sign_RIGHT": held_final.get("road_sign_RIGHT"),
+            "kap4_gain_by_epoch": (res or {}).get("held_curvature_gain_by_epoch") or tr.get("held_curvature_gain_by_epoch"),
+        },
+        "diagnostics_only": {
+            "kap4_gain": kap4_gain,
+            "lookahead_ratio": mars["median_abs_lookahead_k_over_road"],
+            "lat_slope": mars["lat_slope"],
+            "lat_slope_s350": mars["lat_slope_s350"],
+            "dy4_per_deg": yaw["median_dy4_per_deg"],
+            "dh1_per_deg": yaw["median_dh1_per_deg"],
+            "readout_jump": held_final.get("readout_jump"),
+            "label_jump": held_final.get("label_jump"),
+        },
+        "mars_renders": mars,
+        "mars_yaw_guard": yaw,
+        "checks": checks,
+        "failed_checks": [k for k, v in checks.items() if not v],
+    }
+    txt = json.dumps(report, indent=2)
+    if a.out:
+        Path(a.out).write_text(txt + "\n")
+    print(txt)
+    return 0 if verdict == "PASS" else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

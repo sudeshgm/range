@@ -1,10 +1,11 @@
-"""Azimuth-Field Planner (AFP) v1 (Idea Creator's range_iter/r19_azimuth_field_planner_20261229.md), ROVER=visual_afp.
+"""Azimuth-Field Planner (AFP) v1.1 (Idea Creator's range_iter/r19b_azimuth_field_planner_v1_1_20261229.md), ROVER=visual_afp.
 
-Memory-free mirror-tied visual planner: unchanged frozen B2 v6.3 DINOv2 ViT-S/14 trunk + shift-equivariant 72-bin
-azimuth-field decoder + polar range head, trained on public OpenScene trainval (8 smallest camera shards, human labels
-only, no teacher / no distillation, train_zoom = input_zoom = 1.00, mask_accel True).
-The checkpoint head_AFPv1.pt (format visual_afp-v1, arm AFPv1, symmetric true) holds the head state_dict AND the full
-frozen trunk_state_dict, placed at cache/weights/visual_afp/head.pt (or the path / filename in VISUAL_AFP_HEAD).
+Memory-free mirror-tied visual planner: unchanged frozen B2 v6.3 DINOv2 ViT-S/14 trunk + 140-bin (1 deg uniform,
+-69.5..+69.5 deg) full-attention relative-bias azimuth-field decoder with zero-init ego-frame command prior + coupled
+weighted-quadratic polar readout, trained on public OpenScene trainval (8 smallest camera shards, human labels only,
+no teacher / no distillation, train_zoom = input_zoom = 1.00, mask_accel True).
+The checkpoint head_AFPv1_1.pt (format visual_afp-v1.1, arm AFPv1.1, symmetric true) holds the head state_dict AND the
+full frozen trunk_state_dict, placed at cache/weights/visual_afp/head.pt (or the path / filename in VISUAL_AFP_HEAD).
 Stateless: inherits Adapter.reset() no-op.
 """
 
@@ -38,7 +39,7 @@ class VisualAfpAdapter(Adapter):
     def setup(self) -> None:
         if not self.head_path().is_file():
             raise FileNotFoundError(
-                f"{self.head_path()}: the trained AFP v1 checkpoint (head_AFPv1.pt) is not in place. "
+                f"{self.head_path()}: the trained AFP v1.1 checkpoint (head_AFPv1_1.pt) is not in place. "
                 "It has no download source; copy it there or set VISUAL_AFP_HEAD. No model is substituted."
             )
         import importlib.util
@@ -61,12 +62,12 @@ class VisualAfpAdapter(Adapter):
         if ck.get("arm") != ARM:
             raise RuntimeError(f"{self.head_path()}: arm {ck.get('arm')!r}, expected {ARM}")
         if ck.get("symmetric") is not True:
-            raise RuntimeError(f"{self.head_path()}: symmetric {ck.get('symmetric')!r}, AFP v1 is always mirror-tied")
+            raise RuntimeError(f"{self.head_path()}: symmetric {ck.get('symmetric')!r}, AFP v1.1 is always mirror-tied")
         if "trunk_state_dict" not in ck:
-            raise RuntimeError(f"{self.head_path()}: no trunk_state_dict (AFP v1 carries its frozen v6.3 trunk)")
+            raise RuntimeError(f"{self.head_path()}: no trunk_state_dict (AFP v1.1 carries its frozen v6.3 trunk)")
         tmeta = ck.get("trunk", {})
         if tmeta.get("sha256", TRUNK_SHA256) != TRUNK_SHA256:
-            raise RuntimeError("the AFP v1 trunk was initialised from different public weights than the pinned DINOv2 revision")
+            raise RuntimeError("the AFP v1.1 trunk was initialised from different public weights than the pinned DINOv2 revision")
         if "input_zoom" not in ck:
             raise RuntimeError(f"{self.head_path()}: {HEAD_FORMAT} checkpoint has no input_zoom")
         self.input_zoom = float(ck["input_zoom"])
@@ -94,12 +95,13 @@ class VisualAfpAdapter(Adapter):
             "trunk_source": "trunk_state_dict inside the checkpoint (frozen v6.3 trunk)",
             "weights_sha256": H.sha256_file(self.head_path()),
             "device": self.device,
-            "dtype": "fp16 trunk + fp32 head" if self.device == "cuda" else "fp32",
+            "dtype": "fp16 trunk + fp32/fp64 head" if self.device == "cuda" else "fp32/fp64",
             "memory": "none",
             "input_zoom": self.input_zoom,
             "mask_accel": self.mask_accel,
             "n_bins": AFP.N_BINS,
-            "attn_window": AFP.ATTN_WINDOW,
+            "rel_bias_max": AFP.REL_BIAS_MAX,
+            "readout": "coupled_quadratic_v1_1",
             "readout_half_win": AFP.READOUT_HALF_WIN,
         }
 

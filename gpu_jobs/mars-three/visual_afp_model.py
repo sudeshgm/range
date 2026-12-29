@@ -1,20 +1,24 @@
-"""Azimuth-Field Planner (AFP) v1 (Idea Creator range_iter/r19_azimuth_field_planner_20261229.md, 29 Dec 2026).
+"""Azimuth-Field Planner (AFP) v1.1 (Idea Creator range_iter/r19b_azimuth_field_planner_v1_1_20261229.md, 29 Dec 2026).
 
-Shared by adapters/visual_afp.py (Range lap / probe_grid) and kaggle_b2_v6/kernel_afp_v1/train_afp_v1.py (training).
+Shared by adapters/visual_afp.py (Range lap / probe_grid) and kaggle_b2_v6/kernel_afp_v1_1/train_afp_v1_1.py (training).
 
-Architecture:
+Architecture (v1.1):
   - Unchanged frozen B2 v6.3 DINOv2 ViT-S/14 trunk -> 9 x 36 = 324 patch tokens of dim 384 (train_zoom = input_zoom = 1.00).
   - Fixed rig-geometry azimuth table mapping the 36 token columns (l0 | f0 | r0, symmetrised side yaw +-55.18 deg, f0 0.0 deg,
-    OpenScene fx = 1545 / 4 = 386.25 at quarter scale) onto 72 symmetric azimuth bins spanning [-100, +100] deg
-    (1 deg spacing within +-20 deg, 5 deg outside; exact oddness under horizontal stitch flip).
-  - Learned per-row attention collapses the 9 vertical rows per column -> (B, 36, 384), then linear interpolation -> (B, 72, 384).
-  - Shift-equivariant 1-D transformer over the 72 azimuth bins (2 layers, d = 256, relative bin-offset bias within a local
-    window only, no absolute positional encoding) with FiLM conditioning from accel-masked ego status u = [cmd4, vx, vy, 0, 0].
-  - 8 FiLM-conditioned time queries score the 72 bin features by dot product -> azimuth logits (B, 8, 72).
+    OpenScene fx = 1545 / 4 = 386.25 at quarter scale) onto 140 uniform 1 deg azimuth bins from -69.5 to +69.5 deg
+    (all inside the +-72.7 deg column span; exact oddness under horizontal stitch flip).
+  - Learned per-row attention collapses the 9 vertical rows per column -> (B, 36, 384), then linear interpolation -> (B, 140, 384).
+  - 1-D transformer over all 140 azimuth bins (2 layers, d = 256, full attention with relative bin-offset bias clamped to +-70,
+    no absolute positional encoding) with FiLM conditioning from accel-masked ego status u = [cmd4, vx, vy, 0, 0].
+  - 8 FiLM-conditioned time queries score the 140 bin features by dot product + zero-initialised ego-frame command prior
+    Linear(d, 8 * 140)(s) added to logits before the mirror average.
   - Range head MLP on pooled field + status -> positive step lengths ds_t (softplus), cumulative range r_t = cumsum(ds).
   - Exact mirror tie: average logits with reversed-bin logits of the flipped stitch & mirrored status; average softplus(ds).
-  - Peak-preserving readout: local soft-argmax over +-3 bins around the argmax bin -> theta_t;
-    polar plan xy_t = r_t (cos theta_t, sin theta_t); headings from polyline tangent (same as unicycle_target).
+  - Coupled readout (fp32 / float64, autocast off):
+      theta_pk = local_soft_argmax(logits, az_bin_rad, half_window=3)
+      s = r / r[:, -1:].clamp_min(1e-3); M = stack([1, s, s^2], -1); w = r
+      coef = solve(M^T W M + 1e-4 I, M^T W theta_pk) in float64; theta = M coef
+      plan = polar_to_plan(r, theta)
 """
 
 from __future__ import annotations
@@ -29,13 +33,13 @@ import torch.nn.functional as F
 import mirror_tied_model as MT
 import visual_b2_model as B2
 
-HEAD_FORMAT = "visual_afp-v1"
-ARM = "AFPv1"
+HEAD_FORMAT = "visual_afp-v1.1"
+ARM = "AFPv1.1"
 INPUT_ZOOM = 1.00
 
 N_ROWS = MT.GRID_H          # 9
 N_COLS = MT.GRID_W          # 36
-N_BINS = 72
+N_BINS = 140                # uniform 1 deg bins from -69.5 to +69.5 deg
 N_POSE = 8
 TRUNK_DIM = MT.TRUNK_DIM    # 384
 
@@ -47,10 +51,10 @@ FX_QUARTER = 1545.0 / 4.0                                # 386.25 px at 480x270 
 L0_W, F0_W, R0_W = 272, 480, 272                         # stitch layout: 272 + 480 + 272 = 1024
 STITCH_W = L0_W + F0_W + R0_W
 
-# Local self-attention window half-width (in bins): 2 layers -> receptive field +-16 bins,
-# leaving 40 exact shift-equivariant interior bins [16, 56).
-ATTN_WINDOW = 8
+# Full attention over all 140 bins with relative offset clamped to +-70
+REL_BIAS_MAX = 70
 READOUT_HALF_WIN = 3
+FIT_RIDGE = 1e-4
 
 
 def column_azimuths_deg() -> np.ndarray:
@@ -69,51 +73,39 @@ def column_azimuths_deg() -> np.ndarray:
         else:
             cam_yaw = -SIDE_YAW_DEG
             du = (u - L0_W - F0_W) - 0.5 * R0_W
-        # Moving right in image (du > 0) turns right -> decreases left-positive ego azimuth
         az[j] = cam_yaw - math.degrees(math.atan2(du, FX_QUARTER))
-    # Enforce exact floating-point oddness
     az = 0.5 * (az - az[::-1])
     return az
 
 
 def azimuth_bins_deg() -> np.ndarray:
-    """72 symmetric azimuth bin centres (deg, left +, monotonically increasing from right to left) partitioning [-100, +100]:
-      - 16 bins of width 5 deg on [-100, -20]  (centres -97.5, -92.5, ..., -22.5)
-      - 40 bins of width 1 deg on [-20,  +20]  (centres -19.5, -18.5, ..., +19.5)
-      - 16 bins of width 5 deg on [+20, +100]  (centres +22.5, +27.5, ..., +97.5)
-    Exactly odd under bin reversal: bins[71 - k] == -bins[k]."""
-    neg_out = np.linspace(-97.5, -22.5, 16, dtype=np.float64)
-    inner = np.linspace(-19.5, 19.5, 40, dtype=np.float64)
-    pos_out = np.linspace(22.5, 97.5, 16, dtype=np.float64)
-    bins = np.concatenate([neg_out, inner, pos_out])
+    """140 uniform 1 deg azimuth bin centres (deg, left +, monotonically increasing from -69.5 to +69.5 deg).
+    All bins lie inside the +-72.7 deg camera column span. Exactly odd under bin reversal: bins[139 - k] == -bins[k]."""
+    bins = np.arange(-69.5, 70.0, 1.0, dtype=np.float64)
     assert bins.shape == (N_BINS,)
     bins = 0.5 * (bins - bins[::-1])
     return bins
 
 
 def column_to_bin_matrix(az_col_deg: np.ndarray | None = None, az_bin_deg: np.ndarray | None = None) -> np.ndarray:
-    """(72, 36) linear interpolation matrix mapping 36 column features onto the 72 azimuth bins.
-    Bins outside the camera column FOV [min(az_col), max(az_col)] receive weight 0.
-    Exact mirror symmetry: W[71 - k, 35 - j] == W[k, j]."""
+    """(140, 36) linear interpolation matrix mapping 36 column features onto the 140 azimuth bins.
+    Exact mirror symmetry: W[139 - k, 35 - j] == W[k, j]."""
     if az_col_deg is None:
         az_col_deg = column_azimuths_deg()
     if az_bin_deg is None:
         az_bin_deg = azimuth_bins_deg()
-    # az_col_deg is strictly decreasing (+72.7 -> -72.7)
     assert np.all(np.diff(az_col_deg) < 0), "column azimuths must be strictly decreasing"
     w = np.zeros((len(az_bin_deg), len(az_col_deg)), dtype=np.float64)
     az_max, az_min = float(az_col_deg[0]), float(az_col_deg[-1])
     for k, th in enumerate(az_bin_deg):
         if th > az_max or th < az_min:
             continue
-        # Find j such that az_col[j] >= th >= az_col[j + 1]
         for j in range(len(az_col_deg) - 1):
             if az_col_deg[j] >= th >= az_col_deg[j + 1]:
                 t = (az_col_deg[j] - th) / (az_col_deg[j] - az_col_deg[j + 1])
                 w[k, j] = 1.0 - t
                 w[k, j + 1] = t
                 break
-    # Enforce exact symmetry in float64 before any float32 cast
     w = 0.5 * (w + w[::-1, ::-1])
     return w
 
@@ -140,8 +132,7 @@ def polyline_headings(xy: torch.Tensor) -> torch.Tensor:
 
 
 def _local_soft_argmax_raw(logits: torch.Tensor, az_bin_rad: torch.Tensor, half_window: int = READOUT_HALF_WIN) -> torch.Tensor:
-    """Local soft-argmax over [peak - half_window, peak + half_window] around the argmax bin.
-    logits: (..., N_BINS), az_bin_rad: (N_BINS,) -> theta: (...) in radians."""
+    """Local soft-argmax over [peak - half_window, peak + half_window] around the argmax bin."""
     n = logits.shape[-1]
     peak = logits.argmax(dim=-1)
     offsets = torch.arange(-half_window, half_window + 1, device=logits.device, dtype=torch.long)
@@ -155,12 +146,27 @@ def _local_soft_argmax_raw(logits: torch.Tensor, az_bin_rad: torch.Tensor, half_
 
 
 def local_soft_argmax(logits: torch.Tensor, az_bin_rad: torch.Tensor, half_window: int = READOUT_HALF_WIN) -> torch.Tensor:
-    """Mirror-exact local soft-argmax over +-half_window bins around the peak.
-    Identical to _local_soft_argmax_raw whenever the argmax bin is unique, and guarantees exact oddness
-    local_soft_argmax(flip(logits)) == -local_soft_argmax(logits) even on exact ties."""
+    """Mirror-exact local soft-argmax over +-half_window bins around the peak."""
     a = _local_soft_argmax_raw(logits, az_bin_rad, half_window)
     b = _local_soft_argmax_raw(torch.flip(logits, dims=[-1]), az_bin_rad, half_window)
     return 0.5 * (a - b)
+
+
+def coupled_quadratic_fit(r: torch.Tensor, theta_pk: torch.Tensor, ridge: float = FIT_RIDGE) -> torch.Tensor:
+    """Coupled readout: weighted quadratic fit of peak azimuths against normalised range s = r / r_4, weighted by w = r.
+    Computed in float64 with autocast off (matches audit_afp/oracle.py). Mirror-exact (negating theta_pk negates output).
+    r, theta_pk: (B, 8) -> theta: (B, 8) float32."""
+    with torch.amp.autocast("cuda", enabled=False), torch.amp.autocast("cpu", enabled=False):
+        r64 = r.double()
+        th64 = theta_pk.double()
+        s = r64 / r64[:, -1:].clamp_min(1e-3)
+        m = torch.stack([torch.ones_like(s), s, s * s], dim=-1)          # (B, 8, 3)
+        mw = m * r64.unsqueeze(-1)                                        # (B, 8, 3)
+        eye = torch.eye(3, dtype=torch.float64, device=r.device).unsqueeze(0)
+        lhs = torch.matmul(mw.transpose(1, 2), m) + float(ridge) * eye    # (B, 3, 3)
+        rhs = torch.matmul(mw.transpose(1, 2), th64.unsqueeze(-1))        # (B, 3, 1)
+        coef = torch.linalg.solve(lhs, rhs)                               # (B, 3, 1)
+        return torch.matmul(m, coef)[..., 0].float()
 
 
 def polar_to_plan(r: torch.Tensor, theta: torch.Tensor) -> torch.Tensor:
@@ -172,6 +178,43 @@ def polar_to_plan(r: torch.Tensor, theta: torch.Tensor) -> torch.Tensor:
     xy = torch.stack([x, y], dim=-1)
     psi = polyline_headings(xy)
     return torch.cat([xy, psi.unsqueeze(-1)], dim=-1)
+
+
+def coupled_readout(logits: torch.Tensor, r: torch.Tensor, az_bin_rad: torch.Tensor,
+                    half_window: int = READOUT_HALF_WIN, ridge: float = FIT_RIDGE) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Full AFP v1.1 readout in fp32/float64 (autocast off): returns (theta_pk, theta_fit, plan)."""
+    with torch.amp.autocast("cuda", enabled=False), torch.amp.autocast("cpu", enabled=False):
+        theta_pk = local_soft_argmax(logits.float(), az_bin_rad.float(), half_window=half_window)
+        theta = coupled_quadratic_fit(r.float(), theta_pk, ridge=ridge)
+        plan = polar_to_plan(r.float(), theta)
+        return theta_pk, theta, plan
+
+
+def oracle_readout_plan(y: torch.Tensor, az_bin_rad: torch.Tensor) -> torch.Tensor:
+    """Pass ideal Gaussian logits of labels y (N, 8, 3) + label range through the v1.1 coupled readout (audit_afp/oracle.py)."""
+    with torch.amp.autocast("cuda", enabled=False), torch.amp.autocast("cpu", enabled=False):
+        y = y.float()
+        az = az_bin_rad.to(device=y.device, dtype=torch.float32)
+        th = torch.atan2(y[..., 1], y[..., 0])
+        r = y[..., :2].norm(dim=-1)
+        c = azimuth_to_bin_index(th, az)
+        k = torch.arange(len(az), device=y.device, dtype=torch.float32)
+        logits = -0.5 * (k - c.unsqueeze(-1)) ** 2
+        _th_pk, _th, plan = coupled_readout(logits, r, az)
+        return plan
+
+
+def readout_jump_deg(p: torch.Tensor) -> dict:
+    """Step-to-step heading jump |diff(step heading)| in deg: median and p95 (audit_afp/proto.py jm)."""
+    p = p.float().cpu()
+    if p.shape[0] == 0:
+        return {"median_deg": None, "p95_deg": None}
+    q = torch.cat([torch.zeros(p.shape[0], 1, 3), p], dim=1)
+    d = q[:, 1:, :2] - q[:, :-1, :2]
+    hd = torch.rad2deg(torch.atan2(d[..., 1], d[..., 0]))
+    x = (hd[:, 1:] - hd[:, :-1]).abs().flatten()
+    qv = torch.quantile(x, torch.tensor([0.5, 0.95]))
+    return {"median_deg": float(qv[0]), "p95_deg": float(qv[1])}
 
 
 def azimuth_to_bin_index(theta_rad: torch.Tensor, az_bin_rad: torch.Tensor) -> torch.Tensor:
@@ -203,42 +246,38 @@ def range_log_l1_loss(r_pred: torch.Tensor, r_gt: torch.Tensor, eps: float = 1e-
 
 
 class RelPosTransformerLayer(nn.Module):
-    """1-D shift-equivariant transformer layer over azimuth bins with local windowed relative position bias and FiLM."""
+    """1-D transformer layer over all 140 azimuth bins with full attention, clamped relative position bias (+-70), and FiLM."""
 
-    def __init__(self, d: int = 256, nhead: int = 4, dim_ff: int = 512, window: int = ATTN_WINDOW):
+    def __init__(self, d: int = 256, nhead: int = 4, dim_ff: int = 512, max_rel: int = REL_BIAS_MAX):
         super().__init__()
         assert d % nhead == 0
         self.d = d
         self.nhead = nhead
         self.dh = d // nhead
-        self.window = int(window)
+        self.max_rel = int(max_rel)
         self.norm1 = nn.LayerNorm(d)
         self.film = nn.Linear(d, 2 * d)
         nn.init.zeros_(self.film.weight)
         nn.init.zeros_(self.film.bias)
         self.qkv = nn.Linear(d, 3 * d)
         self.proj = nn.Linear(d, d)
-        self.rel_bias = nn.Parameter(torch.zeros(nhead, 2 * self.window + 1))
+        self.rel_bias = nn.Parameter(torch.zeros(nhead, 2 * self.max_rel + 1))
         self.norm2 = nn.LayerNorm(d)
         self.ffn = nn.Sequential(nn.Linear(d, dim_ff), nn.GELU(), nn.Linear(dim_ff, d))
 
-    def _window_rel_bias(self, n: int, device: torch.device, dtype: torch.dtype) -> torch.Tensor:
+    def _rel_bias(self, n: int, device: torch.device, dtype: torch.dtype) -> torch.Tensor:
         idx = torch.arange(n, device=device)
-        diff = idx[:, None] - idx[None, :]  # (n, n)
-        in_win = diff.abs() <= self.window
-        clipped = diff.clamp(-self.window, self.window) + self.window
-        bias = self.rel_bias[:, clipped].to(dtype)  # (nhead, n, n)
-        return bias.masked_fill(~in_win.unsqueeze(0), float("-inf"))
+        diff = (idx[:, None] - idx[None, :]).clamp(-self.max_rel, self.max_rel) + self.max_rel
+        return self.rel_bias[:, diff].to(dtype)
 
     def forward(self, x: torch.Tensor, s: torch.Tensor) -> torch.Tensor:
-        # x: (B, N, d), s: (B, d)
         b, n, d = x.shape
         gamma, beta = self.film(s).chunk(2, dim=-1)
         h = self.norm1(x) * (1.0 + gamma.unsqueeze(1)) + beta.unsqueeze(1)
         qkv = self.qkv(h).reshape(b, n, 3, self.nhead, self.dh).permute(2, 0, 3, 1, 4)
-        q, k, v = qkv[0], qkv[1], qkv[2]  # (B, nhead, N, dh)
+        q, k, v = qkv[0], qkv[1], qkv[2]
         attn = torch.matmul(q, k.transpose(-2, -1)) / math.sqrt(self.dh)
-        attn = attn + self._window_rel_bias(n, x.device, attn.dtype).unsqueeze(0)
+        attn = attn + self._rel_bias(n, x.device, attn.dtype).unsqueeze(0)
         attn = F.softmax(attn, dim=-1)
         out = torch.matmul(attn, v).transpose(1, 2).reshape(b, n, d)
         x = x + self.proj(out)
@@ -247,14 +286,15 @@ class RelPosTransformerLayer(nn.Module):
 
 
 class AzimuthFieldHead(nn.Module):
-    """Shift-equivariant azimuth-field decoder + polar range head (~1.6M trainable parameters)."""
+    """AFP v1.1 head: 140 uniform 1 deg bins, full-attention relative-bias 1-D transformer, zero-init ego-frame command prior,
+    and polar range head (~2.1 M trainable parameters)."""
 
     def __init__(self, c_in: int = TRUNK_DIM, d: int = 256, nhead: int = 4, dim_ff: int = 512,
-                 layers: int = 2, n_pose: int = N_POSE, window: int = ATTN_WINDOW):
+                 layers: int = 2, n_pose: int = N_POSE, max_rel: int = REL_BIAS_MAX):
         super().__init__()
         self.d = d
         self.n_pose = n_pose
-        self.window = int(window)
+        self.max_rel = int(max_rel)
 
         az_col = column_azimuths_deg()
         az_bin = azimuth_bins_deg()
@@ -264,39 +304,39 @@ class AzimuthFieldHead(nn.Module):
         self.register_buffer("az_bin_rad", torch.tensor(np.deg2rad(az_bin), dtype=torch.float32))
         self.register_buffer("w_interp", torch.tensor(w_interp, dtype=torch.float32))
 
-        # Learned per-row attention over the 9 vertical rows (no row-to-azimuth assumption)
         self.row_attn = nn.Linear(c_in, 1)
         self.row_bias = nn.Parameter(torch.zeros(1, N_ROWS, 1, 1))
 
-        # Bin projection & status encoder (FiLM only)
         self.in_proj = nn.Linear(c_in, d)
         self.status_enc = nn.Sequential(nn.Linear(8, d), nn.ReLU(), nn.Linear(d, d))
 
-        # 2-layer shift-equivariant 1-D transformer over the 72 azimuth bins
-        self.layers = nn.ModuleList([RelPosTransformerLayer(d, nhead, dim_ff, window=window) for _ in range(layers)])
+        self.layers = nn.ModuleList([RelPosTransformerLayer(d, nhead, dim_ff, max_rel=max_rel) for _ in range(layers)])
         self.final_norm = nn.LayerNorm(d)
 
-        # 8 FiLM-conditioned time queries scoring the 72 bin features by dot product (shift-equivariant)
         self.time_q = nn.Parameter(torch.randn(1, n_pose, d) * 0.02)
         self.time_film = nn.Linear(d, 2 * d)
         nn.init.zeros_(self.time_film.weight)
         nn.init.zeros_(self.time_film.bias)
         self.field_proj = nn.Linear(d, d)
 
-        # Range head: MLP on pooled field + status -> raw step lengths ds_t
+        # Zero-initialised ego-frame command prior: Linear(d, 8 * 140)(s) added to logits before mirror average
+        self.cmd_prior = nn.Linear(d, n_pose * N_BINS)
+        nn.init.zeros_(self.cmd_prior.weight)
+        nn.init.zeros_(self.cmd_prior.bias)
+
         self.range_head = nn.Sequential(nn.Linear(2 * d, d), nn.ReLU(), nn.Linear(d, n_pose))
 
     def tokens_to_bins(self, tok: torch.Tensor) -> torch.Tensor:
-        """tok: (B, 324, 384) -> bin_feat: (B, 72, 384)."""
+        """tok: (B, 324, 384) -> bin_feat: (B, 140, 384)."""
         b, _, c = tok.shape
         grid = tok.reshape(b, N_ROWS, N_COLS, c)
-        w_row = F.softmax(self.row_attn(grid) + self.row_bias, dim=1)  # (B, 9, 36, 1)
-        col_feat = (w_row * grid).sum(dim=1)                            # (B, 36, 384)
-        return torch.einsum("kc,bcd->bkd", self.w_interp, col_feat)     # (B, 72, 384)
+        w_row = F.softmax(self.row_attn(grid) + self.row_bias, dim=1)
+        col_feat = (w_row * grid).sum(dim=1)
+        return torch.einsum("kc,bcd->bkd", self.w_interp, col_feat)
 
     def decode_field(self, bin_feat: torch.Tensor, u: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        """Shift-equivariant decoder on bin_feat (B, 72, 384) and accel-masked status u (B, 8).
-        Returns: logits (B, 8, 72), ds_raw (B, 8)."""
+        """Decoder on bin_feat (B, 140, 384) and accel-masked status u (B, 8).
+        Returns: logits (B, 8, 140), ds_raw (B, 8)."""
         b = bin_feat.shape[0]
         s = self.status_enc(u)
         h = self.in_proj(bin_feat)
@@ -306,6 +346,8 @@ class AzimuthFieldHead(nn.Module):
         qg, qb = self.time_film(s).chunk(2, dim=-1)
         q_u = self.time_q.expand(b, -1, -1) * (1.0 + qg.unsqueeze(1)) + qb.unsqueeze(1)
         logits = torch.einsum("btd,bkd->btk", q_u, self.field_proj(h)) / math.sqrt(self.d)
+        prior = self.cmd_prior(s).reshape(b, self.n_pose, N_BINS)
+        logits = logits + prior
         pooled = h.mean(dim=1)
         ds_raw = self.range_head(torch.cat([pooled, s], dim=-1))
         return logits, ds_raw
@@ -316,9 +358,9 @@ class AzimuthFieldHead(nn.Module):
 
 
 class VisualAfp(nn.Module):
-    """Mirror-tied Azimuth-Field Planner (AFP v1).
-    Ties logits by reversing bins on the flipped branch and averaging; ties step lengths by averaging softplus(ds_raw).
-    Exact mirror oddness (0.0) for any weights by construction."""
+    """Mirror-tied Azimuth-Field Planner (AFP v1.1).
+    Ties logits by reversing bins on the flipped branch and averaging; ties step lengths by averaging softplus(ds_raw);
+    runs the coupled quadratic readout in fp32/float64 with autocast off. Exact mirror oddness (0.0) for any weights."""
 
     format = HEAD_FORMAT
 
@@ -332,16 +374,16 @@ class VisualAfp(nn.Module):
     def tied_outputs(self, a: torch.Tensor, b: torch.Tensor, u: torch.Tensor
                      ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         """From trunk tokens of S (a) and F S (b), and status u (B, 8):
-        returns (logits (B,8,72), ds (B,8), r (B,8), theta (B,8), plan (B,8,3))."""
-        u = B2.mask_status_accel(u, self.mask_accel)
-        l1, ds1 = self.head(a.float(), u)
-        l2, ds2 = self.head(b.float(), MT.mirror_status(u))
-        logits = 0.5 * (l1.float() + torch.flip(l2.float(), dims=[-1]))
-        ds = 0.5 * (F.softplus(ds1.float()) + F.softplus(ds2.float()))
-        r = torch.cumsum(ds, dim=1)
-        theta = local_soft_argmax(logits, self.head.az_bin_rad)
-        plan = polar_to_plan(r, theta)
-        return logits, ds, r, theta, plan
+        returns (logits (B,8,140), ds (B,8), r (B,8), theta (B,8), plan (B,8,3)) in fp32 (autocast off)."""
+        with torch.amp.autocast("cuda", enabled=False), torch.amp.autocast("cpu", enabled=False):
+            u = B2.mask_status_accel(u.float(), self.mask_accel)
+            l1, ds1 = self.head(a.float(), u)
+            l2, ds2 = self.head(b.float(), MT.mirror_status(u))
+            logits = 0.5 * (l1.float() + torch.flip(l2.float(), dims=[-1]))
+            ds = 0.5 * (F.softplus(ds1.float()) + F.softplus(ds2.float()))
+            r = torch.cumsum(ds, dim=1)
+            _theta_pk, theta, plan = coupled_readout(logits, r, self.head.az_bin_rad)
+            return logits, ds, r, theta, plan
 
     def combine(self, a: torch.Tensor, b: torch.Tensor, u: torch.Tensor) -> torch.Tensor:
         return self.tied_outputs(a, b, u)[4]
