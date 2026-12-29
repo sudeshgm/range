@@ -182,13 +182,94 @@ function curve(id: WorldId, t: number) {
       z: 100 * Math.sin(u) + 9 * Math.cos(3 * u + 0.5),
     };
   }
-  const c = Math.cos(u);
-  const s = Math.sin(u);
-  const gate = Math.exp(-((u - Math.PI / 2) ** 2) / 0.015);
-  const wiggle = gate * 34 * Math.sin((u - Math.PI / 2) * 14);
+  return circuitPoint(t);
+}
+
+/**
+ * Circuit: an original closed lap in the style of a technical street circuit (Monaco-like sequence: long start/finish
+ * straight, tight first corner, a hairpin, chicane and esses), built by hand from straights and circular arcs, not from
+ * any traced or surveyed coordinates. Segments: ["S", length] or ["A", radius, degrees, dir] with dir +1 / -1 for the
+ * two turn directions. Starts at the beginning of the start/finish straight heading +x; the straight lengths were
+ * solved so the lap closes exactly (position and heading).
+ */
+type CircuitSeg = ["S", number] | ["A", number, number, number];
+const CIRCUIT_SEGS: CircuitSeg[] = [
+  ["S", 310.3], // start/finish straight
+  ["A", 26, 85, 1], // T1, tight right-hander
+  ["S", 168.31],
+  ["A", 60, 30, -1], // fast left kink
+  ["S", 99.9],
+  ["A", 38, 70, 1], // medium right
+  ["S", 107.3],
+  ["A", 16, 165, 1], // hairpin
+  ["S", 62.4],
+  ["A", 45, 60, -1], // medium left
+  ["S", 62],
+  ["A", 22, 40, 1], // chicane, right
+  ["S", 7],
+  ["A", 22, 40, -1], // chicane, left
+  ["S", 78],
+  ["A", 30, 50, -1], // esses
+  ["A", 30, 55, 1],
+  ["A", 30, 50, -1],
+  ["S", 117.988],
+  ["A", 75, 55, 1], // fast sweeper
+  ["S", 45.8],
+  ["A", 32, 70, 1], // medium right
+  ["S", 6.9],
+  ["A", 24, 50, 1], // last corner onto the straight
+];
+
+const CIRCUIT_PATH = (() => {
+  let x = 0;
+  let z = 0;
+  let h = 0;
+  let s0 = 0;
+  const segs = CIRCUIT_SEGS.map((sg) => {
+    const len = sg[0] === "S" ? sg[1] : (sg[1] * sg[2] * Math.PI) / 180;
+    const seg = { sg, x, z, h, s0, len };
+    if (sg[0] === "S") {
+      x += Math.cos(h) * len;
+      z += Math.sin(h) * len;
+    } else {
+      const R = sg[1];
+      const A = (sg[2] * Math.PI) / 180;
+      const d = sg[3];
+      const n = Math.max(2, Math.round(len / 0.05));
+      for (let i = 0; i < n; i++) {
+        const dh = (d * A) / n;
+        const hm = h + dh / 2;
+        x += (Math.cos(hm) * len) / n;
+        z += (Math.sin(hm) * len) / n;
+        h += dh;
+      }
+      h = seg.h + d * A;
+    }
+    s0 += len;
+    return seg;
+  });
+  return { segs, total: s0 };
+})();
+
+function circuitPoint(t: number) {
+  const s = t * CIRCUIT_PATH.total;
+  const segs = CIRCUIT_PATH.segs;
+  let k = segs.length - 1;
+  for (let i = 0; i < segs.length; i++) {
+    if (s < segs[i]!.s0 + segs[i]!.len) {
+      k = i;
+      break;
+    }
+  }
+  const g = segs[k]!;
+  const u = s - g.s0;
+  if (g.sg[0] === "S") return { x: g.x + Math.cos(g.h) * u, z: g.z + Math.sin(g.h) * u };
+  const R = g.sg[1];
+  const d = g.sg[3];
+  const h1 = g.h + (d * u) / R;
   return {
-    x: 340 * Math.sign(c) * Math.abs(c) ** 0.62 + wiggle,
-    z: 86 * Math.sign(s) * Math.abs(s) ** 0.5,
+    x: g.x + (R / d) * (Math.sin(h1) - Math.sin(g.h)),
+    z: g.z - (R / d) * (Math.cos(h1) - Math.cos(g.h)),
   };
 }
 
@@ -474,6 +555,9 @@ export function buildWorld(id: WorldId): World {
   if (id === "moon" || id === "europa") return buildSpace(world);
 
   const rng = mulberry32(id === "hellas" ? 11 : id === "underwood" ? 29 : 47);
+  // Circuit: a clean asphalt road with no pits or stones (requested 29 Dec 2026). The hazard loops still draw from
+  // the same generator, but nothing is placed, so the per-sample pit / roughness loop below runs unchanged.
+  const placeHazards = id !== "circuit";
   const pits = id === "hellas" ? 11 : id === "underwood" ? 8 : 6;
   for (let i = 0; i < pits; i++) {
     const idx = sampleAwayFromStart(samples, rng);
@@ -485,7 +569,7 @@ export function buildWorld(id: WorldId): World {
     const room = Math.max(0.3, spec.halfWidth - radius - 0.9);
     const lat = side * (0.35 + rng() * room);
     const rawDepth = -(0.55 + rng() * (radius > 2.4 ? 0.9 : 0.45));
-    world.hazards.push({
+    if (placeHazards) world.hazards.push({
       x: s.x + s.lx * lat,
       z: s.z + s.lz * lat,
       radius,
@@ -501,7 +585,7 @@ export function buildWorld(id: WorldId): World {
     const side = rng() < 0.5 ? -1 : 1;
     const room = Math.max(0.2, spec.halfWidth - radius - 1.1);
     const lat = id === "underwood" ? side * (1.55 + rng() * 1.5) : side * rng() * room;
-    world.hazards.push({
+    if (placeHazards) world.hazards.push({
       x: s.x + s.lx * lat,
       z: s.z + s.lz * lat,
       radius,
@@ -514,7 +598,7 @@ export function buildWorld(id: WorldId): World {
     const s = samples[Math.floor(rng() * n)]!;
     const side = rng() < 0.5 ? -1 : 1;
     const lat = side * (spec.halfWidth + 1.2 + rng() * 6);
-    world.hazards.push({
+    if (placeHazards) world.hazards.push({
       x: s.x + s.lx * lat,
       z: s.z + s.lz * lat,
       radius: 0.4 + rng() * 0.9,
@@ -580,9 +664,9 @@ export function buildWorld(id: WorldId): World {
   const show = samples.reduce((best, s, i) => (Math.abs(s.s - 90) < Math.abs(samples[best]!.s - 90) ? i : best), 0);
   const gate = samples[show]!;
   const showR = id === "hellas" ? 3.3 : id === "underwood" ? 2.2 : 2.6;
-  world.hazards.push({
-    x: gate.x + gate.lx * (id === "circuit" ? 1.4 : 2.1),
-    z: gate.z + gate.lz * (id === "circuit" ? 1.4 : 2.1),
+  if (placeHazards) world.hazards.push({
+    x: gate.x + gate.lx * 2.1,
+    z: gate.z + gate.lz * 2.1,
     radius: showR,
     depth: id === "hellas" ? -1.15 : id === "underwood" ? softPitDepth(-0.7, showR) : -0.7,
     kind: "pit",

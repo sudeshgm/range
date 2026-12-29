@@ -8,6 +8,7 @@ import { basis, type Car } from "./plant";
 import { heightAt, projectGeom, type World } from "./worlds";
 import { readWoodsLook, WoodsV2, type WoodsLook } from "./woods";
 import { loadSuvV4Tex, makeSuvV2, makeSuvV4, readSuvLook, SUV_V4_URL, type SuvLook, type SuvV4Tex } from "./suv";
+import { makeF1, readRaceLook, type RaceLook } from "./race";
 import { isSpaceWorld, SpaceScene } from "./space";
 
 export type ViewCar = Pick<Car, "id" | "x" | "z" | "yaw" | "h" | "pitch" | "roll" | "v" | "wheel" | "brake">;
@@ -372,6 +373,8 @@ export class CourseView {
   readonly woodsLook: WoodsLook = readWoodsLook();
   /** Underwood cars: "suv_v4" (default: CC0 GAZ-67 open jeep, src/range/suv.ts), "default" (Kenney truck.glb), "suv_v2" (procedural SUV) or "suv_v3" (the muddy off-road SUV); `?suvlook=` overrides. */
   readonly suvLook: SuvLook = readSuvLook();
+  /** Circuit cars: "f1_v1" (default: procedural open-wheel F1-style car, src/range/race.ts) or "default" (Kenney race.glb); ?racelook= overrides. */
+  readonly raceLook: RaceLook = readRaceLook();
   suvV4Tex: SuvV4Tex | null = null;
   private woods: WoodsV2 | null = null;
   private eyeV3 = false;
@@ -1850,7 +1853,9 @@ export class CourseView {
       const prev = this.cars.get(d.id);
       if (prev) this.stage.remove(prev.group);
       const built =
-        kind === "truck" && this.suvLook === "suv_v4" && this.vehicleTemplates.has("suv_v4")
+        kind === "race" && this.raceLook === "f1_v1"
+          ? makeF1(d.paint)
+          : kind === "truck" && this.suvLook === "suv_v4" && this.vehicleTemplates.has("suv_v4")
           ? makeSuvV4(this.vehicleTemplates.get("suv_v4")!, d.paint, this.woodsLook === "woods_v3", this.suvV4Tex)
           : kind === "truck" && (this.suvLook === "suv_v2" || this.suvLook === "suv_v3")
             ? makeSuvV2(d.paint, this.suvLook === "suv_v3")
