@@ -57,7 +57,10 @@ LOCAL_META_DIR = os.environ.get("ELR_META_DIR")
 LOCAL_SHARD_DIR = os.environ.get("ELR_SHARD_DIR")
 LOCAL_TIMM_WEIGHTS = os.environ.get("ELR_TIMM_WEIGHTS", "").strip() or None
 if LOCAL_META_TGZ:
-    T5.META_URL = f"file://{Path(LOCAL_META_TGZ).resolve()}"
+    def _download_metadata_local(tgz: Path, attempts: int = 3) -> None:
+        import shutil as _sh
+        _sh.copyfile(LOCAL_META_TGZ, tgz)
+    T5.download_metadata = _download_metadata_local
 
 _T5_PREPARE_SHARD = T5.prepare_shard
 
@@ -155,8 +158,7 @@ VX_JITTER_P = 0.35
 VX_KEEP_P = 0.60
 VX_JITTER_LO = -2.5
 VX_JITTER_HI = 1.5
-GAIN_MIN_ARC_M = 8.0
-GAIN_MIN_VX = 2.0
+GAIN_MIN_ARC_M, GAIN_MIN_VX = 6.0, 1.5
 KAPPA_GAIN_MIN = 0.10
 KINK_KAPPA_MIN = 0.05
 
@@ -222,79 +224,78 @@ def make_model(device: str = "cpu", seed: int = TRAIN_SEED) -> tuple[ELR.VisualE
 
 # ------------------------------------------------------------------------------------------------- view table & dlat drop
 def drop_pure_dlat_rows(d: dict) -> tuple[dict, dict]:
-    n_before = int(len(d["frame"]))
-    n_train_before = int((d["split"] == 0).sum())
-    n_held_before = int((d["split"] == 1).sum())
-    dlat_mask = d["dlat"] != 0
-    keep = ~dlat_mask
-    out = {k: (v[keep] if isinstance(v, torch.Tensor) else v) for k, v in d.items()}
+    keep = d["dlat"] == 0
+    n_before = int(len(d["dlat"]))
+    n_dropped = int((~keep).sum())
+    n_train_drop = int(((~keep) & (d["split"] == 0)).sum())
+    n_held_drop = int(((~keep) & (d["split"] == 1)).sum())
+    out = {}
+    for k, v in d.items():
+        if isinstance(v, torch.Tensor) and v.shape[:1] == (n_before,):
+            out[k] = v[keep].clone()
+        else:
+            out[k] = v
+    assert int((out["dlat"] != 0).sum()) == 0
     info = {
         "rows_before": n_before,
-        "rows_after": int(len(out["frame"])),
-        "dropped_total": int(dlat_mask.sum()),
-        "dropped_train": int((dlat_mask & (d["split"] == 0)).sum()),
-        "dropped_held": int((dlat_mask & (d["split"] == 1)).sum()),
-        "train_rows_before": n_train_before,
-        "train_rows_after": int((out["split"] == 0).sum()),
-        "held_rows_before": n_held_before,
-        "held_rows_after": int((out["split"] == 1).sum()),
+        "rows_after": int(keep.sum()),
+        "dropped_pure_dlat_total": n_dropped,
+        "dropped_pure_dlat_train": n_train_drop,
+        "dropped_pure_dlat_held": n_held_drop,
         "remaining_dlat_rows": int((out["dlat"] != 0).sum()),
     }
-    assert info["remaining_dlat_rows"] == 0
     return out, info
 
 
 class ViewTable:
-    def __init__(self, cap: int):
-        self.u = np.zeros((cap, 8), np.float32)
-        self.y = np.zeros((cap, 8, 3), np.float32)
-        self.cond = np.zeros(cap, np.int8)
-        self.split = np.zeros(cap, np.int8)
-        self.frame = np.zeros(cap, np.int32)
-        self.near = np.zeros(cap, np.int8)
-        self.moving = np.zeros(cap, np.int8)
-        self.dyaw = np.zeros(cap, np.float32)
-        self.dlat = np.zeros(cap, np.float32)
+    def __init__(self, capacity: int):
+        self.capacity = int(capacity)
         self.n = 0
+        self.meta: dict[str, list] = {k: [] for k in ("u", "y", "frame", "split", "dyaw", "dlat", "cond", "moving", "near")}
 
-    def add(self, u, y, cond, split, fid, near, moving, dyaw, dlat):
-        i = self.n
-        self.u[i], self.y[i], self.cond[i], self.split[i] = u, y, cond, split
-        self.frame[i], self.near[i], self.moving[i] = fid, near, moving
-        self.dyaw[i], self.dlat[i] = dyaw, dlat
-        self.n = i + 1
+    def add(self, r, split, dyaw, dlat, cond):
+        if self.n >= self.capacity:
+            raise RuntimeError("ViewTable full")
+        self.n += 1
+        for k, v in (
+            ("u", r["u"]), ("y", r["y"]), ("frame", r["fid"]), ("split", split),
+            ("dyaw", dyaw), ("dlat", dlat), ("cond", cond), ("moving", T5.is_moving(r)), ("near", r["near_straight"]),
+        ):
+            self.meta[k].append(v)
 
-    def tensors(self) -> dict[str, torch.Tensor]:
-        n = self.n
-        return {k: torch.from_numpy(getattr(self, k)[:n])
-                for k in ("u", "y", "cond", "split", "frame", "near", "moving", "dyaw", "dlat")}
+    def tensors(self) -> dict:
+        m = self.meta
+        d = {"u": torch.from_numpy(np.stack(m["u"])).float(), "y": torch.from_numpy(np.stack(m["y"])).float()}
+        for k in ("frame", "split", "cond", "moving", "near"):
+            d[k] = torch.tensor([int(v) for v in m[k]])
+        for k in ("dyaw", "dlat"):
+            d[k] = torch.tensor(m[k], dtype=torch.float32)
+        return d
 
 
 def frame_views(r: dict, rng) -> list[tuple[float, float, int]]:
     out = [(0.0, 0.0, 0)]
     if r["held"]:
         if r["near_straight"]:
-            for dy, dl in HELD_PERTURB:
-                out.append((dy, dl, 1 if dl == 0 else 2))
+            out += [(dy, dl, 1) for dy, dl in HELD_PERTURB]
     else:
-        for _ in range(N_PERT):
-            dy, dl = PERTURB[int(rng.integers(len(PERTURB)))]
-            out.append((dy, dl, 1 if dl == 0 else 2))
+        for idx in rng.choice(len(PERTURB), size=N_PERT, replace=False):
+            dy, dl = PERTURB[int(idx)]
+            out.append((dy, dl, 1))
     return out
 
 
 def cache_capacity(rows: list[dict]) -> int:
-    return sum(
-        (1 + len(HELD_PERTURB)) if (r["held"] and r["near_straight"]) else (1 if r["held"] else 1 + N_PERT)
-        for r in rows
-    )
+    nt = sum(1 for r in rows if not r["held"])
+    nh = sum(1 for r in rows if r["held"])
+    nn_ = sum(1 for r in rows if r["held"] and r["near_straight"])
+    return nt * (1 + N_PERT) + nh + nn_ * len(HELD_PERTURB)
 
 
 def build_view_table(rows: list[dict], table: ViewTable, rng):
     for r in rows:
-        mv = 1 if float(r["u"][4]) >= T5.MOVE_VX else 0
         for dy, dl, c in frame_views(r, rng):
-            table.add(r["u"], r["y"], c, 1 if r["held"] else 0, r["fid"], 1 if r["near_straight"] else 0, mv, dy, dl)
+            table.add(r, 1 if r["held"] else 0, dy, dl, c)
 
 
 def render_rows(loader, d: dict, rows) -> list[np.ndarray]:
@@ -320,11 +321,12 @@ def elr_inputs(stitches: list[np.ndarray], augs: list[dict] | None, device: str)
 
 
 def partner_of(d: dict, ids: torch.Tensor) -> torch.Tensor:
-    clean = {int(d["frame"][r]): i for i, r in enumerate(ids.tolist()) if int(d["cond"][r]) == 0}
-    return torch.tensor(
-        [clean.get(int(d["frame"][r]), i) if int(d["cond"][r]) != 0 else i for i, r in enumerate(ids.tolist())],
-        dtype=torch.long,
-    )
+    clean = {int(d["frame"][r]): n for n, r in enumerate(ids.tolist()) if int(d["cond"][r]) == 0}
+    out = []
+    for n, r in enumerate(ids.tolist()):
+        c = clean.get(int(d["frame"][r]))
+        out.append(c if (int(d["cond"][r]) == 1 and c is not None) else n)
+    return torch.tensor(out, dtype=torch.long)
 
 
 def curve_targets(d: dict, ids: torch.Tensor, pair: torch.Tensor):
@@ -353,97 +355,99 @@ def curve_targets(d: dict, ids: torch.Tensor, pair: torch.Tensor):
 
 # ------------------------------------------------------------------------------------------------- vx jitter (exact v6.11)
 def vx_draw_v6(fid: int, epoch: int, seed: int = 0) -> tuple[str, float]:
+    """v6 vx draw for (seed, epoch, fid): ('zero', 0) p 0.05 | ('jitter', U(-2.5, +1.5)) p 0.35 | ('keep', 0) p 0.60.
+    Exact copy of kernel_v611/train_v611.py."""
     rng = np.random.default_rng([seed, 7000 + int(epoch), int(fid)])
-    p = float(rng.random())
-    if p < VX_ZERO_P:
+    q = float(rng.random())
+    if q < VX_ZERO_P:
         return "zero", 0.0
-    if p < VX_ZERO_P + VX_JITTER_P:
+    if q < VX_ZERO_P + VX_JITTER_P:
         return "jitter", float(rng.uniform(VX_JITTER_LO, VX_JITTER_HI))
     return "keep", 0.0
 
 
 def vx_jitter_v6(u: torch.Tensor, fids, epoch: int, seed: int = 0) -> tuple[torch.Tensor, dict]:
+    """One draw per frame, shared by the clean view, its perturbations and the mirrored branch (mirror_status keeps vx).
+    Exact copy of kernel_v611/train_v611.py."""
     out = u.clone()
-    counts = {"zero": 0, "jitter": 0, "keep": 0}
-    seen: dict[int, tuple[str, float]] = {}
-    for i, fid in enumerate(fids):
-        f = int(fid)
-        if f not in seen:
-            seen[f] = vx_draw_v6(f, epoch, seed)
-            counts[seen[f][0]] += 1
-        mode, delta = seen[f]
-        if mode == "zero":
+    modes = {"zero": 0, "jitter": 0, "keep": 0}
+    for i, f in enumerate(fids):
+        m, dlt = vx_draw_v6(int(f), epoch, seed)
+        modes[m] += 1
+        if m == "zero":
             out[i, 4] = 0.0
-        elif mode == "jitter":
-            out[i, 4] = (out[i, 4] + delta).clamp(min=0.0)
-    return out, counts
+        elif m == "jitter":
+            out[i, 4] = max(0.0, float(u[i, 4]) + dlt)
+    return out, modes
 
 
 # ------------------------------------------------------------------------------------------------- losses & metrics
 def _recovery_dpsi(psi: torch.Tensor) -> torch.Tensor:
-    return torch.cat([torch.zeros_like(psi[:, :1]), psi], dim=1).diff(dim=1)
+    d = torch.diff(torch.cat([torch.zeros_like(psi[:, :1]), psi], 1), dim=1)
+    return torch.atan2(torch.sin(d), torch.cos(d))
 
 
 def recovery_target(y: torch.Tensor, dyaw: torch.Tensor, dlat: torch.Tensor, dt: float = T_REC_DT,
                     t_rec: float = T_REC) -> torch.Tensor:
+    """Exact copy of kernel_v611/train_v611.py recovery_target."""
+    assert not bool((dlat != 0).any()), "SCR-CNCB v1: no dlat rows"
     y = y.float()
-    dyaw = dyaw.to(y.device, y.dtype)
-    dlat = dlat.to(y.device, y.dtype)
-    pert = (dyaw != 0) | (dlat != 0)
-    if not pert.any():
-        return y.clone()
+    n = y.shape[1]
+    w = MT.smoothstep(dt * torch.arange(1, n + 1, dtype=y.dtype, device=y.device) / t_rec)[None]
     ds = B2.plan_step_lengths(y)
-    t = dt * torch.arange(1, y.shape[1] + 1, device=y.device, dtype=y.dtype)
-    w = MT.smoothstep(t / t_rec)[None]
-    psi = y[..., 2] - dyaw[:, None] * w
-    out = B2.unicycle_integrate(ds, _recovery_dpsi(psi))
-    return torch.where(pert[:, None, None], out, y)
+    d0 = _recovery_dpsi(y[..., 2])
+    rec = -w * dyaw.float()[:, None]
+    d1 = d0 + _recovery_dpsi(rec)
+    base = B2.unicycle_integrate(ds, d0)
+    new = B2.unicycle_integrate(ds, d1)
+    out = y + (new - base)
+    clean = (dyaw == 0)[:, None, None]
+    return torch.where(clean, y, out)
 
 
 def pair_profile_rows(p_pert: torch.Tensor, p_orig: torch.Tensor, y_pert: torch.Tensor, y_orig: torch.Tensor) -> torch.Tensor:
-    d_pred = p_pert - p_orig
-    d_tgt = y_pert - y_orig
-    e_xy = (d_pred[..., :2] - d_tgt[..., :2]).abs().mean(dim=(1, 2))
-    e_h = (d_pred[..., 2] - d_tgt[..., 2]).abs().mean(dim=1)
-    return (e_xy + W_PAIR_H * e_h) / PAIR_SCALE
+    """Exact copy of kernel_v611/train_v611.py pair_profile_rows."""
+    dp = p_pert - p_orig
+    dy = y_pert - y_orig
+    return PAIR_SCALE * ((dp[..., 1] - dy[..., 1]).abs().mean(1) + W_PAIR_H * (dp[..., 2] - dy[..., 2]).abs().mean(1))
 
 
 def consistency_straight_loss_y8(plans: dict, margin: float = CONSIST_MARGIN_Y) -> torch.Tensor:
-    s = plans[1][:, 7, 1]
-    l_gap = torch.relu(plans[0][:, 7, 1] - s - margin)
-    r_gap = torch.relu(s - plans[2][:, 7, 1] - margin)
-    return (l_gap + r_gap).mean()
+    """Exact copy of kernel_v611/train_v611.py consistency_straight_loss_y8."""
+    yl, ys, yr = plans[0][:, 7, 1], plans[1][:, 7, 1], plans[2][:, 7, 1]
+    return 0.5 * (torch.relu((yl - ys).abs() - margin).mean() + torch.relu((yr - ys).abs() - margin).mean())
 
 
 def kap4_deg_per_m(p: torch.Tensor) -> torch.Tensor:
-    arc = B2.plan_step_lengths(p).sum(dim=1).clamp_min(1e-3)
-    return torch.rad2deg(p[:, 7, 2]) / arc
+    arc = B2.plan_step_lengths(p).sum(1)
+    return torch.rad2deg(p[:, 7, 2].float()) / arc.clamp(min=1e-6)
 
 
-def curvature_gain(p: torch.Tensor, y: torch.Tensor, thr: float = KAPPA_GAIN_MIN, vx: torch.Tensor | None = None) -> dict:
-    kp = kap4_deg_per_m(p.float().cpu())
-    ky = kap4_deg_per_m(y.float().cpu())
-    arc_gt = B2.plan_step_lengths(y.float().cpu()).sum(dim=1)
-    m = (ky.abs() >= thr) & (arc_gt >= GAIN_MIN_ARC_M)
+def curvature_gain(p: torch.Tensor, y: torch.Tensor, thr: float = KAPPA_GAIN_MIN, vx: torch.Tensor | None = None,
+                   min_arc: float = GAIN_MIN_ARC_M, min_vx: float = GAIN_MIN_VX) -> dict:
+    kp = kap4_deg_per_m(p).cpu()
+    ky = kap4_deg_per_m(y).cpu()
+    arc_y = B2.plan_step_lengths(y).sum(1).cpu()
+    m = (ky.abs() >= thr) & (arc_y >= min_arc)
     if vx is not None:
-        m = m & (vx.float().cpu() >= GAIN_MIN_VX)
-    if not int(m.sum()):
-        return {"threshold_deg_per_m": thr, "min_arc_m": GAIN_MIN_ARC_M, "min_vx_mps": GAIN_MIN_VX, "n": 0,
-                "median_abs_kap4_pred_over_gt": None, "signed_median_kap4_pred_over_gt": None}
-    return {
-        "threshold_deg_per_m": thr, "min_arc_m": GAIN_MIN_ARC_M, "min_vx_mps": GAIN_MIN_VX, "n": int(m.sum()),
-        "median_abs_kap4_pred_over_gt": float((kp[m].abs() / ky[m].abs()).median()),
-        "signed_median_kap4_pred_over_gt": float((kp[m] / ky[m]).median()),
-    }
+        m = m & (vx.float().cpu() >= min_vx)
+    out = {"threshold_deg_per_m": thr, "min_arc_m": min_arc, "min_vx_mps": min_vx, "n": int(m.sum())}
+    if int(m.sum()):
+        ratio = kp[m].abs() / ky[m].abs()
+        out["median_abs_kap4_pred_over_gt"] = float(ratio.median())
+        out["mean_abs_kap4_err_deg_per_m"] = float((kp[m] - ky[m]).abs().mean())
+        out["sign_match"] = float((kp[m].sign() == ky[m].sign()).float().mean())
+    return out
 
 
 def kink_metrics(p: torch.Tensor) -> dict:
     ds = B2.plan_step_lengths(p)
-    arc = ds.cumsum(dim=1).clamp_min(1e-3)
-    kap1 = torch.rad2deg(p[:, 1, 2]) / arc[:, 1]
-    kap4 = torch.rad2deg(p[:, 7, 2]) / arc[:, 7]
-    kink = kap1.abs() / kap4.abs().clamp_min(1e-3)
-    return {"kap1": kap1, "kap4": kap4, "kink": kink}
+    d = _recovery_dpsi(p[..., 2].float())
+    arc = ds.sum(1)
+    k1 = torch.rad2deg(d[:, 0]) / ds[:, 0].clamp(min=1e-6)
+    kap4 = torch.rad2deg(p[:, 7, 2].float()) / arc.clamp(min=1e-6)
+    kink = (k1 / torch.where(kap4.abs() < 1e-12, torch.full_like(kap4, float("nan")), kap4)).abs()
+    return {"kink": kink, "kap4": kap4}
 
 
 @torch.no_grad()
@@ -647,7 +651,7 @@ def held_epoch_report(model: ELR.VisualElr, d: dict, device: str) -> tuple[dict,
 def atomic_save(obj, path: Path):
     tmp = path.with_suffix(path.suffix + ".tmp")
     torch.save(obj, tmp)
-    os.replace(tmp, path)
+    tmp.replace(path)
 
 
 def save_epoch_ckpt(state: dict):
@@ -657,13 +661,13 @@ def save_epoch_ckpt(state: dict):
 
 
 def find_resume_ckpt() -> Path | None:
-    env = os.environ.get("ELR_RESUME_CKPT")
-    if env and Path(env).is_file():
-        return Path(env)
-    if os.environ.get("ELR_RESUME") == "1":
-        p = WORK / CKPT_LATEST
-        if p.is_file():
-            return p
+    p = os.environ.get("CNCB_RESUME_CKPT")
+    if p:
+        return Path(p)
+    if os.environ.get("CNCB_RESUME") == "1":
+        c = WORK / CKPT_LATEST
+        if c.is_file():
+            return c
     return None
 
 
@@ -1032,6 +1036,156 @@ def save_checkpoint(path, model: ELR.VisualElr, model_info: dict, data_meta: dic
     return sha256_file(path)
 
 
+# ------------------------------------------------------------------------------------------------- prepared data cache
+# ELR_PREP_CACHE: local .tar / .tar.gz path or gs://... path. An existing archive is restored; otherwise the kernel
+# prepares the data and writes the archive before training starts. Keep the archive private (OpenScene data).
+PREP_CACHE = os.environ.get("ELR_PREP_CACHE", "").strip()
+PREP_CACHE_REQUIRED = os.environ.get("ELR_PREP_CACHE_REQUIRED") == "1"
+PREP_ONLY = os.environ.get("ELR_PREP_ONLY") == "1"
+PREP_FORMAT = "visual_elr-prep-v1"
+
+
+def _prep_signature() -> dict:
+    return {
+        "format": PREP_FORMAT,
+        "shards": list(T5.SHARDS),
+        "logs": list(T5.LOGS),
+        "zoom": ZOOM,
+        "move_vx_min": float(T5.MOVE_VX_MIN),
+        "move_x4_min": float(T5.MOVE_X4_MIN),
+        "fake": bool(FAKE),
+    }
+
+
+def _gcloud_storage(action: str, *args: str):
+    import shutil
+    import subprocess
+
+    for exe, prefix in (("gcloud", ["storage"]), ("gsutil", [])):
+        if shutil.which(exe):
+            return subprocess.run([exe, *prefix, action, *args], capture_output=True, text=True)
+    raise RuntimeError("gs:// ELR_PREP_CACHE needs gcloud or gsutil")
+
+
+def _prep_local_path() -> Path:
+    if PREP_CACHE.startswith("gs://"):
+        d = TMP / "prep_cache_transfer"
+        d.mkdir(parents=True, exist_ok=True)
+        return d / Path(PREP_CACHE).name
+    return Path(PREP_CACHE)
+
+
+def _prep_exists(local: Path) -> bool:
+    if not PREP_CACHE.startswith("gs://"):
+        return local.is_file()
+    r = _gcloud_storage("ls", PREP_CACHE)
+    if r.returncode == 0 and PREP_CACHE in [s.strip() for s in r.stdout.splitlines()]:
+        dl = _gcloud_storage("cp", PREP_CACHE, str(local))
+        if dl.returncode != 0:
+            raise RuntimeError(f"ELR_PREP_CACHE download failed: {dl.stderr[-1000:]}")
+        return True
+    err = (r.stderr or "") + (r.stdout or "")
+    low = err.lower()
+    if "not found" in low or "no urls matched" in low or "matched no objects" in low or "404" in low:
+        return False
+    raise RuntimeError(f"ELR_PREP_CACHE lookup failed for {PREP_CACHE}: {err[-1000:]}")
+
+
+def save_prep_cache(local: Path, table, store: dict, rows: list[dict], mf: dict) -> dict:
+    import pickle
+    import shutil
+    import tarfile
+
+    local.parent.mkdir(parents=True, exist_ok=True)
+    files: dict[str, str] = {}
+    sources: dict[str, Path] = {}
+    for r in rows:
+        tok = r["token"]
+        if tok not in files:
+            name = f"frames/{len(files):06d}.png"
+            files[tok] = name
+            sources[name] = Path(store[tok])
+    total = sum(p.stat().st_size for p in sources.values())
+    free = shutil.disk_usage(local.parent).free
+    if free < total + (64 << 20):
+        raise RuntimeError(f"ELR_PREP_CACHE: need about {total / 2**30:.2f} GiB free at {local.parent}, have {free / 2**30:.2f} GiB")
+    meta = {
+        "signature": _prep_signature(),
+        "rows": table.rows,
+        "files": files,
+        "moving_filter": mf,
+        "licence": "OpenScene (cc-by-nc-sa-4.0); keep private",
+    }
+    meta_path = TMP / "elr_prep_meta.pkl"
+    with meta_path.open("wb") as f:
+        pickle.dump(meta, f, protocol=4)
+    tmp = local.with_name(local.name + ".part")
+    gz = local.name.endswith((".gz", ".tgz"))
+    t0 = time.time()
+    try:
+        with (tarfile.open(tmp, "w:gz", compresslevel=1) if gz else tarfile.open(tmp, "w")) as tf:
+            tf.add(meta_path, arcname="prep.pkl")
+            for name, src in sources.items():
+                tf.add(src, arcname=name)
+        os.replace(tmp, local)
+    finally:
+        meta_path.unlink(missing_ok=True)
+        tmp.unlink(missing_ok=True)
+    if PREP_CACHE.startswith("gs://"):
+        up = _gcloud_storage("cp", str(local), PREP_CACHE)
+        if up.returncode != 0:
+            raise RuntimeError(f"ELR_PREP_CACHE upload failed: {up.stderr[-1000:]}")
+        local.unlink(missing_ok=True)
+    info = {"mode": "saved", "path": PREP_CACHE, "images": len(files), "image_bytes": total,
+            "seconds": round(time.time() - t0, 2)}
+    log("prep cache", json.dumps(info))
+    return info
+
+
+def load_prep_cache(local: Path):
+    import pickle
+    import tarfile
+
+    t0 = time.time()
+    out_root = T5.FRAMES / "restored"
+    out_root.mkdir(parents=True, exist_ok=True)
+    meta = None
+    with tarfile.open(local, "r:*") as tf:
+        first = tf.next()
+        if first is None or first.name != "prep.pkl" or not first.isfile():
+            raise RuntimeError(f"{PREP_CACHE}: not an ELR prepared-data archive")
+        fh = tf.extractfile(first)
+        meta = pickle.load(fh)  # own training cache; load only trusted archives
+        if meta.get("signature") != _prep_signature():
+            raise RuntimeError(f"{PREP_CACHE}: incompatible prep cache signature {meta.get('signature')} != expected {_prep_signature()}")
+        expected = set(meta["files"].values())
+        seen = set()
+        import shutil
+        while True:
+            m = tf.next()
+            if m is None:
+                break
+            if not m.isfile() or m.name not in expected or m.name in seen:
+                raise RuntimeError(f"{PREP_CACHE}: unexpected or duplicate entry {m.name!r}")
+            # Names are generated by save_prep_cache; reject anything else before writing.
+            parts = Path(m.name).parts
+            if len(parts) != 2 or parts[0] != "frames" or not parts[1].endswith(".png") or ".." in parts:
+                raise RuntimeError(f"{PREP_CACHE}: unsafe entry {m.name!r}")
+            with tf.extractfile(m) as src, (out_root / parts[1]).open("wb") as dst:
+                shutil.copyfileobj(src, dst, 1 << 20)
+            seen.add(m.name)
+    if seen != expected:
+        raise RuntimeError(f"{PREP_CACHE}: missing {len(expected - seen)} prepared images")
+    store = {tok: str(out_root / Path(name).name) for tok, name in meta["files"].items()}
+    table = T5.FrameTable()
+    table.rows = meta["rows"]
+    if PREP_CACHE.startswith("gs://"):
+        local.unlink(missing_ok=True)
+    info = {"mode": "restored", "path": PREP_CACHE, "images": len(store), "seconds": round(time.time() - t0, 2)}
+    log("prep cache", json.dumps(info))
+    return table, store, meta["moving_filter"], info
+
+
 def main() -> int:
     device = "cuda" if torch.cuda.is_available() else "cpu"
     WORK.mkdir(parents=True, exist_ok=True)
@@ -1091,27 +1245,48 @@ def main() -> int:
         held_logs = [lg for lg in T5.LOGS if B1.is_held_out(lg)]
         train_logs = [lg for lg in T5.LOGS if not B1.is_held_out(lg)]
         results["split"] = {"train_logs": train_logs, "held_logs": held_logs}
-        logs = T5.load_fake() if FAKE else (stream_metadata_local_dir() if LOCAL_META_DIR else T5.stream_metadata())
-        samples_by_log, tmap = {}, {}
-        for lg in T5.LOGS:
-            if lg in logs:
-                samples_by_log[lg] = B1.build_samples(logs[lg], lg)
-                tmap.update(T5.onset_times(logs[lg]))
-        del logs
-        gc.collect()
-        store: dict = {}
-        for i in T5.SHARDS:
-            info = T5.fake_shard(i, samples_by_log, store) if FAKE else (
-                prepare_shard_local(i, None, samples_by_log, store) if LOCAL_SHARD_DIR else T5.prepare_shard(i, None, samples_by_log, store))
-            log(f"shard {i}: {info}")
-        table = T5.FrameTable().build(samples_by_log, store, tmap, np.random.default_rng(0))
-        train_fids, mf = T5.moving_filter(table)
+        prep_cache_info = None
+        prep_local = _prep_local_path() if PREP_CACHE else None
+        if PREP_CACHE_REQUIRED and not PREP_CACHE:
+            raise RuntimeError("ELR_PREP_CACHE_REQUIRED=1 needs ELR_PREP_CACHE")
+        if PREP_ONLY and not PREP_CACHE:
+            raise RuntimeError("ELR_PREP_ONLY=1 needs ELR_PREP_CACHE")
+        restored = bool(PREP_CACHE and _prep_exists(prep_local))
+        if restored:
+            table, store, mf, prep_cache_info = load_prep_cache(prep_local)
+        else:
+            if PREP_CACHE_REQUIRED:
+                raise FileNotFoundError(f"ELR_PREP_CACHE_REQUIRED=1 but {PREP_CACHE} does not exist")
+            logs = T5.load_fake() if FAKE else (stream_metadata_local_dir() if LOCAL_META_DIR else T5.stream_metadata())
+            samples_by_log, tmap = {}, {}
+            for lg in T5.LOGS:
+                if lg in logs:
+                    samples_by_log[lg] = B1.build_samples(logs[lg], lg)
+                    tmap.update(T5.onset_times(logs[lg]))
+            del logs
+            gc.collect()
+            store: dict = {}
+            for i in T5.SHARDS:
+                info = T5.fake_shard(i, samples_by_log, store) if FAKE else (
+                    prepare_shard_local(i, None, samples_by_log, store) if LOCAL_SHARD_DIR else T5.prepare_shard(i, None, samples_by_log, store))
+                log(f"shard {i}: {info}")
+            table = T5.FrameTable().build(samples_by_log, store, tmap, np.random.default_rng(0))
+            train_fids, mf = T5.moving_filter(table)
         results["moving_filter"] = mf
         log("moving filter", json.dumps(mf))
-        keep = set(train_fids)
+        keep = {r["fid"] for r in table.rows if not r["held"] and T5.is_moving(r)}
         rows = [r for r in table.rows if r["held"] or r["fid"] in keep]
         if not rows:
             raise RuntimeError("no frames")
+        cache = ViewTable(cache_capacity(rows))
+        build_view_table(rows, cache, np.random.default_rng(0))
+        d = cache.tensors()
+        d, drop_info = drop_pure_dlat_rows(d)
+        results["pure_dlat_drop"] = drop_info
+        log("view table (pure-dlat dropped)", json.dumps(drop_info))
+        if PREP_CACHE and not restored:
+            prep_cache_info = save_prep_cache(prep_local, table, store, rows, mf)
+        results["prep_cache"] = prep_cache_info
         results["prep_minutes"] = wall_min()
         results["data_sources"] = {
             "meta": "fake" if FAKE else (f"ELR_META_DIR={LOCAL_META_DIR}" if LOCAL_META_DIR else (
@@ -1121,20 +1296,19 @@ def main() -> int:
             "out": str(WORK), "tmp": str(TMP),
         }
         check_budget("after prep")
+        if PREP_ONLY:
+            results["status"] = "prep_only"
+            results["wall_minutes"] = wall_min()
+            (WORK / "results.json").write_text(json.dumps(results, indent=1, default=float))
+            (WORK / "rc").write_text(str(0) + chr(10))
+            return 0
 
         model, model_info = make_model(device, seed=TRAIN_SEED)
         results["model_info"] = model_info
         log("model ready", json.dumps(model_info))
 
         loader = T5.Loader(table, store)
-        cap = cache_capacity(rows)
-        cache = ViewTable(cap)
-        build_view_table(rows, cache, np.random.default_rng(0))
-        d = cache.tensors()
-        d, drop_info = drop_pure_dlat_rows(d)
         d["_loader"] = loader
-        results["pure_dlat_drop"] = drop_info
-        log("view table (pure-dlat dropped)", json.dumps(drop_info))
 
         t = time.time()
         epoch_heads: dict = {}

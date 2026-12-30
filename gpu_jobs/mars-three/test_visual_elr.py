@@ -189,11 +189,11 @@ def test_fake_training_smoke_and_epoch_autodrop(tmp_path: Path):
     for fid in range(4):
         u_row = u_s if fid < 2 else u_r
         y_row = y_straight if fid < 2 else y_right
-        vt.add(u_row, y_row, 0, 0, fid, 1, 1, 0.0, 0.0)
-        vt.add(u_row, y_row, 1, 0, fid, 1, 1, float(np.radians(5.0 if fid % 2 == 0 else -10.0)), 0.0)
+        vt.add(dict(u=u_row, y=y_row, fid=fid, near_straight=True), 0, 0.0, 0.0, 0)
+        vt.add(dict(u=u_row, y=y_row, fid=fid, near_straight=True), 0, float(np.radians(5.0 if fid % 2 == 0 else -10.0)), 0.0, 1)
     for fid in (10, 11):
-        vt.add(u_s, y_straight, 0, 1, fid, 1, 1, 0.0, 0.0)
-        vt.add(u_s, y_straight, 1, 1, fid, 1, 1, float(np.radians(5.0)), 0.0)
+        vt.add(dict(u=u_s, y=y_straight, fid=fid, near_straight=True), 1, 0.0, 0.0, 0)
+        vt.add(dict(u=u_s, y=y_straight, fid=fid, near_straight=True), 1, float(np.radians(5.0)), 0.0, 1)
 
     d = vt.tensors()
     d, drop_info = TE.drop_pure_dlat_rows(d)
@@ -242,9 +242,9 @@ def test_fake_training_smoke_and_epoch_autodrop(tmp_path: Path):
             [sys.executable, str(KDIR / "cpu_precheck_elr_v1.py"), "--head", str(ckpt_path), "--skip-renders"],
             capture_output=True, text=True, check=False,
         )
-        assert r.returncode == 0, f"precheck failed rc={r.returncode}\n{r.stdout}\n{r.stderr}"
+        assert r.returncode == 2, f"integrity-only precheck rc={r.returncode}\n{r.stdout}\n{r.stderr}"
         rep = json.loads(r.stdout)
-        assert rep["verdict"] == "PASS"
+        assert rep["verdict"] == "SKIPPED_RENDERS" and not rep["failed_checks"]
     finally:
         TE.WORK, TE.MICRO, TE.TIMING_STEPS, TE.HARD_CAP_MIN = old_work, old_micro, old_tsteps, old_cap
 
@@ -266,3 +266,152 @@ def test_launch_rule(tmp_path: Path):
         "gates": {"g4_straight": {"pass": False}, "g5_right": {"pass": True}, "g7_kink": {"pass": True}},
     }))
     assert LR.evaluate_launch(g, p)["launch_ok"] is False
+
+
+
+def test_moving_threshold_matches_cncb():
+    import train_elr_v1 as TE
+    import train_b2_v5 as T5
+
+    rows = []
+    for i, (vx, x4) in enumerate(((1.5, 6.0), (3.0, 5.99), (1.49, 10.0), (4.0, 12.0))):
+        u = np.zeros(8, np.float32); u[4] = vx
+        y = np.zeros((8, 3), np.float32); y[7, 0] = x4
+        rows.append({"u": u, "y": y, "fid": i, "held": True, "near_straight": False})
+    vt = TE.ViewTable(TE.cache_capacity(rows))
+    TE.build_view_table(rows, vt, np.random.default_rng(0))
+    assert vt.tensors()["moving"].tolist() == [1, 0, 0, 1]
+    assert (T5.MOVE_VX_MIN, T5.MOVE_X4_MIN) == (1.5, 6.0)
+
+
+def test_precheck_reads_stored_npz_renders(tmp_path: Path, monkeypatch):
+    import cpu_precheck_elr_v1 as PC
+
+    for s in PC.STATIONS:
+        for lat in (-4, 0, 4):
+            np.savez(tmp_path / f"s{s}_lat{lat}.npz", **{k: np.full((2, 2, 3), 10 + lat + 4, np.uint8) for k in PC.KEYS})
+        for h in (0, -10):
+            arr = np.full((2, 2, 3), 100 if h == 0 else 50, np.uint8)
+            np.savez(tmp_path / f"s{s}_lat0_h{h}.npz", **{k: arr for k in PC.KEYS})
+
+    def fake_plan(ad, fr, v=4.0, cmd=None, use_bias=True):
+        p = np.zeros((8, 3))
+        p[:, 0] = np.arange(1, 9) * 2.0
+        # negative yaw render (pixel 50) must move the plan to the left
+        p[:, 1] = 2.0 if int(fr["cam_f0"][0, 0, 0]) == 50 else 0.0
+        p[:, 1] += 0.1 * int(fr["cam_f0"][0, 0, 0]) * (int(fr["cam_f0"][0, 0, 0]) < 20)
+        return p
+
+    monkeypatch.setattr(PC, "plan", fake_plan)
+    rep = PC.renders_eval(None, tmp_path)
+    assert len(rep["bias_removed_diagnostic"]) == 6
+    yaw = PC.yaw_restoration_guard(None, tmp_path)
+    assert yaw["restoring_sign_6_of_6"]
+
+
+def test_bundled_kernel_on_disk_openscene_and_prep_cache(tmp_path: Path):
+    """Run the bundled kernel itself: local OpenScene-format archives -> prep cache -> restore -> 3 training steps
+    -> final checkpoint -> launched rule checks."""
+    import pickle
+    import tarfile
+
+    cv2 = pytest.importorskip("cv2")
+    import train_elr_v1 as TE
+    import launch_rule_elr_v1 as LR
+
+    T5, B1 = TE.T5, TE.B1
+    meta, shards = tmp_path / "meta", tmp_path / "shards"
+    meta.mkdir(); shards.mkdir()
+    train_shard = next(i for i in T5.SHARDS if any(not B1.is_held_out(l) for l in T5.SHARD_LOGS[i]))
+    held_shard = next(i for i in T5.SHARDS if any(B1.is_held_out(l) for l in T5.SHARD_LOGS[i]))
+    chosen = {
+        train_shard: next(l for l in T5.SHARD_LOGS[train_shard] if not B1.is_held_out(l)),
+        held_shard: next(l for l in T5.SHARD_LOGS[held_shard] if B1.is_held_out(l)),
+    }
+    rng = np.random.default_rng(0)
+    small = rng.integers(0, 255, (108, 192, 3), dtype=np.uint8)
+    ok, enc = cv2.imencode(".jpg", cv2.resize(small, (1920, 1080)), [cv2.IMWRITE_JPEG_QUALITY, 70])
+    assert ok
+    jpg = tmp_path / "img.jpg"
+    jpg.write_bytes(enc.tobytes())
+    for lg in T5.LOGS:
+        frames = []
+        if lg in chosen.values():
+            held = B1.is_held_out(lg)
+            n = 1 if held else 3
+            for i in range(n + 8):
+                frames.append({
+                    "ego2global_translation": [2.5 * i, 0.0, 0.0],
+                    "ego2global_rotation": [1.0, 0.0, 0.0, 0.0],
+                    "driving_command": [0, 1, 0, 0],
+                    "ego_dynamic_state": [5.0, 0.0, 0.0, 0.0],
+                    "token": f"{lg}_{i}",
+                    "cams": {c: {"data_path": f"blob/{lg}/{c}/{i}.jpg"} for c in B1.CAMS},
+                })
+            frames = frames[:n + 8]
+        with (meta / f"{lg}.pkl").open("wb") as f:
+            pickle.dump(frames, f)
+    for sh in T5.SHARDS:
+        with tarfile.open(shards / f"openscene_sensor_trainval_camera_{sh}.tgz", "w:gz") as tf:
+            if sh in chosen:
+                lg = chosen[sh]
+                with (meta / f"{lg}.pkl").open("rb") as f:
+                    frames = pickle.load(f)
+                for fr in frames[: (-8)]:
+                    for c in B1.CAMS:
+                        tf.add(jpg, arcname=fr["cams"][c]["data_path"])
+            else:
+                for c in B1.CAMS:
+                    tf.add(jpg, arcname=f"blob/unused/{c}/0.jpg")
+
+    cache = tmp_path / "prep" / "elr_prep.tar.gz"
+    base = {k: v for k, v in os.environ.items()
+            if not k.startswith("ELR_") and k not in ("B2_FAKE", "V6_OUT", "V6_TMP", "V6_MICRO", "V6_ACCUM", "V6_HARD_CAP_MIN")}
+    base.update(CUDA_VISIBLE_DEVICES="", ELR_PRETRAINED="0", ELR_PREP_CACHE=str(cache),
+                V6_MICRO="2", V6_ACCUM="1", ELR_EPOCHS="1", ELR_TIMING_STEPS="3")
+
+    def run(name, **extra):
+        env = {**base, "ELR_OUT": str(tmp_path / name), "ELR_TMP": str(tmp_path / (name + "_tmp")), **extra}
+        return subprocess.run([sys.executable, str(KDIR / "train_elr_v1_kernel.py")],
+                              env=env, capture_output=True, text=True, check=False)
+
+    missing = run("missing", ELR_PREP_CACHE_REQUIRED="1")
+    assert missing.returncode != 0 and not cache.exists()
+
+    prep = run("prep", ELR_META_DIR=str(meta), ELR_SHARD_DIR=str(shards), ELR_PREP_ONLY="1")
+    assert prep.returncode == 0, prep.stdout[-3000:] + prep.stderr[-3000:]
+    assert cache.is_file()
+    assert json.loads((tmp_path / "prep" / "results.json").read_text())["status"] == "prep_only"
+
+    # Remove the source data to prove the rerun only uses the cache.
+    import shutil
+    shutil.rmtree(meta); shutil.rmtree(shards)
+    tr = run("train", ELR_PREP_CACHE_REQUIRED="1", ELR_META_DIR=str(meta), ELR_SHARD_DIR=str(shards))
+    assert tr.returncode == 0, tr.stdout[-3000:] + tr.stderr[-3000:]
+    out = tmp_path / "train"
+    res = json.loads((out / "results.json").read_text())
+    assert res["status"] == "complete"
+    assert res["prep_cache"]["mode"] == "restored"
+    assert 2 <= res["history"][0]["optimiser_steps"] <= 4
+    assert res["history"][0]["pair_rows_dyaw"] > 0
+    assert res["history"][0]["consist_rows_straight"] > 0
+    assert (out / "head_ELRv1_ep01.pt").is_file()
+    ck = torch.load(out / "head_ELRv1.pt", map_location="cpu", weights_only=True)
+    assert ck["format"] == "visual_elr-v1" and isinstance(ck["torch_version"], str)
+
+    pc = tmp_path / "precheck.json"
+    p = subprocess.run([sys.executable, str(KDIR / "cpu_precheck_elr_v1.py"), "--head", str(out / "head_ELRv1.pt"),
+                        "--results", str(out / "results.json"), "--skip-renders", "--out", str(pc)],
+                       capture_output=True, text=True, check=False)
+    assert p.returncode in (0, 2) and pc.is_file(), p.stdout[-2000:] + p.stderr[-2000:]
+    report = json.loads(pc.read_text())
+    assert report["verdict"] != "PASS"  # skipped renders and a one-epoch smoke can never launch
+    gates = tmp_path / "gates.json"
+    gates.write_text(json.dumps({
+        "any_kill": False, "n_pass": 7, "failed_gates": [],
+        "gates": {"g4_straight": {"pass": True}, "g5_right": {"pass": True}, "g7_kink": {"pass": True}},
+    }))
+    assert LR.evaluate_launch(gates, pc)["launch_ok"] is False
+    passed = tmp_path / "passed.json"
+    passed.write_text(json.dumps({"verdict": "PASS"}))
+    assert LR.evaluate_launch(gates, passed)["launch_ok"] is True

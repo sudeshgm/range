@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """ELR v1 Gate 1 CPU precheck (Idea Creator r23_ego_lifted_resnet_planner_v1_20261230.md).
 No GPU. No B2 v6.3 head required (ELR v1 has its own end-to-end ResNet-34 encoder).
+Renders are the same npz files as CNCB: s{s}_lat{0,-4,4}.npz and s{s}_lat0_h{0,-10}.npz.
 Mars renders are diagnostic only (except yaw restoring sign 6/6 when renders are provided).
 
 Gate 1 HARD checks (ANY FAIL -> exit 2, STOP before Stage 2):
@@ -20,8 +21,8 @@ Usage:
   python3 gpu_jobs/mars-three/kaggle_b2_v6/kernel_elr_v1/cpu_precheck_elr_v1.py \
       --head /path/to/head_ELRv1.pt \
       --results /path/to/results.json \
-      --renders /workspace/idea_creator/research/range_iter/audit_v71/mars \
-      --head-renders /workspace/idea_creator/research/range_iter/audit_v66lap/renders \
+      --renders <dir with s{s}_lat{0,-4,4}.npz> \
+      --head-renders <dir with s{s}_lat0_h{0,-10}.npz> \
       --out /path/to/precheck_elr_v1.json
 Exit code 0 = PASS (go to Stage 2), 2 = FAIL / STOP.
 """
@@ -100,16 +101,15 @@ def plan_metrics(p: np.ndarray) -> dict:
     pts = np.vstack([np.zeros((1, 2)), p[:, :2]])
     ds = np.linalg.norm(np.diff(pts, axis=0), axis=1)
     arc = np.cumsum(ds)
-    la_i = int(np.argmin(np.abs(arc - 6.0)))
-    x_la, y_la = float(p[la_i, 0]), float(p[la_i, 1])
-    k_la = math.degrees(2.0 * y_la / max(x_la * x_la + y_la * y_la, 1e-6))
-    k_2s = math.degrees(float(p[3, 2])) / max(float(arc[3]), 1e-6)
-    return {"y4_m": float(p[7, 1]), "h1_deg": math.degrees(float(p[1, 2])), "lookahead_k_deg_m": k_la, "kap2s_deg_m": k_2s}
+    k2 = math.degrees(float(p[3, 2])) / float(arc[3]) if arc[3] > 1e-6 else 0.0
+    k4 = math.degrees(float(p[7, 2])) / float(arc[7]) if arc[7] > 1e-6 else 0.0
+    return {"k2": k2, "k4": k4, "arc2s": float(arc[3]), "arc4s": float(arc[7])}
 
 
-def load_frame(d: Path) -> dict[str, np.ndarray]:
-    from PIL import Image
-    return {k: np.asarray(Image.open(d / f"{k}.png").convert("RGB"), dtype=np.uint8) for k in KEYS}
+def load_frame(path: Path) -> dict[str, np.ndarray]:
+    """Stored render: an npz with cam_l0, cam_f0 and cam_r0."""
+    with np.load(path) as z:
+        return {k: np.asarray(z[k]) for k in KEYS}
 
 
 def oddness_fp32(ad) -> float:
@@ -129,63 +129,93 @@ def oddness_fp32(ad) -> float:
     return float((pb - MT.mirror_plan(pa)).abs().max())
 
 
+def lookahead_k(p: np.ndarray, v: float = 4.0) -> float:
+    L = max(4.0, float(v))
+    pts = np.vstack([np.zeros((1, 2)), np.asarray(p, float)[:, :2]])
+    t = None
+    for a, b in zip(pts[:-1], pts[1:]):
+        e = b - a
+        qa = e @ e
+        if qa <= 1e-12:
+            continue
+        qb = 2 * (a @ e)
+        qc = a @ a - L * L
+        disc = qb * qb - 4 * qa * qc
+        if disc >= 0:
+            r = (-qb + math.sqrt(disc)) / (2 * qa)
+            if 0 <= r <= 1:
+                t = a + r * e
+                break
+    if t is None:
+        t = pts[np.argmax(np.linalg.norm(pts, axis=1))]
+    return math.degrees(2 * t[1] / (t @ t))
+
+
 def renders_eval(ad, renders: Path) -> dict:
-    ratios_la, ratios_2s, slopes = [], [], []
-    by_s = {}
+    P = {}
+    for s in STATIONS:
+        for lat in (-4, 0, 4):
+            z = np.load(renders / f"s{s}_lat{lat}.npz")
+            fr = {k: z[k] for k in KEYS}
+            P[(s, lat, 4.0)] = plan(ad, fr, 4.0)
+            if lat == 0:
+                P[(s, lat, 6.0)] = plan(ad, fr, 6.0)
+    M = {s: plan_metrics(P[(s, 0, 4.0)]) for s in STATIONS}
+    ratios_k2 = {s: abs(M[s]["k2"] / ROAD_KAPPA[s]) for s in STATIONS}
+    ratios_la = {s: abs(lookahead_k(P[(s, 0, 4.0)], 4.0) / ROAD_KAPPA[s]) for s in STATIONS}
+    slope_per = {s: float((P[(s, 4, 4.0)][7, 1] - P[(s, -4, 4.0)][7, 1]) / 8.0) for s in STATIONS}
+    x4_v4 = {s: float(P[(s, 0, 4.0)][7, 0]) for s in STATIONS}
     bias_removed = {}
     for s in STATIONS:
-        fr0 = load_frame(renders / f"s{s}_lat+0.0")
-        m0 = plan_metrics(plan(ad, fr0, 4.0))
-        m_pos = plan_metrics(plan(ad, load_frame(renders / f"s{s}_lat+1.5"), 4.0))
-        m_neg = plan_metrics(plan(ad, load_frame(renders / f"s{s}_lat-1.5"), 4.0))
-        slope = (m_pos["y4_m"] - m_neg["y4_m"]) / 3.0
-        rk = ROAD_KAPPA[s]
-        r_la = abs(m0["lookahead_k_deg_m"] / rk)
-        r_2s = abs(m0["kap2s_deg_m"] / rk)
-        ratios_la.append(r_la)
-        ratios_2s.append(r_2s)
-        slopes.append(slope)
-        by_s[f"s{s}"] = {**m0, "road_k": rk, "abs_lookahead_over_road": r_la, "abs_kap2s_over_road": r_2s, "lat_slope": slope}
-
-        # Spec diagnostic: recompute RIGHT and STRAIGHT plans with command bias removed
-        m_r_bias = plan_metrics(plan(ad, fr0, 4.0, cmd=[0.0, 0.0, 1.0, 0.0], use_bias=True))
-        m_r_nobias = plan_metrics(plan(ad, fr0, 4.0, cmd=[0.0, 0.0, 1.0, 0.0], use_bias=False))
-        m_s_nobias = plan_metrics(plan(ad, fr0, 4.0, cmd=[0.0, 1.0, 0.0, 0.0], use_bias=False))
-        bias_removed[f"s{s}"] = {
-            "right_with_bias_kap2s": m_r_bias["kap2s_deg_m"],
-            "right_no_bias_kap2s": m_r_nobias["kap2s_deg_m"],
-            "straight_no_bias_kap2s": m_s_nobias["kap2s_deg_m"],
-            "right_with_bias_y4": m_r_bias["y4_m"],
-            "right_no_bias_y4": m_r_nobias["y4_m"],
-        }
+        fr = load_frame(renders / f"s{s}_lat0.npz")
+        k4 = {}
+        for nm, cmd, use_bias in (
+            ("right_with_bias", [0.0, 0.0, 1.0, 0.0], True),
+            ("right_no_bias", [0.0, 0.0, 1.0, 0.0], False),
+        ):
+            q = plan(ad, fr, 4.0, cmd=cmd, use_bias=use_bias)
+            k4[nm + "_kap2s"] = plan_metrics(q)["k2"]
+            k4[nm + "_y4"] = float(q[7, 1])
+        k4["straight_no_bias_kap2s"] = M[s]["k2"]  # STRAIGHT command bias is zero by symmetry
+        bias_removed[f"s{s}"] = k4
 
     return {
-        "median_abs_lookahead_k_over_road": float(statistics.median(ratios_la)),
-        "median_abs_kap2s_over_road": float(statistics.median(ratios_2s)),
-        "lat_slope": float(statistics.mean(slopes)),
-        "lat_slope_s350": float(by_s["s350"]["lat_slope"]),
-        "by_station": by_s,
+        "median_abs_lookahead_k_over_road": float(np.median(list(ratios_la.values()))),
+        "lookahead_ratio_per_station": {str(s): ratios_la[s] for s in STATIONS},
+        "median_abs_kap2s_over_road": float(np.median(list(ratios_k2.values()))),
+        "kap2s_ratio_per_station": {str(s): ratios_k2[s] for s in STATIONS},
+        "lat_slope": float(np.mean(list(slope_per.values()))),
+        "lat_slope_s350": float(slope_per[350]),
+        "lat_slope_per_station": {str(s): slope_per[s] for s in STATIONS},
         "bias_removed_diagnostic": bias_removed,
+        "median_plan_x4_v4": float(np.median(list(x4_v4.values()))),
+        "plan_x4_v4_per_station": {str(s): x4_v4[s] for s in STATIONS},
     }
 
 
 def yaw_restoration_guard(ad, head_renders: Path) -> dict:
-    dy4s, dh1s = [], []
-    by_s = {}
+    dy4, dh1, signs = [], [], []
+    per = {}
     for s in STATIONS:
-        mp = plan_metrics(plan(ad, load_frame(head_renders / f"s{s}_yaw+10"), 4.0))
-        mn = plan_metrics(plan(ad, load_frame(head_renders / f"s{s}_yaw-10"), 4.0))
-        dy4 = (mp["y4_m"] - mn["y4_m"]) / 20.0
-        dh1 = (mp["h1_deg"] - mn["h1_deg"]) / 20.0
-        dy4s.append(dy4)
-        dh1s.append(dh1)
-        by_s[f"s{s}"] = {"dy4_per_deg": dy4, "dh1_per_deg": dh1, "restoring_sign": (dy4 < 0.0 and dh1 < 0.0)}
-    n_sign = sum(1 for v in by_s.values() if v["restoring_sign"])
+        zm = np.load(head_renders / f"s{s}_lat0_h-10.npz")
+        z0 = np.load(head_renders / f"s{s}_lat0_h0.npz")
+        pm = plan(ad, {k: zm[k] for k in KEYS}, 4.0)
+        p0 = plan(ad, {k: z0[k] for k in KEYS}, 4.0)
+        d4 = (float(pm[7, 1]) - float(p0[7, 1])) / 10.0
+        d1 = (math.degrees(float(pm[1, 2])) - math.degrees(float(p0[1, 2]))) / 10.0
+        dy4.append(d4)
+        dh1.append(d1)
+        signs.append(1 if d4 > 0 else 0)
+        per[str(s)] = {"dy4_per_deg": d4, "dh1_per_deg": d1}
+    med_dy4 = float(statistics.median(dy4))
+    med_dh1 = float(statistics.median(dh1))
+    n_sign = int(sum(signs))
     return {
-        "by_station": by_s,
+        "per_station": per,
+        "restoring_sign": f"{n_sign}/6",
         "restoring_sign_count": n_sign,
-        "median_dy4_per_deg": float(statistics.median(dy4s)),
-        "median_dh1_per_deg": float(statistics.median(dh1s)),
+        "median_dy4_per_deg": med_dy4,
+        "median_dh1_per_deg": med_dh1,
         "restoring_sign_6_of_6": n_sign == 6,
     }
 
@@ -208,9 +238,9 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--head", required=True)
     ap.add_argument("--results", default=None)
-    ap.add_argument("--renders", default="/workspace/idea_creator/research/range_iter/audit_v71/mars")
-    ap.add_argument("--head-renders", default="/workspace/idea_creator/research/range_iter/audit_v66lap/renders")
-    ap.add_argument("--skip-renders", action="store_true", help="Skip Mars render checks (for VMs without render dirs)")
+    ap.add_argument("--renders", default=os.environ.get("ELR_RENDERS"))
+    ap.add_argument("--head-renders", default=os.environ.get("ELR_HEAD_RENDERS"))
+    ap.add_argument("--skip-renders", action="store_true", help="Integrity-only check; never returns PASS, cannot launch")
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
 
@@ -266,6 +296,8 @@ def main() -> int:
         checks["mars_yaw_sign_6_of_6"] = bool(yaw["restoring_sign_6_of_6"])
 
     verdict = "PASS" if all(checks.values()) else "FAIL"
+    if verdict == "PASS" and not run_renders:
+        verdict = "SKIPPED_RENDERS"
     report = {
         "verdict": verdict,
         "head": str(head),

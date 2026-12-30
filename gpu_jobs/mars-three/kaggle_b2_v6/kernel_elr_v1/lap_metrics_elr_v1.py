@@ -1,85 +1,90 @@
 #!/usr/bin/env python3
-"""ELR v1 Gate 3 lap metrics and Pathfinder transfer check (r23_ego_lifted_resnet_planner_v1_20261230.md).
+"""Gate 3 plain Mars lap metrics for ELR v1 (r23_ego_lifted_resnet_planner_v1_20261230.md).
 
-Reads a Mars Hellas v3 lap trace (mars_visual_elr_openscene_v3.json) and reports:
-  - finished, stop_reason, progress_m, scored_progress_m, lap_time_s, off_road_s, solid_contact_rows,
-    max_abs_lat_m, max_dist_from_centreline_m, plan_follow
-  - first off-road station (t, s, lat, herr_deg) on lap 1 (and lap 2 if reached)
-  - s40/s100/s200/s350/s450/s540 lat and herr_deg on lap 1 (and lap 2 if reached)
-  - mean speed s0..126 m
-  - Pathfinder transfer check: finished == True AND off_road_s < 114.5 (beats B2 v6.7's 114.5 s).
+Reports finish, progress_m, off_road_s, first off-road s and lat on Lap 1 & Lap 2,
+lat and herr at Lap 1 s 60, s 100, s 370, s 410 (and Lap 2 s 60, s 100),
+max |lat|, solid_contact_rows, mean speed s 0..126, plan_follow, and the Pathfinder
+transfer rule: transfers from B2 v6.7 to ELR v1 iff finished == True AND off_road_s < 114.5.
 
 Usage:
-  python3 gpu_jobs/mars-three/kaggle_b2_v6/kernel_elr_v1/lap_metrics_elr_v1.py \
-      <mars_visual_elr_openscene_v3.json> [--out lap_metrics_elr_v1.json]
+  python3 lap_metrics_elr_v1.py <mars_visual_elr_openscene_v3.json> [--out lap_metrics_elr_v1.json]
 """
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import statistics
+import sys
 from pathlib import Path
 
-LAP_LEN_M = 602.41
+HERE = Path(__file__).resolve().parent
+JOB = HERE.parent.parent
+if str(JOB) not in sys.path:
+    sys.path.insert(0, str(JOB))
+
+import mars_scene as ms  # noqa: E402
+
 PATHFINDER_OFF_ROAD_MAX_S = 114.5
-STATIONS = (40, 100, 200, 350, 450, 540)
+CMD_MAP = {(1, 0, 0, 0): "LEFT", (0, 1, 0, 0): "STRAIGHT", (0, 0, 1, 0): "RIGHT"}
 
 
-def _unwrap_s(rows: list[dict], lap_len: float) -> list[float]:
-    if not rows:
-        return []
-    out = [float(rows[0]["s"])]
-    wraps = 0
-    prev = float(rows[0]["s"])
-    for r in rows[1:]:
-        s = float(r["s"])
-        if prev - s > lap_len * 0.5:
-            wraps += 1
-        elif s - prev > lap_len * 0.5:
-            wraps -= 1
-        out.append(s + wraps * lap_len)
-        prev = s
-    return out
-
-
-def _interp_at(rows: list[dict], unw: list[float], target: float) -> dict | None:
-    for i in range(len(rows) - 1):
-        s0, s1 = unw[i], unw[i + 1]
-        if s0 <= target <= s1 and s1 > s0:
-            a = (target - s0) / (s1 - s0)
-            r0, r1 = rows[i], rows[i + 1]
-            return {
-                "t_s": round(r0["t"] + a * (r1["t"] - r0["t"]), 2),
-                "lat_m": round(r0["lat"] + a * (r1["lat"] - r0["lat"]), 4),
-                "herr_deg": round(r0["herr"] + a * (r1["herr"] - r0["herr"]), 3),
-                "v_mps": round(r0["v"] + a * (r1["v"] - r0["v"]), 3),
-                "on_road": bool(r0["on_road"] and r1["on_road"]),
-            }
-    return None
+def _interp_at(rows: list[dict], unw: list[float], target_s: float) -> dict | None:
+    i = next((idx for idx, u in enumerate(unw) if u >= target_s), None)
+    if i is None:
+        return None
+    if i == 0:
+        return {"lat_m": round(rows[0]["lat"], 4), "herr_deg": round(rows[0]["herr"], 3),
+                "t_s": round(rows[0]["t"], 2), "on_road": bool(rows[0]["on"])}
+    a, b = rows[i - 1], rows[i]
+    f = (target_s - unw[i - 1]) / max(unw[i] - unw[i - 1], 1e-9)
+    return {
+        "lat_m": round(a["lat"] + f * (b["lat"] - a["lat"]), 4),
+        "herr_deg": round(a["herr"] + f * (b["herr"] - a["herr"]), 3),
+        "t_s": round(b["t"], 2),
+        "on_road": bool(b["on"]),
+    }
 
 
 def evaluate_lap(path: Path) -> dict:
-    d = json.loads(path.read_text())
-    rows = d["rows"]
-    lap_len = float(d.get("lap_length_m", LAP_LEN_M))
-    unw = _unwrap_s(rows, lap_len)
-    le = d["lap_eval"]
+    world = ms.World()
+    lap_len = world.length
+    d = json.loads(Path(path).read_text())
+    calls = {c["step"]: c for c in d.get("calls", [])}
+    rows = []
+    for s in d["steps"]:
+        a = s["after"]
+        q = world.project(a["x"], a["z"])
+        fx, fz, _lx, _lz = ms.basis(a["yaw"])
+        herr = math.degrees(math.atan2(fx * q["tz"] - fz * q["tx"], fx * q["tx"] + fz * q["tz"]))
+        c = calls.get(s.get("call"))
+        rows.append({
+            "step": s["step"], "t": float(s["t"]), "s": float(q["s"]), "lat": float(q["lateral"]),
+            "v": float(a["v"]), "herr": herr, "on": bool(a["on_road"]),
+            "cmd": CMD_MAP.get(tuple(int(x) for x in c["command_fed"]), "?") if c else "?",
+        })
+    unw = []
+    prev = float(d["spawn"]["s"])
+    off = 0.0
+    for r in rows:
+        if r["s"] < prev - lap_len / 2.0:
+            off += lap_len
+        unw.append(r["s"] + off)
+        prev = r["s"]
+
+    le = d["lap_events"]
     finished = bool(d["finished"])
     off_road_s = float(le["off_road_s"])
-
     laps = {}
-    for lap_idx, base_s in ((1, 0.0), (2, lap_len)):
-        lap_name = f"lap{lap_idx}"
-        if not unw or unw[-1] < base_s + 1.0:
-            continue
-        fo = next(((r, u) for r, u in zip(rows, unw) if base_s <= u < base_s + lap_len and not r["on_road"]), None)
+    for lap_name, base_s, stations in (("lap1", 0.0, (60, 100, 370, 410)), ("lap2", lap_len, (60, 100))):
+        fo = next(((r, u) for r, u in zip(rows, unw) if base_s <= u < base_s + lap_len and not r["on"]), None)
         sel_v = [r["v"] for r, u in zip(rows, unw) if base_s <= u <= base_s + 126.0]
         laps[lap_name] = {
             "first_off_road": None if fo is None else {
                 "t_s": round(fo[0]["t"], 2), "s_m": round(fo[1] - base_s, 2),
                 "lat_m": round(fo[0]["lat"], 4), "herr_deg": round(fo[0]["herr"], 3),
             },
-            "stations": {f"s{tg}": _interp_at(rows, unw, base_s + tg) for tg in STATIONS},
+            "stations": {f"s{tg}": _interp_at(rows, unw, base_s + tg) for tg in stations},
             "mean_speed_s0_126_mps": round(statistics.mean(sel_v), 4) if sel_v else None,
             "mean_speed_s0_126_rows": len(sel_v),
         }

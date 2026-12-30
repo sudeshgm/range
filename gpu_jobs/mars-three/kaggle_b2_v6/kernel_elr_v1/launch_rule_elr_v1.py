@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ELR v1 Stage 2 launch rule (Idea Creator r23_ego_lifted_resnet_planner_v1_20261230.md; unchanged from r21).
+"""ELR v1 Stage 2 launch rule (Idea Creator r23_ego_lifted_resnet_planner_v1_20261230.md).
 
 Reads the unchanged gates_v611.py output (gates_b2v611_stage2.json) and cpu_precheck_elr_v1.py output
 (precheck_elr_v1.json).
@@ -32,28 +32,29 @@ def evaluate_launch(gates_path: Path, precheck_path: Path) -> dict:
     g4_pass = bool((gates_map.get("g4_straight") or {}).get("pass", False))
     g5_pass = bool((gates_map.get("g5_right") or {}).get("pass", False))
     g7_pass = bool((gates_map.get("g7_kink") or {}).get("pass", False))
-    launch_ok = bool(precheck_pass and (not any_kill) and n_pass >= MIN_GATES_PASS and g4_pass and g5_pass and g7_pass)
+    launch_ok = bool(precheck_pass and (not any_kill) and (n_pass >= MIN_GATES_PASS) and g4_pass and g5_pass and g7_pass)
     return {
-        "launch_ok": launch_ok,
-        "rule": "precheck PASS AND any_kill == False AND n_pass >= 5 AND g4_straight pass AND g5_right pass AND g7_kink pass",
+        "rule": "precheck_verdict == 'PASS' AND any_kill == False AND n_pass >= 5 (of 7) AND g4_straight pass AND g5_right pass AND g7_kink pass",
+        "gates_json": str(gates_path),
+        "precheck_json": str(precheck_path),
         "precheck_verdict": precheck.get("verdict"),
-        "precheck_pass": precheck_pass,
-        "any_kill": any_kill,
+        "precheck_failed_checks": precheck.get("failed_checks", []),
+        "n_rows": gates_doc.get("n_rows"),
         "n_pass": n_pass,
+        "any_kill": any_kill,
         "g4_straight_pass": g4_pass,
         "g5_right_pass": g5_pass,
         "g7_kink_pass": g7_pass,
         "failed_gates": gates_doc.get("failed_gates", []),
-        "gates_file": str(gates_path),
-        "precheck_file": str(precheck_path),
+        "launch_ok": launch_ok,
     }
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("gates_json", help="Path to gates_b2v611_stage2.json (from gates_v611.py)")
-    ap.add_argument("precheck_json", help="Path to precheck_elr_v1.json (from cpu_precheck_elr_v1.py)")
-    ap.add_argument("--out", default=None, help="Optional JSON output path")
+    ap.add_argument("gates_json", help="Path to gates_b2v611_stage2.json from unchanged gates_v611.py")
+    ap.add_argument("precheck_json", help="Path to precheck_elr_v1.json from cpu_precheck_elr_v1.py")
+    ap.add_argument("--out", default=None, help="Optional output JSON path")
     a = ap.parse_args()
     rep = evaluate_launch(Path(a.gates_json), Path(a.precheck_json))
     txt = json.dumps(rep, indent=2)
