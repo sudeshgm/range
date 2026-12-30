@@ -349,6 +349,13 @@ ARCH: dict[str, Arch] = {
                               "train_zoom=input_zoom=1.00; 8 poses at 0.5 s; public OpenScene trainval (8 smallest shards, human labels only, no teacher)",
                        unverified=("training_data",),
                        source="range_iter/r21_split_curve_recovery_planner_v1_20261229.md (Idea Creator); visual_scr_model.py; kaggle_b2_v6/kernel_scr_v1/train_scr_v1.py"),
+    "visual_scr_cncb": Arch("other", "single regression", "frozen B2 v6.3 DINOv2 ViT-S/14 trunk (9x36 grid) + 1.01 M-parameter command-neutral split planner with command curvature bias", "no", "no",
+                       detail="SCR-CNCB v1: SCR v1 with the four command slots zeroed before the status MLP, so ds, kap, ramp and off are "
+                              "command-neutral, plus a bounded scene-independent odd command curvature bias "
+                              "b = 0.02 * tanh(0.5 * (g(c, vx) - g(mirror(c), vx))) added to kap; "
+                              "train_zoom=input_zoom=1.00; 8 poses at 0.5 s; public OpenScene trainval (8 smallest shards, human labels only, no teacher)",
+                       unverified=("training_data",),
+                       source="range_iter/r22_scr_command_neutral_bias_20261230.md (Idea Creator); visual_scr_cncb_model.py; kaggle_b2_v6/kernel_scr_cncb_v1/train_cncb_v1.py"),
     "tcp": Arch("bench2drive", "waypoints + control", "ResNet-34", "no", "no",
                 detail="trajectory branch + control branch, conditioned on a target point (so NOT a fair entry; kept "
                        "for the record, skipped in every lap)",

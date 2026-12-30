@@ -1721,6 +1721,25 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         spawn_back=16.0,
     ),
+    # SCR-CNCB v1 (Idea Creator r22_scr_command_neutral_bias_20261230.md): SCR v1 with the four command slots zeroed
+    # before the status MLP (command-neutral ds, kap, ramp, off) and the command added back only as a bounded,
+    # scene-independent odd curvature bias b(command, vx) on kap, |b| < 0.02 rad/m. Frozen v6.3 DINOv2 ViT-S/14 trunk,
+    # full 9x36 token grid, train_zoom = input_zoom = 1.00, mask_accel True, exact mirror tie.
+    # Trained on public OpenScene trainval (8 smallest shards, human labels only, no teacher). Checkpoint head_CNCBv1.pt
+    # (format visual_scr_cncb-v1, arm CNCBv1, symmetric true) placed at cache/weights/visual_scr_cncb/head.pt
+    # (or VISUAL_SCR_CNCB_HEAD); no download. Stateless.
+    "visual_scr_cncb": RoverSpec(
+        name="visual_scr_cncb",
+        adapter="adapters.visual_scr_cncb:VisualScrCncbAdapter",
+        repo="https://huggingface.co/timm/vit_small_patch14_dinov2.lvd142m",
+        repo_sha="4610ca143709d58a633b6397a74412c2c3842454",
+        weights=(),
+        cams=(navsim_rig_cam("cam_l0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 480, 256, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
 }
 
 
