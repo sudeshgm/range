@@ -1740,6 +1740,25 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         spawn_back=16.0,
     ),
+    # ELR v1 (Idea Creator r23_ego_lifted_resnet_planner_v1_20261230.md): Ego-Lifted ResNet planner.
+    # End-to-end timm resnet34.a1_in1k (public, apache-2.0, stride 8, 128 ch) lifted onto a 32 m x 24 m ego ground
+    # grid at 1 m using camera geometry only (no road edges, markings or boundary targets), curve-only readout
+    # (ds, kap, ramp; no correction offset), scene-independent odd command curvature bias on kap, exact mirror tie.
+    # Trained on public OpenScene trainval (8 smallest shards, human labels only, no teacher, no B2/DINOv2 trunk).
+    # Checkpoint head_ELRv1.pt (format visual_elr-v1, arm ELRv1, symmetric true) at cache/weights/visual_elr/head.pt
+    # (or VISUAL_ELR_HEAD); no download. Stateless.
+    "visual_elr": RoverSpec(
+        name="visual_elr",
+        adapter="adapters.visual_elr:VisualElrAdapter",
+        repo="https://huggingface.co/timm/resnet34.a1_in1k",
+        repo_sha="0e8757122c4c09b15fb9300c0fd09b3fe89e28bf",
+        weights=(),
+        cams=(navsim_rig_cam("cam_l0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 480, 256, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
     # Curious-VLA (Chen et al., CVPR 2026 Findings, arXiv:2603.06049): Qwen2.5-VL-3B NAVSIM planner with 4-task CoT
     # JSON output and normalized 8-pose (x, y, heading) trajectory denormalized by navtrain stats.
     "curious_vla": RoverSpec(
