@@ -23,11 +23,18 @@ Deviations from upstream (none changes a weight):
      PyTorch attention (no FlashAttention, no BF16; FP16/FP32 only).
   2. Isolated deps in cache/pydeps/minddrive_05b (transformers==4.45.2, peft==0.13.2, timm, einops, without
      touching torch or numpy).
+  3. Vendored mmcv package exports and registries are loaded lazily, so training, dataset evaluation and
+     CARLA simulation modules are not imported. Optional stubs raise if an unused object is called.
+  4. Timestamp is a (1,) tensor and the planning prompt starts with the image token, as in the official
+     inference pipeline.
 """
 
 from __future__ import annotations
 
+import ast
 import gc
+import importlib
+import importlib.util
 import importlib.abc
 import importlib.machinery
 import math
@@ -140,7 +147,7 @@ def ensure_deps(deps_dir: Path) -> Path:
     if not marker.is_file():
         deps_dir.mkdir(parents=True, exist_ok=True)
         cmd = [
-            sys.executable, "-m", "pip", "install", "--no-deps", "--quiet",
+            sys.executable, "-m", "pip", "install", "--no-deps", "--only-binary=:all:", "--quiet",
             "--target", str(deps_dir), *MINDDRIVE_DEPS,
         ]
         subprocess.run(cmd, check=True)
@@ -168,25 +175,400 @@ class _Stub(types.ModuleType):
         return (object,)
 
 
+class _UnusedObject:
+    """Placeholder for training/simulation-only objects. Raises if inference tries to use it."""
+
+    def __init__(self, name: str):
+        self._name = name
+
+    def _fail(self, *args, **kwargs):
+        raise RuntimeError(f"MindDrive inference accessed unused training/simulation object {self._name}")
+
+    __call__ = _fail
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        return _UnusedObject(f"{self._name}.{name}")
+
+    def __mro_entries__(self, bases):
+        return (object,)
+
+
+class _UnusedStub(types.ModuleType):
+    __path__ = []
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        value = _UnusedObject(f"{self.__name__}.{name}")
+        setattr(self, name, value)
+        return value
+
+
+class _CategoricalDistribution:
+    """PyTorch equivalent of the Stable-Baselines3 categorical distribution used by Minddrive."""
+
+    def __init__(self, action_dim: int):
+        self.action_dim = action_dim
+
+    def proba_distribution(self, action_logits):
+        self.distribution = torch.distributions.Categorical(logits=action_logits)
+        return self
+
+    def sample(self):
+        raise RuntimeError("MindDrive inference uses deterministic argmax, not RL action sampling")
+
+
+def _enable_lazy_registry(shim: _MindDriveShim) -> None:
+    from mmcv.utils.registry import Registry
+
+    if getattr(Registry.get, "_minddrive_lazy", False):
+        return
+    original_get = Registry.get
+
+    def get(self, key):
+        value = original_get(self, key)
+        if value is None and isinstance(key, str):
+            scope, real_key = self.split_scope_key(key)
+            for _ in shim.register_requested(real_key):
+                value = original_get(self, key)
+                if value is not None:
+                    break
+        return value
+
+    get._minddrive_lazy = True
+    Registry.get = get
+
+
+def _module_file(root: Path, name: str) -> Path | None:
+    base = root.joinpath(*name.split("."))
+    init = base / "__init__.py"
+    if init.is_file():
+        return init
+    file = base.with_suffix(".py")
+    return file if file.is_file() else None
+
+
+def _bound_names(tree: ast.Module) -> set[str]:
+    """Names bound by a module, without executing it."""
+    names: set[str] = set()
+
+    def visit(body):
+        for n in body:
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                names.add(n.name)
+            elif isinstance(n, ast.Import):
+                for a in n.names:
+                    names.add(a.asname or a.name.split(".")[0])
+            elif isinstance(n, ast.ImportFrom):
+                for a in n.names:
+                    if a.name != "*":
+                        names.add(a.asname or a.name)
+            elif isinstance(n, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+                targets = n.targets if isinstance(n, ast.Assign) else [n.target]
+                for target in targets:
+                    for t in ast.walk(target):
+                        if isinstance(t, ast.Name) and isinstance(t.ctx, ast.Store):
+                            names.add(t.id)
+            elif isinstance(n, (ast.If, ast.Try, ast.With, ast.For, ast.While)):
+                for field in ("body", "orelse", "finalbody"):
+                    visit(getattr(n, field, []))
+                for h in getattr(n, "handlers", []):
+                    visit(h.body)
+    visit(tree.body)
+    return names
+
+
+class _LazyPackage(types.ModuleType):
+    """Vendored MindDrive package that resolves each re-exported symbol only when it is requested."""
+
+    def __getattr__(self, name):
+        d = self.__dict__
+        if name.startswith("__") and name != "__all__":
+            raise AttributeError(name)
+        shim = d.get("_minddrive_shim")
+        if shim is None:
+            raise AttributeError(name)
+        pkg = d["__name__"]
+        if name == "__all__":
+            return sorted(n for n in shim.exports(pkg) if not n.startswith("_"))
+        visited = d.setdefault("_minddrive_resolving", set())
+        if name in visited:
+            raise AttributeError(name)
+        visited.add(name)
+        try:
+            imports = list(reversed(d.get("_minddrive_imports", [])))
+            # Prefer defining modules over modules that merely re-import a symbol, avoiding import cycles.
+            imports.sort(key=lambda item: 0 if shim.defines(item[0], name) else 1)
+            for source, exported in imports:
+                if exported is None:
+                    if name.startswith("_") or name not in shim.star_exports(source):
+                        continue
+                    original = name
+                else:
+                    if exported[1] != name:
+                        continue
+                    original = exported[0]
+                mod = importlib.import_module(source)
+                if exported is not None and original == "__module__":
+                    setattr(self, name, mod)
+                    return mod
+                try:
+                    value = getattr(mod, original)
+                except AttributeError:
+                    # parent package imports a child module
+                    child = f"{source}.{original}"
+                    if shim.is_vendored(child) and _module_file(shim.root_path, child):
+                        value = importlib.import_module(child)
+                    else:
+                        raise
+                setattr(self, name, value)
+                return value
+            child = f"{pkg}.{name}"
+            if shim.is_vendored(child) and _module_file(shim.root_path, child):
+                return importlib.import_module(child)
+        finally:
+            visited.discard(name)
+        raise AttributeError(f"module {pkg!r} has no attribute {name!r}")
+
+    def __dir__(self):
+        d = self.__dict__
+        shim = d.get("_minddrive_shim")
+        return sorted(set(d) | (shim.exports(d["__name__"]) if shim else set()))
+
+
 class _MindDriveShim(importlib.abc.MetaPathFinder, importlib.abc.Loader):
-    """Stubs optional / training-only imports (flash_attn, mmcv._ext, black, zmq, etc.) when imported from MindDrive."""
+    """Stubs optional imports and makes MindDrive's vendored mmcv packages lazy."""
 
     ALWAYS_STUB = ("mmcv._ext", "flash_attn", "black", "zmq")
+    # Training, dataset evaluation and CARLA simulation are not part of planning inference.
+    UNUSED = (
+        "carla", "agents", "srunner", "rl_projects", "team_code.carla_env",
+        "gym", "gymnasium", "stable_baselines3", "lyft_dataset_sdk", "terminaltables", "numba",
+        # Point-cloud visualization is only used by optional debug rendering.
+        "trimesh", "open3d", "pycocotools", "nuscenes", "pyquaternion", "shapely",
+        # Imported by the detector but never referenced.
+        "diffusers",
+        # Ground-truth planning metrics are not used to compute the plan.
+        "mmcv.models.dense_heads.planning_head_plugin.metric_stp3",
+    )
 
     def __init__(self, repo_root: Path) -> None:
-        self.root = str(repo_root.resolve()) + "/"
+        self.root_path = repo_root.resolve()
+        self.root = str(self.root_path) + "/"
+        self._trees: dict[str, ast.Module] = {}
+        self._registrations: dict[str, list[str]] | None = None
+
+    @staticmethod
+    def is_vendored(name: str) -> bool:
+        return name == "mmcv" or name.startswith("mmcv.")
+
+    def tree(self, name: str) -> ast.Module | None:
+        if name not in self._trees:
+            f = _module_file(self.root_path, name)
+            if f is None:
+                return None
+            self._trees[name] = ast.parse(f.read_text(encoding="utf-8"), filename=str(f))
+        return self._trees[name]
+
+    def package_imports(self, name: str) -> list:
+        f = _module_file(self.root_path, name)
+        tree = self.tree(name)
+        result = []
+        if tree is None or f is None:
+            return result
+        for n in tree.body:
+            if isinstance(n, ast.ImportFrom):
+                source = n.module or ""
+                if n.level:
+                    source = importlib.util.resolve_name("." * n.level + source, name)
+                for a in n.names:
+                    result.append((source, None if a.name == "*" else (a.name, a.asname or a.name)))
+            elif isinstance(n, ast.Import):
+                for a in n.names:
+                    if a.asname:
+                        result.append((a.name, ("__module__", a.asname)))
+                    else:
+                        top = a.name.split(".")[0]
+                        result.append((top, ("__module__", top)))
+        return result
+
+    def exports(self, name: str, seen=None) -> set[str]:
+        seen = set() if seen is None else seen
+        if name in seen:
+            return set()
+        seen = seen | {name}
+        f = _module_file(self.root_path, name)
+        tree = self.tree(name)
+        if f is None or tree is None:
+            return set()
+        names = _bound_names(tree)
+        if f.name == "__init__.py":
+            imports = self.package_imports(name)
+            for source, pair in imports:
+                if pair is None:
+                    names |= {n for n in self.star_exports(source, seen) if not n.startswith("_")}
+                elif pair[0] == "__module__":
+                    names.add(pair[1])
+        return names
+
+    def defines(self, name: str, attr: str, seen=None) -> bool:
+        seen = set() if seen is None else seen
+        if name in seen or not self.is_vendored(name):
+            return False
+        seen = seen | {name}
+        f = _module_file(self.root_path, name)
+        tree = self.tree(name)
+        if f is None or tree is None:
+            return False
+        if f.name == "__init__.py":
+            for source, pair in self.package_imports(name):
+                if pair is None and attr in self.star_exports(source) and self.defines(source, attr, seen):
+                    return True
+                if pair is not None and pair[1] == attr and self.defines(source, pair[0], seen):
+                    return True
+            return any(isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name == attr for n in tree.body)
+        return self._definition_names(name, tree, attr)
+
+    def _definition_names(self, name: str, tree: ast.Module, attr: str) -> bool:
+        if not hasattr(self, "_definition_cache"):
+            self._definition_cache = {}
+        body = [n for n in tree.body if not isinstance(n, (ast.Import, ast.ImportFrom))]
+        names = _bound_names(ast.Module(body=body, type_ignores=[]))
+        self._definition_cache[name] = names
+        return attr in names
+
+    def star_exports(self, name: str, seen=None) -> set[str]:
+        if not self.is_vendored(name):
+            return set()
+        tree = self.tree(name)
+        if tree is None:
+            return set()
+        for n in tree.body:
+            if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "__all__" for t in n.targets):
+                try:
+                    return set(ast.literal_eval(n.value))
+                except (ValueError, TypeError):
+                    pass
+        return {n for n in self.exports(name, seen) if not n.startswith("_")}
 
     def find_spec(self, name, path, target=None):
         top = name.split(".")[0]
         if name in self.ALWAYS_STUB or top in self.ALWAYS_STUB:
             return importlib.machinery.ModuleSpec(name, self, is_package=True)
+        if any(name == u or name.startswith(u + ".") for u in self.UNUSED):
+            return importlib.machinery.ModuleSpec(name, self, is_package=True)
+        optional_ext = (
+            "mmcv.ops.roiaware_pool3d.roiaware_pool3d_ext",
+            "mmcv.ops.iou3d_det.iou3d_cuda",
+        )
+        if name in optional_ext:
+            # Same optional 3D operator family as mmcv._ext; preserve compiled builds when present.
+            if importlib.machinery.PathFinder.find_spec(name, path) is None:
+                return importlib.machinery.ModuleSpec(name, self, is_package=True)
+            return None
+        if self.is_vendored(name):
+            f = _module_file(self.root_path, name)
+            if f is not None and f.name == "__init__.py":
+                spec = importlib.machinery.ModuleSpec(
+                    name, self, origin=str(f), is_package=True)
+                spec.submodule_search_locations = [str(f.parent)]
+                return spec
         return None
 
     def create_module(self, spec):
+        origin = spec.origin or ""
+        if origin.startswith(self.root) and self.is_vendored(spec.name) and spec.name != "mmcv._ext":
+            mod = _LazyPackage(spec.name)
+            mod.__dict__["_minddrive_shim"] = self
+            return mod
+        if any(spec.name == u or spec.name.startswith(u + ".") for u in self.UNUSED):
+            stub = _UnusedStub(spec.name)
+            if spec.name == "stable_baselines3.common.distributions":
+                # Inference constructs this distribution, then selects its action with argmax.
+                # Use the same torch.distributions.Categorical as Stable-Baselines3.
+                stub.__dict__["CategoricalDistribution"] = _CategoricalDistribution
+            return stub
         return _Stub(spec.name)
 
     def exec_module(self, module):
-        pass
+        if not isinstance(module, _LazyPackage):
+            return
+        name = module.__name__
+        f = _module_file(self.root_path, name)
+        tree = self.tree(name)
+        module.__dict__["_minddrive_imports"] = self.package_imports(name)
+        body = [
+            n for n in tree.body
+            if not isinstance(n, ast.Import)
+            and not (isinstance(n, ast.ImportFrom))
+        ]
+        # torch is only imported by a package initializer; keep it available to module-level definitions.
+        if any(isinstance(n, ast.Import) and any(a.name == "torch" for a in n.names) for n in tree.body):
+            module.__dict__["torch"] = torch
+        exec(compile(ast.Module(body=body, type_ignores=[]), str(f), "exec"), module.__dict__)
+
+    def register_requested(self, key: str):
+        """Import only the vendored modules that register the requested configuration type."""
+        if self._registrations is None:
+            registrations: dict[str, list[str]] = {}
+            for f in sorted((self.root_path / "mmcv").rglob("*.py")):
+                parts = list(f.relative_to(self.root_path).with_suffix("").parts)
+                if parts[-1] == "__init__":
+                    parts.pop()
+                modname = ".".join(parts)
+                raw = f.read_text(encoding="utf-8")
+                if "register_module" not in raw:
+                    continue
+                tree = self.tree(modname)
+                if tree is None:
+                    continue
+
+                def add(k):
+                    if isinstance(k, str):
+                        registrations.setdefault(k, [])
+                        if modname not in registrations[k]:
+                            registrations[k].append(modname)
+
+                for n in ast.walk(tree):
+                    if isinstance(n, (ast.ClassDef, ast.FunctionDef)):
+                        for dec in n.decorator_list:
+                            if (isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute)
+                                    and dec.func.attr == "register_module"):
+                                explicit = dec.args[0] if dec.args else next(
+                                    (kw.value for kw in dec.keywords if kw.arg == "name"), None)
+                                if explicit is None:
+                                    add(n.name)
+                                else:
+                                    try:
+                                        val = ast.literal_eval(explicit)
+                                    except (ValueError, TypeError):
+                                        continue
+                                    if val is None:
+                                        add(n.name)
+                                    elif isinstance(val, str):
+                                        add(val)
+                                    else:
+                                        for v in val:
+                                            add(v)
+                    elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "register_module":
+                        values = list(n.args[:1]) + [kw.value for kw in n.keywords if kw.arg == "name"]
+                        for v in values:
+                            if isinstance(v, ast.Constant):
+                                add(v.value)
+                        for kw in n.keywords:
+                            if kw.arg == "module" and not values:
+                                obj = kw.value
+                                if isinstance(obj, ast.Attribute):
+                                    add(obj.attr)
+                                elif isinstance(obj, ast.Name):
+                                    add(obj.id)
+            self._registrations = registrations
+        for modname in self._registrations.get(key, []):
+            if modname not in sys.modules:
+                importlib.import_module(modname)
+                yield modname
 
 
 def navsim_to_b2d_cmd(command: list[float] | tuple[float, ...]) -> int:
@@ -292,11 +674,20 @@ def load_models(cache: Path, ckpt_path: Path, llm_dir: Path, deps_dir: Path, dev
     repo_dir = provenance.ensure_repo(cache / "repos" / SPEC.name, SPEC.repo, SPEC.repo_sha)
     if str(repo_dir) not in sys.path:
         sys.path.insert(0, str(repo_dir))
-    sys.meta_path.insert(0, _MindDriveShim(repo_dir))
+    shim = next((f for f in sys.meta_path
+                 if isinstance(f, _MindDriveShim) and f.root_path == Path(repo_dir).resolve()), None)
+    if shim is None:
+        shim = _MindDriveShim(repo_dir)
+        sys.meta_path.insert(0, shim)
+    _enable_lazy_registry(shim)
 
     from mmcv.core.bbox.structures.lidar_box3d import LiDARInstance3DBoxes
-    from mmcv.models import build_model
-    from mmcv.utils import Config
+    from mmcv.models.builder import build_model
+    from mmcv.utils.config import Config
+    # Preserve upstream registry precedence: wrappers force-overrides the base Conv and Conv3d entries.
+    import mmcv.models.bricks.conv  # noqa: F401
+    import mmcv.models.bricks.wrappers  # noqa: F401
+    import mmcv.models.detectors.minddrive  # noqa: F401  (registers Minddrive)
 
     cfg_path = repo_dir / "adzoo" / "minddrive" / "configs" / "minddrive_qwen2_05B_infer.py"
     cfg = Config.fromfile(str(cfg_path))
@@ -336,7 +727,7 @@ def load_models(cache: Path, ckpt_path: Path, llm_dir: Path, deps_dir: Path, dev
 
 def _build_minddrive_input_ids(model, command_text: str, device: str) -> list[torch.Tensor]:
     """Build the two-turn MindDrive inference token sequence (meta-action + decoupled waypoint tokens)."""
-    from mmcv.datasets.pipelines.transforms_3d import preprocess_qwen2
+    from mmcv.datasets.data_utils.data_utils import preprocess_qwen2
 
     q1 = [
         {"from": "human", "value": "<image>\nYou are driving a car.What actions should the car be taking?"},
@@ -346,7 +737,7 @@ def _build_minddrive_input_ids(model, command_text: str, device: str) -> list[to
         {
             "from": "human",
             "value": (
-                f" {command_text} Based on the above information, please provide a safe, executable, "
+                f"<image>\nYou are driving a car. {command_text} Based on the above information, please provide a safe, executable, "
                 "and reasonable planning trajectory for the ego car."
             ),
         },
@@ -383,7 +774,7 @@ def run_forward(bundle: dict, inputs: dict) -> tuple[torch.Tensor, dict]:
         "can_bus": [torch.from_numpy(inputs["can_bus"]).unsqueeze(0).to(device)],
         "lidar2img": [torch.from_numpy(np.stack(bundle["lidar2img"], axis=0)).unsqueeze(0).to(device)],
         "cam_intrinsic": [torch.from_numpy(np.stack(bundle["cam_intrinsics"], axis=0)).unsqueeze(0).to(device)],
-        "timestamp": [torch.zeros((1, 1), dtype=torch.float64, device=device)],
+        "timestamp": [torch.zeros((1,), dtype=torch.float64, device=device)],
         "ego_pose": [ego_pose],
         "ego_pose_inv": [ego_pose_inv],
         "command": [torch.tensor([inputs["cmd_idx"]], dtype=torch.long, device=device)],
