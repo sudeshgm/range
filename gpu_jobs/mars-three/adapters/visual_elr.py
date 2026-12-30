@@ -172,3 +172,87 @@ class VisualElrTwAdapter(VisualElrAdapter):
     head_arm = "ELRTWv1"
     head_env = "VISUAL_ELR_TW_HEAD"
     rover_name = "visual_elr_tw"
+
+
+class VisualDelsAdapter(VisualElrAdapter):
+    """r25 DEL-S: frozen DINOv2 ego-lift, spatial readout. Accepts only visual_dels-v1 / DELSv1 heads.
+    The model takes the [0, 1] stitch and resizes to the DINOv2 252 x 1008 input itself."""
+
+    head_format = "visual_dels-v1"
+    head_arm = "DELSv1"
+    head_env = "VISUAL_DELS_HEAD"
+    rover_name = "visual_dels"
+
+    def load(self) -> None:
+        import visual_dels_model as DELS
+
+        self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        head_file = self.head_path()
+        ck = torch.load(head_file, map_location="cpu", weights_only=True)
+        if ck.get("format") != self.head_format:
+            raise RuntimeError(f"{head_file}: format {ck.get('format')!r}, expected {self.head_format!r}")
+        if ck.get("arm") != self.head_arm:
+            raise RuntimeError(f"{head_file}: arm {ck.get('arm')!r}, expected {self.head_arm!r}")
+        if ck.get("symmetric") is not True:
+            raise RuntimeError(f"{head_file}: symmetric {ck.get('symmetric')!r}, DEL-S is always mirror-tied")
+        if "input_zoom" not in ck:
+            raise RuntimeError(f"{head_file}: {self.head_format} checkpoint has no input_zoom")
+        self.input_zoom = float(ck["input_zoom"])
+        if abs(self.input_zoom - INPUT_ZOOM) > 1e-9:
+            raise RuntimeError(f"{head_file}: input_zoom {self.input_zoom}, {self.head_format} expects {INPUT_ZOOM}")
+        self.mask_accel = bool(ck.get("mask_accel", True))
+        if not self.mask_accel:
+            raise RuntimeError(f"{head_file}: visual_dels requires mask_accel=True")
+        if ck.get("teacher") is not None or ck.get("distillation") not in (None, False):
+            raise RuntimeError(f"{head_file}: visual_dels checkpoint must have teacher=None and distillation=False")
+        if ck.get("encoder_model") not in (None, DELS.ENCODER_MODEL):
+            raise RuntimeError(f"{head_file}: encoder_model {ck.get('encoder_model')!r}, expected {DELS.ENCODER_MODEL!r}")
+
+        # Backbone weights come from the checkpoint; do not download pretrained weights at inference.
+        self.model = DELS.VisualDels(pretrained=False, mask_accel=self.mask_accel)
+        self.model.load_state_dict(ck["state_dict"], strict=True)
+        self.model.to(self.device).eval()
+        DELS.disable_flash_attention()
+        self.prepare_preprocess()
+
+        sha = H.sha256_file(head_file)
+        self.info = {
+            "head": head_file.name,
+            "head_sha256": sha,
+            "weights_sha256": sha,
+            "format": self.head_format,
+            "arm": ck["arm"],
+            "encoder_model": ck.get("encoder_model", DELS.ENCODER_MODEL),
+            "symmetric": True,
+            "device": self.device,
+            "dtype": "fp16_amp_enc+fp32_plan" if self.device == "cuda" else "fp32",
+            "memory": "none",
+            "input_zoom": self.input_zoom,
+            "train_zoom": float(ck.get("train_zoom", INPUT_ZOOM)),
+            "mask_accel": self.mask_accel,
+            "param_count": sum(p.numel() for p in self.model.parameters()),
+            "trainable_param_count": sum(p.numel() for p in self.model.parameters() if p.requires_grad),
+            "torch_version_ckpt": ck.get("torch_version"),
+            "k_scale": ELR.K_SCALE,
+            "bias_max_rad_per_m": ELR.BIAS_MAX,
+        }
+
+    @torch.no_grad()
+    def forward(self, inputs: dict) -> tuple[torch.Tensor, dict]:
+        import visual_dels_model as DELS
+
+        st = inputs["stitch"].to(self.device)
+        u = inputs["status"].to(self.device)
+        if self.device == "cuda":
+            with torch.amp.autocast("cuda", dtype=torch.float16):
+                b_a = self.model.bev_vec(st)
+                b_b = self.model.bev_vec(torch.flip(st, dims=[-1]))
+            with torch.amp.autocast("cuda", enabled=False):
+                ds, kap, ramp = self.model.parts_from_bev(b_a.float(), b_b.float(), u.float())
+                plan = DELS.plan(ds, kap, ramp).float().cpu()
+        else:
+            plan = self.model(st, u).float().cpu()
+        extra = {"mirror_tied": True, "visual_dels": {"memory": "none", "format": self.head_format}}
+        if plan.shape != (1, 8, 3) or not torch.isfinite(plan).all():
+            raise RuntimeError(f"visual_dels plan {tuple(plan.shape)} or non-finite")
+        return plan, extra
