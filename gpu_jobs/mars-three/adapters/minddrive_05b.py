@@ -240,7 +240,8 @@ def preprocess_images(frame: dict) -> torch.Tensor:
 def build_can_bus(ego: dict) -> np.ndarray:
     vx, vy = ego.get("velocity", (0.0, 0.0))[:2]
     ax, ay = ego.get("acceleration", (0.0, 0.0))[:2]
-    yaw_rate = float(ego.get("yaw_rate", 0.0))
+    can_frames = ego.get("can_bus_frames") or []
+    yaw_rate = float(can_frames[-1]["yaw_rate"] if can_frames else ego.get("yaw_rate", 0.0))
     speed = float(math.hypot(float(vx), float(vy)))
     cb = np.zeros(18, dtype=np.float32)
     cb[3] = 1.0  # identity quaternion (w=1, x=y=z=0) in local ego frame

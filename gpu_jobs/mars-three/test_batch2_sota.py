@@ -123,6 +123,17 @@ def test_cordriver():
     # Check LiDAR frame velocity conversion: vx_lidar=-vy_ego=-0.5, vy_lidar=vx_ego=8.0, steer=0.0
     f = inp["ego_lcf_feat"].view(-1).tolist()
     assert math.isclose(f[0], -0.5, abs_tol=1e-5) and math.isclose(f[1], 8.0, abs_tol=1e-5) and f[8] == 0.0
+    assert registry.get("cordriver").ego_can_bus and registry.get("minddrive_05b").ego_can_bus
+    snaps = [{"pos": [float(i), 0.0, 0.0], "yaw": 0.1 * i, "pitch": 0.0, "roll": 0.0,
+              "vel": [8.0, 0.5], "acc": [0.2, -0.1], "yaw_rate": 0.1 * (i + 1)} for i in range(4)]
+    tracked = {**ego, "can_bus_frames": snaps, "gravity": 3.721}
+    del tracked["yaw_rate"]
+    actual = CD.build_inputs([frame] * 4, tracked)
+    for i in range(4):
+        assert np.allclose(actual["can_buses"][i], vad_mod.can_bus_vector(snaps[i], 3.721))
+    assert math.isclose(float(actual["ego_lcf_feat"].view(-1)[4]), 0.4, abs_tol=1e-5)
+    import adapters.minddrive_05b as MD
+    assert math.isclose(float(MD.build_can_bus(tracked)[15]), 0.4, abs_tol=1e-5)
     adapter = CD.CorDriverAdapter(registry.get("cordriver"), Path("/tmp"))
     raw = torch.tensor([[[0.0, 4.0], [0.0, 8.0], [0.0, 12.0], [0.0, 16.0], [0.0, 20.0], [0.0, 24.0]]])
     p = adapter.to_plan(raw)

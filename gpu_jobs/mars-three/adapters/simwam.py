@@ -40,6 +40,14 @@ import registry
 from adapters import pins
 from adapters.base import Adapter, run
 
+def dtype_name() -> str:
+    """SIMWAM_DTYPE=float16 runs the same checkpoint without BF16; the default keeps the official BF16."""
+    name = os.environ.get("SIMWAM_DTYPE", "bfloat16")
+    if name not in ("bfloat16", "float16"):
+        raise ValueError("SIMWAM_DTYPE must be bfloat16 or float16")
+    return name
+
+
 H, W = 512, 480                      # height, width of the model image (video_size [512, 480])
 N_ACT, DT = 20, 0.25
 STEPS = 10                           # eval_num_inference_steps of the Waymo task
@@ -138,7 +146,10 @@ class SimWamWaymoAdapter(Adapter):
         sys.path.insert(0, str(self.repo / "src"))
 
     def context_path(self) -> Path:
-        return self.cache / "weights" / "simwam_base" / "text_embeds_cache" / CONTEXT_FILE
+        base = self.cache / "weights" / "simwam_base" / "text_embeds_cache"
+        if dtype_name() == "float16":
+            base = base / "float16"
+        return base / CONTEXT_FILE
 
     def ensure_context(self, device: str) -> None:
         """The fixed-prompt T5 context, made once with SimWAM's own text encoder and tokenizer (scripts/precompute_navsim_text_embeds.py)."""
@@ -147,13 +158,13 @@ class SimWamWaymoAdapter(Adapter):
             return
         from simwam.models.wan22.helpers.loader import load_wan22_ti2v_5b_components
 
-        comps = load_wan22_ti2v_5b_components(device=device, torch_dtype=torch.bfloat16, tokenizer_max_len=256, dit_config=self.dit_config,
+        comps = load_wan22_ti2v_5b_components(device=device, torch_dtype=getattr(torch, dtype_name()), tokenizer_max_len=256, dit_config=self.dit_config,
                                               skip_dit_load_from_pretrain=True, load_text_encoder=True)
         with torch.no_grad():
             ids, mask = comps.tokenizer([FIXED_PROMPT], return_mask=True, add_special_tokens=True)
             ids, mask = ids.to(device), mask.to(device=device, dtype=torch.bool)
             ctx = comps.text_encoder(ids, mask)
-        payload = {"context": ctx[0].detach().to("cpu", torch.bfloat16).contiguous(), "mask": mask[0].detach().to("cpu", torch.bool).contiguous()}
+        payload = {"context": ctx[0].detach().to("cpu", getattr(torch, dtype_name())).contiguous(), "mask": mask[0].detach().to("cpu", torch.bool).contiguous()}
         path.parent.mkdir(parents=True, exist_ok=True)
         torch.save(payload, str(path) + ".tmp")
         os.replace(str(path) + ".tmp", path)
@@ -182,15 +193,15 @@ class SimWamWaymoAdapter(Adapter):
         ctx, mask = payload["context"], payload["mask"].bool()
         if ctx.shape != (256, 4096) or not torch.isfinite(ctx.float()).all():
             raise ValueError("fixed-prompt context cache has the wrong shape or non-finite values")
-        ctx = ctx.to(torch.bfloat16).clone()
+        ctx = ctx.to(getattr(torch, dtype_name())).clone()
         ctx[~mask] = 0
         self.context, self.context_mask = ctx.contiguous(), torch.ones_like(mask)
         self.stats = json.loads((self.weight_dir() / "data" / "waymo_dataset_stats.json").read_text())
-        self.model = instantiate(cfg.model, model_dtype=torch.bfloat16, device=self.device)
+        self.model = instantiate(cfg.model, model_dtype=getattr(torch, dtype_name()), device=self.device)
         ck = load_waymo_checkpoint(self.model, self.weight_dir() / self.spec.weights[0].files[0])  # strict
         self.model.eval()
         self.info = {"checkpoint": f"H-EmbodVis/SimWAM {ck['path'].split('/')[-1]} (sha256 checked)", "step": ck.get("step"), "repo_sha": self.spec.repo_sha,
-                     "device": f"{self.device} bfloat16", "deps": self.versions, "parameters": sum(p.numel() for p in self.model.parameters()),
+                     "device": f"{self.device} {dtype_name()}", "deps": self.versions, "parameters": sum(p.numel() for p in self.model.parameters()),
                      "weights_matched": "load_waymo_checkpoint: mot and proprio_encoder, strict=True", "steps": STEPS, "context_sha": PROMPT_SHA256,
                      "input": "one front frame 480x512, [vx, vy, ax, ay, command(4)], fixed-prompt T5 context"}
 
@@ -200,7 +211,7 @@ class SimWamWaymoAdapter(Adapter):
     @torch.no_grad()
     def forward(self, inputs: dict) -> tuple[torch.Tensor, dict]:
         seed = SEED + self.forwards
-        with torch.autocast(self.device, dtype=torch.bfloat16, enabled=self.device == "cuda"):
+        with torch.autocast(self.device, dtype=getattr(torch, dtype_name()), enabled=self.device == "cuda"):
             out = self.model.infer_action(prompt=None, input_image=inputs["image"].to(self.device), action_horizon=N_ACT,
                                           proprio=inputs["state"].to(self.device), context=self.context.to(self.device),
                                           context_mask=self.context_mask.to(self.device), num_inference_steps=STEPS, seed=seed, tiled=False)["action"]

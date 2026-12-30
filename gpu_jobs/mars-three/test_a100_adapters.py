@@ -46,7 +46,8 @@ def test_registry():
     assert dict(registry.get("simwam_waymo_rl").weights[0].known_sha256)["weights/SimWAM-Waymo-RL.pt"].startswith("fbca08c1")
     assert dict(registry.get("simwam_waymo_il").weights[0].known_sha256)["weights/SimWAM-Waymo-IL.pt"].startswith("98a57522")
     names = registry.names()
-    assert names[-3:] == ["alpamayo15", "simwam_waymo_rl", "simwam_waymo_il"], names[-4:]
+    i = names.index("alpamayo15")
+    assert names[i:i + 3] == ["alpamayo15", "simwam_waymo_rl", "simwam_waymo_il"], names[i:i + 3]
     print("  registry: alpamayo15 (4 cams, 64 x 0.1 s, 5 shard sha256) and simwam_waymo_rl / _il (1 cam, 20 x 0.25 s xy, checkpoint + stats + VAE sha256)")
 
 

@@ -103,7 +103,8 @@ def build_ego_lcf_feat(ego: dict) -> torch.Tensor:
     """
     vx_e, vy_e = ego.get("velocity", (0.0, 0.0))[:2]
     ax_e, ay_e = ego.get("acceleration", (0.0, 0.0))[:2]
-    yaw_rate = float(ego.get("yaw_rate", 0.0))
+    can_frames = ego.get("can_bus_frames") or []
+    yaw_rate = float(can_frames[-1]["yaw_rate"] if can_frames else ego.get("yaw_rate", 0.0))
     speed = float(np.hypot(float(vx_e), float(vy_e)))
     feat = np.array([
         -float(vy_e),

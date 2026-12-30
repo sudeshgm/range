@@ -153,18 +153,22 @@ class Alpamayo15Adapter(Adapter):
 
         self.helper = helper
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        self.dtype_name = os.environ.get("ALPAMAYO_DTYPE", "bfloat16")
+        if self.dtype_name not in ("bfloat16", "float16"):
+            raise ValueError("alpamayo15: ALPAMAYO_DTYPE must be bfloat16 or float16")
+        dtype = getattr(torch, self.dtype_name)
         attn = os.environ.get("ALPAMAYO_ATTN", "auto")
         if attn == "auto":
             import importlib.util
 
             attn = "flash_attention_2" if importlib.util.find_spec("flash_attn") else "sdpa"
-        kwargs = {"dtype": torch.bfloat16}
+        kwargs = {"dtype": dtype}
         if attn != "flash_attention_2":  # the repo's config asks for flash_attention_2; without flash-attn use sdpa
             kwargs["attn_implementation"] = attn
         self.model = Alpamayo1_5.from_pretrained(str(self.weight_dir()), **kwargs).to(self.device).eval()
         self.processor = helper.get_processor(self.model.tokenizer)
         self.buffer: list[dict] = []
-        self.info = {"checkpoint": "nvidia/Alpamayo-1.5-10B (local files, sha256 checked)", "repo_sha": SPEC.repo_sha, "device": f"{self.device} bfloat16",
+        self.info = {"checkpoint": "nvidia/Alpamayo-1.5-10B (local files, sha256 checked)", "repo_sha": SPEC.repo_sha, "device": f"{self.device} {self.dtype_name}",
                      "attention": attn, "deps": self.versions, "parameters": sum(p.numel() for p in self.model.parameters()),
                      "weights_matched": "from_pretrained (HF loader: missing / unexpected keys are warned, see log)",
                      "settings": dict(SETTINGS), "nav": nav_mode(), "nav_text_by_command": list(NT.NAV_TEXT_BY_COMMAND[:3])}
@@ -194,7 +198,7 @@ class Alpamayo15Adapter(Adapter):
         torch.manual_seed(seed)
         if self.device == "cuda":
             torch.cuda.manual_seed_all(seed)
-        with torch.autocast(self.device, dtype=torch.bfloat16, enabled=self.device == "cuda"):
+        with torch.autocast(self.device, dtype=getattr(torch, getattr(self, "dtype_name", "bfloat16")), enabled=self.device == "cuda"):
             xyz, rot, extra = self.model.sample_trajectories_from_data_with_vlm_rollout(
                 data=data, top_p=SETTINGS["top_p"], temperature=SETTINGS["temperature"], num_traj_samples=1,
                 max_generation_length=SETTINGS["max_generation_length"], return_extra=True)

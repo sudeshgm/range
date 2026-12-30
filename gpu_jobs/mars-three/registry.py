@@ -1866,6 +1866,7 @@ ROVERS: dict[str, RoverSpec] = {
             ),
         ),
         cams=tuple(nuscenes_rig_cam(ch, 0.8) for ch in NUSCENES_RIG),
+        ego_can_bus=True,  # the rover's own pose and motion history only
         history_frames=4,
         spawn_back=16.0,
         route="navsim4",
@@ -1905,6 +1906,7 @@ ROVERS: dict[str, RoverSpec] = {
             CamSpec("cam_l2", 1600, 900, yaw_deg=110.0, forward=-0.32, left=0.55, up=1.60, fov_deg=70.0),
             CamSpec("cam_r2", 1600, 900, yaw_deg=-110.0, forward=-0.32, left=-0.55, up=1.60, fov_deg=70.0),
         ),
+        ego_can_bus=True,  # the rover's own pose and motion history only
         history_frames=1,
         spawn_back=16.0,
         route="navsim4",
