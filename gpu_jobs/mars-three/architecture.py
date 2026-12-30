@@ -378,6 +378,12 @@ ARCH: dict[str, Arch] = {
                               "train_zoom=input_zoom=1.00; 8 poses at 0.5 s; public OpenScene trainval (8 smallest shards, human labels only, no teacher, no distillation)",
                        unverified=("training_data",),
                        source="range_iter/r25_dino_ego_lift_spatial_readout_20261231.md (Idea Creator); visual_dels_model.py; kaggle_b2_v6/kernel_dels_v1/train_dels_v1.py"),
+    "visual_dels11": Arch("other", "single regression", "frozen timm vit_small_patch14_dinov2.lvd142m (18x72x384 tokens) + 1x1 to 64 ch + 33x25 ego ground-plane lift + 5x4 spatial readout + curve-only mirror-tied planner (22.30 M total, 269,931 trainable)", "yes", "no",
+                       detail="DEL-S v1.1 (r26): frozen public DINOv2 ViT-S/14 ego-lift and 5x4 spatial readout; curve-only readout "
+                              "(ds, kap, ramp; no correction offset) with scene-independent odd command curvature bias on kap and exact mirror tie; "
+                              "train_zoom=input_zoom=1.00; 8 poses at 0.5 s; public OpenScene trainval (8 smallest shards, human labels only, no teacher, no distillation)",
+                       unverified=("training_data",),
+                       source="range_iter/r26_dels_dyaw_curve_exemption_20261231.md (Idea Creator); visual_dels_model.py; kaggle_b2_v6/kernel_dels_v1_1/train_dels_v1_1.py"),
     "tcp": Arch("bench2drive", "waypoints + control", "ResNet-34", "no", "no",
                 detail="trajectory branch + control branch, conditioned on a target point (so NOT a fair entry; kept "
                        "for the record, skipped in every lap)",

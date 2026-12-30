@@ -256,3 +256,12 @@ class VisualDelsAdapter(VisualElrAdapter):
         if plan.shape != (1, 8, 3) or not torch.isfinite(plan).all():
             raise RuntimeError(f"visual_dels plan {tuple(plan.shape)} or non-finite")
         return plan, extra
+
+
+class VisualDels11Adapter(VisualDelsAdapter):
+    """r26 DEL-S v1.1: same architecture as DEL-S v1. Accepts only visual_dels11-v1 / DELSv1_1 heads."""
+
+    head_format = "visual_dels11-v1"
+    head_arm = "DELSv1_1"
+    head_env = "VISUAL_DELS11_HEAD"
+    rover_name = "visual_dels11"

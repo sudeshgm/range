@@ -1,0 +1,14 @@
+{
+  "id": "KAGGLE_USER/dels-v1-1",
+  "title": "dels-v1-1",
+  "code_file": "train_dels_v1_1_kernel.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_internet": "true",
+  "dataset_sources": [],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}

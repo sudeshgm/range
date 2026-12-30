@@ -1796,6 +1796,24 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         spawn_back=16.0,
     ),
+    # DEL-S v1.1 (Idea Creator r26_dels_dyaw_curve_exemption_20261231.md): same architecture as DEL-S v1; frozen public DINOv2 ViT-S/14
+    # (timm vit_small_patch14_dinov2.lvd142m, Apache-2.0) patch tokens lifted onto the ELR ego ground grid,
+    # 5x4 spatial readout, curve-only outputs (ds, kap, ramp), bounded odd command bias, exact mirror tie.
+    # Public OpenScene human labels only; no teacher, no distillation.
+    # Checkpoint head_DELSv1_1.pt (format visual_dels11-v1, arm DELSv1_1, symmetric true) at cache/weights/visual_dels11/head.pt
+    # (or VISUAL_DELS11_HEAD); the checkpoint contains the frozen backbone. Stateless.
+    "visual_dels11": RoverSpec(
+        name="visual_dels11",
+        adapter="adapters.visual_elr:VisualDels11Adapter",
+        repo="https://huggingface.co/timm/vit_small_patch14_dinov2.lvd142m",
+        repo_sha="4610ca143709d58a633b6397a74412c2c3842454",
+        weights=(),
+        cams=(navsim_rig_cam("cam_l0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 480, 256, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
     # Curious-VLA (Chen et al., CVPR 2026 Findings, arXiv:2603.06049): Qwen2.5-VL-3B NAVSIM planner with 4-task CoT
     # JSON output and normalized 8-pose (x, y, heading) trajectory denormalized by navtrain stats.
     "curious_vla": RoverSpec(
