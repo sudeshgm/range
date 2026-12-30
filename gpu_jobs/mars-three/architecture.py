@@ -440,6 +440,30 @@ ARCH: dict[str, Arch] = {
                          "uncertainties; planning head outputs 3 command modes x 6 motion modes x 6 offsets; the official "
                          "uncertainty-aware select rescoring uses the model's own predicted map and agents",
                   source="UncAD ICRA 2025; pengxuanyang/UncAD @50dd4b58 (code + VAD_UncAD.pth)"),
+    "curious_vla": Arch("navsim_navtrain", "single regression", "Qwen2.5-VL-3B", "no", "yes",
+                        detail="4-task CoT driving VLA (critical objects, explanation, meta-behaviour, 8 normalized "
+                               "[x, y, heading] poses at 0.5 s denormalized by navtrain stats); trained with IL + GRPO RL",
+                        extra_data="Qwen2.5-VL-3B-Instruct pretraining",
+                        source="Curious-VLA CVPR 2026 Findings arXiv 2603.06049; Mashiroln/curious_vla @692a6bb5 (MashiroLn/Curious-VLA)"),
+    "wam_flow": Arch("navsim_navtrain", "diffusion", "FUDOKI / Janus-Pro (SigLIP + 1.5B LLM)", "no", "no",
+                     detail="parallel coarse-to-fine discrete flow matching (MixtureDiscreteSoftmaxEulerSolver, 2 steps) "
+                            "over quantized waypoint tokens + TrajectoryHeadingMLP -> 8 x 0.5 s poses from front cam + vel/acc + command",
+                     extra_data="FUDOKI / Janus-Pro multimodal pretraining",
+                     source="WAM-Flow CVPR 2026 arXiv 2512.06112; fudan-generative-vision/WAM-Flow @747dad92 (fudan-generative-ai/WAM-Flow)"),
+    "drivema_2b": Arch("other", "single regression", "Qwen3.5-2B", "no", "yes",
+                       detail="two-turn driving VLA with verifiable meta-actions: Turn 1 outputs longitudinal/lateral "
+                              "meta-action from 3 front cams + 4 s 4 Hz history + intent; Turn 2 predicts 5 x 1.0 s waypoints",
+                       extra_data="Qwen3.5-2B pretraining + Waymo Open Dataset / AD-VQA / WaymoQA",
+                       source="DriveMA arXiv 2605.31271; Tsinghua-MARS-Lab/DriveMA @de20e6c6 (zwc2003/DriveMA-2B)"),
+    "cordriver": Arch("nuscenes", "modular perception + planning", "ResNet-50", "yes", "yes",
+                      detail="VAD-R50 200x200 temporal BEV (4 keyframes, 6 nuScenes cams) + corridor decoder + "
+                             "CorridorClipper + differentiable corridor QP (qpth) -> 3 command modes x 6 x 0.5 s offsets",
+                      source="CorDriver arXiv 2504.07507; Fudan-MAGIC-Lab/Drive-in-Corridors @5a0ef06c (CorDriver_stage2.pth)"),
+    "minddrive_05b": Arch("bench2drive", "single regression", "EVA02-ViT + Qwen2-0.5B (dual LoRA)", "no", "no",
+                          detail="online-RL driving VLA with Decision Expert & Action Expert LoRAs over 6 surround "
+                                 "Bench2Drive cameras (640x640) + PETR 3D queries + CAN bus + 6-way command -> 6 x 0.5 s poses",
+                          extra_data="Qwen2-0.5B + EVA02 pretraining + Chat-B2D-plus VQA",
+                          source="MindDrive ECCV 2026 arXiv 2512.13636; xiaomi-mlab/MindDrive @1a4085da (poleyzdk/Minddrive)"),
 }
 
 

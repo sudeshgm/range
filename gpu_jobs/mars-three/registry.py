@@ -1740,6 +1740,176 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         spawn_back=16.0,
     ),
+    # Curious-VLA (Chen et al., CVPR 2026 Findings, arXiv:2603.06049): Qwen2.5-VL-3B NAVSIM planner with 4-task CoT
+    # JSON output and normalized 8-pose (x, y, heading) trajectory denormalized by navtrain stats.
+    "curious_vla": RoverSpec(
+        name="curious_vla",
+        adapter="adapters.curious_vla:CuriousVlaAdapter",
+        repo="https://github.com/Mashiroln/curious_vla.git",
+        repo_sha="692a6bb5934cc9b970e3cf2b5ecb2b30ac41b171",
+        weights=(
+            WeightSource(
+                kind="hf",
+                subdir="curious_vla",
+                repo="MashiroLn/Curious-VLA",
+                files=(
+                    "config.json",
+                    "generation_config.json",
+                    "preprocessor_config.json",
+                    "video_preprocessor_config.json",
+                    "chat_template.jinja",
+                    "added_tokens.json",
+                    "special_tokens_map.json",
+                    "tokenizer_config.json",
+                    "tokenizer.json",
+                    "vocab.json",
+                    "merges.txt",
+                    "model.safetensors.index.json",
+                    "model-00001-of-00002.safetensors",
+                    "model-00002-of-00002.safetensors",
+                ),
+            ),
+        ),
+        cams=(navsim_rig_cam("cam_f0", 1024, 576),),
+        history_frames=4,
+        spawn_back=16.0,
+        route="navsim4",
+        plan=PlanSpec(poses=8, dt=0.5, fields="xyh"),
+    ),
+    # WAM-Flow (Xu, Cui, Cai et al., CVPR 2026, arXiv:2512.06112): Parallel Coarse-to-Fine Motion Planning via
+    # Discrete Flow Matching on FUDOKI / Janus-Pro + TrajectoryHeadingMLP.
+    "wam_flow": RoverSpec(
+        name="wam_flow",
+        adapter="adapters.wam_flow:WamFlowAdapter",
+        repo="https://github.com/fudan-generative-vision/WAM-Flow.git",
+        repo_sha="747dad929a419e11c7fb2fcbd57fec90e9e31a55",
+        weights=(
+            WeightSource(
+                kind="hf",
+                subdir="wam_flow/ckpt",
+                repo="fudan-generative-ai/WAM-Flow",
+                files=(
+                    "config.json",
+                    "model.safetensors",
+                    "best_model_epoch95.pt",
+                ),
+            ),
+            WeightSource(
+                kind="hf",
+                subdir="wam_flow/fudoki",
+                repo="LucasJinWang/FUDOKI",
+                files=(
+                    "config.json",
+                    "preprocessor_config.json",
+                    "processor_config.json",
+                    "special_tokens_map.json",
+                    "tokenizer.json",
+                    "tokenizer_config.json",
+                    "image_embedding.pt",
+                    "text_embedding.pt",
+                ),
+            ),
+        ),
+        cams=(navsim_rig_cam("cam_f0", 1024, 576),),
+        history_frames=1,
+        spawn_back=16.0,
+        route="navsim4",
+        plan=PlanSpec(poses=8, dt=0.5, fields="xyh"),
+    ),
+    # DriveMA-2B (Zheng, Huang, Sun, Li, Zhao, arXiv:2605.31271): Qwen3.5-2B two-turn VLA with verifiable
+    # meta-actions (Turn 1: longitudinal/lateral action; Turn 2: 5 waypoints at 1 Hz).
+    "drivema_2b": RoverSpec(
+        name="drivema_2b",
+        adapter="adapters.drivema_2b:DriveMa2bAdapter",
+        repo="https://github.com/Tsinghua-MARS-Lab/DriveMA.git",
+        repo_sha="de20e6c64878bc3413d26d69362c3be9b3a91533",
+        weights=(
+            WeightSource(
+                kind="hf",
+                subdir="drivema_2b",
+                repo="zwc2003/DriveMA-2B",
+                files=(
+                    "config.json",
+                    "generation_config.json",
+                    "preprocessor_config.json",
+                    "processor_config.json",
+                    "chat_template.jinja",
+                    "tokenizer_config.json",
+                    "tokenizer.json",
+                    "model.safetensors",
+                ),
+            ),
+        ),
+        cams=(
+            navsim_rig_cam("cam_l0", 672, 384),
+            navsim_rig_cam("cam_f0", 672, 384),
+            navsim_rig_cam("cam_r0", 672, 384),
+        ),
+        history_frames=4,
+        spawn_back=16.0,
+        route="navsim4",
+        plan=PlanSpec(poses=5, dt=1.0, fields="xy"),
+    ),
+    # CorDriver (Zhang et al., arXiv:2504.07507): VAD-R50 + corridor decoder + differentiable corridor QP
+    # (pure-PyTorch qpth) on 6 nuScenes cameras at 0.8 scale.
+    "cordriver": RoverSpec(
+        name="cordriver",
+        adapter="adapters.cordriver:CorDriverAdapter",
+        repo="https://github.com/Fudan-MAGIC-Lab/Drive-in-Corridors.git",
+        repo_sha="5a0ef06cb84156f6fa8510f5bf584403bf91c3dc",
+        weights=(
+            WeightSource(
+                kind="gdrive_file",
+                subdir="cordriver",
+                files=("CorDriver_stage2.pth",),
+                url="https://drive.google.com/uc?id=1rVqycviJQOsJP3FYJLqNwsIEZ34lex5B",
+            ),
+        ),
+        cams=tuple(nuscenes_rig_cam(ch, 0.8) for ch in NUSCENES_RIG),
+        history_frames=4,
+        spawn_back=16.0,
+        route="navsim4",
+        plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
+    ),
+    # MindDrive-0.5B (Fu, Zhang, Zhao et al., ECCV 2026, arXiv:2512.13636): Qwen2-0.5B + EVA02-PETR VLA trained
+    # via online RL on Bench2Drive (6 surround cameras, CAN bus, 6-way command; no target point passed to model).
+    "minddrive_05b": RoverSpec(
+        name="minddrive_05b",
+        adapter="adapters.minddrive_05b:MindDrive05bAdapter",
+        repo="https://github.com/xiaomi-mlab/MindDrive.git",
+        repo_sha="1a4085dab1c20895a0c8d2b67b4f8e65712fa8de",
+        weights=(
+            WeightSource(
+                kind="hf",
+                subdir="minddrive_05b",
+                repo="poleyzdk/Minddrive",
+                files=(
+                    "minddrive_rltrain.pth",
+                    "llava-qwen2-0.5b/config.json",
+                    "llava-qwen2-0.5b/generation_config.json",
+                    "llava-qwen2-0.5b/added_tokens.json",
+                    "llava-qwen2-0.5b/special_tokens_map.json",
+                    "llava-qwen2-0.5b/tokenizer_config.json",
+                    "llava-qwen2-0.5b/tokenizer.json",
+                    "llava-qwen2-0.5b/vocab.json",
+                    "llava-qwen2-0.5b/merges.txt",
+                    "llava-qwen2-0.5b/model.safetensors",
+                ),
+            ),
+        ),
+        cams=(
+            CamSpec("cam_f0", 1600, 900, yaw_deg=0.0, forward=0.80, left=0.0, up=1.60, fov_deg=70.0),
+            CamSpec("cam_r0", 1600, 900, yaw_deg=-55.0, forward=0.27, left=-0.55, up=1.60, fov_deg=70.0),
+            CamSpec("cam_l0", 1600, 900, yaw_deg=55.0, forward=0.27, left=0.55, up=1.60, fov_deg=70.0),
+            CamSpec("cam_b0", 1600, 900, yaw_deg=180.0, forward=-2.00, left=0.0, up=1.60, fov_deg=110.0),
+            CamSpec("cam_l2", 1600, 900, yaw_deg=110.0, forward=-0.32, left=0.55, up=1.60, fov_deg=70.0),
+            CamSpec("cam_r2", 1600, 900, yaw_deg=-110.0, forward=-0.32, left=-0.55, up=1.60, fov_deg=70.0),
+        ),
+        history_frames=1,
+        spawn_back=16.0,
+        route="navsim4",
+        plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
+    ),
 }
 
 
