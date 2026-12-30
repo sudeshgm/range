@@ -998,3 +998,384 @@ def test_sanity_helpers_and_verdicts():
     # mirror helpers are involutions; ipad swaps l0 / r0
     fr = rand_frames("ipad", 1, seed=11)
     twice = sanity.mirror_frames(sanity.mirror_frames(fr))
+    assert all(np.array_equal(twice[0][k], fr[0][k]) for k in fr[0])
+    once = sanity.mirror_frames(fr)
+    assert np.array_equal(once[0]["cam_l0"], fr[0]["cam_r0"][:, ::-1]) and np.array_equal(once[0]["cam_f0"], fr[0]["cam_f0"][:, ::-1])
+    ego = {"command": LEFT, "velocity": [4.0, 0.3], "acceleration": [0.1, -0.2], "history": [[-6.0, 0.2, 0.1], [-4.0, 0.1, 0.05], [-2.0, 0.0, 0.0], [0.0, 0.0, 0.0]]}
+    assert sanity.mirror_ego(sanity.mirror_ego(ego)) == ego
+    m = sanity.mirror_ego(ego)
+    assert m["command"] == RIGHT and m["velocity"] == [4.0, -0.3] and m["history"][0] == [-6.0, -0.2, -0.1]
+    traj = rand_traj(random.Random(12))
+    assert torch.equal(sanity.mirror_traj(sanity.mirror_traj(traj)), traj)
+    # independent pinhole formulas agree for every rover camera and marker point (renderer vs NAVSIM nominal)
+    for rover in registry.names():
+        for cam, sc in zip(ms.rover_cams(rover), registry.get(rover).cams):
+            for pt in sanity.MARKER_POINTS:
+                a, b = sanity.renderer_pixel(cam, *pt), sanity.navsim_pixel(cam, sc, *pt)
+                assert abs(a[0] - b[0]) < 1e-9 and abs(a[1] - b[1]) < 1e-9, (rover, cam.name, pt)
+    # verdicts: an equivariant, command-following, camera-aware model passes everything
+    def good(frames, e):
+        return y_plan(2.0 * lr_signal(frames) + 3.0 * (e["command"][0] - e["command"][2]))
+
+    frames = rand_frames("djepa", 2, seed=13)
+    st = {"route_command": STRAIGHT, "lookahead_lateral_m": 0.0, "name": "straight"}
+    ego0 = {"command": STRAIGHT, "velocity": [4.0, 0.0], "acceleration": [0.0, 0.0], "history": [[0.0, 0.0, 0.0]] * 4}
+    run = sanity.Runner(FnAdapter(good))
+    base, prov = run.plan(frames, ego0)
+    assert sanity.t_determinism(run, frames, ego0, base, prov)["status"] == "pass"
+    assert sanity.t_blank(run, frames, ego0, base)["status"] == "pass"
+    assert sanity.t_mirror(run, frames, ego0, base)["status"] == "pass"
+    assert sanity.t_straight(base, st)["status"] in ("pass", "warn")
+    # a model that ignores cameras and mirror: warns on blank, mirror; ignores the command: warns on flip
+    blind = sanity.Runner(FnAdapter(lambda f, e: y_plan(5.0)))
+    base2, _ = blind.plan(frames, ego0)
+    assert sanity.t_blank(blind, frames, ego0, base2)["status"] == "warn"
+    mr = sanity.t_mirror(blind, frames, ego0, base2)
+    assert mr["status"] == "warn" and mr["turns_same_way"] is True, mr
+    # non-deterministic forward fails; a non-finite plan fails blank
+    noisy = sanity.Runner(FnAdapter(lambda f, e: y_plan(1.0) + 1e-3 * torch.randn(1, 8, 3)))
+    nb, npv = noisy.plan(frames, ego0)
+    assert sanity.t_determinism(noisy, frames, ego0, nb, npv)["status"] == "fail"
+    nan = sanity.Runner(FnAdapter(lambda f, e: torch.full((1, 8, 3), float("nan"))))
+    assert sanity.t_blank(nan, frames, ego0, base)["status"] == "fail"
+    assert sanity.worst_status(["pass", "warn", "info"]) == "warn" and sanity.worst_status(["pass", "fail"]) == "fail"
+
+
+def test_sanity_rig_sensitivity_and_rig_variants():
+    import adapters.ipad as ip
+
+    default = ip.ipad_rig(768, 432, shape=(448, 768))
+    assert torch.equal(default[0], ip.ipad_rig(768, 432, shape=(448, 768), rig="navsim")[0])
+    zero_t = ip.ipad_rig(768, 432, shape=(448, 768), translation=(0.0, 0.0, 0.0))[0]
+    ground = ip.ipad_rig(768, 432, shape=(448, 768), ego_origin_height=0.0)[0]
+    assert not torch.equal(default[0], zero_t) and not torch.equal(default[0], ground)
+    # f0 sees a lidar-frame point straight down its optical axis at the principal point
+    yaw, pitch, t = ip.ipad_cam_poses()[1]
+    y, p = math.radians(yaw), math.radians(pitch)
+    pt = [t[0] + 10 * math.cos(p) * math.cos(y), t[1] + 10 * math.cos(p) * math.sin(y), t[2] - 10 * math.sin(p), 1.0]
+    f0 = default[0][0, 1].double() @ torch.tensor(pt, dtype=torch.float64)
+    assert abs(float(f0[0] / f0[2]) - 960 * 768 / 1920) < 1e-3 and abs(float(f0[1] / f0[2]) - 560 * 432 / 1080) < 1e-3
+    adapter = make_adapter("ipad", Path(tempfile.gettempdir()))
+    adapter.prepare_preprocess()
+    adapter.forward = lambda inp: (y_plan(float(inp["lidar2img"].abs().sum()) % 7.0), {})
+    frames = rand_frames("ipad", 1, seed=14)
+    ego0 = {"command": STRAIGHT, "velocity": [4.0, 0.0], "acceleration": [0.0, 0.0], "history": [[0.0, 0.0, 0.0]] * 4}
+    run = sanity.Runner(adapter)
+    base, _ = run.plan(frames, ego0)
+    res = sanity.t_rig_sensitivity(run, adapter, frames, ego0, base)
+    keys = {"legacy_rig_t0_yaw_only", "navsim_rotations_translation_0", "navsim_rig_ego_origin_on_ground"}
+    assert res["status"] == "info" and set(res) >= keys
+    assert all(res[k]["max_pose_diff_m"] > 0 for k in keys)
+    assert torch.equal(adapter.rig[0], default[0])  # the adapter's own rig is untouched by the probe
+
+def test_sanity_end_to_end_standin():
+    """MODE=sanity SANITY_STANDIN=1 through infer.main() with the real CPU renderer and the Hellas world."""
+    old_job = infer.JOB
+    with tempfile.TemporaryDirectory() as tmp, env(SANITY_STANDIN="1", MODE="sanity", ROVER="djepa"):
+        infer.JOB = Path(tmp)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                infer.main()
+        finally:
+            infer.JOB = old_job
+        res = json.loads((Path(tmp) / "out" / "sanity" / "djepa.json").read_text())
+        assert not (Path(tmp) / "out" / "manifest.json").exists() and not (Path(tmp) / "out" / "trace.json").exists()
+    assert res["plan_source"] == "standin" and res["summary"]["overall"] == "pass", res["summary"]
+    assert list(res["states"]) == ["spawn_rest", "straight", "right_bend"]  # Hellas has no left bend
+    assert res["max_left_lookahead_lateral_m"] < route.NAVSIM_COMMAND_LATERAL_M
+    mk = res["tests"]["markers"]
+    assert mk["visible_markers"] == 3 and mk["worst_err_px"] < 0.5, mk["worst_err_px"]
+    assert res["env"]["torch"] == torch.__version__ and res["env"]["paid"] == 0
+    assert res["states"]["right_bend"]["route_command"] == "right" and res["states"]["straight"]["route_command"] == "straight"
+
+
+# ---------------------------------------------------------------- replay reproducibility
+
+def test_replay_reproducible():
+    """A lap through the adapter path logs full-precision provenance; replaying that log reproduces it exactly."""
+    rng = random.Random(8)
+    plans = [torch.tensor([[[1.0 * (k + 1) + rng.uniform(-0.2, 0.2), rng.uniform(-0.6, 0.6) * (k + 1) / 8,
+                             rng.uniform(-0.15, 0.15)] for k in range(8)]], dtype=torch.float32) for _ in range(8)]
+
+    class LapPlanner(replay.AdapterReplayPlanner):
+        def __init__(self, cache):
+            super().__init__("djepa", [{"raw_plan": p[0].tolist(), "provenance": {"raw": {"values": p.tolist()}}}
+                                       for p in plans], cache)
+
+    with env(SAME_START="1", STEPS="32", PLAN_HOLD="8"), tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp)
+        (out / "trace.json").write_text(json.dumps({"world": "hellas", "dt": 0.5, "cars": {}}))
+        with contextlib.redirect_stdout(io.StringIO()):
+            infer.run_mars("djepa", cache=out / "cache", out=out, planner=LapPlanner(out / "cache"),
+                           renderer=replay.DummyRenderer())
+        log = json.loads((out / "mars_djepa.json").read_text())
+        rows = json.loads((out / "trace.json").read_text())["cars"]["djepa"]
+    assert len(rows) == 32 and len(log["calls"]) == 4 and all("provenance" in c for c in log["calls"])
+    assert log["calls"][0]["provenance"]["inputs"]["image"]["shape"] == [1, 3, 2, 256, 512]
+    for c, p in zip(log["calls"], plans):
+        assert torch.equal(torch.tensor(c["provenance"]["raw"]["values"], dtype=torch.float32), p)
+    res = replay.closed_replay(infer, "djepa", log, rows)
+    assert res["rows_exact"] == 32 and res["max_pose_diff_m"] == 0.0 and res["world_plan_exact"] == 4, res
+    assert res["_steps"] == log["steps"]
+
+
+def straight_plan(rover: str) -> torch.Tensor:
+    """4 m/s straight ahead in the rover's own raw layout (8 x 0.5 s, hydra_mdp's 40 x 0.1 s, tcp's 4 x 0.5 s x, y;
+    vad's 6 x 0.5 s in the LiDAR frame: x right, y forward)."""
+    p = registry.get(rover).plan
+    if rover == "openpilot":  # supercombo plan means: (33, 15), x (m) in col 0 at T_IDXS, yaw col 11 = 0
+        from adapters.openpilot import T_IDXS
+        raw = torch.zeros(1, len(T_IDXS), 15)
+        raw[0, :, 0] = torch.tensor([4.0 * float(t) for t in T_IDXS])
+        return raw
+    if rover in ("vad", "uniad", "law", "ssr", "sparsedrive", "diffusiondrive_nusc", "genad", "unidrivevla", "resworld", "uncad"):
+        return torch.tensor([[[0.0, 4.0 * p.dt * (k + 1)] for k in range(p.poses)]], dtype=torch.float32)
+    return torch.tensor([[[4.0 * p.dt * (k + 1), 0.0, 0.0][:len(p.fields)] for k in range(p.poses)]],
+                        dtype=torch.float32)
+
+
+def tcp_command_as_navsim(inputs) -> list[float]:
+    """tcp's 6-way CARLA one-hot (state[3:9]) read back as NAVSIM (left, straight, right, unknown): LEFT -> left,
+    RIGHT -> right, LANEFOLLOW -> straight (adapters/tcp.py maps straight and unknown to LANEFOLLOW)."""
+    six = inputs["state"][0, 3:9].tolist()
+    assert sum(six) == 1.0 and six[2] == six[4] == six[5] == 0.0, six
+    return [six[0], six[3], six[1], 0.0]
+
+
+def vad_command_as_navsim(inputs) -> list[float]:
+    """vad's (Right, Left, Straight) index read back as NAVSIM: Right -> right, Left -> left, Straight -> straight."""
+    # uniad: (Right 0, Left 1, Forward 2); law: "command" (the same VAD index)
+    key = next(k for k in ("vad_command", "uniad_command", "command") if k in inputs)
+    return {0: [0.0, 0.0, 1.0, 0.0], 1: [1.0, 0.0, 0.0, 0.0], 2: [0.0, 1.0, 0.0, 0.0]}[int(inputs[key][0])]
+
+
+def batch2_command(rover, inputs):
+    """The command each batch-2 adapter's preprocess really hands on, as the NAVSIM one-hot (None: not a batch-2 rover).
+    argus_plus: logged only (its goal is the constant straight-ahead point); alpamayo*: the index behind the fixed nav text
+    (alpamayo15 sends it only with ALPAMAYO_NAV=command); mirror_tied: status[:4]; simwam: state[4:8]."""
+    if rover == "argus_plus":
+        return inputs["command"][0, :4].tolist()
+    if rover in ("alpamayo2_edge", "alpamayo15"):
+        return [1.0 if i == inputs["command_index"] else 0.0 for i in range(4)]
+    if rover in ("mirror_tied", "heading_mem_d1", "heading_mem_d1v3", "heading_mem_d1v31", "visual_b2", "visual_b2_mem", "visual_afp", "visual_pcr", "visual_scr", "visual_scr_cncb"):
+        return inputs["status"][0, :4].tolist()
+    if rover in ("simwam_waymo_rl", "simwam_waymo_il"):
+        return inputs["state"][4:8].tolist()
+    if rover == "wa_jepa":  # ego_status [1, 8] = command one-hot (4) + velocity (2) + acceleration (2)
+        return inputs["ego_status"][0, :4].tolist()
+    if rover == "da_wam":  # ego_status [1, 1, 11] = pose (3) + velocity (2) + acceleration (2) + command (4)
+        return inputs["ego_status"][0, 0, 7:11].tolist()
+    return None
+
+
+def hold_env(rover: str) -> str:
+    """PLAN_HOLD for the loop tests: the full plan (8 poses; tcp's plan is 4 poses = 2 s)."""
+    p = registry.get(rover).plan
+    return str(int(min(8, round(p.poses * p.dt / 0.5))))
+
+
+def test_route_cmd_straight_flag():
+    """ROUTE_CMD=straight: every model call of every rover gets STRAIGHT [0,1,0,0] through its own adapter preprocess;
+    unset: the route rule, unchanged. Straight-mode outputs use the "<rover>_straight" tag."""
+    straight = [0.0, 1.0, 0.0, 0.0]
+    def command_in_inputs(rover, inputs):
+        if batch2_command(rover, inputs) is not None:
+            return batch2_command(rover, inputs)
+        if rover == "djepa":
+            return inputs["status"][0, :4].tolist()
+        if rover in ("ltf", "recogdrive", "hydra_mdp", "diffusiondrive", "gtrs_dense", "prix", "gtrs_aug", "gtrs_dp", "ztrs", "drivesuprim", "simscale_dd", "vira", "veteranad", "simscale_gtrs", "simscale_ltf", "ltfv7",
+                                   "sparsedrive_v2", "meanfuser", "beyonddrive", "worlddrive"):
+            return inputs["status_feature"][0, :4].tolist()
+        if rover in ("clapad", "openpilot"):  # their own command input, the NAVSIM one-hot (openpilot: logged; sent as a desire pulse only with OPENPILOT_DESIRE=command)
+            return inputs["command"][0, :4].tolist()
+        if rover in ("ego_mlp", "pwm"):  # velocity (2), acceleration (2), command (4)
+            return inputs["ego_status"][0, 4:8].tolist()
+        if rover in ("ipad", "drivor", "rapdino", "rapdino_waymo", "clover", "world4scorer", "chainflow_vla"):  # pose (3), velocity (2), acceleration (2), command (4)
+            return inputs["ego_status"][0, 0, 7:11].tolist()
+        if rover == "sgdrive":
+            return list(inputs["ego"]["command"])
+        if rover == "tcp":
+            return tcp_command_as_navsim(inputs)
+        if rover in ("vad", "uniad", "law", "ssr", "sparsedrive", "diffusiondrive_nusc", "genad", "unidrivevla", "resworld", "uncad"):
+            return vad_command_as_navsim(inputs)
+        raise AssertionError(rover)
+
+    def lap(rover, route_cmd, out):
+        seen = []
+
+        class Recorder(replay.AdapterReplayPlanner):
+            def __init__(self, cache):
+                super().__init__(rover, [{"raw_plan": straight_plan(rover)[0].tolist()}] * 20, cache)
+                real = self.adapter.preprocess
+
+                def preprocess(frames, ego):
+                    inputs = real(frames, ego)
+                    if rover in ("dvgt2", "impromptu_vla"):  # command-free models: the command fed to the adapter (never read by the model)
+                        seen.append(list(ego["command"]))
+                    else:
+                        seen.append(command_in_inputs(rover, inputs))
+                    return inputs
+
+                self.adapter.preprocess = preprocess
+
+        with env(SAME_START="1", STEPS="24", PLAN_HOLD=hold_env(rover), ROUTE_CMD=route_cmd):
+            with contextlib.redirect_stdout(io.StringIO()):
+                res = infer.run_mars(rover, cache=out / "cache", out=out, planner=Recorder(out / "cache"),
+                                     renderer=replay.DummyRenderer())
+        return seen, res
+
+    with env(ROUTE_CMD=None):
+        assert route.route_cmd_mode() == "route"
+    with env(ROUTE_CMD="straight"):
+        assert route.route_cmd_mode() == "straight"
+    for bad in ("left", "fixed"):
+        with env(ROUTE_CMD=bad):
+            try:
+                route.route_cmd_mode()
+            except SystemExit:
+                pass
+            else:
+                raise AssertionError(f"ROUTE_CMD={bad} accepted")
+
+    for rover in registry.names():
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            base, _ = lap(rover, None, out)
+            (out / "mars_sentinel.json").write_text("x")
+            fixed, res = lap(rover, "straight", out)
+        n_calls = 24 // int(hold_env(rover))
+        assert len(base) == n_calls and len(fixed) == n_calls, (rover, len(base), len(fixed))
+        assert all(c == straight for c in fixed), (rover, fixed)
+        # the default (route rule) at the same-start spawn is RIGHT, so the flag really changes something
+        assert base[0] == [0.0, 0.0, 1.0, 0.0], (rover, base)
+        tag = f"{rover}_straight"
+        assert res["route_cmd_mode"] == "straight" and res["output_tag"] == tag, res.get("route_cmd_mode")
+        assert res["commands_fed"] == [straight] * n_calls, res["commands_fed"]
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            lap(rover, None, out)
+            default_files = sorted(p.name for p in out.glob("mars_*.json"))
+            default_cars = sorted(json.loads((out / "trace.json").read_text())["cars"])
+            default_log = json.loads((out / f"mars_{rover}.json").read_text())
+            lap(rover, "straight", out)
+            both_files = sorted(p.name for p in out.glob("mars_*.json"))
+            both_cars = sorted(json.loads((out / "trace.json").read_text())["cars"])
+            slog = json.loads((out / f"mars_{tag}.json").read_text())
+        assert default_files == [f"mars_{rover}.json"] and default_cars == [rover]
+        assert both_files == sorted([f"mars_{rover}.json", f"mars_{tag}.json"]) and both_cars == sorted([rover, tag])
+        assert "route_cmd_mode" not in default_log and all("command_fed" not in c for c in default_log["calls"])
+        assert slog["route_cmd_mode"] == "straight"
+        assert [c["command_fed"] for c in slog["calls"]] == [straight] * n_calls
+        assert all(c["ego"]["command"] == straight for c in slog["calls"])
+        assert all(("target_point" in c["ego"]) == (rover == "tcp") for c in slog["calls"]), rover
+        assert all(("can_bus_frames" in c["ego"]) == (rover in ("vad", "uniad", "ssr", "sparsedrive", "diffusiondrive_nusc", "genad", "heading_mem_d1", "heading_mem_d1v3", "heading_mem_d1v31", "impromptu_vla", "unidrivevla", "resworld", "uncad")) for c in slog["calls"]), rover
+        assert slog["call0_command"] == straight
+    print("  route_cmd: straight flag feeds STRAIGHT to all adapters; default unchanged; separate output names")
+
+
+def test_route_cmd_turn_profile():
+    """ROUTE_CMD=turn: turn-level command from the centreline heading change over 30 m (threshold 8 deg), independent of
+    the ego's lateral offset and heading; Hellas profile = 5 long RIGHT/STRAIGHT segments; separate "_turn" outputs."""
+    left, straight, right = [1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]
+    with env(ROUTE_CMD="turn"):
+        assert route.route_cmd_mode() == "turn"
+    world = ms.World()
+    start = ms.Car.spawn(world, "ltf")
+    i0 = world.project_index(start.x, start.z)
+    n = world.n
+
+    def at(i, lat=0.0, yaw=0.0):
+        lx, lz = float(world.s["lx"][i]), float(world.s["lz"][i])
+        return types.SimpleNamespace(x=float(world.s["x"][i]) + lat * lx, z=float(world.s["z"][i]) + lat * lz, yaw=yaw)
+
+    cmds, changes = [], []
+    for k in range(n):
+        i = (i0 + k) % n
+        c = route.turn_command(world, at(i))
+        cmds.append(route.navsim4_name(c))
+        changes.append(route.turn_heading_change_deg(world, at(i)))
+        for lat in (-6.0, -3.0, 3.0, 6.0):
+            for yaw in (0.0, 0.6, -0.6, 2.5):
+                assert route.turn_command(world, at(i, lat, yaw)) == c, (k, lat, yaw)
+    # the Hellas loop turns right everywhere: total heading change -360 deg, so no LEFT anywhere
+    assert sum(changes) < 0 and left not in [route.turn_command(world, at((i0 + k) % n)) for k in range(n)]
+    segs = []
+    for k, c in enumerate(cmds):
+        if not segs or segs[-1][0] != c:
+            segs.append([c, 2.0 * k])
+        segs[-1].append(2.0 * k)
+    assert [g[0] for g in segs] == ["right", "straight", "right", "straight", "right"], segs
+    bounds = [g[1] for g in segs[1:]]
+    assert bounds == [98.0, 264.0, 574.0, 738.0], bounds
+    lengths = [b - a for a, b in zip([0.0] + bounds, bounds + [world.length])]
+    assert min(lengths) > 90.0, lengths  # no short flip-flops, so no hysteresis needed
+
+    # through the lap loop: the adapter receives the turn command, outputs use the _turn tag, logged per call
+    for rover in registry.names():
+        seen = []
+
+        class Recorder(replay.AdapterReplayPlanner):
+            def __init__(self, cache):
+                super().__init__(rover, [{"raw_plan": straight_plan(rover)[0].tolist()}] * 20, cache)
+                real = self.adapter.preprocess
+
+                def preprocess(frames, ego):
+                    inputs = real(frames, ego)
+                    if rover in ("dvgt2", "impromptu_vla"):  # command-free models: the command fed to the adapter (never read by the model)
+                        seen.append(list(ego["command"]))
+                    elif batch2_command(rover, inputs) is not None:
+                        seen.append(batch2_command(rover, inputs))
+                    elif rover == "djepa":
+                        seen.append(inputs["status"][0, :4].tolist())
+                    elif rover in ("ltf", "recogdrive", "hydra_mdp", "diffusiondrive", "gtrs_dense", "prix", "gtrs_aug", "gtrs_dp", "ztrs", "drivesuprim", "simscale_dd", "vira", "veteranad", "simscale_gtrs", "simscale_ltf", "ltfv7",
+                                   "sparsedrive_v2", "meanfuser", "beyonddrive", "worlddrive"):
+                        seen.append(inputs["status_feature"][0, :4].tolist())
+                    elif rover in ("clapad", "openpilot"):
+                        seen.append(inputs["command"][0, :4].tolist())
+                    elif rover in ("ego_mlp", "pwm"):
+                        seen.append(inputs["ego_status"][0, 4:8].tolist())
+                    elif rover in ("ipad", "drivor", "rapdino", "rapdino_waymo", "clover", "world4scorer", "chainflow_vla"):
+                        seen.append(inputs["ego_status"][0, 0, 7:11].tolist())
+                    elif rover == "tcp":
+                        seen.append(tcp_command_as_navsim(inputs))
+                    elif rover in ("vad", "uniad", "law", "ssr", "sparsedrive", "diffusiondrive_nusc", "genad", "unidrivevla", "resworld", "uncad"):
+                        seen.append(vad_command_as_navsim(inputs))
+                    else:
+                        seen.append(list(inputs["ego"]["command"]))
+                    return inputs
+
+                self.adapter.preprocess = preprocess
+
+        n_calls = 24 // int(hold_env(rover))
+        with tempfile.TemporaryDirectory() as tmp, env(SAME_START="1", STEPS="24", PLAN_HOLD=hold_env(rover),
+                                                       ROUTE_CMD="turn"):
+            out = Path(tmp)
+            with contextlib.redirect_stdout(io.StringIO()):
+                res = infer.run_mars(rover, cache=out / "cache", out=out, planner=Recorder(out / "cache"),
+                                     renderer=replay.DummyRenderer())
+            tag = f"{rover}_turn"
+            assert sorted(p.name for p in out.glob("mars_*.json")) == [f"mars_{tag}.json"]
+            assert sorted(json.loads((out / "trace.json").read_text())["cars"]) == [tag]
+            log = json.loads((out / f"mars_{tag}.json").read_text())
+        assert len(seen) == n_calls and all(c == right for c in seen), (rover, seen)  # spawn: right bend ahead
+        assert res["route_cmd_mode"] == "turn" and res["output_tag"] == tag
+        assert res["commands_fed"] == [right] * n_calls and log["route_cmd_mode"] == "turn"
+        assert [c["command_fed"] for c in log["calls"]] == [right] * n_calls
+    print("  route_cmd turn: 30 m / 8 deg, 5 segments, lateral/heading independent, _turn outputs")
+
+
+def main() -> None:
+    tests = [test_frame_conventions, test_command_mapping, test_plan_resampling, test_provenance,
+             test_registry_matches_old, test_ipad_rig_navsim, test_ltf_cams_and_spawn,
+             test_ltf_preprocess_equals_official, test_adapter_preprocess_equals_old, test_single_dispatch,
+             test_replay_reproducible, test_sanity_helpers_and_verdicts, test_sanity_rig_sensitivity_and_rig_variants,
+             test_route_cmd_straight_flag, test_route_cmd_turn_profile,
+             test_sanity_end_to_end_standin]
+    for t in tests:
+        t()
+        print(f"OK {t.__name__}")
+    print(f"OK {len(tests)} tests")
+
+
+if __name__ == "__main__":
+    main()
