@@ -60,7 +60,7 @@ function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-const VALID_WORLDS: readonly WorldId[] = ["hellas", "underwood", "circuit", "moon", "europa", "titan", "venus"];
+const VALID_WORLDS: readonly WorldId[] = ["hellas", "underwood", "circuit", "moon", "europa", "titan", "venus", "hillclimb"];
 
 function initialWorld(): WorldId {
   if (typeof window === "undefined") return "hellas";

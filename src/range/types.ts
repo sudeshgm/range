@@ -1,4 +1,4 @@
-export type WorldId = "hellas" | "underwood" | "circuit" | "moon" | "europa" | "titan" | "venus";
+export type WorldId = "hellas" | "underwood" | "circuit" | "moon" | "europa" | "titan" | "venus" | "hillclimb";
 
 /** Airless worlds (docs/WORLDS_MOON_EUROPA.md): own gravity, vehicle limits and sky; built by worlds.ts buildSpace. */
 export const SPACE_WORLDS: readonly WorldId[] = ["moon", "europa"];

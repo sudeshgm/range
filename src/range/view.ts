@@ -12,6 +12,7 @@ import { makeF1, readRaceLook, type RaceLook } from "./race";
 import { CircuitV2, readCircuitLook, type CircuitLook } from "./circuit-scene";
 import { isSpaceWorld, SpaceScene } from "./space";
 import { AtmoScene, isAtmoWorld } from "./atmo";
+import { HillclimbScene, isHillclimbWorld } from "./hillclimb";
 
 export type ViewCar = Pick<Car, "id" | "x" | "z" | "yaw" | "h" | "pitch" | "roll" | "v" | "wheel" | "brake">;
 
@@ -391,6 +392,8 @@ export class CourseView {
   private space: SpaceScene | null = null;
   /** titan / venus (src/range/atmo.ts): thick-atmosphere scenes; null on every other world. */
   private atmo: AtmoScene | null = null;
+  /** hillclimb (src/range/hillclimb.ts): steep Earth hill-climb scene; null on every other world. */
+  private hillclimb: HillclimbScene | null = null;
   /** Sun shadows on the eye camera outside woods_v3 (space worlds only). */
   private eyeShadows = false;
 
@@ -450,6 +453,8 @@ export class CourseView {
     this.space = null;
     this.atmo?.dispose();
     this.atmo = null;
+    this.hillclimb?.dispose();
+    this.hillclimb = null;
     const woodsV2 = this.woodsV2(world);
     this.applyRenderLook(this.woodsV3(world));
     if (isSpaceWorld(world)) {
@@ -458,6 +463,10 @@ export class CourseView {
     }
     if (isAtmoWorld(world)) {
       this.setAtmoWorld(world);
+      return;
+    }
+    if (isHillclimbWorld(world)) {
+      this.setHillclimbWorld(world);
       return;
     }
     this.camera.far = 900;
@@ -597,6 +606,21 @@ export class CourseView {
     this.atmo = new AtmoScene(this, world);
     this.currentWorld(world);
     this.atmo.build();
+    this.addFinish(world);
+    this.cars.clear();
+    this.spin.clear();
+    this.rolled.clear();
+    this.mountCars(world);
+    this.ready = true;
+    void this.dress(world);
+    this.applyLibrary();
+  }
+
+  /** Hillclimb: hillclimb.ts builds the stage (mountain sky, conifer hillside, 44 deg sandy-rock face, GAZ-67). */
+  private setHillclimbWorld(world: World) {
+    this.hillclimb = new HillclimbScene(this, world);
+    this.currentWorld(world);
+    this.hillclimb.build();
     this.addFinish(world);
     this.cars.clear();
     this.spin.clear();
@@ -1095,6 +1119,7 @@ export class CourseView {
     this.woods?.tick(time); // woods_v2 river ripples (visual clock only)
     this.space?.tick(cars);
     this.atmo?.tick(cars, time);
+    this.hillclimb?.updateDust(cars, 1 / 60);
     let focus: ViewCar | undefined;
     for (const car of cars) {
       const built = this.cars.get(car.id);
@@ -1180,11 +1205,14 @@ export class CourseView {
       this.camera.lookAt(focus.x - ox * 6, focus.h + 0.6, focus.z - oz * 6);
     } else {
       const dist = 12 + Math.max(0, this.orbitLift) * 0.35;
-      this.desired.set(focus.x + ox * dist, focus.h + 5.2 + this.orbitLift, focus.z + oz * dist);
+      const hillCam = this.world?.id === "hillclimb";
+      const camY = hillCam ? focus.h - Math.sin(focus.pitch) * dist * 0.62 + 3.6 + this.orbitLift : focus.h + 5.2 + this.orbitLift;
+      this.desired.set(focus.x + ox * dist, camY, focus.z + oz * dist);
       const gy = ground(this.desired.x, this.desired.z);
-      if (this.desired.y < gy + 1.3) this.desired.y = gy + 1.3;
+      if (this.desired.y < gy + (hillCam ? 1.8 : 1.3)) this.desired.y = gy + (hillCam ? 1.8 : 1.3);
       this.camera.position.lerp(this.desired, 1 - Math.exp(-dt * 4));
-      this.camera.lookAt(focus.x - ox * (6 + Math.max(0, this.orbitLift) * 0.45), focus.h + 0.4, focus.z - oz * (6 + Math.max(0, this.orbitLift) * 0.45));
+      const lookY = hillCam ? focus.h + Math.sin(focus.pitch) * 6.5 + 1.4 : focus.h + 0.4;
+      this.camera.lookAt(focus.x - ox * (6 + Math.max(0, this.orbitLift) * 0.45), lookY, focus.z - oz * (6 + Math.max(0, this.orbitLift) * 0.45));
     }
     if (this.dome) this.dome.position.copy(this.camera.position);
     this.sun.position.set(focus.x + this.sunDir.x * 80, this.sunDir.y * 90 + 20, focus.z + this.sunDir.z * 80);
@@ -1228,7 +1256,8 @@ export class CourseView {
     this.eyeCam.aspect = w / h;
     this.eyeCam.position.set(focus.x + b.fx * 1.05, focus.h + 1.45, focus.z + b.fz * 1.05);
     this.eyeCam.up.set(0, 1, 0);
-    this.eyeCam.lookAt(focus.x + b.fx * 40, focus.h + 0.85 - focus.pitch * 10, focus.z + b.fz * 40);
+    const eyeLookY = world.id === "hillclimb" ? focus.h + 1.45 + Math.tan(focus.pitch) * 40 - 1.2 : focus.h + 0.85 - focus.pitch * 10;
+    this.eyeCam.lookAt(focus.x + b.fx * 40, eyeLookY, focus.z + b.fz * 40);
     this.eyeCam.updateProjectionMatrix();
     if (this.dome) this.dome.position.copy(this.eyeCam.position);
     eye.render(this.scene, this.eyeCam);
@@ -1738,6 +1767,7 @@ export class CourseView {
     if (this.circuit) return this.groundReady && this.circuit.ready();
     if (this.space) return this.space.ready();
     if (this.atmo) return this.atmo.ready();
+    if (this.hillclimb) return true;
     if (!this.nasaLook(world)) return this.groundReady;
     return this.groundReady && this.skyReady;
   }
@@ -1751,6 +1781,10 @@ export class CourseView {
       } catch (err) {
         console.warn("space ground textures", err);
       }
+      return;
+    }
+    if (this.hillclimb) {
+      this.groundReady = true;
       return;
     }
     if (this.atmo) {
@@ -1897,7 +1931,7 @@ export class CourseView {
     if (world.id === "europa") return "europa_rover"; // space.ts makeEuropaRover (procedural)
     if (world.id === "titan") return "titan_rover"; // atmo.ts makeTitanRover (procedural)
     if (world.id === "venus") return "venus_rover"; // atmo.ts makeVenusRover (procedural)
-    return world.id === "hellas" ? "rover" : world.id === "underwood" ? "truck" : "race";
+    return world.id === "hellas" ? "rover" : world.id === "underwood" || world.id === "hillclimb" ? "truck" : "race";
   }
 
   private mountCars(world: World) {

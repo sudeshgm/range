@@ -10,9 +10,9 @@ import { buildWorld, heightAt, projectGeom } from "../../src/range/worlds.ts";
 import { resolveSolids, spawnCars, stepCar, type Car } from "../../src/range/plant.ts";
 import { fordWaters, layoutModels, layoutPebbles, layoutPlants, layoutTrees, traceStreams } from "../../src/range/woods-layout.ts";
 
-const worldId = (process.argv[2] ?? "hellas") as "hellas" | "underwood" | "moon" | "europa" | "titan" | "venus";
-if (!["hellas", "underwood", "moon", "europa", "titan", "venus"].includes(worldId)) throw new Error(`world must be hellas, underwood, moon, europa, titan or venus, not ${worldId}`);
-const space = worldId === "moon" || worldId === "europa" || worldId === "titan" || worldId === "venus";
+const worldId = (process.argv[2] ?? "hellas") as "hellas" | "underwood" | "moon" | "europa" | "titan" | "venus" | "hillclimb";
+if (!["hellas", "underwood", "moon", "europa", "titan", "venus", "hillclimb"].includes(worldId)) throw new Error(`world must be hellas, underwood, moon, europa, titan or venus, not ${worldId}`);
+const space = worldId === "moon" || worldId === "europa" || worldId === "titan" || worldId === "venus" || worldId === "hillclimb";
 const world = buildWorld(worldId);
 
 function mulberry32(seed: number) {
@@ -217,7 +217,7 @@ const out = {
     shoulder: world.shoulder, length: world.length, horizon: world.horizon, zenith: world.zenith, sun: world.sun,
     sunColor: world.sunColor, fog: world.fog, exposure: world.exposure, berm: world.berm, curbs: world.curbs,
     wall: world.wall, grade: world.grade, detail: world.detail,
-    ...(space ? { vehicle: world.vehicle, sky: world.sky, place: world.place, name: world.name } : {}),
+    ...(space ? { vehicle: world.vehicle, sky: world.sky, place: world.place, name: world.name, ...(world.roadHInterp ? { roadHInterp: true } : {}) } : {}),
   },
   samples: Object.fromEntries(
     (["x", "z", "s", "tx", "tz", "lx", "lz", "roadH", "pit", "pitSide", "roughness", "ground"] as const).map((k) => [

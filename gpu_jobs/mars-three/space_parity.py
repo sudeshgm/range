@@ -25,8 +25,8 @@ def main() -> None:
     viewer, out = Path(sys.argv[1]), Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)
     wid = ms.WORLD_ID
-    if wid not in ("moon", "europa", "titan", "venus"):
-        raise SystemExit("set RANGE_WORLD=moon, europa, titan or venus")
+    if wid not in ("moon", "europa", "titan", "venus", "hillclimb"):
+        raise SystemExit("set RANGE_WORLD=moon, europa, titan, venus or hillclimb")
     poses = json.loads((viewer / f"{wid}_poses.json").read_text())
     world = ms.World()
     r = ms.Renderer(world, ms.JOB / "cache" / "mars")

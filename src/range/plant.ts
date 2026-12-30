@@ -56,9 +56,9 @@ function lerpExp(cur: number, target: number, dt: number, tau: number) {
   return cur + (target - cur) * (1 - Math.exp(-dt / tau));
 }
 
-export function gripAccel(throttle: number, brake: number, mu: number, g: number, floor = 0.45) {
+export function gripAccel(throttle: number, brake: number, mu: number, g: number, floor = 0.45, drive = 0.45) {
   const aMax = Math.max(floor, mu * g);
-  const ax = clamp(throttle * aMax * 0.45 - brake * aMax * 1.2, -aMax, aMax * 0.55);
+  const ax = clamp(throttle * aMax * drive - brake * aMax * 1.2, -aMax, aMax * Math.max(0.55, drive));
   return { ax, aMax };
 }
 
@@ -87,6 +87,11 @@ export function offRoadDrag(v: number, dist: number, halfWidth: number, shoulder
 const airDrag = (w: World) => w.vehicle?.airDrag ?? 0.011;
 const rolling = (w: World) => w.vehicle?.rolling ?? 0.05;
 const aFloor = (w: World) => w.vehicle?.aFloor ?? 0.45;
+const driveFrac = (w: World) => w.vehicle?.driveFrac ?? 0.45;
+const trueSlope = (w: World) => w.vehicle?.trueSlope === true;
+const maxPitch = (w: World) => w.vehicle?.maxPitch ?? 0.55;
+const smoothBump = (w: World) => w.vehicle?.smoothBump === true;
+const rollback = (w: World) => w.vehicle?.rollback === true;
 export const wheelbaseOf = (w: World) => w.vehicle?.wheelbase ?? WHEELBASE;
 /** Motor limit (moon / europa): throttle authority fades as (1 - v / vTop); worlds without vTop pass throttle through. */
 function motor(w: World, throttle: number, v: number) {
@@ -109,7 +114,9 @@ export function slopeAlong(world: World, x: number, z: number, yaw: number) {
   const eps = 0.8;
   const h1 = heightAt(world, x + fx * eps, z + fz * eps);
   const h0 = heightAt(world, x - fx * eps, z - fz * eps);
-  return -world.g * ((h1 - h0) / (2 * eps));
+  const grad = (h1 - h0) / (2 * eps);
+  if (trueSlope(world)) return -world.g * (grad / Math.sqrt(1 + grad * grad));
+  return -world.g * grad;
 }
 
 export function pitchAt(world: World, x: number, z: number, yaw: number) {
@@ -135,8 +142,9 @@ export function pitchAt(world: World, x: number, z: number, yaw: number) {
     (heightAt(world, x - lx * ar, z - lz * ar) +
       heightAt(world, x + fx * 0.2 - lx * ar, z + fz * 0.2 - lz * ar)) *
     0.5;
+  const mp = maxPitch(world);
   return {
-    pitch: clamp(Math.atan2(hf - hr, wheelbaseOf(world)), -0.55, 0.55),
+    pitch: clamp(Math.atan2(hf - hr, wheelbaseOf(world)), -mp, mp),
     roll: clamp(Math.atan2(hl - hrr, veh?.track ?? TRACK), -0.5, 0.5),
   };
 }
@@ -161,11 +169,53 @@ export function stepCar(car: Car, world: World, cmd: Command, dt: number, manual
   const q = projectGeom(world, car.x, car.z);
   const h0 = heightAt(world, car.x, car.z);
   const grip = muHere(world, q.dist, h0, q.roadH, q.ground);
+  const useTrue = trueSlope(world);
+  let cosT = 1;
+  if (useTrue) {
+    const { fx, fz } = basis(car.yaw);
+    const eps = 0.8;
+    const grad =
+      (heightAt(world, car.x + fx * eps, car.z + fz * eps) - heightAt(world, car.x - fx * eps, car.z - fz * eps)) /
+      (2 * eps);
+    cosT = 1 / Math.sqrt(1 + grad * grad);
+  }
   const slope = slopeAlong(world, car.x, car.z, car.yaw);
-  const { ax, aMax } = gripAccel(motor(world, car.throttle, car.v), car.brake, grip.mu, world.g, aFloor(world));
-  let a = ax + slope - airDrag(world) * car.v * Math.abs(car.v) - rolling(world);
-  a -= offRoadDrag(car.v, q.dist, world.halfWidth, world.shoulder, world.vehicle?.offC0 ?? OFF_ROAD_DRAG_C0, world.vehicle?.offC1 ?? OFF_ROAD_DRAG_C1);
-  car.v = Math.max(0, car.v + a * dt);
+  const effMu = useTrue ? grip.mu * cosT : grip.mu;
+  const { ax, aMax } = gripAccel(
+    motor(world, car.throttle, car.v),
+    car.brake,
+    effMu,
+    world.g,
+    aFloor(world),
+    driveFrac(world),
+  );
+  const allowRoll = rollback(world);
+  if (allowRoll) {
+    const r = rolling(world);
+    const rollDrag = Math.abs(car.v) > 0.02 ? Math.sign(car.v) * r : clamp(ax + slope, -r, r);
+    let a = ax + slope - airDrag(world) * car.v * Math.abs(car.v) - rollDrag;
+    const ord = offRoadDrag(
+      car.v,
+      q.dist,
+      world.halfWidth,
+      world.shoulder,
+      world.vehicle?.offC0 ?? OFF_ROAD_DRAG_C0,
+      world.vehicle?.offC1 ?? OFF_ROAD_DRAG_C1,
+    );
+    a -= Math.abs(car.v) > 0.02 ? Math.sign(car.v) * ord : ord;
+    car.v = clamp(car.v + a * dt, -8, 1e9);
+  } else {
+    let a = ax + slope - airDrag(world) * car.v * Math.abs(car.v) - rolling(world);
+    a -= offRoadDrag(
+      car.v,
+      q.dist,
+      world.halfWidth,
+      world.shoulder,
+      world.vehicle?.offC0 ?? OFF_ROAD_DRAG_C0,
+      world.vehicle?.offC1 ?? OFF_ROAD_DRAG_C1,
+    );
+    car.v = Math.max(0, car.v + a * dt);
+  }
 
   const yawCmd = (car.v * Math.tan(car.wheel)) / wheelbaseOf(world);
   const aLat = car.v * yawCmd;
@@ -181,15 +231,17 @@ export function stepCar(car: Car, world: World, cmd: Command, dt: number, manual
     if (Math.abs(scrub) > Math.abs(yawRate)) yawRate = scrub;
   }
   car.slip = lerpExp(car.slip, slip, dt, 0.18);
-  car.v = Math.max(0, car.v - car.slip * 5 * dt);
+  if (allowRoll && car.v < 0) car.v = Math.min(0, car.v + car.slip * 5 * dt);
+  else car.v = Math.max(0, car.v - car.slip * 5 * dt);
   if (q.ground === 2 && q.dist < world.halfWidth + 0.4) car.v = Math.max(0, car.v - FORD_BLEED * Math.min(1, car.v / FORD_BLEED_FULL_V) * dt);
   else if (q.ground === 1 && q.dist < world.halfWidth) car.v = Math.max(0, car.v - 1.6 * dt);
   car.yaw += yawRate * dt;
 
   const b = basis(car.yaw);
   const slide = -Math.sign(yawCmd || 1) * car.slip * Math.min(car.v, 12);
-  car.x += (b.fx * car.v + b.lx * slide) * dt;
-  car.z += (b.fz * car.v + b.lz * slide) * dt;
+  const vAdv = useTrue ? car.v * cosT : car.v;
+  car.x += (b.fx * vAdv + b.lx * slide) * dt;
+  car.z += (b.fz * vAdv + b.lz * slide) * dt;
 
   let q2 = projectGeom(world, car.x, car.z);
   if (world.wall != null && q2.dist > world.halfWidth + world.wall) {
@@ -203,9 +255,10 @@ export function stepCar(car: Car, world: World, cmd: Command, dt: number, manual
 
   const h = heightAt(world, car.x, car.z);
   const rise = h - car.prevH;
-  if (rise > 0.04) {
-    const vert = rise / dt;
-    car.v = Math.max(0, car.v - Math.max(0, vert - 1.2) * 0.22);
+  const bumpRise = smoothBump(world) ? rise - Math.max(0, q2.roadH - q.roadH) : rise;
+  if (bumpRise > 0.04) {
+    const vert = bumpRise / dt;
+    if (!allowRoll || car.v >= 0) car.v = Math.max(0, car.v - Math.max(0, vert - 1.2) * 0.22);
   }
   const fall = car.prevH - h;
   const drop = Math.max(0, q2.roadH - h);
@@ -321,7 +374,7 @@ export function forecast(car: Car, world: World, cmd: Command, knowGround: boole
   const mu = knowGround ? actual.mu : beliefMu;
   const g = knowGround ? world.g : beliefG;
   const slope = knowGround ? slopeAlong(world, car.x, car.z, car.yaw) : 0;
-  const { ax } = gripAccel(motor(world, throttle, car.v), brake, mu, g, aFloor(world));
+  const { ax } = gripAccel(motor(world, throttle, car.v), brake, mu, g, aFloor(world), driveFrac(world));
   const a = ax + slope - airDrag(world) * car.v * Math.abs(car.v) - rolling(world);
   const v = Math.max(0, car.v + a * 0.4);
   const b = basis(car.yaw);

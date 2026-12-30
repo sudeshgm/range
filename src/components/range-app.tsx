@@ -11,6 +11,7 @@ const WORLDS: { id: WorldId; label: string }[] = [
   { id: "europa", label: "Europa" },
   { id: "titan", label: "Titan" },
   { id: "venus", label: "Venus" },
+  { id: "hillclimb", label: "Hillclimb" },
 ];
 
 const CAMERAS: { id: CameraMode; label: string }[] = [

@@ -43,7 +43,7 @@ ROOT = JOB.parents[1]
 # with the woods_v2 look, WOODS_LOOK env), or the airless worlds "moon" / "europa" (space_scene.py: cameras from the
 # viewer's three.js scene, docs/WORLDS_MOON_EUROPA.md). Unset = Hellas, byte for byte as before.
 WORLD_ID = os.environ.get("RANGE_WORLD", "hellas").strip() or "hellas"
-WORLD_IDS = ("hellas", "underwood", "moon", "europa", "titan", "venus")
+WORLD_IDS = ("hellas", "underwood", "moon", "europa", "titan", "venus", "hillclimb")
 if WORLD_ID not in WORLD_IDS:
     raise SystemExit(f"RANGE_WORLD must be one of {', '.join(WORLD_IDS)}, not {WORLD_ID!r}")
 RELIEF_CELL = 16  # worlds.ts RELIEF_CELL
@@ -275,7 +275,7 @@ class World:
         # SETUP=v3 only (infer.run_mars sets it after check_port): interpolate roadH along the centreline instead of
         # taking the nearest 2 m sample, which is a staircase of 0.04-0.09 m steps on the Hellas start hill (each
         # crossing costs the plant 0.3-0.95 m/s). Off = project() is exactly the viewer port.
-        self.road_h_interp = False
+        self.road_h_interp = bool(spec.get("roadHInterp", False))
         self.soft_pits = spec.get("id") == "underwood"  # worlds.ts UW_PIT_MAX / UW_PIT_SLOPE soft pits
         self.solids = [h for h in self.hazards if h["kind"] != "pit"]
         self.hash: dict[int, list[int]] = {}
@@ -318,6 +318,11 @@ class World:
         self.probe = (veh["wheelbase"] / 2 if "wheelbase" in veh else 1.35,
                       veh["track"] / 2 if "track" in veh else 0.75,
                       veh["track"] / 2 if "track" in veh else 0.78)
+        self.drive_frac = veh.get("driveFrac", 0.45)
+        self.true_slope = veh.get("trueSlope") is True
+        self.max_pitch = veh.get("maxPitch", 0.55)
+        self.smooth_bump = veh.get("smoothBump") is True
+        self.rollback = veh.get("rollback") is True
         self.relief = data.get("relief") or []
         self.relief_hash: dict[int, list[int]] = {}
         for i, f in enumerate(self.relief):  # worlds.ts hashRelief, same cells and order
@@ -639,7 +644,10 @@ def slope_along(world: World, x: float, z: float, yaw: float) -> float:
     eps = 0.8
     h1 = world.height(x + fx * eps, z + fz * eps)
     h0 = world.height(x - fx * eps, z - fz * eps)
-    return -world.g * ((h1 - h0) / (2 * eps))
+    grad = (h1 - h0) / (2 * eps)
+    if world.true_slope:
+        return -world.g * (grad / math.sqrt(1 + grad * grad))
+    return -world.g * grad
 
 
 def pitch_at(world: World, x: float, z: float, yaw: float) -> tuple[float, float]:
@@ -650,16 +658,17 @@ def pitch_at(world: World, x: float, z: float, yaw: float) -> tuple[float, float
     hr = (H(x - fx * px + lx * py, z - fz * px + lz * py) + H(x - fx * px - lx * py, z - fz * px - lz * py)) * 0.5
     hl = (H(x + lx * pr, z + lz * pr) + H(x + fx * 0.2 + lx * pr, z + fz * 0.2 + lz * pr)) * 0.5
     hrr = (H(x - lx * pr, z - lz * pr) + H(x + fx * 0.2 - lx * pr, z + fz * 0.2 - lz * pr)) * 0.5
-    return clamp(math.atan2(hf - hr, world.wheelbase), -0.55, 0.55), clamp(math.atan2(hl - hrr, world.track), -0.5, 0.5)
+    mp = world.max_pitch
+    return clamp(math.atan2(hf - hr, world.wheelbase), -mp, mp), clamp(math.atan2(hl - hrr, world.track), -0.5, 0.5)
 
 
 def max_wheel(v: float) -> float:
     return min(0.5, 0.2 + 0.45 / (1 + v * 0.12))
 
 
-def grip_accel(throttle: float, brake: float, mu: float, g: float, floor: float = 0.45) -> tuple[float, float]:
+def grip_accel(throttle: float, brake: float, mu: float, g: float, floor: float = 0.45, drive: float = 0.45) -> tuple[float, float]:
     a_max = max(floor, mu * g)
-    return clamp(throttle * a_max * 0.45 - brake * a_max * 1.2, -a_max, a_max * 0.55), a_max
+    return clamp(throttle * a_max * drive - brake * a_max * 1.2, -a_max, a_max * max(0.55, drive)), a_max
 
 
 # Off-road longitudinal penalty. Keep identical to plant.ts OFF_ROAD_DRAG_C0 / C1
@@ -715,11 +724,26 @@ def step_car(car: Car, world: World, steer: float, throttle: float, brake: float
     q = world.project(car.x, car.z)
     h0 = world.height(car.x, car.z)
     mu, _on_road = mu_here(world, q["dist"], h0, q["roadH"], q["ground"])
+    cos_t = 1.0
+    if world.true_slope:
+        fx0, fz0, _, _ = basis(car.yaw)
+        eps = 0.8
+        grad = (world.height(car.x + fx0 * eps, car.z + fz0 * eps) - world.height(car.x - fx0 * eps, car.z - fz0 * eps)) / (2 * eps)
+        cos_t = 1.0 / math.sqrt(1 + grad * grad)
     slope = slope_along(world, car.x, car.z, car.yaw)
-    ax, a_max = grip_accel(motor(world, car.throttle, car.v), car.brake, mu, world.g, world.a_floor)
-    a = ax + slope - world.air_drag * car.v * abs(car.v) - world.rolling
-    a -= off_road_drag(car.v, q["dist"], world.half, world.shoulder, world.off_c0, world.off_c1)
-    car.v = max(0.0, car.v + a * dt)
+    eff_mu = mu * cos_t if world.true_slope else mu
+    ax, a_max = grip_accel(motor(world, car.throttle, car.v), car.brake, eff_mu, world.g, world.a_floor, world.drive_frac)
+    if world.rollback:
+        r = world.rolling
+        roll_drag = _sign(car.v) * r if abs(car.v) > 0.02 else clamp(ax + slope, -r, r)
+        a = ax + slope - world.air_drag * car.v * abs(car.v) - roll_drag
+        ord_ = off_road_drag(car.v, q["dist"], world.half, world.shoulder, world.off_c0, world.off_c1)
+        a -= _sign(car.v) * ord_ if abs(car.v) > 0.02 else ord_
+        car.v = clamp(car.v + a * dt, -8.0, 1e9)
+    else:
+        a = ax + slope - world.air_drag * car.v * abs(car.v) - world.rolling
+        a -= off_road_drag(car.v, q["dist"], world.half, world.shoulder, world.off_c0, world.off_c1)
+        car.v = max(0.0, car.v + a * dt)
 
     yaw_cmd = (car.v * math.tan(car.wheel)) / world.wheelbase
     a_lat = car.v * yaw_cmd
@@ -730,7 +754,10 @@ def step_car(car: Car, world: World, steer: float, throttle: float, brake: float
         yaw_rate = (_sign(yaw_cmd) * lat_max) / car.v
         slip = (abs(a_lat) - lat_max) / a_max
     car.slip = lerp_exp(car.slip, slip, dt, 0.18)
-    car.v = max(0.0, car.v - car.slip * 5 * dt)
+    if world.rollback and car.v < 0:
+        car.v = min(0.0, car.v + car.slip * 5 * dt)
+    else:
+        car.v = max(0.0, car.v - car.slip * 5 * dt)
     if q["ground"] == 2 and q["dist"] < world.half + 0.4:
         car.v = max(0.0, car.v - FORD_BLEED * min(1.0, car.v / FORD_BLEED_FULL_V) * dt)
     elif q["ground"] == 1 and q["dist"] < world.half:
@@ -739,8 +766,9 @@ def step_car(car: Car, world: World, steer: float, throttle: float, brake: float
 
     fx, fz, lx, lz = basis(car.yaw)
     slide = -(_sign(yaw_cmd) or 1) * car.slip * min(car.v, 12)
-    car.x += (fx * car.v + lx * slide) * dt
-    car.z += (fz * car.v + lz * slide) * dt
+    v_adv = car.v * cos_t if world.true_slope else car.v
+    car.x += (fx * v_adv + lx * slide) * dt
+    car.z += (fz * v_adv + lz * slide) * dt
 
     q2 = world.project(car.x, car.z)
     if world.wall is not None and q2["dist"] > world.half + world.wall:
@@ -753,9 +781,11 @@ def step_car(car: Car, world: World, steer: float, throttle: float, brake: float
 
     h = world.height(car.x, car.z)
     rise = h - car.prevH
-    if rise > 0.04:
-        vert = rise / dt
-        car.v = max(0.0, car.v - max(0.0, vert - 1.2) * 0.22)
+    bump_rise = rise - max(0.0, q2["roadH"] - q["roadH"]) if world.smooth_bump else rise
+    if bump_rise > 0.04:
+        vert = bump_rise / dt
+        if (not world.rollback) or car.v >= 0:
+            car.v = max(0.0, car.v - max(0.0, vert - 1.2) * 0.22)
     fall = car.prevH - h
     drop = max(0.0, q2["roadH"] - h)
     car.bite = max(0.0, car.bite - dt)
@@ -961,7 +991,7 @@ class Renderer:
             import woods_scene
 
             return super().__new__(woods_scene.WoodsRenderer)
-        if cls is Renderer and world.spec.get("id") in ("moon", "europa", "titan", "venus"):
+        if cls is Renderer and world.spec.get("id") in ("moon", "europa", "titan", "venus", "hillclimb"):
             import space_scene
 
             return super().__new__(space_scene.SpaceRenderer)

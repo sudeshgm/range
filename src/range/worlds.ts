@@ -61,6 +61,16 @@ export type Vehicle = {
   /** Wheelbase / track, m (plant.ts WHEELBASE 2.8 / TRACK 1.6 with its 1.35 / 0.75 / 0.78 probe offsets). */
   wheelbase?: number;
   track?: number;
+  /** Longitudinal full-throttle drive fraction of aMax (plant.ts literal 0.45). */
+  driveFrac?: number;
+  /** True slope mechanics: -g*sin(theta) gravity, mu*cos(theta) normal force, v*cos(theta) horizontal advance (default false). */
+  trueSlope?: boolean;
+  /** Visual pitch clamp in radians (plant.ts literal 0.55 rad ≈ 31.5 deg). */
+  maxPitch?: number;
+  /** Smooth-slope bump filter: subtract smooth roadH rise before checking rise > 0.04 (default false). */
+  smoothBump?: boolean;
+  /** Allow backward rollback (v < 0) when stalled on a slope (default false). */
+  rollback?: boolean;
 };
 
 export type Crosser = {
@@ -189,6 +199,13 @@ function curve(id: WorldId, t: number) {
     return {
       x: 155 * Math.cos(u) + 15 * Math.cos(2 * u - 0.5),
       z: 102 * Math.sin(u) + 11 * Math.sin(3 * u + 0.4),
+    };
+  }
+  if (id === "hillclimb") {
+    // Elongated mountain loop (~850 m): long straight-ish climb on the north/west flank, ridge crest, gentle descent.
+    return {
+      x: 165 * Math.cos(u) + 12 * Math.cos(2 * u),
+      z: 100 * Math.sin(u) + 6 * Math.sin(3 * u),
     };
   }
   if (id === "venus") {
@@ -521,6 +538,43 @@ const SPECS: Record<
     // 92 bar CO2 (rho ~ 65 kg/m^3): k_drag = 0.5 * 65 * 1.15 * 1.8 / 600 = 0.112 m^-1
     vehicle: { airDrag: 0.112, rolling: 0.18, aFloor: 0, offC0: 0.28, offC1: 0.04, vTop: 3.8, wheelbase: 2.4, track: 1.8 },
   },
+  hillclimb: {
+    id: "hillclimb",
+    name: "Timberline Ridge",
+    place: "Hillclimb",
+    g: 9.81,
+    muRoad: 0.88,
+    muOff: 0.52,
+    halfWidth: 4.6,
+    shoulder: 2.6,
+    horizon: "#c8d4de",
+    zenith: "#7b98b8",
+    sun: [0.42, 0.62, 0.28],
+    sunColor: "#fff6e8",
+    fog: 0.0022,
+    exposure: 1.06,
+    berm: false,
+    curbs: false,
+    trees: true,
+    wall: 1.8,
+    grade: 3.5,
+    detail: 0.55,
+    road: [0.42, 0.36, 0.28],
+    soilA: [0.24, 0.26, 0.16],
+    soilB: [0.36, 0.31, 0.22],
+    roadHInterp: true,
+    vehicle: {
+      airDrag: 0.011,
+      rolling: 0.05,
+      aFloor: 0.45,
+      driveFrac: 1.18,
+      trueSlope: true,
+      maxPitch: 0.95,
+      smoothBump: true,
+      rollback: true,
+      vTop: 24,
+    },
+  },
 };
 
 function sampleAwayFromStart(samples: Sample[], rng: () => number) {
@@ -624,6 +678,7 @@ export function buildWorld(id: WorldId): World {
 
   if (id === "moon" || id === "europa") return buildSpace(world);
   if (id === "titan" || id === "venus") return buildAtmo(world);
+  if (id === "hillclimb") return buildHillclimb(world);
 
   const rng = mulberry32(id === "hellas" ? 11 : id === "underwood" ? 29 : 47);
   // Circuit: a clean asphalt road with no pits or stones (requested 29 Dec 2026). The hazard loops still draw from
@@ -1174,6 +1229,125 @@ function buildAtmo(world: World): World {
     }
     s.pit = pit;
     s.pitSide = side;
+    let min = Infinity;
+    let max = -Infinity;
+    for (const o of [-2.2, 0, 2.2]) {
+      const h = heightAt(world, s.x + s.lx * o, s.z + s.lz * o);
+      min = Math.min(min, h);
+      max = Math.max(max, h);
+    }
+    s.roughness = max - min;
+  }
+  return world;
+}
+
+/**
+ * Earth steep hill-climb world (Timberline Ridge):
+ * - Flat valley start/finish (s < 85 m, s > 745 m)
+ * - Sustained ~30 deg climb (s = 85..195 m, core 30 deg on s = 110..175 m)
+ * - Brief bench (s = 195..225 m, ~12 deg)
+ * - Short ~42-45 deg sandy-rock cliff pitch (s = 225..272 m, core 43-44 deg on s = 240..258 m)
+ * - Ridge crest plateau (s = 272..340 m, ~74 m elevation)
+ * - Gentle winding descent back to valley (s = 340..745 m, avg ~10.5 deg, peak ~16 deg)
+ * Flanking hillside ridges are added via world.relief so heightAt and mars_scene.py match bit-for-bit.
+ */
+function buildHillclimb(world: World): World {
+  const samples = world.samples;
+  const n = samples.length;
+  const ss = (t: number) => {
+    const u = Math.max(0, Math.min(1, t));
+    return u * u * (3 - 2 * u);
+  };
+  // Integrate a smooth grade profile tan(theta(s)) along the climb so the sustained 30 deg
+  // and short 43-44 deg pitch hit exact target angles with smooth transitions.
+  const tan30 = Math.tan((30 * Math.PI) / 180);
+  const tan12 = Math.tan((12 * Math.PI) / 180);
+  const tan44 = Math.tan((44 * Math.PI) / 180);
+  const climbSlope = (s: number) => {
+    if (s < 85) return 0;
+    if (s < 110) return tan30 * ss((s - 85) / 25);
+    if (s < 175) return tan30;
+    if (s < 195) return tan30 + (tan12 - tan30) * ss((s - 175) / 20);
+    if (s < 222) return tan12;
+    if (s < 238) return tan12 + (tan44 - tan12) * ss((s - 222) / 16);
+    if (s < 258) return tan44;
+    if (s < 276) return tan44 * (1 - ss((s - 258) / 18));
+    return 0;
+  };
+  // Integrate upward for s in [0, 276]
+  let hPeak = 0;
+  for (let i = 0; i < n; i++) {
+    const s = samples[i]!;
+    if (i > 0 && s.s <= 278) {
+      const prev = samples[i - 1]!;
+      const ds = s.s - prev.s;
+      const sm = 0.5 * (prev.s + s.s);
+      hPeak += climbSlope(sm) * ds;
+    }
+    if (s.s <= 278) s.roadH = hPeak;
+  }
+  // Plateau [278..340], smooth cosine descent [340..745], flat [745..L]
+  for (let i = 0; i < n; i++) {
+    const s = samples[i]!;
+    if (s.s <= 278) continue;
+    if (s.s < 340) s.roadH = hPeak;
+    else if (s.s < 745) s.roadH = hPeak * (1 - ss((s.s - 340) / 405));
+    else s.roadH = 0;
+  }
+
+  // Flanking hillside ridges & rock buttresses (strictly outside halfWidth + shoulder + margin)
+  const rng = mulberry32(131);
+  const relief: Relief[] = [];
+  const lane = world.halfWidth + world.shoulder;
+  // Add rising mountain slopes flanking the main climb (s = 80..290)
+  for (let i = 0; i < n; i += 8) {
+    const s = samples[i]!;
+    if (s.s < 75 || s.s > 310) continue;
+    for (const side of [-1, 1]) {
+      const off = lane + 14 + rng() * 14;
+      const rx = s.x + s.lx * side * off;
+      const rz = s.z + s.lz * side * off;
+      if (projectGeom(world, rx, rz).dist < lane + 10) continue;
+      relief.push({
+        kind: "ridge",
+        x: rx,
+        z: rz,
+        dx: s.tx,
+        dz: s.tz,
+        len: 18 + rng() * 14,
+        w: 11 + rng() * 7,
+        h: 4.5 + rng() * 5.5,
+        dbl: 0,
+      });
+    }
+  }
+  // Off-road boulders (solid hazards well outside lane so drivers can stay clean on the dirt track)
+  for (let i = 0; i < 65; i++) {
+    const s = samples[Math.floor(rng() * n)]!;
+    const side = rng() < 0.5 ? -1 : 1;
+    const radius = 0.45 + rng() * 1.1;
+    const lat = side * (world.halfWidth + 1.4 + rng() * 14);
+    const x = s.x + s.lx * lat;
+    const z = s.z + s.lz * lat;
+    if (!clearOf(world, x, z, radius, world.halfWidth + 0.9)) continue;
+    world.hazards.push({ x, z, radius, depth: 0.5, kind: "stone" });
+  }
+  // A few small lane-edge rocks on the flatter/gentler sections (not on the 44 deg face)
+  for (let i = 0; i < 5; i++) {
+    const idx = sampleAwayFromStart(samples, rng);
+    const s = samples[idx]!;
+    if (s.s > 205 && s.s < 285) continue;
+    const radius = 0.3 + rng() * 0.2;
+    const side = rng() < 0.5 ? -1 : 1;
+    const lat = side * (world.halfWidth - radius - 0.55);
+    world.hazards.push({ x: s.x + s.lx * lat, z: s.z + s.lz * lat, radius, depth: 0.35, kind: "stone" });
+  }
+
+  world.relief = relief;
+  world.reliefHash = hashRelief(relief);
+
+  for (let i = 0; i < n; i++) {
+    const s = samples[i]!;
     let min = Infinity;
     let max = -Infinity;
     for (const o of [-2.2, 0, 2.2]) {

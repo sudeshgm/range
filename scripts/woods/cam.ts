@@ -24,8 +24,8 @@ const eyeCanvas = document.getElementById("eye") as HTMLCanvasElement;
 const view = new CourseView(canvas);
 view.attachEye(eyeCanvas);
 const v = view as any;
-const WORLD = (new URLSearchParams(location.search).get("world") ?? "underwood") as "underwood" | "moon" | "europa" | "titan" | "venus";
-const SPACE = WORLD === "moon" || WORLD === "europa" || WORLD === "titan" || WORLD === "venus";
+const WORLD = (new URLSearchParams(location.search).get("world") ?? "underwood") as "underwood" | "moon" | "europa" | "titan" | "venus" | "hillclimb";
+const SPACE = WORLD === "moon" || WORLD === "europa" || WORLD === "titan" || WORLD === "venus" || WORLD === "hillclimb";
 const race = createRace(WORLD);
 view.setWorld(race.world);
 // the viewer's own focus car stands in for the rover body (same car whatever model drives: no per-model cue)

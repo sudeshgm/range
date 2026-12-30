@@ -1,9 +1,11 @@
+import { runTrial } from "./simulate";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { heightAt, projectGeom, buildWorld } from "./worlds.ts";
 import {
   OFF_ROAD_DRAG_C0,
   OFF_ROAD_DRAG_C1,
+  gripAccel,
   offRoadDrag,
   spawnCars,
   stepCar,
@@ -149,4 +151,50 @@ describe("thick-atmosphere worlds (titan, venus)", () => {
       for (const s of world.samples) assert.ok(Math.abs(heightAt(world, s.x, s.z) - s.roadH) < 0.6);
     });
   }
+});
+
+describe("hillclimb opt-in physics", () => {
+  it("driveFrac, trueSlope, maxPitch, smoothBump, rollback and hillclimb laps", () => {
+    const hill = buildWorld("hillclimb");
+    assert.ok(hill.roadHInterp === true);
+    assert.ok(hill.vehicle?.trueSlope === true);
+    assert.ok((hill.vehicle?.driveFrac ?? 0) > 1.0);
+    assert.ok((hill.vehicle?.maxPitch ?? 0) > 0.85);
+    assert.ok(hill.vehicle?.smoothBump === true);
+    assert.ok(hill.vehicle?.rollback === true);
+
+    const def = gripAccel(1, 0, 0.8, 9.81);
+    const hi = gripAccel(1, 0, 0.8, 9.81, 0.45, 1.1);
+    assert.ok(hi.ax > def.ax * 2.2);
+
+    const faceIdx = hill.samples.findIndex((x) => x.s >= 246);
+    const fs = hill.samples[faceIdx]!;
+    const car = spawnCars(hill)[0]!;
+    car.x = fs.x;
+    car.z = fs.z;
+    car.yaw = Math.atan2(-fs.tx, -fs.tz);
+    car.v = 0;
+    car.h = heightAt(hill, car.x, car.z);
+    car.prevH = car.h;
+    for (let i = 0; i < 60; i++) stepCar(car, hill, { steer: 0, throttle: 0, brake: 0 }, 1 / 60, true);
+    assert.ok(car.v < -1.0);
+    assert.ok(car.pitch > 0.65);
+
+    const c2 = spawnCars(hill)[0]!;
+    c2.x = fs.x;
+    c2.z = fs.z;
+    c2.yaw = Math.atan2(-fs.tx, -fs.tz);
+    c2.v = 2.0;
+    c2.h = heightAt(hill, c2.x, c2.z);
+    c2.prevH = c2.h;
+    for (let i = 0; i < 180; i++) stepCar(c2, hill, { steer: 0, throttle: 1, brake: 0 }, 1 / 60, true);
+    assert.ok(Number.isFinite(c2.v) && c2.v > 0.5 && c2.h > fs.roadH + 1.0, `c2.v=${c2.v} h=${c2.h} vs ${fs.roadH}`);
+
+    const trial = runTrial("hillclimb", 180);
+    assert.equal(trial.nan, false);
+    for (const id of ["jepa", "safety", "apex"]) {
+      const row = trial.cars.find((c) => c.id === id)!;
+      assert.ok(row.finished != null);
+    }
+  });
 });
