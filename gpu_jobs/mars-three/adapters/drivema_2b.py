@@ -19,16 +19,24 @@ Deviations from upstream (none changes a weight):
   2. Greedy decoding (do_sample=False, enable_thinking=False).
   3. Isolated deps in cache/pydeps/drivema_2b (transformers==5.3.0 matching config.json, without touching
      torch or numpy).
+  4. Vision patch embedding computed as an equivalent linear projection using the same weights.
+     The patch convolution kernel equals its stride; its Conv3d path is extremely slow on some CUDA/cuDNN versions.
+  5. Vision features are reused by turn 2 of the same call because both turns see the same images.
 """
 
 from __future__ import annotations
 
 import gc
+import json
 import math
 import os
 import re
 import subprocess
 import sys
+import time
+import types
+from contextlib import contextmanager
+from copy import copy
 from pathlib import Path
 
 import numpy as np
@@ -220,6 +228,7 @@ def load_models(ckpt_root: Path, deps_dir: Path, device: str = "cpu") -> tuple[d
     )
     model.to(device)
     model.eval()
+    _accelerate_patch_embedding(model)
     gc.collect()
     n_params = sum(p.numel() for p in model.parameters())
     info = {
@@ -243,13 +252,136 @@ def _build_turn1_content(prompt: str, images: list[Image.Image]) -> list[dict]:
     return content
 
 
-def run_forward(bundle: dict, inputs: dict) -> tuple[torch.Tensor, dict]:
+def _linear_patch_embed_forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
+    """Non-overlapping Conv3d patch embedding as a GEMM; keep original checkpoint parameters."""
+    proj = self.proj
+    patches = hidden_states.view(
+        -1, self.in_channels, self.temporal_patch_size, self.patch_size, self.patch_size
+    )
+    patches = patches.to(dtype=proj.weight.dtype).flatten(1)
+    weight = proj.weight.reshape(proj.out_channels, -1)
+    return torch.nn.functional.linear(patches, weight, proj.bias)
+
+
+def _accelerate_patch_embedding(model: torch.nn.Module) -> None:
+    patch = model.model.visual.patch_embed
+    proj = patch.proj
+    kernel = (patch.temporal_patch_size, patch.patch_size, patch.patch_size)
+    if (
+        not isinstance(proj, torch.nn.Conv3d)
+        or tuple(proj.kernel_size) != kernel
+        or tuple(proj.stride) != kernel
+        or proj.padding != (0, 0, 0)
+        or proj.dilation != (1, 1, 1)
+        or proj.groups != 1
+    ):
+        raise RuntimeError("drivema_2b: vision patch embedding is not a non-overlapping Conv3d")
+    patch.forward = types.MethodType(_linear_patch_embed_forward, patch)
+
+
+class _CallTiming:
+    def __init__(self, device: str):
+        self.cuda = str(device).startswith("cuda")
+        self.device = device
+        self.times: dict[str, float] = {}
+        self.counts: dict[str, int] = {}
+
+    def sync(self) -> None:
+        if self.cuda:
+            torch.cuda.synchronize(self.device)
+
+    def now(self) -> float:
+        self.sync()
+        return time.perf_counter()
+
+    def add(self, name: str, start: float) -> None:
+        self.times[name] = self.times.get(name, 0.0) + (self.now() - start)
+        self.counts[name] = self.counts.get(name, 0) + 1
+
+
+@contextmanager
+def _profile_and_reuse_vision(model, timing: _CallTiming, reuse: dict):
+    """Per-call instrumentation and reuse. Stub models used by lifecycle tests have no modules."""
+    inner = getattr(model, "model", None)
+    visual = getattr(inner, "visual", None)
+    patch = getattr(visual, "patch_embed", None)
+    handles = []
+    had_forward = visual is not None and "forward" in visual.__dict__
+    original_visual = visual.forward if visual is not None else None
+    cache: dict = {}
+
+    def start_module(mod, args):
+        mod_starts[id(mod)] = timing.now()
+
+    def end_module(name):
+        def hook(mod, args, output):
+            timing.add(name, mod_starts.pop(id(mod)))
+        return hook
+
+    mod_starts: dict[int, float] = {}
+
+    def start_model(mod, args, kwargs):
+        ids = kwargs.get("input_ids")
+        emb = kwargs.get("inputs_embeds")
+        x = ids if ids is not None else emb
+        name = "prefill" if x is None or x.shape[1] > 1 else "decode"
+        model_start[:] = [name, timing.now()]
+
+    def end_model(mod, args, kwargs, output):
+        if model_start:
+            name, start = model_start
+            model_start.clear()
+            timing.add(name, start)
+
+    model_start: list = []
+
+    if isinstance(model, torch.nn.Module) and visual is not None:
+        def visual_forward(hidden_states, grid_thw=None, **kwargs):
+            start = timing.now()
+            if (
+                cache
+                and grid_thw is not None
+                and kwargs == cache["kwargs"]
+                and hidden_states.shape == cache["pixels"].shape
+                and torch.equal(hidden_states, cache["pixels"])
+                and torch.equal(grid_thw, cache["grid"])
+            ):
+                reuse["count"] += 1
+                output = copy(cache["output"])
+            else:
+                output = original_visual(hidden_states, grid_thw=grid_thw, **kwargs)
+                if grid_thw is not None and all(isinstance(v, (bool, int, float, str, type(None))) for v in kwargs.values()):
+                    # The caller replaces pooler_output with a tuple after the first turn.
+                    cache.update(pixels=hidden_states, grid=grid_thw, kwargs=dict(kwargs), output=copy(output))
+            timing.add("vision", start)
+            return output
+
+        visual.forward = visual_forward
+        handles.append(patch.register_forward_pre_hook(start_module))
+        handles.append(patch.register_forward_hook(end_module("patch_embed")))
+        handles.append(model.register_forward_pre_hook(start_model, with_kwargs=True))
+        handles.append(model.register_forward_hook(end_model, with_kwargs=True))
+    try:
+        yield
+    finally:
+        for h in handles:
+            h.remove()
+        if isinstance(model, torch.nn.Module) and visual is not None:
+            if had_forward:
+                visual.forward = original_visual
+            else:
+                del visual.forward
+        cache.clear()
+
+
+def _run_forward(bundle: dict, inputs: dict, timing: _CallTiming) -> tuple[torch.Tensor, dict]:
     model = bundle["model"]
     processor = bundle["processor"]
     device = bundle["device"]
     images = inputs["images"]
 
     # Turn 1: predict verifiable meta-action
+    t = timing.now()
     messages_t1 = [{"role": "user", "content": _build_turn1_content(inputs["turn1_prompt"], images)}]
     text_t1 = processor.apply_chat_template(
         messages_t1, tokenize=False, add_generation_prompt=True, enable_thinking=False
@@ -257,14 +389,20 @@ def run_forward(bundle: dict, inputs: dict) -> tuple[torch.Tensor, dict]:
     proc_t1 = processor(text=[text_t1], images=images, return_tensors="pt", padding=True)
     proc_t1 = {k: v.to(device) if torch.is_tensor(v) else v for k, v in proc_t1.items()}
     in_len_1 = int(proc_t1["input_ids"].shape[1])
+    timing.add("process_t1", t)
 
+    t = timing.now()
     with torch.no_grad():
         gen_1 = model.generate(
             **proc_t1, do_sample=False, max_new_tokens=MAX_NEW_TOKENS_T1, use_cache=True
         )
+    timing.add("generate_t1", t)
+    t = timing.now()
     meta_action = processor.batch_decode(gen_1[:, in_len_1:], skip_special_tokens=True)[0].strip()
 
+    timing.add("decode_text", t)
     # Turn 2: predict 5-second trajectory conditioned on meta-action
+    t = timing.now()
     messages_t2 = [
         {"role": "user", "content": _build_turn1_content(inputs["turn1_prompt"], images)},
         {"role": "assistant", "content": [{"type": "text", "text": meta_action}]},
@@ -276,11 +414,15 @@ def run_forward(bundle: dict, inputs: dict) -> tuple[torch.Tensor, dict]:
     proc_t2 = processor(text=[text_t2], images=images, return_tensors="pt", padding=True)
     proc_t2 = {k: v.to(device) if torch.is_tensor(v) else v for k, v in proc_t2.items()}
     in_len_2 = int(proc_t2["input_ids"].shape[1])
+    timing.add("process_t2", t)
 
+    t = timing.now()
     with torch.no_grad():
         gen_2 = model.generate(
             **proc_t2, do_sample=False, max_new_tokens=MAX_NEW_TOKENS_T2, use_cache=True
         )
+    timing.add("generate_t2", t)
+    t = timing.now()
     traj_text = processor.batch_decode(gen_2[:, in_len_2:], skip_special_tokens=True)[0].strip()
     xy, ok = parse_waypoints(traj_text, NUM_FUTURE)
     extra = {
@@ -288,7 +430,45 @@ def run_forward(bundle: dict, inputs: dict) -> tuple[torch.Tensor, dict]:
         "meta_action": meta_action[:200],
         "raw_traj_text": traj_text[:300],
     }
-    return torch.tensor(xy, dtype=torch.float32), extra
+    result = torch.tensor(xy, dtype=torch.float32), extra
+    timing.add("decode_text", t)
+    image_id = getattr(getattr(model, "config", None), "image_token_id", 248056)
+    timing.extra = {
+        "input_tokens": [in_len_1, in_len_2],
+        "image_tokens": int((proc_t1["input_ids"] == image_id).sum()) if image_id is not None else None,
+        "generated_tokens": [int(gen_1.shape[1]) - in_len_1, int(gen_2.shape[1]) - in_len_2],
+    }
+    return result
+
+
+def _log_call(bundle: dict, timing: _CallTiming) -> None:
+    bundle["_timing_calls"] = int(bundle.get("_timing_calls", 0)) + 1
+    model = bundle["model"]
+    record = {
+        "call": bundle["_timing_calls"],
+        "device": str(bundle["device"]),
+        "dtype": str(bundle.get("dtype", getattr(model, "dtype", "unknown"))),
+        **{k + "_s": round(v, 4) for k, v in timing.times.items()},
+        **{k + "_calls": timing.counts[k] for k in ("vision", "prefill", "decode") if k in timing.counts},
+        **getattr(timing, "extra", {}),
+    }
+    print("[drivema_2b timing] " + json.dumps(record, separators=(",", ":")), file=sys.stderr, flush=True)
+
+
+def run_forward(bundle: dict, inputs: dict, _timing: _CallTiming | None = None) -> tuple[torch.Tensor, dict]:
+    timing = _timing if _timing is not None else _CallTiming(bundle["device"])
+    reuse = {"count": 0}
+    start = timing.now()
+    try:
+        with _profile_and_reuse_vision(bundle["model"], timing, reuse):
+            return _run_forward(bundle, inputs, timing)
+    finally:
+        timing.add("forward", start)
+        if not hasattr(timing, "extra"):
+            timing.extra = {}
+        timing.extra["vision_reused"] = reuse["count"]
+        if _timing is None:
+            _log_call(bundle, timing)
 
 
 class DriveMa2bAdapter(Adapter):
@@ -307,16 +487,39 @@ class DriveMa2bAdapter(Adapter):
         self.model, self.info = load_models(ckpt_root, deps_dir, device=self.device)
 
     def preprocess(self, frames: list[dict], ego: dict) -> dict:
-        return build_inputs(frames, ego)
+        timing = getattr(self, "_active_timing", None)
+        if timing is None:
+            return build_inputs(frames, ego)
+        t = timing.now()
+        inputs = build_inputs(frames, ego)
+        timing.add("preprocess", t)
+        return inputs
 
     def forward(self, inputs: dict) -> tuple[torch.Tensor, dict]:
-        return run_forward(self.model, inputs)
+        return run_forward(self.model, inputs, _timing=getattr(self, "_active_timing", None))
 
     def to_plan(self, raw: torch.Tensor) -> plan_mod.Plan:
+        timing = getattr(self, "_active_timing", None)
+        t = timing.now() if timing is not None else 0.0
         xy = np.asarray(raw.detach().cpu(), dtype=np.float64).reshape(NUM_FUTURE, 2).tolist()
         poses = plan_mod.derive_heading(xy)
         traj = torch.tensor([poses], dtype=torch.float32)
-        return plan_mod.Plan(trajectory=traj, dt=self.spec.plan.dt, frame="navsim_ego", heading_source="derived_tangent")
+        result = plan_mod.Plan(trajectory=traj, dt=self.spec.plan.dt, frame="navsim_ego", heading_source="derived_tangent")
+        if timing is not None:
+            timing.add("to_plan", t)
+        return result
+
+
+    def step(self, frames: list[dict], ego: dict):
+        timing = _CallTiming(self.model["device"])
+        start = timing.now()
+        self._active_timing = timing
+        try:
+            return super().step(frames, ego)
+        finally:
+            self._active_timing = None
+            timing.add("total", start)
+            _log_call(self.model, timing)
 
     def single(self) -> dict:
         img = np.zeros((384, 672, 3), dtype=np.uint8)
