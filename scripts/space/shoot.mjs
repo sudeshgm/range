@@ -57,12 +57,14 @@ try {
   if (want("sky")) {
     // sky body from eye height: wide (the body in the scene) and a 6 deg (Earth) / 20 deg (Jupiter) telephoto
     const info = await page.evaluate(() => window.space.info());
+    if (info.sky) {
     const p = await page.evaluate(() => window.space.poseAt(40, -1.2, 0));
     const d = info.sky.dir;
     const eye = [p.x - Math.sin(p.yaw) * 4, p.h + 1.6, p.z - Math.cos(p.yaw) * 4]; // 4 m ahead of the rover
     const at = [p.x + d[0] * 100, p.h + 1.6 + d[1] * 100, p.z + d[2] * 100];
     save("sky_wide", await page.evaluate(([e, a]) => window.space.free(40, -1.2, e, [a[0], a[1] - 25, a[2]], 62), [eye, at]));
     save("sky_tele", await page.evaluate(([e, a, f]) => window.space.free(40, -1.2, e, a, f), [eye, at, world === "moon" ? 5 : 20]));
+    }
   }
 } finally {
   await browser.close();

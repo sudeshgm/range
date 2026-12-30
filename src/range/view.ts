@@ -11,6 +11,7 @@ import { loadSuvV4Tex, makeSuvV2, makeSuvV4, readSuvLook, SUV_V4_URL, type SuvLo
 import { makeF1, readRaceLook, type RaceLook } from "./race";
 import { CircuitV2, readCircuitLook, type CircuitLook } from "./circuit-scene";
 import { isSpaceWorld, SpaceScene } from "./space";
+import { AtmoScene, isAtmoWorld } from "./atmo";
 
 export type ViewCar = Pick<Car, "id" | "x" | "z" | "yaw" | "h" | "pitch" | "roll" | "v" | "wheel" | "brake">;
 
@@ -388,6 +389,8 @@ export class CourseView {
   private eyeV3 = false;
   /** moon / europa (src/range/space.ts): the airless-world scene; null on every other world. */
   private space: SpaceScene | null = null;
+  /** venus (src/range/atmo.ts): thick-atmosphere scene; null on every other world. */
+  private atmo: AtmoScene | null = null;
   /** Sun shadows on the eye camera outside woods_v3 (space worlds only). */
   private eyeShadows = false;
 
@@ -445,10 +448,16 @@ export class CourseView {
     this.circuit = null;
     this.space?.dispose();
     this.space = null;
+    this.atmo?.dispose();
+    this.atmo = null;
     const woodsV2 = this.woodsV2(world);
     this.applyRenderLook(this.woodsV3(world));
     if (isSpaceWorld(world)) {
       this.setSpaceWorld(world);
+      return;
+    }
+    if (isAtmoWorld(world)) {
+      this.setAtmoWorld(world);
       return;
     }
     this.camera.far = 900;
@@ -573,6 +582,21 @@ export class CourseView {
     this.space = new SpaceScene(this, world);
     this.currentWorld(world);
     this.space.build();
+    this.addFinish(world);
+    this.cars.clear();
+    this.spin.clear();
+    this.rolled.clear();
+    this.mountCars(world);
+    this.ready = true;
+    void this.dress(world);
+    this.applyLibrary();
+  }
+
+  /** Venus: atmo.ts builds the stage (haze sky, fog, ground, slabs, custom rover). */
+  private setAtmoWorld(world: World) {
+    this.atmo = new AtmoScene(this, world);
+    this.currentWorld(world);
+    this.atmo.build();
     this.addFinish(world);
     this.cars.clear();
     this.spin.clear();
@@ -1070,6 +1094,7 @@ export class CourseView {
     if (!this.ready) return;
     this.woods?.tick(time); // woods_v2 river ripples (visual clock only)
     this.space?.tick(cars);
+    this.atmo?.tick(cars, time);
     let focus: ViewCar | undefined;
     for (const car of cars) {
       const built = this.cars.get(car.id);
@@ -1712,6 +1737,7 @@ export class CourseView {
     if (this.woodsV2(world)) return this.groundReady && Boolean(this.woods?.ready());
     if (this.circuit) return this.groundReady && this.circuit.ready();
     if (this.space) return this.space.ready();
+    if (this.atmo) return this.atmo.ready();
     if (!this.nasaLook(world)) return this.groundReady;
     return this.groundReady && this.skyReady;
   }
@@ -1724,6 +1750,14 @@ export class CourseView {
         await this.space.dress(gen);
       } catch (err) {
         console.warn("space ground textures", err);
+      }
+      return;
+    }
+    if (this.atmo) {
+      try {
+        await this.atmo.dress(gen);
+      } catch (err) {
+        console.warn("atmo ground textures", err);
       }
       return;
     }
@@ -1861,12 +1895,17 @@ export class CourseView {
   private vehicleKind(world: World) {
     if (world.id === "moon") return "lrv"; // space.ts makeLRV (procedural)
     if (world.id === "europa") return "europa_rover"; // space.ts makeEuropaRover (procedural)
+    if (world.id === "venus") return "venus_rover"; // atmo.ts makeVenusRover (procedural)
     return world.id === "hellas" ? "rover" : world.id === "underwood" ? "truck" : "race";
   }
 
   private mountCars(world: World) {
     if (this.space && this.space.world === world) {
       this.space.mountCars();
+      return;
+    }
+    if (this.atmo && this.atmo.world === world) {
+      this.atmo.mountCars();
       return;
     }
     const kind = this.vehicleKind(world);
@@ -2255,6 +2294,10 @@ export class CourseView {
   private applyLibrary() {
     const world = this.world;
     if (!world) return;
+    if (this.atmo) {
+      this.atmo.addRocks();
+      return;
+    }
     if (this.space) {
       this.space.addRocks();
       (window as unknown as { __assets?: unknown }).__assets = { rock: Boolean(this.rockGeo), shrub: Boolean(this.shrubGeo), fern: Boolean(this.fernGeo), world: world.id };

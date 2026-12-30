@@ -60,9 +60,17 @@ function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
+const VALID_WORLDS: readonly WorldId[] = ["hellas", "underwood", "circuit", "moon", "europa", "venus"];
+
+function initialWorld(): WorldId {
+  if (typeof window === "undefined") return "hellas";
+  const q = new URLSearchParams(window.location.search).get("world") as WorldId | null;
+  return q && VALID_WORLDS.includes(q) ? q : "hellas";
+}
+
 export function startGame(canvas: HTMLCanvasElement, hooks: Hooks): GameHandle {
   const view = new CourseView(canvas);
-  let race = createRace("hellas");
+  let race = createRace(initialWorld());
   let camera: CameraMode = "chase";
   let selected: DriverId = "djepa";
   let drive = false;

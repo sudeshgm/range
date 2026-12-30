@@ -9,6 +9,7 @@ const WORLDS: { id: WorldId; label: string }[] = [
   { id: "circuit", label: "Circuit" },
   { id: "moon", label: "Moon" },
   { id: "europa", label: "Europa" },
+  { id: "venus", label: "Venus" },
 ];
 
 const CAMERAS: { id: CameraMode; label: string }[] = [

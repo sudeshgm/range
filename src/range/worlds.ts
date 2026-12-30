@@ -185,6 +185,12 @@ function curve(id: WorldId, t: number) {
       z: 100 * Math.sin(u) + 9 * Math.cos(3 * u + 0.5),
     };
   }
+  if (id === "venus") {
+    return {
+      x: 148 * Math.cos(u) + 12 * Math.sin(2 * u + 0.8),
+      z: 108 * Math.sin(u) + 8 * Math.cos(3 * u - 0.3),
+    };
+  }
   return circuitPoint(t);
 }
 
@@ -454,6 +460,34 @@ const SPECS: Record<
     vehicle: { airDrag: 0, rolling: 0.026, aFloor: 0, offC0: 0.03, offC1: 0.01, vTop: 3.4 },
     sky: { name: "Jupiter", dir: [-0.9665, 0.2541, 0.036], diameterDeg: 12.17, albedo: 0.52 },
   },
+  // Venus thick-atmosphere world: every constant and its source is in docs/WORLDS_VENUS.md.
+  venus: {
+    id: "venus",
+    name: "Lavinia Planitia",
+    place: "Venus",
+    g: 8.87,
+    muRoad: 0.62,
+    muOff: 0.45,
+    halfWidth: 4.0,
+    shoulder: 3.0,
+    horizon: "#b87c29",
+    zenith: "#cf943a",
+    sun: [0.15, 0.98, 0.12],
+    sunColor: "#f0be5c",
+    fog: 0.023,
+    exposure: 1.0,
+    berm: false,
+    curbs: false,
+    trees: false,
+    wall: null,
+    grade: 2.6,
+    detail: 0.55,
+    road: [0.095, 0.085, 0.07],
+    soilA: [0.105, 0.095, 0.08],
+    soilB: [0.14, 0.125, 0.105],
+    // 92 bar CO2 (rho ~ 65 kg/m^3): k_drag = 0.5 * 65 * 1.15 * 1.8 / 600 = 0.112 m^-1
+    vehicle: { airDrag: 0.112, rolling: 0.18, aFloor: 0, offC0: 0.28, offC1: 0.04, vTop: 3.8, wheelbase: 2.4, track: 1.8 },
+  },
 };
 
 function sampleAwayFromStart(samples: Sample[], rng: () => number) {
@@ -556,6 +590,7 @@ export function buildWorld(id: WorldId): World {
   };
 
   if (id === "moon" || id === "europa") return buildSpace(world);
+  if (id === "venus") return buildAtmo(world);
 
   const rng = mulberry32(id === "hellas" ? 11 : id === "underwood" ? 29 : 47);
   // Circuit: a clean asphalt road with no pits or stones (requested 29 Dec 2026). The hazard loops still draw from
@@ -911,6 +946,123 @@ function buildSpace(world: World): World {
       world.hazards.push({ x: p.x, z: p.z, radius, depth: 0.5, kind: "stone" });
     }
   }
+  world.relief = relief;
+  world.reliefHash = hashRelief(relief);
+
+  for (let i = 0; i < n; i++) {
+    const s = samples[i]!;
+    let pit = 0;
+    let side = 0;
+    for (const hz of world.hazards) {
+      if (hz.kind !== "pit") continue;
+      const dx = hz.x - s.x;
+      const dz = hz.z - s.z;
+      if (dx * dx + dz * dz > (hz.radius + 1.5) ** 2) continue;
+      const depth = -hz.depth;
+      if (depth > pit) {
+        pit = depth;
+        const lat = dx * s.lx + dz * s.lz;
+        side = Math.abs(lat) < 0.8 ? 0 : Math.sign(lat);
+      }
+    }
+    s.pit = pit;
+    s.pitSide = side;
+    let min = Infinity;
+    let max = -Infinity;
+    for (const o of [-2.2, 0, 2.2]) {
+      const h = heightAt(world, s.x + s.lx * o, s.z + s.lz * o);
+      min = Math.min(min, h);
+      max = Math.max(max, h);
+    }
+    s.roughness = max - min;
+  }
+  return world;
+}
+
+/**
+ * Venus hazards and relief (docs/WORLDS_VENUS.md). Uses the same Relief and hashRelief machinery as
+ * buildSpace so heightAt and mars_scene.py evaluate them identically.
+ *   Venus (Lavinia Planitia): Magellan-style low basaltic wrinkle ridges, sparse degraded craters (92 bar atmosphere
+ *     filters out small impactors), platy/slabby basalt rock hazards.
+ */
+function buildAtmo(world: World): World {
+  const samples = world.samples;
+  const n = samples.length;
+  const rng = mulberry32(97);
+  const lane = world.halfWidth + world.shoulder;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const s of samples) {
+    minX = Math.min(minX, s.x);
+    maxX = Math.max(maxX, s.x);
+    minZ = Math.min(minZ, s.z);
+    maxZ = Math.max(maxZ, s.z);
+  }
+  const pad = 200;
+  minX -= pad;
+  maxX += pad;
+  minZ -= pad;
+  maxZ += pad;
+  const at = () => ({ x: minX + rng() * (maxX - minX), z: minZ + rng() * (maxZ - minZ) });
+  const relief: Relief[] = [];
+
+  // Venus (Lavinia Planitia): low Magellan-style basaltic wrinkle ridges in two cross-cutting trends
+  const sets = [0.45, 2.05];
+  for (const a0 of sets) {
+    for (let i = 0; i < 38; i++) {
+      const p = at();
+      const ang = a0 + (rng() - 0.5) * 0.32;
+      const dx = Math.cos(ang);
+      const dz = Math.sin(ang);
+      const len = 45 + rng() * 90;
+      const w = 12 + rng() * 16;
+      const h = 1.6 + rng() * 3.0;
+      let clear = true;
+      for (let t = -len; t <= len; t += 14) {
+        if (projectGeom(world, p.x + dx * t, p.z + dz * t).dist < lane + w * 0.9) {
+          clear = false;
+          break;
+        }
+      }
+      if (!clear) continue;
+      relief.push({ kind: "ridge", x: p.x, z: p.z, dx, dz, len, w, h, dbl: 0 });
+    }
+  }
+  // Very sparse degraded impact basins (Venus's 92-bar atmosphere filters out small impactors)
+  for (let i = 0; i < 10; i++) {
+    const p = at();
+    const D = 14 + rng() * 24;
+    if (projectGeom(world, p.x, p.z).dist < lane + D * 1.1) continue;
+    const d = D * (0.04 + rng() * 0.04);
+    relief.push({ kind: "crater", x: p.x, z: p.z, r: D / 2, d, rim: d * 0.22 });
+  }
+  // Shallow volcanic subsidence pits in the lane
+  for (let i = 0; i < 6; i++) {
+    const idx = sampleAwayFromStart(samples, rng);
+    const s = samples[idx]!;
+    const radius = 1.2 + rng() * 1.1;
+    const side = rng() < 0.5 ? -1 : 1;
+    const lat = side * (0.7 + rng() * Math.max(0.3, world.halfWidth - radius - 0.8));
+    world.hazards.push({ x: s.x + s.lx * lat, z: s.z + s.lz * lat, radius, depth: -(0.24 + rng() * 0.16), kind: "pit" });
+  }
+  // Platy/slabby basalt rock outcrops off-lane + a few lane-edge rocks
+  for (let i = 0; i < 120; i++) {
+    const p = at();
+    const radius = 0.4 + rng() ** 1.5 * 1.55;
+    if (!clearOf(world, p.x, p.z, radius, world.halfWidth + 0.8)) continue;
+    world.hazards.push({ x: p.x, z: p.z, radius, depth: 0.55, kind: "stone" });
+  }
+  for (let i = 0; i < 7; i++) {
+    const idx = sampleAwayFromStart(samples, rng);
+    const s = samples[idx]!;
+    const radius = 0.45 + rng() * 0.45;
+    const side = rng() < 0.5 ? -1 : 1;
+    const lat = side * (1.2 + rng() * Math.max(0.3, world.halfWidth - radius - 1.1));
+    world.hazards.push({ x: s.x + s.lx * lat, z: s.z + s.lz * lat, radius, depth: 0.55, kind: "stone" });
+  }
+
   world.relief = relief;
   world.reliefHash = hashRelief(relief);
 

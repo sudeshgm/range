@@ -10,9 +10,9 @@ import { buildWorld, heightAt, projectGeom } from "../../src/range/worlds.ts";
 import { resolveSolids, spawnCars, stepCar, type Car } from "../../src/range/plant.ts";
 import { fordWaters, layoutModels, layoutPebbles, layoutPlants, layoutTrees, traceStreams } from "../../src/range/woods-layout.ts";
 
-const worldId = (process.argv[2] ?? "hellas") as "hellas" | "underwood" | "moon" | "europa";
-if (!["hellas", "underwood", "moon", "europa"].includes(worldId)) throw new Error(`world must be hellas, underwood, moon or europa, not ${worldId}`);
-const space = worldId === "moon" || worldId === "europa";
+const worldId = (process.argv[2] ?? "hellas") as "hellas" | "underwood" | "moon" | "europa" | "venus";
+if (!["hellas", "underwood", "moon", "europa", "venus"].includes(worldId)) throw new Error(`world must be hellas, underwood, moon, europa or venus, not ${worldId}`);
+const space = worldId === "moon" || worldId === "europa" || worldId === "venus";
 const world = buildWorld(worldId);
 
 function mulberry32(seed: number) {

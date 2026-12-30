@@ -132,3 +132,21 @@ describe("airless worlds (moon, europa)", () => {
     for (const s of world.samples) assert.ok(Math.abs(heightAt(world, s.x, s.z) - s.roadH) < 0.6);
   });
 });
+
+describe("thick-atmosphere world (venus)", () => {
+  for (const id of ["venus"] as const) {
+    it(`${id}: dense-air drag and motor limit keep speed bounded and finite`, () => {
+      const world = buildWorld(id);
+      const car = spawnCars(world)[0]!;
+      let vMax = 0;
+      for (let i = 0; i < 60 * 40; i++) {
+        stepCar(car, world, { steer: 0, throttle: 1, brake: 0 }, DT, false);
+        vMax = Math.max(vMax, car.v);
+        assert.ok(Number.isFinite(car.x) && Number.isFinite(car.v));
+      }
+      assert.ok(vMax > 0.4 * world.vehicle!.vTop!, `${id} v ${vMax}`);
+      assert.ok(vMax <= world.vehicle!.vTop! + 1e-9, `${id} v ${vMax} > vTop`);
+      for (const s of world.samples) assert.ok(Math.abs(heightAt(world, s.x, s.z) - s.roadH) < 0.6);
+    });
+  }
+});

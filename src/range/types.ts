@@ -1,7 +1,10 @@
-export type WorldId = "hellas" | "underwood" | "circuit" | "moon" | "europa";
+export type WorldId = "hellas" | "underwood" | "circuit" | "moon" | "europa" | "venus";
 
 /** Airless worlds (docs/WORLDS_MOON_EUROPA.md): own gravity, vehicle limits and sky; built by worlds.ts buildSpace. */
 export const SPACE_WORLDS: readonly WorldId[] = ["moon", "europa"];
+
+/** Thick-atmosphere world (docs/WORLDS_VENUS.md): own gravity, dense-air drag, haze fog; built by worlds.ts buildAtmo. */
+export const ATMO_WORLDS: readonly WorldId[] = ["venus"];
 
 /** The seven built-in drivers, plus any rover key a trace brings (e.g. "hydra_mdp_turn"). */
 export type DriverId = string;

@@ -5,7 +5,7 @@ import { createRace } from "../../src/range/simulate.ts";
 import { heightAt } from "../../src/range/worlds.ts";
 import { pitchAt } from "../../src/range/plant.ts";
 
-const id = (new URLSearchParams(location.search).get("world") ?? "moon") as "moon" | "europa";
+const id = (new URLSearchParams(location.search).get("world") ?? "moon") as "moon" | "europa" | "venus";
 const canvas = document.getElementById("c") as HTMLCanvasElement;
 canvas.width = 960;
 canvas.height = 540;
@@ -34,7 +34,7 @@ async function ready(timeoutMs = 180000) {
   const t0 = performance.now();
   while (performance.now() - t0 < timeoutMs) {
     const a = (window as any).__assets;
-    if (view.isDressed() && a?.rock) {
+    if (view.isDressed() && (id === "venus" || a?.rock)) {
       await new Promise((r) => setTimeout(r, 500));
       return true;
     }
