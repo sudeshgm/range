@@ -338,9 +338,11 @@ export function startGame(canvas: HTMLCanvasElement, hooks: Hooks): GameHandle {
   const driverIsBuiltin = (id: DriverId) => DRIVERS.some((d) => d.id === id);
   const lapNote = "Same start. Drive-JEPA 45.5 s, iPad 61.5 s, SGDrive 102 s.";
   const noteFor = (trace: TraceFile) =>
-    trace.laps
-      ? `${Object.keys(trace.cars).length} turn laps from the same start. Click a rover to follow it.`
-      : lapNote;
+    trace.setup === "v3"
+      ? `${Object.keys(trace.cars).length} plain SETUP=v3 Mars laps from the same start at 6 m/s. Click a rover to follow it.`
+      : trace.laps
+        ? `${Object.keys(trace.cars).length} turn laps from the same start. Click a rover to follow it.`
+        : lapNote;
   let marsTrace: TraceFile | null = null;
 
   const colorOf = (id: DriverId) => lapColor(Math.max(0, race.cars.findIndex((c) => c.id === id)));
@@ -373,7 +375,8 @@ export function startGame(canvas: HTMLCanvasElement, hooks: Hooks): GameHandle {
 
   const focusId = (): DriverId => (qa ? "djepa" : selected);
 
-  // hellas-laps.json is built from out/trace.json + manifest.json (scripts/mars-world/build-laps.mjs): every committed lap.
+  // hellas-laps.json is built from out/trace_v3.json + manifest.json (scripts/mars-world/build-laps-v3.mjs): the plain SETUP=v3 laps.
+  // The older turn laps came from out/trace.json (scripts/mars-world/build-laps.mjs).
   // hellas.json is the older three-rover trace and stays as the fallback.
   void fetch("/traces/hellas-laps.json")
     .then((res) => (res.ok ? res : fetch("/traces/hellas.json")))

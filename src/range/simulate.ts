@@ -2,7 +2,7 @@ import { driverById, isTraceRover } from "./drivers";
 import { act } from "./policies";
 import { forecast, resolveSolids, scoreForecast, separateCars, spawnCars, spawnRover, stepCar, updateProgress, type Car } from "./plant";
 import type { Command, DriverId, LapMeta, TraceFile, WorldId } from "./types";
-import { buildWorld, type World } from "./worlds";
+import { buildWorld, heightAt, projectGeom, type World } from "./worlds";
 
 export type Race = {
   world: World;
@@ -43,29 +43,54 @@ export function parseTrace(data: unknown, world: WorldId): { trace: TraceFile | 
   const laps: Record<DriverId, LapMeta> = {};
   const rawLaps = (rec as { laps?: unknown }).laps;
   const keys = Object.keys(rec.cars);
+  const v3 = rec.setup === "v3";
   const turns = keys.filter((id) => id.endsWith("_turn"));
   // Hellas shows the turn laps only. Every model has one. A file with no turn key still loads as-is.
-  const ids = rec.world === "hellas" ? (turns.length > 0 ? turns : keys) : SCRIPTED;
+  // A SETUP=v3 file holds the plain v3 laps (keys ending _openscene_v3 / _nusc3s_v3), so it loads as-is.
+  const ids = rec.world !== "hellas" ? SCRIPTED : !v3 && turns.length > 0 ? turns : keys;
+  const starts: NonNullable<TraceFile["starts"]> = {};
   for (const id of ids) {
     const rows = (rec.cars as Record<string, unknown>)[id];
     if (!rows) continue;
     if (!Array.isArray(rows) || rows.some((r) => !Array.isArray(r) || r.length < 3)) {
       return { trace: null, note: `Actions for ${id} should be [steer, throttle, brake] rows.` };
     }
-    cars[id] = (rows as number[][]).map((r) => [Number(r[0]), Number(r[1]), Number(r[2])]);
+    if (v3) {
+      if (rows.some((r) => (r as unknown[]).length < 4 || !(Number((r as number[])[3]) > 0))) {
+        return { trace: null, note: `SETUP=v3 actions for ${id} should be [steer, throttle, brake, ticks] rows.` };
+      }
+      const st = rec.starts?.[id];
+      if (!st || ![st.x, st.z, st.yaw, st.v].every((n) => typeof n === "number" && Number.isFinite(n))) {
+        return { trace: null, note: `SETUP=v3 lap ${id} needs a start pose {x, z, yaw, v}.` };
+      }
+      starts[id] = { ...st };
+      cars[id] = (rows as number[][]).map((r) => [Number(r[0]), Number(r[1]), Number(r[2]), Math.round(Number(r[3]))]);
+    } else {
+      cars[id] = (rows as number[][]).map((r) => [Number(r[0]), Number(r[1]), Number(r[2])]);
+    }
     const meta = rawLaps && typeof rawLaps === "object" ? (rawLaps as Record<string, unknown>)[id] : null;
     if (meta && typeof meta === "object") laps[id] = meta as LapMeta;
   }
   if (Object.keys(cars).length === 0) return { trace: null, note: "No driver actions in that file." };
   const trace: TraceFile = { world: rec.world, dt: rec.dt, cars };
+  if (v3) {
+    trace.setup = "v3";
+    trace.starts = starts;
+  }
   if (Object.keys(laps).length) trace.laps = laps;
   if (rec.world !== world) {
     return { trace, note: `This trace is for ${rec.world}. Switch the course to use it.` };
   }
-  return { trace, note: "Trace in the plant. These are recorded actions, not poses." };
+  return {
+    trace,
+    note: v3
+      ? "Trace in the plant. These are recorded SETUP=v3 actions, not poses."
+      : "Trace in the plant. These are recorded actions, not poses.",
+  };
 }
 
-/** Put a trace in the race. On Hellas every rover key in it gets a car at the same start; keys the grid has no slot for are added. */
+/** Put a trace in the race. On Hellas every rover key in it gets a car at the same start; keys the grid has no slot for are added.
+ * SETUP=v3 laps start from their recorded start pose and speed, and the world uses the v3 interpolated road height. */
 export function attachTrace(race: Race, trace: TraceFile | null, note: string | null) {
   race.trace = trace;
   race.traceNote = note;
@@ -76,6 +101,27 @@ export function attachTrace(race: Race, trace: TraceFile | null, note: string | 
     race.cars.push(spawnRover(race.world, id));
     race.log[id] ??= [];
   }
+  const v3 = trace.setup === "v3";
+  race.world.roadHInterp = v3;
+  if (!v3) return;
+  for (const car of race.cars) {
+    const st = trace.starts?.[car.id];
+    if (!st) continue;
+    car.x = st.x;
+    car.z = st.z;
+    car.yaw = st.yaw;
+    car.v = st.v;
+    car.h = heightAt(race.world, car.x, car.z);
+    car.prevH = car.h;
+    const q = projectGeom(race.world, car.x, car.z);
+    car.prevS = q.s;
+    car.nearest = q.index;
+    car.onRoad = q.dist < race.world.halfWidth;
+    car.traveled = 0;
+    // infer.py SETUP=v3: need = back + route length, with back = 16 m + warmup (start is warmup_s x start_v before s = 32).
+    const need = trace.laps?.[car.id]?.need_m;
+    if (typeof need === "number" && need > 0) car.need = need;
+  }
 }
 
 function traceCommand(race: Race, id: DriverId): Command | null {
@@ -83,6 +129,16 @@ function traceCommand(race: Race, id: DriverId): Command | null {
   if (!trace || trace.world !== race.world.id) return null;
   const rows = trace.cars[id];
   if (!rows || rows.length === 0) return null;
+  if (trace.setup === "v3") {
+    // Each row is held for its tick count (usually 6 ticks = 0.1 s) on the 1/60 s clock.
+    const tickIndex = Math.round(race.time * 60);
+    let end = 0;
+    for (const r of rows as [number, number, number, number][]) {
+      end += r[3];
+      if (tickIndex < end) return { steer: r[0], throttle: r[1], brake: r[2] };
+    }
+    return null;
+  }
   const i = Math.floor(race.time / trace.dt);
   if (i < 0 || i >= rows.length) return null;
   const row = rows[i]!;

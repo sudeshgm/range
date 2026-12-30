@@ -67,7 +67,9 @@ the playback speed. Click a rover in the legend to follow it.
 After new GPU Bot laps land, refresh the file:
 
 ```bash
-node scripts/mars-world/build-laps.mjs      # reads out/trace.json + out/manifest.json, writes public/traces/hellas-laps.json
+node scripts/mars-world/build-laps-v3.mjs   # reads out/trace_v3.json + out/manifest.json, writes public/traces/hellas-laps.json
+                                           # (the 33 plain SETUP=v3 laps; hellas-laps.json now holds these, not the turn laps)
+node scripts/mars-world/build-laps.mjs      # older: reads out/trace.json + out/manifest.json (turn laps)
 npm run dev                                 # http://localhost:8080, Hellas
 ```
 

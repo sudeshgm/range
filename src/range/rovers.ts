@@ -51,6 +51,8 @@ export const ROVER_NAMES: Record<string, string> = {
 export const MODE_SUFFIXES: Record<string, string> = {
   straight: "straight",
   turn: "turn",
+  openscene_v3: "openscene v3",
+  nusc3s_v3: "nuScenes v3",
 };
 export const ROUTE_RULE = "route-rule";
 

@@ -106,6 +106,9 @@ export type World = {
   reliefHash?: Map<number, number[]>;
   vehicle?: Vehicle;
   sky?: SkyBody;
+  /** SETUP=v3 Mars laps only (set by simulate.ts attachTrace): roadH interpolated along the centreline, as
+   * mars_scene.py road_h_along does for SETUP=v3. Unset = nearest 2 m sample, exactly as before. */
+  roadHInterp?: boolean;
 };
 
 export const RELIEF_CELL = 16;
@@ -979,6 +982,7 @@ export function projectGeom(world: World, x: number, z: number): Projection {
       for (const i of arr) consider(i);
     }
   }
+  const nAll = world.samples.length;
   if (bestD > 36 * 36) {
     const n = world.samples.length;
     for (let i = 0; i < n; i += 8) consider(i);
@@ -990,6 +994,18 @@ export function projectGeom(world: World, x: number, z: number): Projection {
   const dx = x - s.x;
   const dz = z - s.z;
   const lateral = dx * s.lx + dz * s.lz;
+  let roadH = s.roadH;
+  if (world.roadHInterp) {
+    // mars_scene.py road_h_along: linear between the nearest sample and the neighbour on the side of the projection.
+    const along = dx * s.tx + dz * s.tz;
+    const a = along >= 0 ? best : (best - 1 + nAll) % nAll;
+    const b = along >= 0 ? (best + 1) % nAll : best;
+    let ds = world.samples[b]!.s - world.samples[a]!.s;
+    if (ds <= 0) ds += world.length;
+    const pos = along >= 0 ? along : ds + along;
+    const u = Math.min(1, Math.max(0, pos / ds));
+    roadH = world.samples[a]!.roadH + (world.samples[b]!.roadH - world.samples[a]!.roadH) * u;
+  }
   return {
     index: best,
     s: s.s,
@@ -999,7 +1015,7 @@ export function projectGeom(world: World, x: number, z: number): Projection {
     tz: s.tz,
     lx: s.lx,
     lz: s.lz,
-    roadH: s.roadH,
+    roadH,
     pit: s.pit,
     pitSide: s.pitSide,
     roughness: s.roughness,

@@ -24,11 +24,19 @@ export type LapMeta = {
   route_cmd_mode?: string | null;
 };
 
+/** Recorded start pose of a SETUP=v3 lap (trace_v3.json start). */
+export type TraceStart = { x: number; z: number; yaw: number; h?: number; s?: number; v: number };
+
 export type TraceFile = {
   world: WorldId;
   dt: number;
   note?: string;
-  cars: Record<DriverId, [number, number, number][]>;
+  /** Rows are [steer, throttle, brake]; SETUP=v3 rows add the number of 1/60 s ticks the control is held. */
+  cars: Record<DriverId, [number, number, number][] | [number, number, number, number][]>;
+  /** "v3": plain SETUP=v3 laps. Controls change every ~0.1 s, each car starts from `starts`, and the plant uses the
+   * v3 interpolated road height. */
+  setup?: "v3";
+  starts?: Record<DriverId, TraceStart>;
   /** Optional, keyed like cars. Absent for a raw out/trace.json: the legend then shows live progress only. */
   laps?: Record<DriverId, LapMeta>;
 };
