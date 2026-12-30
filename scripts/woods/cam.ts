@@ -156,10 +156,17 @@ function frame(req: Req): string[] {
     eye.toneMappingExposure = v.renderer.toneMappingExposure;
     if (c.mode === "eye") {
       const b = basis(car.yaw);
-      cam.position.set(car.x + b.fx * 1.05, car.h + 1.45, car.z + b.fz * 1.05);
-      cam.up.set(0, 1, 0);
-      const eyeLookY = WORLD === "hillclimb" ? car.h + 1.45 + Math.tan(car.pitch) * 40 - 1.2 : car.h + 0.85 - car.pitch * 10;
-      cam.lookAt(car.x + b.fx * 40, eyeLookY, car.z + b.fz * 40);
+      if (WORLD === "hillclimb") {
+        // same hillclimb eye pose as view.ts renderEye: mount and aim fixed to the jeep, tilted by car.pitch
+        const cp = Math.cos(car.pitch), sp = Math.sin(car.pitch);
+        cam.position.set(car.x + b.fx * (1.05 * cp - 1.45 * sp), car.h + 1.05 * sp + 1.45 * cp, car.z + b.fz * (1.05 * cp - 1.45 * sp));
+        cam.up.set(-b.fx * sp, cp, -b.fz * sp);
+        cam.lookAt(car.x + b.fx * (40 * cp - 0.85 * sp), car.h + 40 * sp + 0.85 * cp, car.z + b.fz * (40 * cp - 0.85 * sp));
+      } else {
+        cam.position.set(car.x + b.fx * 1.05, car.h + 1.45, car.z + b.fz * 1.05);
+        cam.up.set(0, 1, 0);
+        cam.lookAt(car.x + b.fx * 40, car.h + 0.85 - car.pitch * 10, car.z + b.fz * 40);
+      }
     } else {
       const [o, f, l, u] = [c.origin!, c.cf!, c.cl!, c.up!];
       const right = new THREE.Vector3(-l[0]!, -l[1]!, -l[2]!);

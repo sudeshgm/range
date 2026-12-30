@@ -1254,10 +1254,19 @@ export class CourseView {
     eye.toneMappingExposure = this.renderer.toneMappingExposure;
     const b = basis(focus.yaw);
     this.eyeCam.aspect = w / h;
-    this.eyeCam.position.set(focus.x + b.fx * 1.05, focus.h + 1.45, focus.z + b.fz * 1.05);
-    this.eyeCam.up.set(0, 1, 0);
-    const eyeLookY = world.id === "hillclimb" ? focus.h + 1.45 + Math.tan(focus.pitch) * 40 - 1.2 : focus.h + 0.85 - focus.pitch * 10;
-    this.eyeCam.lookAt(focus.x + b.fx * 40, eyeLookY, focus.z + b.fz * 40);
+    if (world.id === "hillclimb") {
+      // hillclimb only: the eye mount (1.05 m ahead, 1.45 m up) and its aim (40 m ahead at +0.85 m, the flat-ground
+      // eye pose) are fixed to the jeep and tilted with it by car.pitch, so on the steep climb the frame shows the
+      // bonnet exactly as on flat Underwood, never the windshield header.
+      const cp = Math.cos(focus.pitch), sp = Math.sin(focus.pitch);
+      this.eyeCam.position.set(focus.x + b.fx * (1.05 * cp - 1.45 * sp), focus.h + 1.05 * sp + 1.45 * cp, focus.z + b.fz * (1.05 * cp - 1.45 * sp));
+      this.eyeCam.up.set(-b.fx * sp, cp, -b.fz * sp);
+      this.eyeCam.lookAt(focus.x + b.fx * (40 * cp - 0.85 * sp), focus.h + 40 * sp + 0.85 * cp, focus.z + b.fz * (40 * cp - 0.85 * sp));
+    } else {
+      this.eyeCam.position.set(focus.x + b.fx * 1.05, focus.h + 1.45, focus.z + b.fz * 1.05);
+      this.eyeCam.up.set(0, 1, 0);
+      this.eyeCam.lookAt(focus.x + b.fx * 40, focus.h + 0.85 - focus.pitch * 10, focus.z + b.fz * 40);
+    }
     this.eyeCam.updateProjectionMatrix();
     if (this.dome) this.dome.position.copy(this.eyeCam.position);
     eye.render(this.scene, this.eyeCam);
