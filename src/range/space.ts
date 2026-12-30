@@ -381,7 +381,7 @@ export function makeLRV(paint: number, tyre: THREE.Texture | null) {
       wheels.push(wheel);
       if (front) steered.push(pivot);
       const f = add(new THREE.Mesh(fenderGeo, fender), pivot);
-      f.rotation.x = Math.PI / 2;
+      f.rotation.x = -Math.PI / 2;
       // suspension: upper and lower arms (torsion-bar double wishbone) from the chassis to the hub
       for (const dy of [-0.06, 0.08]) tube(V(sx * 0.58, 0.46 + dy, sz * (axle - 0.18)), V(sx * (half - 0.14), R + dy, sz * axle), 0.02, alu);
     }
