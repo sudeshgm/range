@@ -75,7 +75,7 @@ def build_titan() -> None:
     peb_small = np.asarray(Image.open(PH / "dry_river_pebbles" / "Diffuse.jpg").convert("L").resize((n // 2, n // 2), Image.LANCZOS).resize((n, n), Image.BICUBIC), dtype=np.float32) / 255.0
     pl = np.clip((peb_small - peb_small.mean()) / max(float(peb_small.std()), 1e-4) * 0.5 + 0.5, 0.0, 1.0)
     mix_l = sl_norm * 0.90 + pl * 0.10
-    base = np.array([0.78, 0.60, 0.40], dtype=np.float32)
+    base = np.array([0.725, 0.645, 0.545], dtype=np.float32)
     rgb = base[None, None, :] * (0.92 + 0.16 * mix_l)[..., None]
     save_rgb(rgb, d / "ground_diff.jpg", quality=88)
 
@@ -91,7 +91,7 @@ def build_titan() -> None:
     pn = load_rgb(PH / "dry_river_pebbles" / "nor_gl.jpg", m5)
     cl = to_luma(cd)
     detail = np.clip((cl - cl.mean()) / max(float(cl.std()), 1e-4), -2.5, 2.5)
-    cbase = np.array([0.83, 0.665, 0.465], dtype=np.float32)
+    cbase = np.array([0.775, 0.705, 0.605], dtype=np.float32)
     crgb = cbase[None, None, :] * (1.0 + 0.11 * detail)[..., None]
     save_rgb(crgb, d / "cobble_diff.jpg", quality=88)
     cnor = flat * 0.25 + (cn * 0.6 + pn * 0.4) * 0.75

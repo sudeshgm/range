@@ -55,7 +55,7 @@ export const ATMO = {
     castShadow: true,
     groundTile: 16,
     groundTint: 0xffffff, // v4: ground texture carries the brighter orange Huygens tone
-    trackDarken: 0.82, // subtle compacted organic sand track darkening (no painted lines)
+    trackDarken: 1.0, // v5: no lane darkening on Titan (a darker lane reads as a road hint)
     rockTint: 0xffffff, // v4: cobble texture is close to the soil tone (low contrast)
   },
   venus: {
