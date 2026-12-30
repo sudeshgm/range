@@ -166,11 +166,34 @@ def coordinate(world, car, steer: float, throttle: float, brake: float) -> tuple
     return throttle, brake, info
 
 
+def _runner_module():
+    """This folder's infer.py (holds plant_action). A plain `import infer` can pick up another infer.py when an
+    adapter puts an upstream repository at the front of sys.path (WAM-Flow ships one), so resolve it explicitly."""
+    import sys
+    from pathlib import Path
+
+    here = Path(__file__).resolve().with_name("infer.py")
+    for name in ("infer", "_mars_three_infer"):
+        mod = sys.modules.get(name)
+        f = getattr(mod, "__file__", None)
+        if f and Path(f).resolve() == here:
+            return mod
+    import importlib.util
+
+    # Same as the old `import infer` (a module named infer loaded from this folder) unless another infer is loaded.
+    name = "infer" if "infer" not in sys.modules else "_mars_three_infer"
+    spec = importlib.util.spec_from_file_location(name, here)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def path_action(path: dict, world, car, v3: bool | None = None) -> dict:
     """Steer / throttle / brake that follow `path` from the rover's current state (see the module docstring).
     v3 (default: SETUP=v3): speed reference 2.0 s ahead of the projected plan time (clamped to the plan's end),
     straight-line look-ahead, friction-circle coordination of brake and steer; otherwise the v2 tracker, unchanged."""
-    import infer
+    infer = _runner_module()
 
     if v3 is None:
         v3 = setup_v2.is_v3()
