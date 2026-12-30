@@ -23,8 +23,8 @@ target / goal / route point, no centreline.
 Deviations (none changes a weight):
   - The four cameras are rendered at the native NAVSIM 1920x1080 and the planner images are PIL-resized to 1148x672 in
     preprocess, exactly as the official builder resizes the 1920x1080 files; the VLM reads the native cam_f0 PNG.
-  - VLM: FP32 on CPU, FP16 on CUDA (official bf16), use_flash_attn=False (official True): eager LLM attention, plain
-    ViT attention. FP16 on this CPU gave all-NaN hidden states, hence FP32 on CPU.
+  - VLM: FP32 on CPU and CUDA (official bf16), as in recogdrive; use_flash_attn=False (official True): eager LLM
+    and plain ViT attention. FP16 gave non-finite hidden states on both CPU and CUDA.
   - lm_head dropped (only hidden_states[-1] is read; saves the 2800 x vocab logits).
   - The official eval seeds the DDIM start noise from the NAVSIM scenario token (stable_seed(token, 27)). A closed-loop
     call has no token, so a fixed token "range" is passed: deterministic, independent of the scene.
@@ -383,7 +383,7 @@ class ChainflowVLAAdapter(Adapter):
     def load(self) -> None:
         self.model, info = load_planner(self.repo, self.ckpt)
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
-        dtype = torch.float16 if self.device == "cuda" else torch.float32
+        dtype = torch.float32  # FP16 overflows to non-finite hidden states; same FP32 as recogdrive
         self.vlm, self.tokenizer, vinfo = load_vlm(self.vlm_dir, dtype)
         self.model.to(self.device)
         self.vlm.to(self.device)
