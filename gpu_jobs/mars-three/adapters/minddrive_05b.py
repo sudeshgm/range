@@ -45,7 +45,7 @@ import torch
 import pinned_fetch as provenance
 import plan as plan_mod
 import registry
-from adapters.base import Adapter, run
+from adapters.base import Adapter, legacy_single_command, run
 
 SPEC = registry.get("minddrive_05b")
 CAMS = ("cam_f0", "cam_r0", "cam_l0", "cam_b0", "cam_l2", "cam_r2")
@@ -289,12 +289,12 @@ def _disable_flash_attn_recursive(obj) -> None:
 
 def load_models(cache: Path, ckpt_path: Path, llm_dir: Path, deps_dir: Path, device: str = "cpu") -> tuple[dict, dict]:
     ensure_deps(deps_dir)
-    repo_dir = provenance.ensure_repo(SPEC, cache)
+    repo_dir = provenance.ensure_repo(cache / "repos" / SPEC.name, SPEC.repo, SPEC.repo_sha)
     if str(repo_dir) not in sys.path:
         sys.path.insert(0, str(repo_dir))
     sys.meta_path.insert(0, _MindDriveShim(repo_dir))
 
-    from mmcv.core.bbox.structures import LiDARInstance3DBoxes
+    from mmcv.core.bbox.structures.lidar_box3d import LiDARInstance3DBoxes
     from mmcv.models import build_model
     from mmcv.utils import Config
 
@@ -402,6 +402,13 @@ def run_forward(bundle: dict, inputs: dict) -> tuple[torch.Tensor, dict]:
 class MindDrive05bAdapter(Adapter):
     rover = "minddrive_05b"
 
+    def setup(self) -> None:
+        """Pinned repo, deps and weight files (download_weights.sh fetches the same files; idempotent)."""
+        provenance.ensure_repo(self.cache / "repos" / self.rover, SPEC.repo, SPEC.repo_sha)
+        ensure_deps(Path(os.environ.get("MINDDRIVE_05B_DEPS", str(self.cache / "pydeps" / self.rover))))
+        if not (os.environ.get("MINDDRIVE_05B_CKPT") or os.environ.get("MINDDRIVE_05B_LLM")):
+            provenance.ensure_weights(self.cache / "weights", SPEC.weights)
+
     def load(self) -> None:
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         ckpt_path = Path(os.environ.get("MINDDRIVE_05B_CKPT", str(self.cache / "weights" / "minddrive_05b" / "minddrive_rltrain.pth")))
@@ -431,6 +438,7 @@ class MindDrive05bAdapter(Adapter):
             "acceleration": [0.0, 0.0],
             "yaw_rate": 0.0,
         }
+        self.open()
         p, extra, _rec = self.step([frame], ego)
         return {
             "state": "loaded",
@@ -438,6 +446,7 @@ class MindDrive05bAdapter(Adapter):
             "input": "synthetic 6x 1600x900 Bench2Drive rig resized to 640x640, 8 m/s straight",
             "trajectory": p.trajectory[0].tolist(),
             "extra": extra,
+            "command": legacy_single_command(p.trajectory),
         }
 
 

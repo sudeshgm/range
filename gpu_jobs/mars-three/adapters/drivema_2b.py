@@ -36,8 +36,9 @@ from PIL import Image
 import torch
 
 import plan as plan_mod
+import pinned_fetch as provenance
 import registry
-from adapters.base import Adapter, run
+from adapters.base import Adapter, legacy_single_command, run
 
 SPEC = registry.get("drivema_2b")
 NUM_PAST_4HZ = 16
@@ -293,6 +294,12 @@ def run_forward(bundle: dict, inputs: dict) -> tuple[torch.Tensor, dict]:
 class DriveMa2bAdapter(Adapter):
     rover = "drivema_2b"
 
+    def setup(self) -> None:
+        """Deps and weight files (download_weights.sh fetches the same files; idempotent)."""
+        ensure_deps(Path(os.environ.get("DRIVEMA_2B_DEPS", str(self.cache / "pydeps" / self.rover))))
+        if not os.environ.get("DRIVEMA_2B_CKPT"):
+            provenance.ensure_weights(self.cache / "weights", SPEC.weights)
+
     def load(self) -> None:
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         ckpt_root = Path(os.environ.get("DRIVEMA_2B_CKPT", str(self.cache / "weights" / "drivema_2b")))
@@ -323,6 +330,7 @@ class DriveMa2bAdapter(Adapter):
             "history": [[-12.0, 0.0, 0.0], [-8.0, 0.0, 0.0], [-4.0, 0.0, 0.0], [0.0, 0.0, 0.0]],
             "can_bus_frames": [{"vel": [8.0, 0.0], "acc": [0.0, 0.0]}] * 4,
         }
+        self.open()
         p, extra, _rec = self.step([{"cam_l0": img, "cam_f0": img, "cam_r0": img}], ego)
         return {
             "state": "loaded",
@@ -330,6 +338,7 @@ class DriveMa2bAdapter(Adapter):
             "input": "synthetic 3x 672x384 front cameras, 4 s history at 8 m/s straight",
             "trajectory": p.trajectory[0].tolist(),
             "extra": extra,
+            "command": legacy_single_command(p.trajectory),
         }
 
 

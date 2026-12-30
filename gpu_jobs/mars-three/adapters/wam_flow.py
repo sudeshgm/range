@@ -37,7 +37,7 @@ import torch
 import pinned_fetch as provenance
 import plan as plan_mod
 import registry
-from adapters.base import Adapter, run
+from adapters.base import Adapter, legacy_single_command, run
 
 SPEC = registry.get("wam_flow")
 IMG_LEN = 576
@@ -325,9 +325,16 @@ def run_forward(bundle: dict, inputs: dict) -> tuple[torch.Tensor, dict]:
 class WamFlowAdapter(Adapter):
     rover = "wam_flow"
 
+    def setup(self) -> None:
+        """Pinned repo, deps and weight files (download_weights.sh fetches the same files; idempotent)."""
+        provenance.ensure_repo(self.cache / "repos" / self.rover, SPEC.repo, SPEC.repo_sha)
+        ensure_deps(Path(os.environ.get("WAM_FLOW_DEPS", str(self.cache / "pydeps" / self.rover))))
+        if not (os.environ.get("WAM_FLOW_CKPT") or os.environ.get("WAM_FLOW_FUDOKI")):
+            provenance.ensure_weights(self.cache / "weights", SPEC.weights)
+
     def load(self) -> None:
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
-        repo_dir = provenance.ensure_repo(SPEC, self.cache)
+        repo_dir = provenance.ensure_repo(self.cache / "repos" / SPEC.name, SPEC.repo, SPEC.repo_sha)
         ckpt_dir = Path(os.environ.get("WAM_FLOW_CKPT", str(self.cache / "weights" / "wam_flow" / "ckpt")))
         fudoki_dir = Path(os.environ.get("WAM_FLOW_FUDOKI", str(self.cache / "weights" / "wam_flow" / "fudoki")))
         deps_dir = Path(os.environ.get("WAM_FLOW_DEPS", str(self.cache / "pydeps" / self.rover)))
@@ -353,6 +360,7 @@ class WamFlowAdapter(Adapter):
             "velocity": [8.0, 0.0],
             "acceleration": [0.0, 0.0],
         }
+        self.open()
         p, extra, _rec = self.step([{"cam_f0": img}], ego)
         return {
             "state": "loaded",
@@ -360,6 +368,7 @@ class WamFlowAdapter(Adapter):
             "input": "synthetic 1024x576 CAM_F0 resized+padded to 384x384, 8 m/s straight",
             "trajectory": p.trajectory[0].tolist(),
             "extra": extra,
+            "command": legacy_single_command(p.trajectory),
         }
 
 

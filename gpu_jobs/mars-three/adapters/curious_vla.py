@@ -39,8 +39,9 @@ from PIL import Image
 import torch
 
 import plan as plan_mod
+import pinned_fetch as provenance
 import registry
-from adapters.base import Adapter, run
+from adapters.base import Adapter, legacy_single_command, run
 
 SPEC = registry.get("curious_vla")
 QWEN_SYSTEM_MESSAGE = "You are an expert driver."
@@ -340,6 +341,12 @@ def run_forward(bundle: dict, inputs: dict) -> tuple[torch.Tensor, dict]:
 class CuriousVlaAdapter(Adapter):
     rover = "curious_vla"
 
+    def setup(self) -> None:
+        """Deps and weight files (download_weights.sh fetches the same files; idempotent)."""
+        ensure_deps(Path(os.environ.get("CURIOUS_VLA_DEPS", str(self.cache / "pydeps" / self.rover))))
+        if not os.environ.get("CURIOUS_VLA_CKPT"):
+            provenance.ensure_weights(self.cache / "weights", SPEC.weights)
+
     def load(self) -> None:
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         ckpt_root = Path(os.environ.get("CURIOUS_VLA_CKPT", str(self.cache / "weights" / "curious_vla")))
@@ -367,6 +374,7 @@ class CuriousVlaAdapter(Adapter):
             "acceleration": [0.0, 0.0],
             "history": [[-12.0, 0.0, 0.0], [-8.0, 0.0, 0.0], [-4.0, 0.0, 0.0], [0.0, 0.0, 0.0]],
         }
+        self.open()
         p, extra, _rec = self.step([{"cam_f0": img}], ego)
         return {
             "state": "loaded",
@@ -374,6 +382,7 @@ class CuriousVlaAdapter(Adapter):
             "input": "synthetic 1024x576 CAM_F0, 1.5 s ego history at 8 m/s straight",
             "trajectory": p.trajectory[0].tolist(),
             "extra": extra,
+            "command": legacy_single_command(p.trajectory),
         }
 
 
