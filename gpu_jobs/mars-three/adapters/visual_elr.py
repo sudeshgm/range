@@ -36,18 +36,23 @@ INPUT_ZOOM = ELR.INPUT_ZOOM
 class VisualElrAdapter(Adapter):
     """Ego-Lifted ResNet v1 adapter: 3 cameras (256x1024 stitch) + ego status + turn command -> (1, 8, 3) plan."""
 
+    head_format = HEAD_FORMAT
+    head_arm = ARM
+    head_env = "VISUAL_ELR_HEAD"
+    rover_name = "visual_elr"
+
     def head_path(self) -> Path:
-        env = os.environ.get("VISUAL_ELR_HEAD", "").strip()
+        env = os.environ.get(self.head_env, "").strip()
         if env:
             p = Path(env)
-            return p if p.is_absolute() else self.cache / "weights" / "visual_elr" / env
-        return self.cache / "weights" / "visual_elr" / "head.pt"
+            return p if p.is_absolute() else self.cache / "weights" / self.rover_name / env
+        return self.cache / "weights" / self.rover_name / "head.pt"
 
     def setup(self) -> None:
         if not self.head_path().is_file():
             raise FileNotFoundError(
                 f"{self.head_path()}: the trained ELR v1 checkpoint (head_ELRv1.pt) is not in place. "
-                "It has no download source; copy it there or set VISUAL_ELR_HEAD. No model is substituted."
+                "It has no download source; copy it there or set {self.head_env}. No model is substituted."
             )
         import importlib.util
 
@@ -63,17 +68,17 @@ class VisualElrAdapter(Adapter):
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         head_file = self.head_path()
         ck = torch.load(head_file, map_location="cpu", weights_only=True)
-        if ck.get("format") != HEAD_FORMAT:
-            raise RuntimeError(f"{head_file}: format {ck.get('format')!r}, expected {HEAD_FORMAT!r}")
-        if ck.get("arm") != ARM:
-            raise RuntimeError(f"{head_file}: arm {ck.get('arm')!r}, expected {ARM!r}")
+        if ck.get("format") != self.head_format:
+            raise RuntimeError(f"{head_file}: format {ck.get('format')!r}, expected {self.head_format!r}")
+        if ck.get("arm") != self.head_arm:
+            raise RuntimeError(f"{head_file}: arm {ck.get('arm')!r}, expected {self.head_arm!r}")
         if ck.get("symmetric") is not True:
             raise RuntimeError(f"{head_file}: symmetric {ck.get('symmetric')!r}, ELR v1 is always mirror-tied")
         if "input_zoom" not in ck:
-            raise RuntimeError(f"{head_file}: {HEAD_FORMAT} checkpoint has no input_zoom")
+            raise RuntimeError(f"{head_file}: {self.head_format} checkpoint has no input_zoom")
         self.input_zoom = float(ck["input_zoom"])
         if abs(self.input_zoom - INPUT_ZOOM) > 1e-9:
-            raise RuntimeError(f"{head_file}: input_zoom {self.input_zoom}, {HEAD_FORMAT} expects {INPUT_ZOOM}")
+            raise RuntimeError(f"{head_file}: input_zoom {self.input_zoom}, {self.head_format} expects {INPUT_ZOOM}")
         self.mask_accel = bool(ck.get("mask_accel", True))
         if not self.mask_accel:
             raise RuntimeError(f"{head_file}: visual_elr requires mask_accel=True")
@@ -90,7 +95,7 @@ class VisualElrAdapter(Adapter):
             "head": head_file.name,
             "head_sha256": sha,
             "weights_sha256": sha,
-            "format": HEAD_FORMAT,
+            "format": self.head_format,
             "arm": ck["arm"],
             "encoder_model": ck.get("encoder_model", ELR.ENCODER_MODEL),
             "symmetric": True,
@@ -134,7 +139,7 @@ class VisualElrAdapter(Adapter):
                 plan = ELR.plan(ds, kap, ramp).float().cpu()
         else:
             plan = self.model(x, u).float().cpu()
-        extra = {"mirror_tied": True, "visual_elr": {"memory": "none", "format": HEAD_FORMAT}}
+        extra = {"mirror_tied": True, "visual_elr": {"memory": "none", "format": self.head_format}}
         if os.environ.get("VISUAL_ELR_CHECK") == "1":
             pm = self.model(torch.flip(x, dims=[-1]), MT.mirror_status(u)).float().cpu()
             extra["oddness_residual"] = float((pm - MT.mirror_plan(plan)).abs().max())
@@ -158,3 +163,12 @@ class VisualElrAdapter(Adapter):
             "first_pose": [round(float(x), 4) for x in plan.trajectory[0, 0].tolist()],
             **extra,
         }
+
+
+class VisualElrTwAdapter(VisualElrAdapter):
+    """r24 ELR-TW: identical architecture and inference; accepts only visual_elr_tw-v1 / ELRTWv1 heads."""
+
+    head_format = "visual_elr_tw-v1"
+    head_arm = "ELRTWv1"
+    head_env = "VISUAL_ELR_TW_HEAD"
+    rover_name = "visual_elr_tw"

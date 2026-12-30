@@ -77,6 +77,12 @@ def open_adapter(head: Path, root: Path):
     os.environ["VISUAL_ELR_HEAD"] = head.name
     ad = VisualElrAdapter(registry.get("visual_elr"), root)
     ad.open()
+    # CPU precheck: keep the whole evaluation on CPU FP32 even when a CUDA GPU is present.
+    ad.model.float().cpu().eval()
+    ad.device = "cpu"
+    if isinstance(getattr(ad, "info", None), dict):
+        ad.info["device"] = "cpu"
+        ad.info["dtype"] = "fp32"
     return ad
 
 
@@ -122,6 +128,7 @@ def oddness_fp32(ad) -> float:
         [[1.0, 0.0, 0.0, 0.0, 4.0, 0.3, 0.2, -0.1], [0.0, 1.0, 0.0, 0.0, 5.5, -0.2, 0.0, 0.4]],
         dtype=torch.float32,
     )
+    ad.device = "cpu"
     m = ad.model.float().cpu().eval()
     with torch.no_grad():
         pa = m(x, u)

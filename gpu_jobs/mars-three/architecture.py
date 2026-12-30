@@ -364,6 +364,14 @@ ARCH: dict[str, Arch] = {
                               "public OpenScene trainval (8 smallest shards, human labels only, no teacher)",
                        unverified=("training_data",),
                        source="range_iter/r23_ego_lifted_resnet_planner_v1_20261230.md (Idea Creator); visual_elr_model.py; kaggle_b2_v6/kernel_elr_v1/train_elr_v1.py"),
+    "visual_elr_tw": Arch("other", "single regression", "end-to-end timm resnet34.a1_in1k (stride 8, 128 ch) + 33x25 ego ground-plane lift + 126k-param curve-only mirror-tied planner (1.47 M total)", "yes", "no",
+                       detail="ELR-TW v1 (r24), turn-weighted curve loss and held-only selection; Ego-Lifted ResNet planner; new visual path with no B2/DINOv2 trunk and no distillation; "
+                              "lifts stride-8 ResNet-34 features onto a 32 m x 24 m ego ground grid at 1 m using camera geometry only "
+                              "(no road edges or markings); curve-only readout (ds, kap, ramp; no correction offset) with scene-independent "
+                              "odd command curvature bias b(c, vx) on kap and exact mirror tie; train_zoom=input_zoom=1.00; 8 poses at 0.5 s; "
+                              "public OpenScene trainval (8 smallest shards, human labels only, no teacher)",
+                       unverified=("training_data",),
+                       source="range_iter/r24_elr_turn_weighted_curve_20261230.md (Idea Creator); visual_elr_model.py; kaggle_b2_v6/kernel_elr_tw_v1/train_elr_tw_v1.py"),
     "tcp": Arch("bench2drive", "waypoints + control", "ResNet-34", "no", "no",
                 detail="trajectory branch + control branch, conditioned on a target point (so NOT a fair entry; kept "
                        "for the record, skipped in every lap)",
