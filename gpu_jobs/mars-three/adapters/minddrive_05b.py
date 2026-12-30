@@ -348,6 +348,8 @@ class _MindDriveShim(importlib.abc.MetaPathFinder, importlib.abc.Loader):
         "gym", "gymnasium", "stable_baselines3", "lyft_dataset_sdk", "terminaltables", "numba",
         # Point-cloud visualization is only used by optional debug rendering.
         "trimesh", "open3d", "pycocotools", "nuscenes", "pyquaternion", "shapely",
+        # data_utils.py has an unused `from tkinter.tix import InputOnly`; some Pythons ship without tkinter.
+        "tkinter",
         # Imported by the detector but never referenced.
         "diffusers",
         # Ground-truth planning metrics are not used to compute the plan.
