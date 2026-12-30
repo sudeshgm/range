@@ -18,12 +18,17 @@ Official test path (navsim/agents/wam_flow_agent.py) -> this adapter:
 Deviations from upstream (none changes a weight):
   1. Loaded in FP16 on CUDA / FP32 on CPU (no BF16, no FlashAttention) so it runs natively on a 16 GB T4 (~8.5 GB VRAM).
   2. Isolated deps in cache/pydeps/wam_flow (transformers==4.42.4 matching requirements.txt + timm/attrdict/einops,
-     without touching torch or numpy).
+     with a rover-local NumPy 1.26.4; the global environment, torch and its NumPy are not changed).
+  3. On CPU, embeddings go to CPU and the full attention uses plain PyTorch math attention, because xFormers'
+     block-diagonal attention kernel requires CUDA. CUDA keeps the official xFormers kernel.
 """
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import gc
+import importlib
+import importlib.metadata
 import os
 import re
 import subprocess
@@ -69,23 +74,125 @@ WAM_FLOW_DEPS = (
     "regex==2024.11.6",
     "filelock==3.16.1",
 )
+WAM_FLOW_EXTRA_DEPS = (
+    "numpy==1.26.4",
+    "torchdiffeq==0.2.5",
+    "icecream==2.3.1",
+    "pygments==2.21.1",
+    "colorama==0.4.6",
+    "executing==2.3.0",
+    "xformers==0.0.33.post2",
+)
 DEPS_MARKER = ".deps_v1_tf4424"
+EXTRA_DEPS_MARKER = ".deps_v2_runtime"
+
+
+def _missing_extra_deps(deps_dir: Path) -> list[str]:
+    installed = {}
+    if deps_dir.is_dir():
+        for dist in importlib.metadata.distributions(path=[str(deps_dir)]):
+            name = dist.metadata["Name"]
+            if name:
+                installed.setdefault(name.lower().replace("_", "-"), set()).add(dist.version)
+    missing = []
+    for pin in WAM_FLOW_EXTRA_DEPS:
+        name, version = pin.split("==")
+        if version not in installed.get(name.lower(), set()):
+            missing.append(pin)
+    return missing
 
 
 def ensure_deps(deps_dir: Path) -> Path:
     marker = deps_dir / DEPS_MARKER
-    if not marker.is_file():
+    packages = [] if marker.is_file() else list(WAM_FLOW_DEPS)
+    packages += _missing_extra_deps(deps_dir)
+    if packages:
         deps_dir.mkdir(parents=True, exist_ok=True)
         cmd = [
             sys.executable, "-m", "pip", "install", "--no-deps", "--quiet",
-            "--target", str(deps_dir), *WAM_FLOW_DEPS,
+            "--target", str(deps_dir), *packages,
         ]
         subprocess.run(cmd, check=True)
         marker.write_text("ok\n")
+    extra_marker = deps_dir / EXTRA_DEPS_MARKER
+    if not extra_marker.is_file():
+        extra_marker.write_text("ok\n")
     s = str(deps_dir)
-    if s not in sys.path:
-        sys.path.insert(0, s)
+    while s in sys.path:
+        sys.path.remove(s)
+    sys.path.insert(0, s)
+    importlib.invalidate_caches()
     return deps_dir
+
+
+def _restart_with_pinned_numpy(deps_dir: Path) -> None:
+    """infer.py imports NumPy before setup(); restart it once so every module uses the rover-local NumPy."""
+    if np.__version__ == "1.26.4":
+        return
+    main = sys.modules.get("__main__")
+    main_file = getattr(main, "__file__", None)
+    infer = Path(__file__).resolve().parents[1] / "infer.py"
+    if not main_file or Path(main_file).resolve() != infer:
+        return
+    if os.environ.get("_WAM_FLOW_NUMPY_RESTART"):
+        raise RuntimeError(f"wam_flow: NumPy {np.__version__} is loaded; expected 1.26.4 from {deps_dir}")
+    env = dict(os.environ)
+    parts = [str(deps_dir.resolve())]
+    if env.get("PYTHONPATH"):
+        parts.append(env["PYTHONPATH"])
+    env["PYTHONPATH"] = os.pathsep.join(parts)
+    env["_WAM_FLOW_NUMPY_RESTART"] = "1"
+    sys.stdout.flush()
+    sys.stderr.flush()
+    args = [sys.executable, *sys.orig_argv[1:]]
+    os.execve(sys.executable, args, env)
+
+
+@contextmanager
+def _embedding_device(path_cls, device: str):
+    """Upstream MixtureDiscreteSoftmaxProbPath.get_embedding always calls .cuda(); place embeddings on device."""
+    original = path_cls.get_embedding
+
+    def get_embedding(self, embedding_path):
+        embedding = torch.load(embedding_path, map_location="cpu", weights_only=False)
+        embedding.requires_grad_(False)
+        if str(device).startswith("cuda"):
+            torch.cuda.empty_cache()
+        return embedding.to(device)
+
+    path_cls.get_embedding = get_embedding
+    try:
+        yield
+    finally:
+        path_cls.get_embedding = original
+
+
+def _enable_cpu_attention() -> None:
+    """xFormers has no CPU kernel for BlockDiagonalMask. Use the same block-wise full attention on CPU only."""
+    import xformers.ops
+    import xformers.ops.fmha as fmha
+
+    original = xformers.ops.memory_efficient_attention
+    if getattr(original, "_wam_flow_cpu", False):
+        return
+
+    def memory_efficient_attention(query, key, value, attn_bias=None, p=0.0, scale=None, **kwargs):
+        if query.device.type != "cpu" or not isinstance(attn_bias, fmha.BlockDiagonalMask):
+            return original(query, key, value, attn_bias=attn_bias, p=p, scale=scale, **kwargs)
+        factor = scale if scale is not None else query.shape[-1] ** -0.5
+        outputs = []
+        for (qs, qe), (ks, ke) in zip(attn_bias.q_seqinfo.intervals(), attn_bias.k_seqinfo.intervals()):
+            q = query[:, qs:qe].transpose(1, 2)
+            k = key[:, ks:ke].transpose(1, 2)
+            v = value[:, ks:ke].transpose(1, 2)
+            attn = torch.softmax((q @ k.transpose(-2, -1)) * factor, dim=-1)
+            if p:
+                attn = torch.nn.functional.dropout(attn, p=p, training=True)
+            outputs.append((attn @ v).transpose(1, 2))
+        return torch.cat(outputs, dim=1)
+
+    memory_efficient_attention._wam_flow_cpu = True
+    xformers.ops.memory_efficient_attention = memory_efficient_attention
 
 
 def fmt_signed_2dec(val: float) -> str:
@@ -202,6 +309,11 @@ def load_models(repo_dir: Path, ckpt_dir: Path, fudoki_dir: Path, deps_dir: Path
     from fudoki.janus.models.heading_mlp import TrajectoryHeadingMLP
 
     dtype = torch.float16 if device.startswith("cuda") else torch.float32
+    if torch.device(device).type == "cpu":
+        _enable_cpu_attention()
+    # Same initialization as WamFlowAgent.initialize (navsim/agents/wam_flow_agent.py), seed 99.
+    torch.manual_seed(99)
+    np.random.seed(99)
     vl_chat_processor = VLChatProcessor.from_pretrained(str(fudoki_dir))
     interval = int((QUANTIZE_MAX - QUANTIZE_MIN) / QUANTIZE_INTERVAL) + 1
     num_tokens = [f"{x:.2f}" for x in np.linspace(QUANTIZE_MIN, QUANTIZE_MAX, interval)]
@@ -209,22 +321,26 @@ def load_models(repo_dir: Path, ckpt_dir: Path, fudoki_dir: Path, deps_dir: Path
 
     model = MultiModalityCausalLM.from_pretrained(str(ckpt_dir)).to(device, dtype=dtype)
     model.eval()
+    model.train(False)
     cfg_model = CFGScaledModel(model, g_or_u="understanding")
 
     text_emb_path = str(fudoki_dir / "text_embedding.pt")
     img_emb_path = str(fudoki_dir / "image_embedding.pt")
-    path_txt = MixtureDiscreteSoftmaxProbPath(mode="text", embedding_path=text_emb_path)
-    path_img = MixtureDiscreteSoftmaxProbPath(mode="image", embedding_path=img_emb_path)
+    with _embedding_device(MixtureDiscreteSoftmaxProbPath, device):
+        path_txt = MixtureDiscreteSoftmaxProbPath(mode="text", embedding_path=text_emb_path)
+        path_img = MixtureDiscreteSoftmaxProbPath(mode="image", embedding_path=img_emb_path)
 
-    vocab_txt = int(model.config.language_config.vocab_size)
+    vocab_txt = int(max(len(vl_chat_processor.tokenizer), model.language_model.get_input_embeddings().weight.shape[0]))
     vocab_img = int(model.config.gen_vision_config.params.image_token_size)
-    solver = MixtureDiscreteSoftmaxEulerSolver(
-        model=cfg_model,
-        path_txt=path_txt,
-        path_img=path_img,
-        vocabulary_size_txt=vocab_txt,
-        vocabulary_size_img=vocab_img,
-    )
+    with torch.no_grad():
+        path_txt.set_embedding(model.language_model.get_input_embeddings())
+        solver = MixtureDiscreteSoftmaxEulerSolver(
+            model=cfg_model,
+            path_txt=path_txt,
+            path_img=path_img,
+            vocabulary_size_txt=vocab_txt,
+            vocabulary_size_img=vocab_img,
+        )
 
     heading_model = TrajectoryHeadingMLP(hidden_dims=[512, 512, 256, 128])
     heading_sd = torch.load(str(ckpt_dir / "best_model_epoch95.pt"), map_location=device)
@@ -273,36 +389,48 @@ def run_forward(bundle: dict, inputs: dict) -> tuple[torch.Tensor, dict]:
 
         rows_to_pad = max(TXT_MAX_LENGTH + IMG_LEN - int(input_ids.shape[0]), 100)
         input_ids = torch.cat([input_ids, torch.LongTensor([proc.pad_id]).repeat(rows_to_pad)], dim=0)
-        attention_mask = torch.ones(input_ids.shape[0], dtype=torch.bool)
+        attention_mask = torch.zeros((input_ids.shape[0]), dtype=torch.bool)
+        attention_mask[:] = True
 
-        img_mask = (input_ids == proc.image_id).to(dtype=torch.long)
+        img_mask = (input_ids == proc.image_id).to(dtype=int)
         input_ids[torch.where(img_mask == 1)[0]] = 0
 
         txt_mask = torch.zeros_like(img_mask)
         split_token = proc.tokenizer.encode("Assistant:", add_special_tokens=False)
-        split_pos = -1
-        for i in range(len(input_ids) - len(split_token) + 1):
-            if torch.equal(input_ids[i : i + len(split_token)], torch.LongTensor(split_token)):
-                split_pos = i + len(split_token)
+        split_token_length = len(split_token)
+        start_index = -1
+        for j in range(len(input_ids) - split_token_length + 1):
+            if input_ids[j : j + split_token_length].numpy().tolist() == split_token:
+                start_index = j
                 break
-        if split_pos < 0:
-            split_pos = int(input_ids.shape[0]) - rows_to_pad
-        txt_mask[split_pos:] = 1
+        if start_index == -1:
+            raise ValueError("Split token not found in input_ids")
+        txt_mask[(start_index + split_token_length):] = 1
 
-        data_info = {
-            "text_token_mask": txt_mask.unsqueeze(0).to(device),
-            "image_token_mask": img_mask.unsqueeze(0).to(device),
-            "attention_mask": attention_mask.unsqueeze(0).to(device),
-            "understanding_img": inputs["image_tensor"].unsqueeze(0).to(device, dtype=bundle["dtype"]),
-            "has_understanding_img": torch.tensor([[1]], dtype=torch.long, device=device),
-        }
-        input_ids_b = input_ids.unsqueeze(0).to(device)
+        # WamFlowAgent.compute_trajectory: 0 selects understanding of the input camera image.
+        batch_size = 1
+        data_info = dict()
+        data_info["text_token_mask"] = txt_mask.unsqueeze(0).repeat(batch_size, 1).to(device)
+        data_info["image_token_mask"] = img_mask.unsqueeze(0).repeat(batch_size, 1).to(device)
+        data_info["generation_or_understanding_mask"] = (
+            torch.Tensor([0]).unsqueeze(0).repeat(batch_size, 1).to(device).to(dtype=int)
+        )
+        data_info["attention_mask"] = attention_mask.unsqueeze(0).repeat(batch_size, 1).to(device)
+        data_info["sft_format"] = sft_format
+        # Official default is FP32; match the FP16 model used by this adapter on CUDA.
+        data_info["understanding_img"] = (
+            inputs["image_tensor"].unsqueeze(0).repeat(batch_size, 1, 1, 1).to(device, dtype=bundle["dtype"])
+        )
+        data_info["has_understanding_img"] = (
+            torch.Tensor([True]).to(dtype=int).unsqueeze(0).repeat(batch_size, 1).to(device)
+        )
+        input_ids_b = torch.LongTensor(input_ids).unsqueeze(0).repeat(batch_size, 1).to(device)
         x_0_txt = torch.randint(vocab_txt, input_ids_b.shape, dtype=torch.long, device=device)
         x_init = x_0_txt * data_info["text_token_mask"] + input_ids_b * (1 - data_info["text_token_mask"])
 
         samples = solver.sample(
             x_init=x_init,
-            step_size=1.0 / float(steps),
+            step_size=1.0 / steps,
             return_intermediates=False,
             div_free=0,
             dtype_categorical=torch.float32,
@@ -328,7 +456,8 @@ class WamFlowAdapter(Adapter):
     def setup(self) -> None:
         """Pinned repo, deps and weight files (download_weights.sh fetches the same files; idempotent)."""
         provenance.ensure_repo(self.cache / "repos" / self.rover, SPEC.repo, SPEC.repo_sha)
-        ensure_deps(Path(os.environ.get("WAM_FLOW_DEPS", str(self.cache / "pydeps" / self.rover))))
+        deps_dir = ensure_deps(Path(os.environ.get("WAM_FLOW_DEPS", str(self.cache / "pydeps" / self.rover))))
+        _restart_with_pinned_numpy(Path(deps_dir))
         if not (os.environ.get("WAM_FLOW_CKPT") or os.environ.get("WAM_FLOW_FUDOKI")):
             provenance.ensure_weights(self.cache / "weights", SPEC.weights)
 
