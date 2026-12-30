@@ -158,7 +158,8 @@ function frame(req: Req): string[] {
       const b = basis(car.yaw);
       cam.position.set(car.x + b.fx * 1.05, car.h + 1.45, car.z + b.fz * 1.05);
       cam.up.set(0, 1, 0);
-      cam.lookAt(car.x + b.fx * 40, car.h + 0.85 - car.pitch * 10, car.z + b.fz * 40);
+      const eyeLookY = WORLD === "hillclimb" ? car.h + 1.45 + Math.tan(car.pitch) * 40 - 1.2 : car.h + 0.85 - car.pitch * 10;
+      cam.lookAt(car.x + b.fx * 40, eyeLookY, car.z + b.fz * 40);
     } else {
       const [o, f, l, u] = [c.origin!, c.cf!, c.cl!, c.up!];
       const right = new THREE.Vector3(-l[0]!, -l[1]!, -l[2]!);

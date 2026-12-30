@@ -158,7 +158,7 @@ describe("hillclimb opt-in physics", () => {
     const hill = buildWorld("hillclimb");
     assert.ok(hill.roadHInterp === true);
     assert.ok(hill.vehicle?.trueSlope === true);
-    assert.ok((hill.vehicle?.driveFrac ?? 0) > 1.0);
+    assert.ok((hill.vehicle?.driveFrac ?? 0) > 0.8 && (hill.vehicle?.driveFrac ?? 2) <= 1.0);
     assert.ok((hill.vehicle?.maxPitch ?? 0) > 0.85);
     assert.ok(hill.vehicle?.smoothBump === true);
     assert.ok(hill.vehicle?.rollback === true);
