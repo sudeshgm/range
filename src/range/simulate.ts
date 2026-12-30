@@ -40,9 +40,10 @@ export function parseTrace(data: unknown, world: WorldId): { trace: TraceFile | 
     rec.world !== "circuit" &&
     rec.world !== "moon" &&
     rec.world !== "europa" &&
+    rec.world !== "titan" &&
     rec.world !== "venus"
   ) {
-    return { trace: null, note: "Trace needs a world: hellas, underwood, circuit, moon, europa, or venus." };
+    return { trace: null, note: "Trace needs a world: hellas, underwood, circuit, moon, europa, titan, or venus." };
   }
   if (typeof rec.dt !== "number" || rec.dt <= 0) return { trace: null, note: "Trace needs a positive dt." };
   if (!rec.cars || typeof rec.cars !== "object") return { trace: null, note: "Trace needs a cars map." };

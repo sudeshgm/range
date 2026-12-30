@@ -114,8 +114,8 @@ class ThreeWoods:
         self.cam_f0 = cam_f0 or os.environ.get("WOODS_CAM_F0", "eye")
         if self.cam_f0 not in ("eye", "navsim"):
             raise ValueError(f"WOODS_CAM_F0 must be eye or navsim, not {self.cam_f0!r}")
-        if world not in ("underwood", "moon", "europa", "venus"):
-            raise ValueError(f"woods_cam draws underwood, moon, europa or venus, not {world!r}")
+        if world not in ("underwood", "moon", "europa", "titan", "venus"):
+            raise ValueError(f"woods_cam draws underwood, moon, europa, titan or venus, not {world!r}")
         self.world = world  # moon / europa: space_scene.SpaceRenderer (src/range/space.ts scene, same page, ?world=)
         handler = functools.partial(_Handler, directory=str(BUNDLE))
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)

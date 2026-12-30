@@ -389,7 +389,7 @@ export class CourseView {
   private eyeV3 = false;
   /** moon / europa (src/range/space.ts): the airless-world scene; null on every other world. */
   private space: SpaceScene | null = null;
-  /** venus (src/range/atmo.ts): thick-atmosphere scene; null on every other world. */
+  /** titan / venus (src/range/atmo.ts): thick-atmosphere scenes; null on every other world. */
   private atmo: AtmoScene | null = null;
   /** Sun shadows on the eye camera outside woods_v3 (space worlds only). */
   private eyeShadows = false;
@@ -592,7 +592,7 @@ export class CourseView {
     this.applyLibrary();
   }
 
-  /** Venus: atmo.ts builds the stage (haze sky, fog, ground, slabs, custom rover). */
+  /** Titan / Venus: atmo.ts builds the stage (haze sky, fog, ground, cobbles/slabs, custom rovers). */
   private setAtmoWorld(world: World) {
     this.atmo = new AtmoScene(this, world);
     this.currentWorld(world);
@@ -1895,6 +1895,7 @@ export class CourseView {
   private vehicleKind(world: World) {
     if (world.id === "moon") return "lrv"; // space.ts makeLRV (procedural)
     if (world.id === "europa") return "europa_rover"; // space.ts makeEuropaRover (procedural)
+    if (world.id === "titan") return "titan_rover"; // atmo.ts makeTitanRover (procedural)
     if (world.id === "venus") return "venus_rover"; // atmo.ts makeVenusRover (procedural)
     return world.id === "hellas" ? "rover" : world.id === "underwood" ? "truck" : "race";
   }

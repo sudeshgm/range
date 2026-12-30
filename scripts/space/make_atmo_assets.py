@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Build 1k/512 surface textures for Venus (public/assets/atmo/) from CC0 Poly Haven Earth-analogue scans
+"""Build 1k/512 surface textures for Titan and Venus (public/assets/atmo/) from CC0 Poly Haven Earth-analogue scans
 plus optional NASA/JPL Magellan SAR structural normal modulation (never used as visible albedo).
 
 Sources:
+- Titan ground & cobbles: Poly Haven CC0 'coast_sand_05' and 'dry_river_pebbles' (https://polyhaven.com/a/coast_sand_05,
+  https://polyhaven.com/a/dry_river_pebbles), desaturated and calibrated against Huygens DISR / Cassini references.
 - Venus basalt plains & slabs: Poly Haven CC0 'rocks_ground_02' and 'rock_boulder_cracked'
   (https://polyhaven.com/a/rocks_ground_02, https://polyhaven.com/a/rock_boulder_cracked), recoloured to warm
   ochre soil and lighter yellow-brown basalt slabs under warm Venusian atmospheric light. Normal map includes a subtle 12% large-scale
@@ -56,6 +58,47 @@ def height_to_normal_arr(h: np.ndarray, strength: float) -> np.ndarray:
     return np.stack([(-dx * inv) * 0.5 + 0.5, (-dy * inv) * 0.5 + 0.5, (nz * inv) * 0.5 + 0.5], axis=-1)
 
 
+def build_titan() -> None:
+    d = OUT / "titan"
+    d.mkdir(parents=True, exist_ok=True)
+    n = 1024
+
+    sand_diff = load_rgb(PH / "coast_sand_05" / "Diffuse.jpg", n)
+    sand_nor = load_rgb(PH / "coast_sand_05" / "nor_gl.jpg", n)
+    peb_diff = load_rgb(PH / "dry_river_pebbles" / "Diffuse.jpg", n)
+
+    # v4: brighter, warmer orange sandy ground toward the Huygens DISR surface views (eye-camera ground Y ~0.35-0.45).
+    # Keep sand grain and add faint pebble-scale mottling so the far field (beyond the 3D cobble range) still reads
+    # as a stony plain rather than flat sand.
+    sl = to_luma(sand_diff)
+    sl_norm = np.clip((sl - sl.mean()) / max(float(sl.std()), 1e-4) * 0.5 + 0.5, 0.0, 1.0)
+    peb_small = np.asarray(Image.open(PH / "dry_river_pebbles" / "Diffuse.jpg").convert("L").resize((n // 2, n // 2), Image.LANCZOS).resize((n, n), Image.BICUBIC), dtype=np.float32) / 255.0
+    pl = np.clip((peb_small - peb_small.mean()) / max(float(peb_small.std()), 1e-4) * 0.5 + 0.5, 0.0, 1.0)
+    mix_l = sl_norm * 0.90 + pl * 0.10
+    base = np.array([0.78, 0.60, 0.40], dtype=np.float32)
+    rgb = base[None, None, :] * (0.92 + 0.16 * mix_l)[..., None]
+    save_rgb(rgb, d / "ground_diff.jpg", quality=88)
+
+    flat = np.array([0.5, 0.5, 1.0], dtype=np.float32)
+    nor = flat * 0.40 + sand_nor * 0.60
+    save_rgb(nor, d / "ground_nor.jpg", quality=86)
+
+    # v4 Titan cobbles: CC0 rock_boulder_cracked surface (albedo detail + normal), recoloured to a dusty orange-tan
+    # only slightly lighter than the surrounding sand (low contrast), with visible rock grain.
+    m5 = 512
+    cd = load_rgb(PH / "rock_boulder_cracked" / "Diffuse.jpg", m5)
+    cn = load_rgb(PH / "rock_boulder_cracked" / "nor_gl.jpg", m5)
+    pn = load_rgb(PH / "dry_river_pebbles" / "nor_gl.jpg", m5)
+    cl = to_luma(cd)
+    detail = np.clip((cl - cl.mean()) / max(float(cl.std()), 1e-4), -2.5, 2.5)
+    cbase = np.array([0.83, 0.665, 0.465], dtype=np.float32)
+    crgb = cbase[None, None, :] * (1.0 + 0.11 * detail)[..., None]
+    save_rgb(crgb, d / "cobble_diff.jpg", quality=88)
+    cnor = flat * 0.25 + (cn * 0.6 + pn * 0.4) * 0.75
+    save_rgb(cnor, d / "cobble_nor.jpg", quality=88)
+    print("Built Titan CC0-derived assets in", d)
+
+
 def build_venus() -> None:
     d = OUT / "venus"
     d.mkdir(parents=True, exist_ok=True)
@@ -99,4 +142,5 @@ def build_venus() -> None:
 
 
 if __name__ == "__main__":
+    build_titan()
     build_venus()

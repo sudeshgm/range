@@ -43,7 +43,7 @@ ROOT = JOB.parents[1]
 # with the woods_v2 look, WOODS_LOOK env), or the airless worlds "moon" / "europa" (space_scene.py: cameras from the
 # viewer's three.js scene, docs/WORLDS_MOON_EUROPA.md). Unset = Hellas, byte for byte as before.
 WORLD_ID = os.environ.get("RANGE_WORLD", "hellas").strip() or "hellas"
-WORLD_IDS = ("hellas", "underwood", "moon", "europa", "venus")
+WORLD_IDS = ("hellas", "underwood", "moon", "europa", "titan", "venus")
 if WORLD_ID not in WORLD_IDS:
     raise SystemExit(f"RANGE_WORLD must be one of {', '.join(WORLD_IDS)}, not {WORLD_ID!r}")
 RELIEF_CELL = 16  # worlds.ts RELIEF_CELL
@@ -961,7 +961,7 @@ class Renderer:
             import woods_scene
 
             return super().__new__(woods_scene.WoodsRenderer)
-        if cls is Renderer and world.spec.get("id") in ("moon", "europa", "venus"):
+        if cls is Renderer and world.spec.get("id") in ("moon", "europa", "titan", "venus"):
             import space_scene
 
             return super().__new__(space_scene.SpaceRenderer)

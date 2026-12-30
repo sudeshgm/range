@@ -133,8 +133,8 @@ describe("airless worlds (moon, europa)", () => {
   });
 });
 
-describe("thick-atmosphere world (venus)", () => {
-  for (const id of ["venus"] as const) {
+describe("thick-atmosphere worlds (titan, venus)", () => {
+  for (const id of ["titan", "venus"] as const) {
     it(`${id}: dense-air drag and motor limit keep speed bounded and finite`, () => {
       const world = buildWorld(id);
       const car = spawnCars(world)[0]!;
