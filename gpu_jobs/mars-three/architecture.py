@@ -566,6 +566,12 @@ ARCH: dict[str, Arch] = {
                                  "vel/acc + command -> 8 x 0.5 s poses",
                           extra_data="V-JEPA 2.1 ViT-L pretraining",
                           source="LaDrive arXiv 2612.25437; Sta8is/LaDrive @4cd56d5f (Sta8is/LaDrive_vjepa2.1 model.ckpt)"),
+    "actworld_jepa": Arch("navsim_navtrain", "proposal scoring", "V-JEPA 2 ViT-L/16", "no", "yes",
+                          detail="Drive-JEPA planner with 32 proposals; each candidate conditions a latent future rollout, "
+                                 "current and predicted-future features interact, and learned selectors (R383) pick the "
+                                 "trajectory; front camera previous + current frame + current ego status -> 8 x 0.5 s poses",
+                          extra_data="V-JEPA 2 ViT-L pretraining (Drive-JEPA)",
+                          source="ActWorld-JEPA arXiv 2611.16579; adept-thu/ActWorld-JEPA @a62f3f6d (shengkaizhang/ActWorld-JEPA R383 bundle)"),
 }
 
 

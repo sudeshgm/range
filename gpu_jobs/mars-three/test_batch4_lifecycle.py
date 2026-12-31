@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stub lifecycle tests for the batch-4 LaDrive adapters (ladrive_dinov2, ladrive_vjepa).
+"""Stub lifecycle tests for the batch-4 adapters (ladrive_dinov2, ladrive_vjepa, actworld_jepa).
 
 Drives infer.py's real entry points (MODE=single, and SETUP=v3 MODE=mars STEPS=2) with a tiny stub model injected at
 each adapter's load_model boundary, so setup/open/load ordering, preprocess, to_plan, single()'s return format and the
@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa")
 EVENTS: list[str] = []
 
 
@@ -106,6 +106,21 @@ def install_stubs(rover: str) -> None:
         return M().eval(), {"model": f"stub-{rover}"}
 
     mod.load_model = fake_load_model
+    if rover == "actworld_jepa":
+        def fake_aw_load(*a, **kw):
+            EVENTS.append("load_model")
+
+            class A(torch.nn.Module):
+                def __init__(self):
+                    super().__init__()
+                    self.p = torch.nn.Parameter(torch.zeros(1))
+
+                def forward(self, feats):
+                    assert feats["ego_status"].shape == (1, 4, 11), feats["ego_status"].shape
+                    assert feats["camera_feature_1"].shape == (1, 3, 256, 512)
+                    return {"trajectory": _straight(8, 2.0, True), "selected_proposal": torch.tensor([0])}
+            return A().eval(), {"model": "stub-actworld_jepa"}
+        mod.load_model = fake_aw_load
 
 
 def child(rover: str, mode: str) -> None:
@@ -231,6 +246,10 @@ def test_ladrive_dinov2_stub_single():
 
 def test_ladrive_vjepa_stub_single():
     _pytest_stub_single("ladrive_vjepa")
+
+
+def test_actworld_jepa_stub_single():
+    _pytest_stub_single("actworld_jepa")
 
 
 if __name__ == "__main__":

@@ -2323,6 +2323,36 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=4,
         spawn_back=16.0,
     ),
+    # ActWorld-JEPA NAVSIM v1 R383 (adept-thu/ActWorld-JEPA @a62f3f6d, arXiv 2611.16579): Drive-JEPA V-JEPA 2 ViT-L
+    # planner + action-conditioned latent rollout selectors. Front camera previous + current frame, current ego status.
+    "actworld_jepa": RoverSpec(
+        name="actworld_jepa",
+        adapter="adapters.actworld_jepa:ActWorldJepaAdapter",
+        repo="https://github.com/adept-thu/ActWorld-JEPA.git",
+        repo_sha="a62f3f6d76faf60430a4b006676bfccd8c0ab329",
+        weights=(
+            WeightSource(
+                kind="hf",
+                subdir="actworld_jepa",
+                repo="shengkaizhang/ActWorld-JEPA",
+                files=("actworld_jepa_navsim_v1_r383_bundle.tar.gz",),
+                known_sha256=(("actworld_jepa_navsim_v1_r383_bundle.tar.gz",
+                               "996774c139f550cac4d4207b6f4b6c56ad29e31eeab5357595459b460bf4a581"),),
+            ),
+            WeightSource(
+                kind="hf",
+                subdir="actworld_jepa",
+                repo="LinhanWang/Drive-JEPA",
+                repo_type="dataset",
+                files=("vitl_merge_3dataset_e50.pt",),
+                known_sha256=(("vitl_merge_3dataset_e50.pt",
+                               "4649182770ef68f84a001780c6579435345948fd80f186fa3616ab078ced668f"),),
+            ),
+        ),
+        cams=(navsim_rig_cam("cam_f0", 1920, 1080),),
+        history_frames=2,
+        spawn_back=16.0,
+    ),
 }
 
 
