@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2", "qwen_drive", "lecdrive", "reworld", "driveva", "coworld_vla", "drivedreamer_policy", "drivewam", "negwam", "suv", "ad_e2e_jepa", "amc_drive")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2", "qwen_drive", "lecdrive", "reworld", "driveva", "coworld_vla", "drivedreamer_policy", "drivewam", "negwam", "suv", "ad_e2e_jepa", "amc_drive", "autovla")
 EVENTS: list[str] = []
 
 
@@ -132,6 +132,18 @@ def install_stubs(rover: str) -> None:
         return M().eval(), {"model": f"stub-{rover}"}
 
     mod.load_model = fake_load_model
+    if rover == "autovla":
+        mod.ensure_base = lambda folder, *a, **kw: Path(folder)
+
+        def fake_av_load(*a, **kw):
+            EVENTS.append("load_model")
+            return object(), {"model": "stub-autovla"}
+        mod.load_model = fake_av_load
+
+        def fake_av_forward(bundle, videos, velocity, acceleration, command):
+            assert set(videos) == {"cam_f0", "cam_l0", "cam_r0"} and all(len(v) == 4 for v in videos.values())
+            return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(10)]]), {"finite": True}
+        mod.forward = fake_av_forward
     if rover == "amc_drive":
         def fake_amc_load(*a, **kw):
             EVENTS.append("load_model")
@@ -759,6 +771,10 @@ def test_suv_stub_single():
 
 def test_ad_e2e_jepa_stub_single():
     _pytest_stub_single("ad_e2e_jepa")
+
+
+def test_autovla_stub_single():
+    _pytest_stub_single("autovla")
 
 
 def test_amc_drive_stub_single():

@@ -690,6 +690,12 @@ ARCH: dict[str, Arch] = {
                               "and the turn command as prompt and command embedding; 3 video + 10 action steps; "
                               "8 poses at 0.5 s with the model's heading",
                        source="NegWAM; Zizizi-hao/NegWAM @7ef835ed (HF Zizizi-hao/NegWAM)"),
+    "autovla": Arch("other", "single regression", "Qwen2.5-VL-3B vision-language-action model + 2048-token action codebook",
+                    "yes", "yes",
+                    detail="AutoVLA: front, front-left and front-right cameras x 4 history frames as videos, ego speed and "
+                           "acceleration and the turn command as instruction text, chain-of-thought prompt; sampled action "
+                           "tokens decoded through the codebook; 10 poses at 0.5 s with the model's heading",
+                    source="AutoVLA; ucla-mobility/AutoVLA @ba34eed7 (HF Zewei-Zhou/AutoVLA)"),
     "amc_drive": Arch("other", "proposal scoring", "V-JEPA 2 ViT-L video backbone + deformable decoder + proposal scorer",
                       "no", "yes",
                       detail="AMC-Drive: 4 NAVSIM cameras (back/front/left/right) plus front camera x 2 history frames, "
