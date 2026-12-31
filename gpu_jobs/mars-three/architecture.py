@@ -609,6 +609,12 @@ ARCH: dict[str, Arch] = {
                                "call; the Qwen3-VL-2B driver reads that text, the front camera and the same ego status "
                                "and writes 12 waypoints at 0.5 s. Paper default is the 32B Navigator",
                         source="NaviDriveVLM arXiv 2603.07901; TAMU-CVRL/NaviDrive @f1065381 (Ximeng0831/NaviDrive-Qwen3-VL-2B-SFT + Qwen/Qwen3-VL-8B-Instruct)"),
+    "scaledrive": Arch("navsim_navtrain", "proposal scoring", "frozen ScaleDrive V-JEPA 2 ViT-L",
+                        "no", "yes",
+                        detail="ScaleDrive navtrain policy: autoregressive proposals refined and scored; frozen video "
+                               "encoder pretrained on action-free internet driving video; 4 front-camera history frames "
+                               "+ current back / left / right cameras + ego status history + turn command -> 8 x 0.5 s poses",
+                        source="ScaleDrive ICLR 2027 arXiv 2611.02853; TabGuigui/ScaleDrive @949f7ae4 (scaledrive_navtrain85k.ckpt + scaledrive_encoder.pt)"),
 }
 
 

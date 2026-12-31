@@ -2555,6 +2555,26 @@ ROVERS: dict[str, RoverSpec] = {
         spawn_back=16.0,
         ego_can_bus=True,
     ),
+    "scaledrive": RoverSpec(
+        name="scaledrive",
+        adapter="adapters.scaledrive:ScaleDriveAdapter",
+        repo="https://github.com/TabGuigui/ScaleDrive.git",
+        repo_sha="949f7ae4706c6233b9e6bd3e978a983289fdcd60",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="scaledrive",
+            repo="tabguigui/ScaleDrive",
+            files=("scaledrive_navtrain85k.ckpt", "scaledrive_encoder.pt"),
+            known_sha256=(("scaledrive_navtrain85k.ckpt",
+                           "5bcb1bf8db85a2a3f30cb52564ed6abd8d82502fee634aa60462691ede750894"),
+                          ("scaledrive_encoder.pt",
+                           "ff4a461efc94aad5073e1f6a4611bff87cb3daae597bcc9ac55c611cbcc00f12")),
+        ),),
+        cams=tuple(navsim_rig_cam(n, 1920, 1080) for n in ("cam_f0", "cam_b0", "cam_l0", "cam_r0")),
+        ego_can_bus=True,
+        history_frames=4,
+        spawn_back=16.0,
+    ),
 }
 
 

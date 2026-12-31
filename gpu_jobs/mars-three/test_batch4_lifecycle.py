@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive")
 EVENTS: list[str] = []
 
 
@@ -90,7 +90,7 @@ def install_stubs(rover: str) -> None:
                 EVENTS.append("ensure_weights")
                 return Path(folder) / "retrandrive_stage3.ckpt", Path(folder) / "vlm"
             mod.ensure_weights = fake_rw
-        if rover in ("diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b"):
+        if rover in ("diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive"):
             mod._use_paths = lambda *a, **kw: None
         if rover == "bevad_m":
             def fake_bw(folder, *a, **kw):
@@ -211,6 +211,27 @@ def install_stubs(rover: str) -> None:
             assert "High-level Command: <Keep_Straight>" in inputs["nav_user"], inputs["nav_user"]
             return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(12)]]), {"navigator_reason": "", "driver_text": ""}
         mod.NaviDriveNav8BAdapter.forward = fake_nav_forward
+    if rover == "scaledrive":
+        def fake_sw(folder, *a, **kw):
+            EVENTS.append("ensure_weights")
+            return Path(folder) / "scaledrive_navtrain85k.ckpt", Path(folder) / "scaledrive_encoder.pt"
+        mod.ensure_weights = fake_sw
+
+        def fake_sd_load(*a, **kw):
+            EVENTS.append("load_model")
+
+            class T(torch.nn.Module):
+                def __init__(self):
+                    super().__init__()
+                    self.p = torch.nn.Parameter(torch.zeros(1))
+
+                def forward(self, feats):
+                    assert feats["video"].shape == (1, 4, 3, 256, 256), feats["video"].shape
+                    assert feats["image"].shape == (1, 3, 3, 256, 256), feats["image"].shape
+                    assert feats["ego_status"].shape == (1, 4, 11), feats["ego_status"].shape
+                    return {"trajectory": torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(8)]])}
+            return T().eval(), {"model": "stub-scaledrive"}
+        mod.load_model = fake_sd_load
     if rover == "bevad_m":
         def fake_bv_load(*a, **kw):
             EVENTS.append("load_model")
@@ -402,3 +423,7 @@ if __name__ == "__main__":
 
 def test_navidrive_nav8b_stub_single():
     _pytest_stub_single("navidrive_nav8b")
+
+
+def test_scaledrive_stub_single():
+    _pytest_stub_single("scaledrive")
