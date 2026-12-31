@@ -26,6 +26,7 @@ from __future__ import annotations
 import ast
 import math
 import re
+import importlib.util
 import shutil
 import subprocess
 import sys
@@ -66,20 +67,49 @@ def ensure_weights(folder: Path) -> Path:
                             "Run ROVER=rnbencore bash gpu_jobs/mars-three/download_weights.sh first.")
 
 
+DEPS = ("transformers==5.14.1", "tokenizers==0.22.2", "huggingface_hub==1.5.0", "regex", "pyyaml", "tqdm",
+        "typer", "rich", "safetensors", "pillow", "httpx", "httpcore", "h11", "anyio", "idna", "certifi",
+        "httpx2", "httpcore2", "truststore", "typing_extensions", "hf-xet", "click", "shellingham",
+        "markdown-it-py", "pygments", "annotated-doc")
+# CPU torchvision wheel (PyPI torchvision would pull a CUDA torch build); installed with --no-deps.
+TORCHVISION = "torchvision==0.29.2"
+
+
+def _install(deps_dir: Path, pkgs) -> None:
+    if importlib.util.find_spec("pip") is not None:
+        cmd = [sys.executable, "-m", "pip", "install"]
+    elif shutil.which("uv"):
+        cmd = ["uv", "pip", "install", "--python", sys.executable]
+    else:
+        raise RuntimeError("neither pip nor uv available")
+    subprocess.run([*cmd, "--quiet", "--no-deps", "--target", str(deps_dir), *pkgs], check=True)
+
+
 def ensure_deps(deps_dir: Path) -> dict:
+    """transformers 5.14.1 (Qwen3-VL) plus tokenizers 0.22.2 and huggingface_hub 1.5.0 (the venv has newer
+    versions that transformers 5.14.1 rejects), all installed with --no-deps into cache/pydeps/rnbencore."""
     deps_dir = Path(deps_dir)
-    deps_dir.mkdir(parents=True, exist_ok=True)
+    marker = deps_dir / ".ok"
+    if not marker.is_file():
+        deps_dir.mkdir(parents=True, exist_ok=True)
+        _install(deps_dir, list(DEPS))
+        import torch
+        if torch.version.cuda is None:  # CPU-only torch (this box): the matching CPU torchvision wheel
+            _install(deps_dir, [TORCHVISION + "+cpu", "--index-url", "https://download.pytorch.org/whl/cpu"])
+        else:
+            _install(deps_dir, [TORCHVISION])
+        bad = [p.name for p in deps_dir.iterdir() if p.name == "torch" or p.name.startswith(("nvidia", "cuda"))]
+        for name in bad:
+            shutil.rmtree(deps_dir / name, ignore_errors=True)
+        marker.write_text("ok\n")
     return {}
 
 
 def _use_paths(deps_dir) -> None:
-    for p in (str(deps_dir), "/var/tmp/rcb43b8/pydeps/qd"):
-        if p in sys.path:
-            sys.path.remove(p)
-    # transformers 5.14.1 (Qwen3-VL) from the shared isolated dir, then this rover's small deps
-    sys.path.insert(0, "/var/tmp/rcb43b8/pydeps/qd")
-    sys.path.insert(0, "/var/tmp/rcb43b10/pydeps/tok")
-    sys.path.insert(0, str(deps_dir))
+    p = str(deps_dir)
+    if p in sys.path:
+        sys.path.remove(p)
+    sys.path.insert(0, p)
 
 
 def load_model(weights: Path, device: str):
