@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite")
 EVENTS: list[str] = []
 
 
@@ -85,7 +85,7 @@ def install_stubs(rover: str) -> None:
                 raise FileNotFoundError(f"no stub weight under {folder}")
             return files[0]
         mod.ensure_weights = fake_weights
-        if rover in ("diffad", "drivesta"):
+        if rover in ("diffad", "drivesta", "orion_lite"):
             mod._use_paths = lambda *a, **kw: None
         if rover == "bevad_m":
             def fake_bw(folder, *a, **kw):
@@ -150,6 +150,27 @@ def install_stubs(rover: str) -> None:
                     return {"trajectory": torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(8)]])}
             return S().eval(), {"model": "stub-drivesta"}
         mod.load_model = fake_ds_load
+    if rover == "orion_lite":
+        def fake_ol_load(*a, **kw):
+            EVENTS.append("load_model")
+
+            class O(torch.nn.Module):
+                def __init__(self):
+                    super().__init__()
+                    self.p = torch.nn.Parameter(torch.zeros(1))
+            return O().eval(), (lambda res: res), {"model": "stub-orion_lite"}
+        mod.load_model = fake_ol_load
+        import numpy as np
+        import types as _t
+        _bbox = _t.ModuleType("mmcv.core.bbox")
+        _bbox.get_box_type = lambda name: (name, None)
+        for _n in ("mmcv", "mmcv.core"):
+            sys.modules.setdefault(_n, _t.ModuleType(_n))
+        sys.modules["mmcv.core.bbox"] = _bbox
+        mod._agent_matrices = lambda repo: {"lidar2img": {c: np.eye(4) for c in mod.CAMS},
+                                            "lidar2cam": {c: np.eye(4) for c in mod.CAMS}}
+        mod.OrionLiteAdapter.forward = lambda self, inputs: (
+            torch.tensor([[[2.0 * (i + 1), 0.0, 0.0] for i in range(6)]]), {})
     if rover == "bevad_m":
         def fake_bv_load(*a, **kw):
             EVENTS.append("load_model")
@@ -322,6 +343,10 @@ def test_diffad_stub_single():
 
 def test_drivesta_stub_single():
     _pytest_stub_single("drivesta")
+
+
+def test_orion_lite_stub_single():
+    _pytest_stub_single("orion_lite")
 
 
 if __name__ == "__main__":

@@ -2435,6 +2435,31 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=2,
         spawn_back=16.0,
     ),
+    "orion_lite": RoverSpec(
+        name="orion_lite",
+        adapter="adapters.orion_lite:OrionLiteAdapter",
+        repo="https://github.com/tue-mps/Orion-Lite.git",
+        repo_sha="3c5794133ec55346fdd1249f121f80bb7d603013",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="orion_lite",
+            repo="JG-GJ/Orion-Lite",
+            files=("fused_ckpts/orion_lite.pth",),
+            known_sha256=(("fused_ckpts/orion_lite.pth",
+                           "9c90711ca0038c7e32c4962e4e633378749cd406e981641da02f56a372ba2392"),),
+        ),),
+        cams=(
+            CamSpec("cam_f0", 1600, 900, yaw_deg=0.0, forward=0.80, left=0.0, up=1.60, fov_deg=70.0),
+            CamSpec("cam_l0", 1600, 900, yaw_deg=55.0, forward=0.27, left=0.55, up=1.60, fov_deg=70.0),
+            CamSpec("cam_r0", 1600, 900, yaw_deg=-55.0, forward=0.27, left=-0.55, up=1.60, fov_deg=70.0),
+            CamSpec("cam_b0", 1600, 900, yaw_deg=180.0, forward=-2.0, left=0.0, up=1.60, fov_deg=110.0),
+            CamSpec("cam_l2", 1600, 900, yaw_deg=110.0, forward=-0.32, left=0.55, up=1.60, fov_deg=70.0),
+            CamSpec("cam_r2", 1600, 900, yaw_deg=-110.0, forward=-0.32, left=-0.55, up=1.60, fov_deg=70.0),
+        ),
+        ego_can_bus=True,
+        history_frames=1,
+        spawn_back=16.0,
+    ),
 }
 
 

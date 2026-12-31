@@ -590,6 +590,12 @@ ARCH: dict[str, Arch] = {
                             "frames, PDM-score selection; four NAVSIM cameras + previous front frame + four own ego "
                             "states + turn command -> 8 x 0.5 s poses",
                      source="DriveSTA arXiv 2611.27515; Rtwotwo/DriveSTA @1bddf45b (Rtwotwo/DriveSTA base_s2.ckpt)"),
+    "orion_lite": Arch("bench2drive", "single regression", "EVA-02-L",
+                       "yes", "yes",
+                       detail="Orion-Lite: ORION perception (EVA ViT + memory queue) with the LLM replaced by a "
+                              "6-layer distilled decoder that predicts the planning trajectory; six Bench2Drive "
+                              "cameras + CAN bus ego status + command one-hot -> 6 x 0.5 s poses",
+                       source="Orion-Lite arXiv 2604.08266; tue-mps/Orion-Lite @3c579413 (JG-GJ/Orion-Lite fused_ckpts/orion_lite.pth)"),
 }
 
 
