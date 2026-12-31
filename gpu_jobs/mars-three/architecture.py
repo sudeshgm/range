@@ -806,6 +806,13 @@ ARCH: dict[str, Arch] = {
                           "acceleration at 4 Hz; MLP regresses 20 xy points at 4 Hz (5 s), heading from the path tangent",
                    extra_data="ImageNet SqueezeNet 1.1 pretraining",
                    source="AdeelMufti/e2edriver @31811ee (HF MxN0620/NAVSIM-Frequency-Checkpoints E2EDriver 2 Hz)"),
+    "dp_vla": Arch("navsim_navtrain", "VLM + diffusion", "Florence-2-large encoder + 12-block DiT diffusion decoder",
+                 "no", "yes",
+                 detail="DP-VLA (Hyper-Diffusion Planner base): left, front and right cameras at 384x384 plus a text prompt "
+                        "of steering, speed, acceleration and navigation command; ego poses of the last 4 frames condition "
+                        "the decoder; DPM-Solver++ samples 8 poses at 0.5 s",
+                 extra_data="Florence-2-large pretraining",
+                 source="ZhengYinan-AIR/Hyper-Diffusion-Planner @f37cb9f (HF ZhengYinan2001/DP-VLA)"),
 }
 
 

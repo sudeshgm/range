@@ -3446,6 +3446,26 @@ ROVERS: dict[str, RoverSpec] = {
         spawn_back=16.0,
         plan=PlanSpec(poses=20, dt=0.25, fields="xy"),
     ),
+    "dp_vla": RoverSpec(
+        name="dp_vla",
+        adapter="adapters.dp_vla:DpVlaAdapter",
+        repo="https://github.com/ZhengYinan-AIR/Hyper-Diffusion-Planner.git",
+        repo_sha="f37cb9ffc36986510691155126a1fe7a0ea89c32",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="dp_vla",
+            repo="ZhengYinan2001/DP-VLA",
+            files=("model.safetensors", "config.json"),
+            known_sha256=(
+                ("model.safetensors",
+                 "95714b75bea1f63ea8685eb495a0439f2255ba4bb523aaf891153e1f7778c1ee"),
+            ),
+        ),),
+        cams=tuple(navsim_rig_cam(n, 1920, 1080) for n in ("cam_l0", "cam_f0", "cam_r0")),
+        history_frames=4,
+        spawn_back=16.0,
+        plan=PlanSpec(poses=8, dt=0.5, fields="xyh"),
+    ),
 }
 
 
