@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2", "qwen_drive", "lecdrive", "reworld", "driveva", "coworld_vla", "drivedreamer_policy", "drivewam", "negwam", "suv", "ad_e2e_jepa")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2", "qwen_drive", "lecdrive", "reworld", "driveva", "coworld_vla", "drivedreamer_policy", "drivewam", "negwam", "suv", "ad_e2e_jepa", "amc_drive")
 EVENTS: list[str] = []
 
 
@@ -132,6 +132,17 @@ def install_stubs(rover: str) -> None:
         return M().eval(), {"model": f"stub-{rover}"}
 
     mod.load_model = fake_load_model
+    if rover == "amc_drive":
+        def fake_amc_load(*a, **kw):
+            EVENTS.append("load_model")
+            return object(), {"model": "stub-amc_drive"}
+        mod.load_model = fake_amc_load
+
+        def fake_amc_forward(model, camera_feature, front_prev, front_cur, img_shape, lidar2img, ego_status):
+            return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(8)]]), {"finite": True}
+        mod.forward = fake_amc_forward
+        mod.bev_tensor = lambda images: torch.zeros(1, 4, 3, 448, 768)
+        mod._front = lambda im: torch.zeros(3, 256, 512)
     if rover == "ad_e2e_jepa":
         def fake_jepa_load(*a, **kw):
             EVENTS.append("load_model")
@@ -748,3 +759,7 @@ def test_suv_stub_single():
 
 def test_ad_e2e_jepa_stub_single():
     _pytest_stub_single("ad_e2e_jepa")
+
+
+def test_amc_drive_stub_single():
+    _pytest_stub_single("amc_drive")

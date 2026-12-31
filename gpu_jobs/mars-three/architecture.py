@@ -690,6 +690,11 @@ ARCH: dict[str, Arch] = {
                               "and the turn command as prompt and command embedding; 3 video + 10 action steps; "
                               "8 poses at 0.5 s with the model's heading",
                        source="NegWAM; Zizizi-hao/NegWAM @7ef835ed (HF Zizizi-hao/NegWAM)"),
+    "amc_drive": Arch("other", "proposal scoring", "V-JEPA 2 ViT-L video backbone + deformable decoder + proposal scorer",
+                      "no", "yes",
+                      detail="AMC-Drive: 4 NAVSIM cameras (back/front/left/right) plus front camera x 2 history frames, "
+                             "ego status and the turn command; 32 proposals scored, best picked; 8 poses at 0.5 s with the model's heading",
+                      source="AMC-Drive; lumen2023/AMC-Drive @d15fa539 (HF Lumen-SEU/AMC-Drive-NAVSIM-v1)"),
     "ad_e2e_jepa": Arch("other", "single regression", "DINOv3 ViT-L/16 (JEPA-pretrained projector) + transformer decoder",
                        "no", "yes",
                        detail="AD-E2E-JEPA: front camera x 4 history frames at 256x512, per-frame ego status "

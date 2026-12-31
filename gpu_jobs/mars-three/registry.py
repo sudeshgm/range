@@ -2911,6 +2911,23 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=4,
         spawn_back=16.0,
     ),
+    "amc_drive": RoverSpec(
+        name="amc_drive",
+        adapter="adapters.amc_drive:AMCDriveAdapter",
+        repo="https://github.com/lumen2023/AMC-Drive.git",
+        repo_sha="d15fa539bf0db761c875d085af38b29b3376a6a8",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="amc_drive",
+            repo="Lumen-SEU/AMC-Drive-NAVSIM-v1",
+            files=("checkpoints/AMC-Drive_navsimv1_pdms93.9.ckpt",),
+            known_sha256=(("checkpoints/AMC-Drive_navsimv1_pdms93.9.ckpt",
+                           "2fc81a59e7bb183069403a2c9cc204f29cd86d4b71e4ddba4da8ba5dbb9e4047"),),
+        ),),
+        cams=tuple(navsim_rig_cam(n, 1920, 1080) for n in ("cam_b0", "cam_f0", "cam_l0", "cam_r0")),
+        history_frames=2,
+        spawn_back=16.0,
+    ),
     "ad_e2e_jepa": RoverSpec(
         name="ad_e2e_jepa",
         adapter="adapters.ad_e2e_jepa:ADE2EJEPAAdapter",
