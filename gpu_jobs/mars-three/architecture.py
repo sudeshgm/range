@@ -655,6 +655,12 @@ ARCH: dict[str, Arch] = {
                    detail="SimVTA (command-free, Epona-based): 4 front-camera NAVSIM frames at 2 Hz and the past relative "
                           "ego motions condition a trajectory DiT that samples 8 poses at 0.5 s; no turn command, goal or route",
                    source="SimVTA; OpenDriveLab/SimVTA @0b211367 (HF OpenDriveLab-org/SimVTA simvta.pkl + Kevin-thu/Epona dcae_td_20000.pkl)"),
+    "meteor2": Arch("other", "single regression", "ResNet-18 + BEV lift, multi-task heads",
+                    "yes", "yes",
+                    detail="METEOR2 Gather form (command-free): 8 surround cameras, ego speed, acceleration and ego-motion "
+                           "history, route input all zeros; 3 candidate ego paths to 6 s, the top-scored one is the plan "
+                           "(12 poses at 0.5 s, heading from the path tangent)",
+                    source="METEOR2; tier4/METEOR @e791cdcf (HF AutowareFoundation/meteor2 meteor2_gather.onnx)"),
 }
 
 
