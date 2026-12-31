@@ -673,7 +673,7 @@ ARCH: dict[str, Arch] = {
                               "the turn command; multi-expert world context, 8 poses at 0.5 s with the model's heading",
                        source="CoWorld-VLA; AFARI-Research/CoWorld-VLA @9fd2010d (HF hmq1211/CoWorld-VLA)"),
     "drivedreamer_policy": Arch("other", "single regression", "Qwen3-VL-2B world-action tokens + flow-matching DiT action head",
-                       "no", "no",
+                       "no", "yes",
                        detail="DriveDreamer-Policy: current left/front/right cameras at 1024x576, previous-to-current ego "
                               "motion and the turn command in the instruction; Wan video head not loaded at planning; "
                               "8 poses at 0.5 s with the model's heading",
