@@ -2286,6 +2286,43 @@ ROVERS: dict[str, RoverSpec] = {
         plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
         ego_can_bus=True,
     ),
+    # LaDrive (Sta8is/LaDrive @4cd56d5f, arXiv 2612.25437): frozen VFM + tokenizer + world-action transformer with
+    # flow matching (1 Euler step). Front camera only, 4 history frames, past ego-motion deltas + vel/acc + command.
+    # Self-contained checkpoints include the frozen VFM. FP32 (official bf16 autocast not used).
+    "ladrive_dinov2": RoverSpec(
+        name="ladrive_dinov2",
+        adapter="adapters.ladrive:LaDriveDinov2Adapter",
+        repo="https://github.com/Sta8is/LaDrive.git",
+        repo_sha="4cd56d5fcbd7191a66002e8d1bb687ba21091087",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="ladrive_dinov2",
+            repo="Sta8is/LaDrive_dinov2",
+            files=("model.ckpt",),
+            known_sha256=(("model.ckpt",
+                           "297b408f3c46d75c1090a8372b5a359e36389d58ca8bcf8a1f2b601508202f79"),),
+        ),),
+        cams=(navsim_rig_cam("cam_f0", 1920, 1080),),
+        history_frames=4,
+        spawn_back=16.0,
+    ),
+    "ladrive_vjepa": RoverSpec(
+        name="ladrive_vjepa",
+        adapter="adapters.ladrive:LaDriveVjepaAdapter",
+        repo="https://github.com/Sta8is/LaDrive.git",
+        repo_sha="4cd56d5fcbd7191a66002e8d1bb687ba21091087",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="ladrive_vjepa",
+            repo="Sta8is/LaDrive_vjepa2.1",
+            files=("model.ckpt",),
+            known_sha256=(("model.ckpt",
+                           "fc0039d7bebdbb1bc55675267e1030b99ebca02fb4c1aa92c522916390718398"),),
+        ),),
+        cams=(navsim_rig_cam("cam_f0", 1920, 1080),),
+        history_frames=4,
+        spawn_back=16.0,
+    ),
 }
 
 

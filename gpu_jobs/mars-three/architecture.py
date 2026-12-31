@@ -554,6 +554,18 @@ ARCH: dict[str, Arch] = {
                          detail="SparseDrive-based camera-only Student trained with isomorphic hetero-source "
                                 "distribution distillation (GT teacher disabled at inference) -> 6 x 0.5 s poses",
                          source="DistillDrive ICCV 2025 arXiv 2508.05402; YuruiAI/DistillDrive @461f0722 (distilldrive_stage2_distribution.pth)"),
+    "ladrive_dinov2": Arch("navsim_navtrain", "world model", "DINOv2 ViT-B/14-reg (frozen)", "no", "yes",
+                          detail="frozen DINOv2 + tokenizer + world-action transformer, flow matching (1 Euler step) jointly "
+                                 "predicting future scene latents and ego actions; front camera 4 history frames + past "
+                                 "ego-motion deltas + vel/acc + command -> 8 x 0.5 s poses",
+                          extra_data="DINOv2 ViT-B/14-reg pretraining",
+                          source="LaDrive arXiv 2612.25437; Sta8is/LaDrive @4cd56d5f (Sta8is/LaDrive_dinov2 model.ckpt)"),
+    "ladrive_vjepa": Arch("navsim_navtrain", "world model", "V-JEPA 2.1 ViT-L/16 (frozen)", "no", "yes",
+                          detail="frozen V-JEPA 2.1 video encoder (2-frame tubelets) + tokenizer + world-action transformer, "
+                                 "flow matching (1 Euler step); front camera 4 history frames + past ego-motion deltas + "
+                                 "vel/acc + command -> 8 x 0.5 s poses",
+                          extra_data="V-JEPA 2.1 ViT-L pretraining",
+                          source="LaDrive arXiv 2612.25437; Sta8is/LaDrive @4cd56d5f (Sta8is/LaDrive_vjepa2.1 model.ckpt)"),
 }
 
 
