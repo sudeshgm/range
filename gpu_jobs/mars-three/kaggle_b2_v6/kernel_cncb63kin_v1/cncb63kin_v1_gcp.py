@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""GCP L4 end-to-end wrapper for CNCB63-KIN v1 (r31, commit 922fc4fd)."""
+"""GCP L4 end-to-end wrapper for CNCB63-KIN v1 (r31); set GB_COMMIT to pin the commit."""
 import glob
 import hashlib
 import json
@@ -488,6 +488,20 @@ def main() -> int:
             job_dir, probe_env, W / "eval" / "probe" / "probe_stdout.log"
         )
         META["probe_rc"] = probe_rc
+        META["probe_wall_s"] = round(probe_wall, 1)
+        mark(f"gate2_probe_done rc={probe_rc} wall={probe_wall:.1f}s")
+        if probe_rc != 0:
+            write_meta_and_pack(probe_rc)
+            return probe_rc
+
+        repo_probe_dir = job_dir / "out" / f"probe_grid_{ROVER}"
+        probe_dir = W / "eval" / "probe"
+        for ext in ("json", "csv", "md"):
+            src = repo_probe_dir / f"full.{ext}"
+            if src.is_file():
+                shutil.copy2(src, probe_dir / f"full.{ext}")
+                shutil.copy2(src, probe_dir / f"full_memzero.{ext}")
+
         # r31 Gate 2 diagnostic: log kappa at v = 2, 4, 6 m/s (speed-dependence watch)
         try:
             fmz = probe_dir / "full_memzero.json"
@@ -522,19 +536,6 @@ def main() -> int:
                 log(f"Gate 2 kappa(v=2,4,6): {json.dumps(_krep)}")
         except Exception as _ke:
             log(f"WARN: kappa_by_speed diagnostic failed: {_ke}")
-        META["probe_wall_s"] = round(probe_wall, 1)
-        mark(f"gate2_probe_done rc={probe_rc} wall={probe_wall:.1f}s")
-        if probe_rc != 0:
-            write_meta_and_pack(probe_rc)
-            return probe_rc
-
-        repo_probe_dir = job_dir / "out" / f"probe_grid_{ROVER}"
-        probe_dir = W / "eval" / "probe"
-        for ext in ("json", "csv", "md"):
-            src = repo_probe_dir / f"full.{ext}"
-            if src.is_file():
-                shutil.copy2(src, probe_dir / f"full.{ext}")
-                shutil.copy2(src, probe_dir / f"full_memzero.{ext}")
 
         # kink_post_v611.py
         mark("gate2_kink_start")

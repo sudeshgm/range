@@ -3229,7 +3229,7 @@ _m.__file__ = 'train_b2_v5.py'
 exec(compile(_SRC, 'train_b2_v5.py', 'exec'), _m.__dict__)
 _sys.modules['train_b2_v5'] = _m
 
-# kaggle_b2_v6/kernel_cncb63kin_v1/train_cncb63kin_v1.py sha256 ceef6bea9a2b85d68b3c0bba0700c459881e8e3186ed5c8c37ab527d76ee48be
+# kaggle_b2_v6/kernel_cncb63kin_v1/train_cncb63kin_v1.py sha256 978d1073f3e32a31bf9c24eb2648738ac4c2f33235bb55b6536fee8b08701a08
 """CNCB63-KIN v1 training kernel (Idea Creator range_iter/r31_cncb63_kin_20261231.md,
 amended 31 Dec 2026 19:05 IST: train_zoom = input_zoom = 1.00).
 
@@ -4350,6 +4350,10 @@ def save_checkpoint(path, model: KIN.VisualCncb63Kin, src_info: dict, data_meta:
     return sha256_file(path)
 
 
+# ELR_PREP_CACHE: local .tar / .tar.gz path or gs://... path. An existing archive is restored; otherwise the kernel
+# prepares the data. The GCP wrapper requires the public OpenScene prep cache (ELR_PREP_CACHE_REQUIRED=1).
+PREP_CACHE = os.environ.get("ELR_PREP_CACHE", "").strip()
+PREP_CACHE_REQUIRED = os.environ.get("ELR_PREP_CACHE_REQUIRED") == "1"
 PREP_ONLY = os.environ.get("ELR_PREP_ONLY") == "1"
 PREP_FORMAT = "visual_elr-prep-v1"
 
@@ -4541,47 +4545,70 @@ def main() -> int:
         results["source_head"] = src_info
         log(f"source trunk loaded from {src_info['path']} sha256 {src_info['sha256']}")
 
+        assert abs(T5.ZOOM - ZOOM) < 1e-12
         t_prep = time.time()
-        prep_loaded = False
-        if PREP_CACHE:
-            local_prep = _prep_local_path()
-            if _prep_exists(local_prep):
-                table, store, rows, mf, prep_meta = load_prep_cache(local_prep)
-                results["prep_cache"] = {"mode": "restored", "path": PREP_CACHE, **prep_meta}
-                prep_loaded = True
-            elif PREP_CACHE_REQUIRED:
-                raise RuntimeError(f"ELR_PREP_CACHE_REQUIRED=1 but cache not found at {PREP_CACHE}")
-        if not prep_loaded:
-            if FAKE:
-                mf = {"shards": [0], "logs": ["fake_log"], "n_frames": 24, "fake": True}
-                rows, store = T5.make_fake_dataset(T5.FRAMES)
-            else:
-                kept = stream_metadata_local_dir() if LOCAL_META_DIR else T5.stream_metadata()
-                rows, store, mf = T5.prepare_all(kept)
-            table = ViewTable(TMP / "views.bin", cache_capacity(rows))
-            build_view_table(rows, table, np.random.default_rng(123))
-            if PREP_CACHE:
-                local_prep = _prep_local_path()
-                prep_meta = save_prep_cache(local_prep, table, store, rows, mf)
-                results["prep_cache"] = {"mode": "saved", "path": PREP_CACHE, **prep_meta}
+        prep_cache_info = None
+        prep_local = _prep_local_path() if PREP_CACHE else None
+        if PREP_CACHE_REQUIRED and not PREP_CACHE:
+            raise RuntimeError("ELR_PREP_CACHE_REQUIRED=1 needs ELR_PREP_CACHE")
+        restored = bool(PREP_CACHE and _prep_exists(prep_local))
+        if restored:
+            table, store, mf, prep_cache_info = load_prep_cache(prep_local)
+        else:
+            if PREP_CACHE_REQUIRED:
+                raise FileNotFoundError(f"ELR_PREP_CACHE_REQUIRED=1 but {PREP_CACHE} does not exist")
+            logs = T5.load_fake() if FAKE else (stream_metadata_local_dir() if LOCAL_META_DIR else T5.stream_metadata())
+            samples_by_log, tmap = {}, {}
+            for lg in T5.LOGS:
+                if lg in logs:
+                    samples_by_log[lg] = B1.build_samples(logs[lg], lg)
+                    tmap.update(T5.onset_times(logs[lg]))
+            del logs
+            gc.collect()
+            store = {}
+            for i in T5.SHARDS:
+                info = T5.fake_shard(i, samples_by_log, store) if FAKE else (
+                    prepare_shard_local(i, None, samples_by_log, store) if LOCAL_SHARD_DIR else T5.prepare_shard(i, None, samples_by_log, store))
+                log(f"shard {i}: {info}")
+            table = T5.FrameTable().build(samples_by_log, store, tmap, np.random.default_rng(0))
+            train_fids, mf = T5.moving_filter(table)
+        results["moving_filter"] = mf
+        results["prep_cache"] = prep_cache_info
+        keep = {r["fid"] for r in table.rows if not r["held"] and T5.is_moving(r)}
+        rows = [r for r in table.rows if r["held"] or r["fid"] in keep]
+        if not rows:
+            raise RuntimeError("no frames")
+        if not restored and PREP_CACHE and not FAKE:
+            save_prep_cache(prep_local, table, store, rows, mf)
+            results["prep_cache"] = {"mode": "saved", "path": PREP_CACHE}
+        results["data_sources"] = {
+            "meta": "fake" if FAKE else (f"CNCB_META_DIR={LOCAL_META_DIR}" if LOCAL_META_DIR else (
+                f"CNCB_META_TGZ={LOCAL_META_TGZ}" if LOCAL_META_TGZ else T5.META_URL)),
+            "shards": "fake" if FAKE else (f"CNCB_SHARD_DIR={LOCAL_SHARD_DIR}" if LOCAL_SHARD_DIR else T5.SHARD_URL),
+            "out": str(WORK), "tmp": str(TMP),
+        }
+        check_budget("after prep")
+        model, frep = make_model(src, device=device, seed=TRAIN_SEED)
+        results["frozen_report"] = frep
+        log(f"model ready: {frep}")
+
+        loader = T5.Loader(table, store)
+        cap = cache_capacity(rows)
+        cache = ViewTable(cap)
+        build_view_table(rows, cache, np.random.default_rng(0))
+        d = cache.tensors()
+        d, drop_info = drop_pure_dlat_rows(d)
+        d["_loader"] = loader
+        results["pure_dlat_drop"] = drop_info
         results["prep_minutes"] = (time.time() - t_prep) / 60
+        log(f"view table ready: {drop_info}")
+
         if PREP_ONLY:
             results["status"] = "prep_only_complete"
             results["wall_minutes"] = wall_min()
             (WORK / "results.json").write_text(json.dumps(results, indent=1, default=float))
             (WORK / "rc").write_text("0\n")
             return 0
-
-        d_raw = table.tensors()
-        d, drop_info = drop_pure_dlat_rows(d_raw)
-        results["pure_dlat_drop"] = drop_info
-        log(f"view table ready: {drop_info}")
-
-        loader = T5.make_loader(store)
-        d["_loader"] = loader
-        model, frep = make_model(src, device=device, seed=TRAIN_SEED)
-        results["frozen_report"] = frep
-        log(f"model ready: {frep}")
 
         data_meta = {
             "dataset": "OpenScene v1.1 trainval (8 smallest camera shards, human labels only)",
