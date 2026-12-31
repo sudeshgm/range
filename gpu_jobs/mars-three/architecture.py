@@ -702,6 +702,11 @@ ARCH: dict[str, Arch] = {
                             "ego velocity and acceleration, history poses and the turn command as prompt text; "
                             "3 flow-matching steps; 8 poses at 0.5 s with the model's heading",
                      source="AUGUstus; haha-yuki-haha/AUGUstus @cdec5527 (HF yuki-hahaha/AUGUstus)"),
+    "svwam": Arch("other", "world model", "Wan2.2 world-action transformer + Wan VAE, flow-matching action tokens",
+                  "no", "yes",
+                  detail="SV-WAM: 6 surround cameras x 4 history frames, ego velocity and acceleration history and the "
+                         "turn command; 10 flow-matching steps on 12 action tokens; 12 poses at 0.5 s with the model's heading",
+                  source="SV-WAM; JinyangWang427/SV-WAM @5ff4b8ac (HF jinyang11111/svwam)"),
     "amc_drive": Arch("other", "proposal scoring", "V-JEPA 2 ViT-L video backbone + deformable decoder + proposal scorer",
                       "no", "yes",
                       detail="AMC-Drive: 4 NAVSIM cameras (back/front/left/right) plus front camera x 2 history frames, "

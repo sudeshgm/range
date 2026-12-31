@@ -2963,6 +2963,38 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=4,
         spawn_back=16.0,
     ),
+    "svwam": RoverSpec(
+        name="svwam",
+        adapter="adapters.svwam:SVWAMAdapter",
+        repo="https://github.com/JinyangWang427/SV-WAM.git",
+        repo_sha="5ff4b8acb1759e2cfb2cfffb6d17d47d85e1f326",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="svwam",
+            repo="jinyang11111/svwam",
+            files=("transformer/config.json", "transformer/diffusion_pytorch_model.bin",
+                   "norm_stats_autodrive_2hz_8action.json", "autodrive_t5_embedding.pt"),
+            known_sha256=(
+                ("transformer/diffusion_pytorch_model.bin",
+                 "58ac9f222ac5de154613e985739986979cd1ffdab817d69895522f4a10959862"),
+                ("autodrive_t5_embedding.pt",
+                 "da2b609525cff7bf7d4c74834cd9dfa50a373e7301f82652e839c93c34978af4"),
+            ),
+        ), WeightSource(
+            kind="hf",
+            subdir="svwam/wan_vae",
+            repo="Wan-AI/Wan2.2-TI2V-5B-Diffusers",
+            files=("vae/config.json", "vae/diffusion_pytorch_model.safetensors"),
+            known_sha256=(
+                ("vae/diffusion_pytorch_model.safetensors",
+                 "62cd18f19438e35b32ac63020e2852f566e9b02f46b6cdbd87972a356e3c6f4b"),
+            ),
+        ),),
+        cams=tuple(navsim_rig_cam(n, 1920, 1080) for n in ("cam_l0", "cam_f0", "cam_r0", "cam_r2", "cam_b0", "cam_l2")),
+        history_frames=4,
+        spawn_back=16.0,
+        plan=PlanSpec(poses=12, dt=0.5),
+    ),
     "ad_e2e_jepa": RoverSpec(
         name="ad_e2e_jepa",
         adapter="adapters.ad_e2e_jepa:ADE2EJEPAAdapter",
