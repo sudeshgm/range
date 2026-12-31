@@ -2002,6 +2002,153 @@ ROVERS: dict[str, RoverSpec] = {
         route="navsim4",
         plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
     ),
+    # Latent-WAM (arXiv:2603.24581): DINOv2-Base + 16 scene queries/view + 4-layer Transformer trajectory decoder
+    # on 3 front NAVSIM cameras and 8-D ego status (command + vel + acc).
+    "latent_wam": RoverSpec(
+        name="latent_wam",
+        adapter="adapters.latent_wam:LatentWamAdapter",
+        repo="https://github.com/yukki555/Latent-WAM.git",
+        repo_sha="504508a73e92f846a099fae11bcfd97d41278d55",
+        weights=(
+            WeightSource(
+                kind="url_file",
+                subdir="latent_wam",
+                files=("config.json",),
+                url="https://modelscope.cn/models/Jinhsi555/Latent-WAM/resolve/master/config.json",
+                known_sha256=(("config.json",
+                               "97c403a5f0911997517a47c3a1c7712c2ec5b685714e9c5b8ac3ce57c3f45279"),),
+            ),
+            WeightSource(
+                kind="url_file",
+                subdir="latent_wam",
+                files=("model.safetensors",),
+                url="https://modelscope.cn/models/Jinhsi555/Latent-WAM/resolve/master/model.safetensors",
+                known_sha256=(("model.safetensors",
+                               "b25a52e3d96b7d92faf99e6d9a61eccabb07137ca93c10d83bc1422ef0c17bb1"),),
+            ),
+        ),
+        cams=(
+            navsim_rig_cam("cam_l0", 512, 288),
+            navsim_rig_cam("cam_f0", 512, 288),
+            navsim_rig_cam("cam_r0", 512, 288),
+        ),
+        history_frames=1,
+        spawn_back=16.0,
+        route="navsim4",
+        plan=PlanSpec(poses=8, dt=0.5, fields="xyh"),
+    ),
+    # VaVAM-B (Bartoccioni et al., arXiv:2502.15672): Video Action Model (width 1024 GPT2 + flow-matching
+    # ActionExpert) on front nuScenes camera tokens (LlamaGen VQ-ds16) + high-level command.
+    "vavam_b": RoverSpec(
+        name="vavam_b",
+        adapter="adapters.vavam_b:VavamBAdapter",
+        repo="https://github.com/valeoai/VideoActionModel.git",
+        repo_sha="738050ec7000fc23b7af0c3ca14693d75abb056e",
+        weights=(
+            WeightSource(
+                kind="url_file",
+                subdir="vavam_b",
+                files=("VQ_ds16_16384_llamagen_encoder.jit",),
+                url="https://github.com/valeoai/VideoActionModel/releases/download/v1.0.0/"
+                    "VQ_ds16_16384_llamagen_encoder.jit",
+            ),
+            WeightSource(
+                kind="url_file",
+                subdir="vavam_b",
+                files=("VAM_width_1024_pretrained_139k.pt",),
+                url="https://github.com/valeoai/VideoActionModel/releases/download/v1.0.0/"
+                    "VAM_width_1024_pretrained_139k.pt",
+            ),
+        ),
+        cams=(nuscenes_rig_cam("CAM_FRONT", 0.32),),
+        history_frames=1,
+        spawn_back=16.0,
+        route="navsim4",
+        plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
+    ),
+    # NoRD (Applied Intuition, CVPR 2026, arXiv:2602.21172): Qwen2.5-VL-3B VLA without reasoning predicting
+    # 8 K-Disc trajectory tokens (40 x 0.1 s poses) from 3 front NAVSIM cameras + ego vel/acc + command.
+    "nord": RoverSpec(
+        name="nord",
+        adapter="adapters.nord:NordAdapter",
+        repo="https://github.com/Applied-Intuition-Open-Source/nord.git",
+        repo_sha="a41506e4ed89906e1e5866d6c8c85d813abe2698",
+        weights=(
+            WeightSource(
+                kind="hf",
+                subdir="nord",
+                repo="AppliedIntuitionResearch/nord",
+                files=(
+                    "config.json",
+                    "generation_config.json",
+                    "preprocessor_config.json",
+                    "video_preprocessor_config.json",
+                    "chat_template.jinja",
+                    "added_tokens.json",
+                    "special_tokens_map.json",
+                    "tokenizer_config.json",
+                    "tokenizer.json",
+                    "vocab.json",
+                    "merges.txt",
+                    "vocab.pkl",
+                    "model.safetensors.index.json",
+                    "model-00001-of-00002.safetensors",
+                    "model-00002-of-00002.safetensors",
+                ),
+            ),
+        ),
+        cams=(
+            navsim_rig_cam("cam_l0", 672, 384),
+            navsim_rig_cam("cam_f0", 672, 384),
+            navsim_rig_cam("cam_r0", 672, 384),
+        ),
+        history_frames=1,
+        spawn_back=16.0,
+        route="navsim4",
+        plan=PlanSpec(poses=40, dt=0.1, fields="xyh"),
+    ),
+    # MindDriver (CVPR 2026, arXiv:2602.21952): Qwen2.5-VL-3B progressive multimodal reasoning VLA on 4 past
+    # CAM_FRONT + 6 current nuScenes surround cameras + 2 s ego history + vel/acc + mission goal.
+    "minddriver": RoverSpec(
+        name="minddriver",
+        adapter="adapters.minddriver:MindDriverAdapter",
+        repo="https://github.com/hotdogcheesewhite/MindDriver.git",
+        repo_sha="24e5d5aa7e1f22a58587ac55c8c655dc587574e5",
+        weights=(
+            WeightSource(
+                kind="hf",
+                subdir="minddriver",
+                repo="zhangthu/minddrive",
+                files=(
+                    "config.json",
+                    "generation_config.json",
+                    "preprocessor_config.json",
+                    "chat_template.json",
+                    "added_tokens.json",
+                    "special_tokens_map.json",
+                    "tokenizer_config.json",
+                    "tokenizer.json",
+                    "vocab.json",
+                    "merges.txt",
+                    "model.safetensors.index.json",
+                    "model-00001-of-00002.safetensors",
+                    "model-00002-of-00002.safetensors",
+                ),
+            ),
+        ),
+        cams=(
+            nuscenes_rig_cam("CAM_FRONT", 0.35),
+            nuscenes_rig_cam("CAM_FRONT_LEFT", 0.35),
+            nuscenes_rig_cam("CAM_FRONT_RIGHT", 0.35),
+            nuscenes_rig_cam("CAM_BACK", 0.35),
+            nuscenes_rig_cam("CAM_BACK_LEFT", 0.35),
+            nuscenes_rig_cam("CAM_BACK_RIGHT", 0.35),
+        ),
+        history_frames=1,
+        spawn_back=16.0,
+        route="navsim4",
+        plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
+    ),
 }
 
 

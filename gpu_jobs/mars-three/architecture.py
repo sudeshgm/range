@@ -499,6 +499,26 @@ ARCH: dict[str, Arch] = {
                                  "Bench2Drive cameras (640x640) + PETR 3D queries + CAN bus + 6-way command -> 6 x 0.5 s poses",
                           extra_data="Qwen2-0.5B + EVA02 pretraining + Chat-B2D-plus VQA",
                           source="MindDrive ECCV 2026 arXiv 2512.13636; xiaomi-mlab/MindDrive @1a4085da (poleyzdk/Minddrive)"),
+    "latent_wam": Arch("navsim_navtrain", "world model", "DINOv2-Base", "no", "no",
+                       detail="16 scene queries/view fused into DINOv2-Base + 4-layer Transformer trajectory decoder "
+                              "(4 command modes, latent world-model training) -> 8 x 0.5 s poses from 3 front cams + ego status",
+                       extra_data="DINOv2-Base LVD-142M pretraining; WorldMirror geometry teacher (train only)",
+                       source="Latent-WAM arXiv 2603.24581; yukki555/Latent-WAM @504508a7 (ModelScope Jinhsi555/Latent-WAM)"),
+    "vavam_b": Arch("nuscenes", "world model", "LlamaGen VQ-ds16 + MupGPT2-1024", "no", "yes",
+                    detail="video world model (318M GPT2 over discrete front-cam tokens, up to 8 frames @ 2 Hz) + "
+                           "38M flow-matching ActionExpert conditioned on high-level command -> 6 x 0.5 s waypoints",
+                    extra_data="OpenDV-2K video pretraining + nuPlan / nuScenes action learning",
+                    source="VaViM/VaVAM arXiv 2502.15672; valeoai/VideoActionModel @738050ec (v1.0.0 VAM_width_1024_pretrained_139k.pt)"),
+    "nord": Arch("navsim_navtrain", "single regression", "Qwen2.5-VL-3B", "no", "yes",
+                 detail="reasoning-free driving VLA predicting 8 K-Disc contour tokens (40 x 0.1 s poses) from 3 front "
+                        "NAVSIM cams + 3 past K-Disc tokens + vel/acc + command (transformers FP16 + guided decoding)",
+                 extra_data="Qwen2.5-VL-3B pretraining",
+                 source="NoRD CVPR 2026 arXiv 2602.21172; Applied-Intuition-Open-Source/nord @a41506e4 (AppliedIntuitionResearch/nord)"),
+    "minddriver": Arch("nuscenes", "single regression", "Qwen2.5-VL-3B", "no", "yes",
+                       detail="progressive multimodal reasoning VLA over 4 past front + 6 surround nuScenes cams + "
+                              "2 s ego history + vel/acc + mission goal -> CoT + future visual tokens + 6 x 0.5 s waypoints",
+                       extra_data="Qwen2.5-VL-3B pretraining + MoVQGAN visual token supervision",
+                       source="MindDriver CVPR 2026 arXiv 2602.21952; hotdogcheesewhite/MindDriver @24e5d5aa (zhangthu/minddrive)"),
 }
 
 
