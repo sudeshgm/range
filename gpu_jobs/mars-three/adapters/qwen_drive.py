@@ -11,7 +11,9 @@ Mode: DIRECT_PLANNING with planner-sft (the README says planner-sft covers direc
 Fairness: three front cameras over 4 frames + ego velocity / acceleration + past poses + turn command.
 No LiDAR, goal, route or map.
 
-Deviations: BF16 weights on GPU and CPU (FP32 does not fit 15 GiB RAM); sdpa attention instead of flash-attn.
+Precision: FP16 VLM, FP32 Planning Expert (the expert gives all-NaN trajectories in FP16 on CPU). No BF16:
+the released BF16 files are converted tensor by tensor to FP16 copies in cache/weights/qwen_drive_fp16 before loading.
+Deviations: sdpa attention instead of flash-attn.
 The 16 x 10 Hz history poses are linearly interpolated from the rover's 4 poses 0.5 s apart (constant velocity
 before the oldest pose); history velocity / acceleration are the current ego values repeated.
 The 4 history frames come from the rover history (oldest repeated when fewer are rendered).
@@ -93,16 +95,59 @@ def _use_paths(deps_dir) -> None:
     sys.path.insert(0, p)
 
 
-def load_model(repo: Path, weights: Path, device: str):
+def _stored_dtypes(path: Path) -> set:
+    import json
+    import struct
+    with open(path, "rb") as f:
+        n = struct.unpack("<Q", f.read(8))[0]
+        header = json.loads(f.read(n))
+    return {v["dtype"] for k, v in header.items() if k != "__metadata__"}
+
+
+def fp16_weights(weights: Path, cache: Path) -> Path:
+    """The released files store BF16 tensors. Convert them tensor by tensor to FP16 files under
+    cache/weights/qwen_drive_fp16 so the model is never materialised in BF16 (project rule: FP16/FP32 only)."""
+    weights = Path(weights)
+    rels = ("model.safetensors", "planner-sft/model.safetensors")
+    if not any("BF16" in _stored_dtypes(weights / r) for r in rels):
+        return weights
+    from safetensors import safe_open
+    from safetensors.torch import save_file
+    dst = Path(cache) / "weights" / "qwen_drive_fp16"
+    if all((dst / r).is_file() for r in rels):
+        return dst
+    for r in rels:
+        (dst / r).parent.mkdir(parents=True, exist_ok=True)
+        out = {}
+        with safe_open(str(weights / r), "pt") as f:
+            for k in f.keys():
+                t = f.get_tensor(k)
+                out[k] = t.to(torch.float16) if t.dtype == torch.bfloat16 else t
+        save_file(out, str(dst / r), metadata={"format": "pt"})
+        del out
+    for f in weights.iterdir():
+        if f.is_file() and f.name != "model.safetensors" and not (dst / f.name).exists():
+            shutil.copy2(f, dst / f.name)
+    shutil.copy2(weights / "planner-sft" / "config.json", dst / "planner-sft" / "config.json")
+    return dst
+
+
+def load_model(repo: Path, weights: Path, device: str, cache: Path | None = None):
     src = str(Path(repo) / "src")
     if src not in sys.path:
         sys.path.insert(1, src)
     from qwen_drive import QwenDriveForPlanning
-    dtype = torch.bfloat16  # FP32 needs ~22 GB and is OOM-killed on this 15 GiB box
+    weights = fp16_weights(Path(weights), Path(cache) if cache is not None else Path(weights).parent.parent)
+    # FP16 VLM. The Planning Expert overflows in FP16 on CPU (all-NaN trajectories), so the head runs in FP32.
     model = QwenDriveForPlanning.from_pretrained(str(weights), planner=str(Path(weights) / "planner-sft"),
-                                                 dtype=dtype, attn_implementation="sdpa")
+                                                 dtype=torch.float16, attn_implementation="sdpa")
     model.to(device).eval()
-    return model, {"params": int(sum(p.numel() for p in model.parameters()))}
+    model.planning_expert.float()
+    bad = [n for n, p in model.named_parameters() if p.dtype == torch.bfloat16]
+    if bad:
+        raise RuntimeError(f"BF16 parameters present: {bad[:5]}")
+    return model, {"params": int(sum(p.numel() for p in model.parameters())),
+                   "precision": "vlm fp16, planning expert fp32"}
 
 
 def history_10hz(hist: np.ndarray) -> np.ndarray:
@@ -145,8 +190,8 @@ class QwenDriveAdapter(Adapter):
     def load(self) -> None:
         _use_paths(self.deps_dir)
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
-        self.model, info = load_model(self.repo, self.weights, self.device)
-        self.info = {**info, "device": f"{self.device} bf16"}
+        self.model, info = load_model(self.repo, self.weights, self.device, self.cache)
+        self.info = {**info, "device": f"{self.device} fp16 (head fp32)"}
 
     def preprocess(self, frames: list[dict], ego: dict) -> dict:
         from PIL import Image
