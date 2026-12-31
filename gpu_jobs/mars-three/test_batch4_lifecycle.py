@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad")
 EVENTS: list[str] = []
 
 
@@ -85,6 +85,8 @@ def install_stubs(rover: str) -> None:
                 raise FileNotFoundError(f"no stub weight under {folder}")
             return files[0]
         mod.ensure_weights = fake_weights
+        if rover == "diffad":
+            mod._use_paths = lambda *a, **kw: None
         if rover == "bevad_m":
             def fake_bw(folder, *a, **kw):
                 EVENTS.append("ensure_weights")
@@ -112,6 +114,25 @@ def install_stubs(rover: str) -> None:
         return M().eval(), {"model": f"stub-{rover}"}
 
     mod.load_model = fake_load_model
+    if rover == "diffad":
+        def fake_da_load(*a, **kw):
+            EVENTS.append("load_model")
+
+            class D(torch.nn.Module):
+                def __init__(self):
+                    super().__init__()
+                    self.p = torch.nn.Parameter(torch.zeros(1))
+
+                def sample_single_step(self, img, l2i, l2g, ph, pc, px, z, mk):
+                    assert set(img) == {"cam_front", "cam_front_left", "cam_front_right", "cam_back",
+                                        "cam_back_left", "cam_back_right"}, sorted(img)
+                    assert mk["command"].shape == (1, 6) and mk["ego_status"].shape == (1, 9)
+                    t = torch.tensor([[[[0.0, 2.0 * (i + 1)] for i in range(7)]]], dtype=torch.float32)
+                    return z, t, None, None
+            return D().eval(), {"VAE": {"latent_channels": 4, "latent_size": [4, 64, 32]}}, {"model": "stub-diffad"}
+        mod.load_model = fake_da_load
+        import numpy as np
+        mod._agent_matrices = lambda repo: {c: np.eye(4) for c in mod.CAMS}
     if rover == "bevad_m":
         def fake_bv_load(*a, **kw):
             EVENTS.append("load_model")
@@ -276,6 +297,10 @@ def test_actworld_jepa_stub_single():
 
 def test_bevad_m_stub_single():
     _pytest_stub_single("bevad_m")
+
+
+def test_diffad_stub_single():
+    _pytest_stub_single("diffad")
 
 
 if __name__ == "__main__":

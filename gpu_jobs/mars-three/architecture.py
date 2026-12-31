@@ -578,6 +578,11 @@ ARCH: dict[str, Arch] = {
                            "cameras + ego dynamics + CARLA turn command",
                     extra_data="C-RADIOv3-B pretraining",
                     source="BevAD; dmholtz/bevad @9cd597f1 (dmhol/BevAD model.ckpt)"),
+    "diffad": Arch("bench2drive", "diffusion", "RegNetX", "yes", "yes",
+                   detail="latent diffusion (DiT, DPM 10 steps) over stacked BEV, obstacle and motion maps from a "
+                          "temporal BEV encoder; a postprocess decoder reads the planning trajectory from the sampled "
+                          "latent; six Bench2Drive cameras + ego status + command one-hot",
+                   source="DiffAD arXiv 2503.12170; wantsu/DiffAD @816c4f13 (want95/DiffAD b2d-dpm-29k.pt)"),
 }
 
 

@@ -2390,6 +2390,33 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         spawn_back=16.0,
     ),
+    # DiffAD Bench2Drive (wantsu/DiffAD @816c4f13, arXiv 2503.12170): latent diffusion (DPM 10 steps) over BEV +
+    # planning maps, trajectory read from the latent. Six Bench2Drive cameras, ego status, command one-hot.
+    "diffad": RoverSpec(
+        name="diffad",
+        adapter="adapters.diffad:DiffADAdapter",
+        repo="https://github.com/wantsu/DiffAD.git",
+        repo_sha="816c4f13e37659802d16602a24edeecb84096130",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="diffad",
+            repo="want95/DiffAD",
+            files=("b2d-dpm-29k.pt",),
+            known_sha256=(("b2d-dpm-29k.pt",
+                           "58b24dcf962ca2f8f03387148d01efe16ef459fe2e6ffbf6110de5bf2c043421"),),
+        ),),
+        cams=(
+            CamSpec("cam_f0", 1600, 900, yaw_deg=0.0, forward=0.80, left=0.0, up=1.60, fov_deg=70.0),
+            CamSpec("cam_l0", 1600, 900, yaw_deg=55.0, forward=0.27, left=0.55, up=1.60, fov_deg=70.0),
+            CamSpec("cam_r0", 1600, 900, yaw_deg=-55.0, forward=0.27, left=-0.55, up=1.60, fov_deg=70.0),
+            CamSpec("cam_b0", 1600, 900, yaw_deg=180.0, forward=-2.0, left=0.0, up=1.60, fov_deg=110.0),
+            CamSpec("cam_l2", 1600, 900, yaw_deg=110.0, forward=-0.32, left=0.55, up=1.60, fov_deg=70.0),
+            CamSpec("cam_r2", 1600, 900, yaw_deg=-110.0, forward=-0.32, left=-0.55, up=1.60, fov_deg=70.0),
+        ),
+        ego_can_bus=True,
+        history_frames=1,
+        spawn_back=16.0,
+    ),
 }
 
 
