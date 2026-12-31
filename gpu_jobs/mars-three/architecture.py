@@ -583,6 +583,13 @@ ARCH: dict[str, Arch] = {
                           "temporal BEV encoder; a postprocess decoder reads the planning trajectory from the sampled "
                           "latent; six Bench2Drive cameras + ego status + command one-hot",
                    source="DiffAD arXiv 2503.12170; wantsu/DiffAD @816c4f13 (want95/DiffAD b2d-dpm-29k.pt)"),
+    "drivesta": Arch("navsim_navtrain", "diffusion", "DINOv2 ViT-S",
+                     "no", "yes",
+                     detail="DriveSTA base: DINOv2 ViT-S scene tokens, autoregressive proposals refined by a "
+                            "diffusion decoder conditioned on a JEPA video encoding of the previous and current front "
+                            "frames, PDM-score selection; four NAVSIM cameras + previous front frame + four own ego "
+                            "states + turn command -> 8 x 0.5 s poses",
+                     source="DriveSTA arXiv 2611.27515; Rtwotwo/DriveSTA @1bddf45b (Rtwotwo/DriveSTA base_s2.ckpt)"),
 }
 
 

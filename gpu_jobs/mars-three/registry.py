@@ -2417,6 +2417,24 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         spawn_back=16.0,
     ),
+    "drivesta": RoverSpec(
+        name="drivesta",
+        adapter="adapters.drivesta:DriveSTAAdapter",
+        repo="https://github.com/Rtwotwo/DriveSTA.git",
+        repo_sha="1bddf45b6e9f9d445717269bdfc762ba27065dd1",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="drivesta",
+            repo="Rtwotwo/DriveSTA",
+            files=("weights/Checkpoints/base_s2.ckpt",),
+            known_sha256=(("weights/Checkpoints/base_s2.ckpt",
+                           "f2a82752e53d616c145521007319006bd68aead14153e11bee5b46332e568fab"),),
+        ),),
+        cams=tuple(navsim_rig_cam(n, 1920, 1080) for n in ("cam_f0", "cam_b0", "cam_l0", "cam_r0")),
+        ego_can_bus=True,
+        history_frames=2,
+        spawn_back=16.0,
+    ),
 }
 
 

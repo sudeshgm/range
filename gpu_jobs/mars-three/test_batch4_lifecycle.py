@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta")
 EVENTS: list[str] = []
 
 
@@ -85,7 +85,7 @@ def install_stubs(rover: str) -> None:
                 raise FileNotFoundError(f"no stub weight under {folder}")
             return files[0]
         mod.ensure_weights = fake_weights
-        if rover == "diffad":
+        if rover in ("diffad", "drivesta"):
             mod._use_paths = lambda *a, **kw: None
         if rover == "bevad_m":
             def fake_bw(folder, *a, **kw):
@@ -133,6 +133,23 @@ def install_stubs(rover: str) -> None:
         mod.load_model = fake_da_load
         import numpy as np
         mod._agent_matrices = lambda repo: {c: np.eye(4) for c in mod.CAMS}
+    if rover == "drivesta":
+        def fake_ds_load(*a, **kw):
+            EVENTS.append("load_model")
+
+            class S(torch.nn.Module):
+                def __init__(self):
+                    super().__init__()
+                    self.p = torch.nn.Parameter(torch.zeros(1))
+
+                def forward(self, feats):
+                    assert feats["image"].shape == (1, 4, 3, 672, 1148), feats["image"].shape
+                    assert feats["jepa_clip"].shape == (1, 3, 2, 256, 512), feats["jepa_clip"].shape
+                    assert feats["ego_status"].shape == (1, 4, 11), feats["ego_status"].shape
+                    assert feats["scenario_token"] == ["range"]
+                    return {"trajectory": torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(8)]])}
+            return S().eval(), {"model": "stub-drivesta"}
+        mod.load_model = fake_ds_load
     if rover == "bevad_m":
         def fake_bv_load(*a, **kw):
             EVENTS.append("load_model")
@@ -301,6 +318,10 @@ def test_bevad_m_stub_single():
 
 def test_diffad_stub_single():
     _pytest_stub_single("diffad")
+
+
+def test_drivesta_stub_single():
+    _pytest_stub_single("drivesta")
 
 
 if __name__ == "__main__":
