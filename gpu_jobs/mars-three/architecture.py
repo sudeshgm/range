@@ -696,6 +696,12 @@ ARCH: dict[str, Arch] = {
                            "acceleration and the turn command as instruction text, chain-of-thought prompt; sampled action "
                            "tokens decoded through the codebook; 10 poses at 0.5 s with the model's heading",
                     source="AutoVLA; ucla-mobility/AutoVLA @ba34eed7 (HF Zewei-Zhou/AutoVLA)"),
+    "augustus": Arch("other", "VLM + diffusion", "Qwen3.5-2B vision-language backbone + flow-matching action head",
+                     "no", "yes",
+                     detail="AUGUstus: left, front and right cameras x 4 history frames stitched into a 2048x512 video, "
+                            "ego velocity and acceleration, history poses and the turn command as prompt text; "
+                            "3 flow-matching steps; 8 poses at 0.5 s with the model's heading",
+                     source="AUGUstus; haha-yuki-haha/AUGUstus @cdec5527 (HF yuki-hahaha/AUGUstus)"),
     "amc_drive": Arch("other", "proposal scoring", "V-JEPA 2 ViT-L video backbone + deformable decoder + proposal scorer",
                       "no", "yes",
                       detail="AMC-Drive: 4 NAVSIM cameras (back/front/left/right) plus front camera x 2 history frames, "

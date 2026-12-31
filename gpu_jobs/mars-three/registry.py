@@ -2946,6 +2946,23 @@ ROVERS: dict[str, RoverSpec] = {
         spawn_back=16.0,
         plan=PlanSpec(poses=10, dt=0.5),
     ),
+    "augustus": RoverSpec(
+        name="augustus",
+        adapter="adapters.augustus:AugustusAdapter",
+        repo="https://github.com/haha-yuki-haha/AUGUstus.git",
+        repo_sha="cdec55273e501b26cc25e2262103ebb224917ebb",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="augustus",
+            repo="yuki-hahaha/AUGUstus",
+            files=("RL/stage2_94.6/model.safetensors",),
+            known_sha256=(("RL/stage2_94.6/model.safetensors",
+                           "6f0c4cb86bf265c640254828bca1dc71cf215bf6560d16d0eb02d950c3144bbe"),),
+        ),),
+        cams=tuple(navsim_rig_cam(n, 1920, 1080) for n in ("cam_l0", "cam_f0", "cam_r0")),
+        history_frames=4,
+        spawn_back=16.0,
+    ),
     "ad_e2e_jepa": RoverSpec(
         name="ad_e2e_jepa",
         adapter="adapters.ad_e2e_jepa:ADE2EJEPAAdapter",
