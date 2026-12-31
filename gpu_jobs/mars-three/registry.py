@@ -2805,6 +2805,37 @@ ROVERS: dict[str, RoverSpec] = {
         spawn_back=16.0,
         plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
     ),
+    "driveva": RoverSpec(
+        name="driveva",
+        adapter="adapters.driveva:DriveVAAdapter",
+        repo="https://github.com/xiaomi-mlab/DriveVA.git",
+        repo_sha="a6e6b225cca5288d8eaa9d2b23c3e0a588fb2e17",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="driveva",
+            repo="mengmengliu1998/DriveVA",
+            files=('DriveVA.safetensors',),
+            known_sha256=(
+                ('DriveVA.safetensors', 'e54ca3b5d53ad33bdf31930f5a0e069eb0ee180f46e49ae72fea114dd78f9da3'),
+            ),
+        ), WeightSource(
+            kind="hf",
+            subdir="driveva/wan22",
+            repo="Wan-AI/Wan2.2-TI2V-5B",
+            files=('models_t5_umt5-xxl-enc-bf16.pth', 'Wan2.2_VAE.pth', 'google/umt5-xxl/spiece.model', 'google/umt5-xxl/tokenizer.json', 'google/umt5-xxl/tokenizer_config.json', 'google/umt5-xxl/special_tokens_map.json',),
+            known_sha256=(
+                ('models_t5_umt5-xxl-enc-bf16.pth', '7cace0da2b446bbbbc57d031ab6cf163a3d59b366da94e5afe36745b746fd81d'),
+                ('Wan2.2_VAE.pth', '20eb789667fa5e60e7516bf509512f6cb61f01b0aa0695eadaea930c13892b36'),
+                ('google/umt5-xxl/spiece.model', 'e3909a67b780650b35cf529ac782ad2b6b26e6d1f849d3fbb6a872905f452458'),
+                ('google/umt5-xxl/tokenizer.json', '6e197b4d3dbd71da14b4eb255f4fa91c9c1f2068b20a2de2472967ca3d22602b'),
+                ('google/umt5-xxl/tokenizer_config.json', 'ed9a3a8b0faa71a70a32847e0435fe036e6e112d4df4edb7bb48a921e344dc05'),
+                ('google/umt5-xxl/special_tokens_map.json', '7b8a9f5040adb67b5805abdfd42c1f8d0f3d0e711f10726580eb3789cd0ad61d'),
+            ),
+        ),),
+        cams=(navsim_rig_cam("cam_f0", 1920, 1080),),
+        history_frames=5,
+        spawn_back=16.0,
+    ),
     "reworld": RoverSpec(
         name="reworld",
         adapter="adapters.reworld:ReWorldAdapter",

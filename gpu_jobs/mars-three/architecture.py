@@ -667,6 +667,11 @@ ARCH: dict[str, Arch] = {
                           "3 candidate ego paths to 3 s, the top-scored one is the plan (6 poses at 0.5 s, heading from "
                           "the path tangent)",
                    source="METEOR; tier4/METEOR @e791cdcf (HF AutowareFoundation/meteor meteor_v157c3Z.onnx)"),
+    "driveva": Arch("other", "single regression", "Wan2.2-TI2V-5B video DiT + trajectory tokens",
+                    "no", "yes",
+                    detail="DriveVA: front camera x 5 frames, ego speed and the turn command in the prompt; "
+                           "joint video/trajectory flow matching (3 steps), 8 poses at 0.5 s with the model's heading",
+                    source="DriveVA; xiaomi-mlab/DriveVA @a6e6b225 (HF mengmengliu1998/DriveVA + Wan-AI/Wan2.2-TI2V-5B)"),
     "reworld": Arch("other", "single regression", "LTX-Video 2B video DiT + action expert",
                     "no", "yes",
                     detail="ReWorld: front camera x 4 frames, ego velocity/acceleration/status and the turn command; "
