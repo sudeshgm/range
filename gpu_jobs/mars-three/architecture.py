@@ -634,7 +634,12 @@ ARCH: dict[str, Arch] = {
                         detail="GeoCoTDrive: Qwen2.5-VL-3B grounds planning boxes, Depth Anything 3 geometric tokens are "
                                "ROI-sampled at those boxes, then the model writes 8 x 0.5 s poses; current front camera + "
                                "4 ego history poses + velocity / acceleration + turn command",
-                        source="GeoCoTDrive; TabGuigui/GeoCoTDrive @fe1eda40 (tabguigui/geocotdrive_stage2 checkpoint-1606)"),
+                        source="GeoCoTDrive; TabGuigui/GeoCoTDrive @fe1eda40 (tabguigui/geocotdrive_stage2 checkpoint-1606)"),    "autodrive_p3": Arch("navsim_navtrain", "single regression", "Qwen2.5-VL",
+                        "yes", "yes",
+                        detail="AutoDrive-P3 Run-then-Walk: Qwen2.5-VL reads a 4-frame video of the stitched left / front / "
+                               "right cameras plus ego state, past poses and turn command, and writes perception, prediction "
+                               "and 8 x 0.5 s planning poses as JSON",
+                        source="AutoDrive-P3 arXiv 2609.25831; haha-yuki-haha/AutoDrive-P3_with_Run-then-walk @2f99d857 (RL_stage2_walk)"),
 }
 
 

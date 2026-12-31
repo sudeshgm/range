@@ -2652,6 +2652,36 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         spawn_back=16.0,
     ),
+    "autodrive_p3": RoverSpec(
+        name="autodrive_p3",
+        adapter="adapters.autodrive_p3:AutoDriveP3Adapter",
+        repo="https://github.com/haha-yuki-haha/AutoDrive-P3_with_Run-then-walk.git",
+        repo_sha="2f99d85782995f175d5a117eb45356bff34e343a",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="autodrive_p3",
+            repo="yuki-hahaha/AutoDrive-P3_with_Run-then-walk",
+            files=('RL_stage2_walk/added_tokens.json', 'RL_stage2_walk/chat_template.json', 'RL_stage2_walk/config.json', 'RL_stage2_walk/generation_config.json', 'RL_stage2_walk/merges.txt', 'RL_stage2_walk/model-00001-of-00002.safetensors', 'RL_stage2_walk/model-00002-of-00002.safetensors', 'RL_stage2_walk/model.safetensors.index.json', 'RL_stage2_walk/preprocessor_config.json', 'RL_stage2_walk/special_tokens_map.json', 'RL_stage2_walk/tokenizer.json', 'RL_stage2_walk/tokenizer_config.json', 'RL_stage2_walk/vocab.json',),
+            known_sha256=(
+                           ("RL_stage2_walk/added_tokens.json", "58b54bbe36fc752f79a24a271ef66a0a0830054b4dfad94bde757d851968060b"),
+                           ("RL_stage2_walk/chat_template.json", "94174d7176c52a7192f96fc34eb2cf23c7c2059d63cdbfadca1586ba89731fb7"),
+                           ("RL_stage2_walk/config.json", "34e9c54cec910a7eb6bec67ec20dd0d4e8712f278a0a86339a399785e2b32af9"),
+                           ("RL_stage2_walk/generation_config.json", "81864f5bf08f4ffb95de1c787348d6804ae5e96af6942969e2bca5503edb5908"),
+                           ("RL_stage2_walk/merges.txt", "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"),
+                           ("RL_stage2_walk/model-00001-of-00002.safetensors", "159570979abfbcdd68fc0107d446c1b91283838ceb436a6b85400a1fda266366"),
+                           ("RL_stage2_walk/model-00002-of-00002.safetensors", "f2c689338624df567d10768085148f2df2380685429510185e3e7418e4e801ba"),
+                           ("RL_stage2_walk/model.safetensors.index.json", "aa28900f07bcd3b72f7634288b6c0a9d5eaae24cd420d40cd424e91195337db4"),
+                           ("RL_stage2_walk/preprocessor_config.json", "c1c9d43adb750cc52f317b130734fefa8edba78a5814066f6c10ecc1826e98af"),
+                           ("RL_stage2_walk/special_tokens_map.json", "76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd"),
+                           ("RL_stage2_walk/tokenizer.json", "ba0c439f7be467bf47d12a7e6f9adc6116201056fc60c67f431c679b7c16afc8"),
+                           ("RL_stage2_walk/tokenizer_config.json", "8b1501d748bffdacd35a26049e805681e18220abdf97adf48b6d7b320dcfdf86"),
+                           ("RL_stage2_walk/vocab.json", "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"),
+            ),
+        ),),
+        cams=tuple(navsim_rig_cam(n, 1920, 1080) for n in ("cam_l0", "cam_f0", "cam_r0")),
+        history_frames=4,
+        spawn_back=16.0,
+    ),
 }
 
 
