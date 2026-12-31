@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2", "qwen_drive", "lecdrive", "reworld", "driveva")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2", "qwen_drive", "lecdrive", "reworld", "driveva", "coworld_vla")
 EVENTS: list[str] = []
 
 
@@ -90,7 +90,7 @@ def install_stubs(rover: str) -> None:
                 EVENTS.append("ensure_weights")
                 return Path(folder) / "retrandrive_stage3.ckpt", Path(folder) / "vlm"
             mod.ensure_weights = fake_rw
-        if rover in ("diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2", "qwen_drive", "lecdrive", "reworld", "driveva"):
+        if rover in ("diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2", "qwen_drive", "lecdrive", "reworld", "driveva", "coworld_vla"):
             mod._use_paths = lambda *a, **kw: None
     if rover == "qwen_drive":
         def fake_qd_load(*a, **kw):
@@ -132,6 +132,19 @@ def install_stubs(rover: str) -> None:
         return M().eval(), {"model": f"stub-{rover}"}
 
     mod.load_model = fake_load_model
+    if rover == "coworld_vla":
+        def fake_cw_load(*a, **kw):
+            EVENTS.append("load_model")
+            return (object(), True), {"model": "stub-coworld_vla"}
+        mod.load_model = fake_cw_load
+
+        def fake_cw_preprocess(self, frames, ego):
+            return {}
+        mod.CoWorldVLAAdapter.preprocess = fake_cw_preprocess
+
+        def fake_cw_forward(self, inputs):
+            return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(8)]]), {"finite": True}
+        mod.CoWorldVLAAdapter.forward = fake_cw_forward
     if rover == "driveva":
         def fake_dv_load(*a, **kw):
             EVENTS.append("load_model")
@@ -618,6 +631,10 @@ def test_dreamerad_stub_single():
 
 def test_simvta_stub_single():
     _pytest_stub_single("simvta")
+
+
+def test_coworld_vla_stub_single():
+    _pytest_stub_single("coworld_vla")
 
 
 def test_driveva_stub_single():

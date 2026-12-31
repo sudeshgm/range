@@ -667,6 +667,11 @@ ARCH: dict[str, Arch] = {
                           "3 candidate ego paths to 3 s, the top-scored one is the plan (6 poses at 0.5 s, heading from "
                           "the path tangent)",
                    source="METEOR; tier4/METEOR @e791cdcf (HF AutowareFoundation/meteor meteor_v157c3Z.onnx)"),
+    "coworld_vla": Arch("other", "single regression", "Qwen3-VL-2B + V-JEPA 2.1 ViT-g + VGGT, HMEF flow head",
+                       "no", "no",
+                       detail="CoWorld-VLA: current front camera, 4 past ego poses, ego velocity/acceleration and "
+                              "the turn command; multi-expert world context, 8 poses at 0.5 s with the model's heading",
+                       source="CoWorld-VLA; AFARI-Research/CoWorld-VLA @9fd2010d (HF hmq1211/CoWorld-VLA)"),
     "driveva": Arch("other", "single regression", "Wan2.2-TI2V-5B video DiT + trajectory tokens",
                     "no", "yes",
                     detail="DriveVA: front camera x 5 frames, ego speed and the turn command in the prompt; "
