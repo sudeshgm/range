@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2", "qwen_drive", "lecdrive", "reworld", "driveva", "coworld_vla", "drivedreamer_policy", "drivewam", "negwam", "suv")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2", "qwen_drive", "lecdrive", "reworld", "driveva", "coworld_vla", "drivedreamer_policy", "drivewam", "negwam", "suv", "ad_e2e_jepa")
 EVENTS: list[str] = []
 
 
@@ -132,6 +132,15 @@ def install_stubs(rover: str) -> None:
         return M().eval(), {"model": f"stub-{rover}"}
 
     mod.load_model = fake_load_model
+    if rover == "ad_e2e_jepa":
+        def fake_jepa_load(*a, **kw):
+            EVENTS.append("load_model")
+            return object(), {"model": "stub-ad_e2e_jepa"}
+        mod.load_model = fake_jepa_load
+
+        def fake_jepa_forward(model, camera, status):
+            return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(8)]]), {"finite": True}
+        mod.forward = fake_jepa_forward
     if rover == "suv":
         def fake_suv_load(*a, **kw):
             EVENTS.append("load_model")
@@ -735,3 +744,7 @@ def test_negwam_stub_single():
 
 def test_suv_stub_single():
     _pytest_stub_single("suv")
+
+
+def test_ad_e2e_jepa_stub_single():
+    _pytest_stub_single("ad_e2e_jepa")

@@ -2911,6 +2911,23 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=4,
         spawn_back=16.0,
     ),
+    "ad_e2e_jepa": RoverSpec(
+        name="ad_e2e_jepa",
+        adapter="adapters.ad_e2e_jepa:ADE2EJEPAAdapter",
+        repo="https://github.com/HaoranZhuExplorer/AD-E2E-JEPA.git",
+        repo_sha="dc122f69e1ad1bd5553d4ffbc74da20a047089ee",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="ad_e2e_jepa",
+            repo="HaoranZhu/AD-E2E-JEPA",
+            files=("transfer_imitation_learning/with-pretrained-proj/model.ckpt",),
+            known_sha256=(("transfer_imitation_learning/with-pretrained-proj/model.ckpt",
+                           "83090ccd39e359833606c0e00dd1e51568eec595349a2c98a7d72f4ea0a27042"),),
+        ),),
+        cams=(navsim_rig_cam("cam_f0", 1920, 1080),),
+        history_frames=4,
+        spawn_back=16.0,
+    ),
     "suv": RoverSpec(
         name="suv",
         adapter="adapters.suv:SUVAdapter",

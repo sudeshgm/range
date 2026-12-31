@@ -690,6 +690,11 @@ ARCH: dict[str, Arch] = {
                               "and the turn command as prompt and command embedding; 3 video + 10 action steps; "
                               "8 poses at 0.5 s with the model's heading",
                        source="NegWAM; Zizizi-hao/NegWAM @7ef835ed (HF Zizizi-hao/NegWAM)"),
+    "ad_e2e_jepa": Arch("other", "single regression", "DINOv3 ViT-L/16 (JEPA-pretrained projector) + transformer decoder",
+                       "no", "yes",
+                       detail="AD-E2E-JEPA: front camera x 4 history frames at 256x512, per-frame ego status "
+                              "(driving command, velocity, acceleration); 8 poses at 0.5 s with the model's heading",
+                       source="AD-E2E-JEPA; HaoranZhuExplorer/AD-E2E-JEPA @dc122f69 (HF HaoranZhu/AD-E2E-JEPA)"),
     "suv": Arch("other", "single regression", "Wan2.2-TI2V-5B video expert (RGB/depth/seg/instance slots) + action expert, umT5-xxl",
                        "no", "yes",
                        detail="SUV: 4 front-camera history frames at 384x640, current ego status, and the turn command "
