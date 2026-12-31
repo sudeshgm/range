@@ -144,7 +144,8 @@ class CNCB63HetEnsemble(nn.Module):
         lv_k = torch.stack([o[5] for o in outs], 0)
         s2_ale = torch.exp(lv_k).mean(0)
         s2_epi = kap_vis_k.var(0, unbiased=False)
-        w = self.s2_prior / (self.s2_prior + s2_ale + s2_epi)
+        # Deploy-time shrinkage weight is detached (spec: no grad through w); forward values are unchanged.
+        w = (self.s2_prior / (self.s2_prior + s2_ale + s2_epi)).detach()
         kap = w * kap_vis_k.mean(0) + bias_k.mean(0)
         return ds, kap, ramp, off, s2_ale, s2_epi, w
 

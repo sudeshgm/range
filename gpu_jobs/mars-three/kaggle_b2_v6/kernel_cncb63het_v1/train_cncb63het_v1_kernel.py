@@ -1485,7 +1485,7 @@ _m.__file__ = 'visual_cncb63sn_model.py'
 exec(compile(_SRC, 'visual_cncb63sn_model.py', 'exec'), _m.__dict__)
 _sys.modules['visual_cncb63sn_model'] = _m
 
-# visual_cncb63het_model.py sha256 4ee4e425f7f82724d252807e961610da8ce8533ec53b9d80c3e2bbad51abbd39
+# visual_cncb63het_model.py sha256 0df891a45bdf5246c345e6dedb7b266776397396e404b00edb9b812d336d3a54
 _SRC = r'''"""CNCB63-HET v1 (r29b): K=4 heteroscedastic curve ensemble with public-prior shrinkage.
 Idea Creator's range_iter/r29b_cncb63_het_ensemble_20261231.md. Prototype: audit_r29/r29_het_proto.py.
 
@@ -1632,7 +1632,8 @@ class CNCB63HetEnsemble(nn.Module):
         lv_k = torch.stack([o[5] for o in outs], 0)
         s2_ale = torch.exp(lv_k).mean(0)
         s2_epi = kap_vis_k.var(0, unbiased=False)
-        w = self.s2_prior / (self.s2_prior + s2_ale + s2_epi)
+        # Deploy-time shrinkage weight is detached (spec: no grad through w); forward values are unchanged.
+        w = (self.s2_prior / (self.s2_prior + s2_ale + s2_epi)).detach()
         kap = w * kap_vis_k.mean(0) + bias_k.mean(0)
         return ds, kap, ramp, off, s2_ale, s2_epi, w
 
