@@ -784,6 +784,14 @@ ARCH: dict[str, Arch] = {
                               "CPU check uses a small random-init Qwen3-VL of the same architecture",
                        extra_data="Qwen3-VL pretraining",
                        source="Mashiroln/Coarse2Refine @a5796bf1 (HF MashiroLn/Coarse2Refine navtrain)"),
+    "auto_e2e": Arch("other", "single regression", "ResNet-50 + BEVFormer V2 T8 camera BEV",
+                  "yes", "yes",
+                  detail="AutoE2E: six nuPlan cameras over 8 frames (7 history + current, 0.5 s apart) lifted to a BEV, "
+                         "plus egomotion history; camera-only track with the map and route rasters empty (command-free). "
+                         "The planner regresses 64 (acceleration, curvature) controls at 0.1 s, integrated to 64 poses. "
+                         "CPU check uses a tiny random-init copy (64/128 px tiles, 30x20 BEV, 1 encoder layer)",
+                  extra_data="ImageNet ResNet-50 pretraining",
+                  source="Autoware Foundation AutoE2E; autowarefoundation/auto_e2e @75e48cbe (HF AutowareFoundation/auto_e2e nuplan-epoch-5)"),
 }
 
 

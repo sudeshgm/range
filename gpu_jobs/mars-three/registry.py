@@ -3375,6 +3375,27 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=4,
         spawn_back=16.0,
     ),
+    "auto_e2e": RoverSpec(
+        name="auto_e2e",
+        adapter="adapters.auto_e2e:AutoE2EAdapter",
+        repo="https://github.com/autowarefoundation/auto_e2e.git",
+        repo_sha="75e48cbe0302f60938a88083a0467e656c204b0f",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="auto_e2e",
+            repo="AutowareFoundation/auto_e2e",
+            files=("models/nuplan-epoch-5/checkpoint.pt",),
+            known_sha256=(
+                ("models/nuplan-epoch-5/checkpoint.pt",
+                 "ca8b43d7a777d6fd9195bb253d1452f3cd645f7aab3bd0e36b1f74ffb31df29b"),
+            ),
+        ),),
+        cams=tuple(navsim_rig_cam(n, 1920, 1080) for n in ("cam_f0", "cam_l0", "cam_r0", "cam_l2", "cam_b0", "cam_r2")),
+        history_frames=8,
+        spawn_back=16.0,
+        ego_can_bus=True,
+        plan=PlanSpec(poses=64, dt=0.1),
+    ),
 }
 
 

@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2", "qwen_drive", "lecdrive", "reworld", "driveva", "coworld_vla", "drivedreamer_policy", "drivewam", "negwam", "suv", "ad_e2e_jepa", "amc_drive", "autovla", "augustus", "svwam", "traj_vlm", "care_drive", "coarse2refine")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2", "qwen_drive", "lecdrive", "reworld", "driveva", "coworld_vla", "drivedreamer_policy", "drivewam", "negwam", "suv", "ad_e2e_jepa", "amc_drive", "autovla", "augustus", "svwam", "traj_vlm", "care_drive", "coarse2refine", "auto_e2e")
 EVENTS: list[str] = []
 
 
@@ -194,6 +194,16 @@ def install_stubs(rover: str) -> None:
             assert "cam_f0" not in inputs and inputs["image"] is not None
             return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(8)]]), {"parsed_ok": True}
         mod.forward = fake_c2r_forward
+    if rover == "auto_e2e":
+        def fake_ae_load(*a, **kw):
+            EVENTS.append("load_model")
+            return object(), {"model": "stub-auto_e2e", "tiny": True}
+        mod.load_model = fake_ae_load
+
+        def fake_ae_forward(model, frames, ego):
+            assert len(frames) == 8 and all("cam_b0" in f and "cam_l2" in f for f in frames)
+            return torch.tensor([[[0.1 * (i + 1), 0.0, 0.0] for i in range(64)]]), {"finite": True}
+        mod.forward = fake_ae_forward
     if rover == "autovla":
         mod.ensure_base = lambda folder, *a, **kw: Path(folder)
 
@@ -861,3 +871,7 @@ def test_care_drive_stub_single():
 
 def test_coarse2refine_stub_single():
     _pytest_stub_single("coarse2refine")
+
+
+def test_auto_e2e_stub_single():
+    _pytest_stub_single("auto_e2e")
