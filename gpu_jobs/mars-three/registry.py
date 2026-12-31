@@ -67,6 +67,10 @@ NAVSIM_RIG = {
     # (mini, 64 logs, agrees to <=3 mm and <=0.1 deg on position/yaw, 0.13 deg on pitch); intrinsics identical to the rest.
     "cam_l2": (-0.486, 0.543, 1.387, 140.86, 0.87),
     "cam_r2": (-0.497, -0.514, 1.391, -141.31, 0.93),
+    # Side cameras used by the trajectory-aware VLM planner's panorama rear row (R1, B0, L1). Same
+    # private_test_e2e medians over the 8000 frames; pitch is down-positive.
+    "cam_l1": (1.299, 0.650, 1.407, 111.50, 1.15),
+    "cam_r1": (1.269, -0.640, 1.414, -111.85, 1.04),
 }
 # Height of the ego origin (rear-axle centre) above the ground. Not in the metadata directly: estimated as minus the
 # median bottom z of annotated vehicle boxes within 20 m (gt_boxes z - h/2, mini split, n=29425): -0.348 m
@@ -3277,7 +3281,45 @@ ROVERS: dict[str, RoverSpec] = {
         spawn_back=16.0,
         plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
     ),
+    "traj_vlm": RoverSpec(
+        name="traj_vlm",
+        adapter="adapters.traj_vlm:TrajVLMAdapter",
+        repo="https://github.com/BiroAd/trajectory-aware-vlm.git",
+        repo_sha="a6e87bc80f2190d4420ca1a4bf994e80b86d5b3c",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="traj_vlm",
+            repo="BiroAd/trajectory-aware-vlm",
+            files=("final_policy/stage4_rl_policy.ckpt", "scorer/stage3_scorer.ckpt"),
+            known_sha256=(
+                ("final_policy/stage4_rl_policy.ckpt",
+                 "15205d070680f265c7aa7458fc26b1c8b887af92cbc2d20c07000b6e9fb27e0f"),
+                ("scorer/stage3_scorer.ckpt",
+                 "e390ca1f4d4d126b6935bbde5c9e4897aaec234482a2c95f2541eb891da11bc8"),
+            ),
+        ), WeightSource(
+            kind="hf",
+            subdir="traj_vlm/qwen",
+            repo="Qwen/Qwen3.5-4B",
+            files=("config.json", "tokenizer.json", "tokenizer_config.json", "preprocessor_config.json",
+                   "vocab.json", "merges.txt", "chat_template.jinja", "video_preprocessor_config.json",
+                   "model.safetensors-00001-of-00002.safetensors", "model.safetensors-00002-of-00002.safetensors",
+                   "model.safetensors.index.json"),
+            known_sha256=(
+                ("model.safetensors-00001-of-00002.safetensors",
+                 "26a93f066e1916adb13453dae5a0c707c0fbc71299ed98779571a907b8e74c61"),
+                ("model.safetensors-00002-of-00002.safetensors",
+                 "cb544bd9bfae93dc59b0f22b292f5933573854a7f9b97835c67060d7d910e188"),
+                ("tokenizer.json",
+                 "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"),
+            ),
+        ),),
+        cams=tuple(navsim_rig_cam(n, 1920, 1080) for n in ("cam_l0", "cam_f0", "cam_r0", "cam_r1", "cam_b0", "cam_l1")),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
 }
+
 
 
 # Round-1 add-ons (round1.py): weights that belong to no rover, so they are not in names() or ROVER=all.

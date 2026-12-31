@@ -762,7 +762,15 @@ ARCH: dict[str, Arch] = {
                                "status text (positions, velocity, acceleration, steering) and reasons before writing 6 "
                                "waypoints at 0.5 s; heading from the path tangent. CPU check uses a tiny random-init copy",
                         source="AutoDrive-R2; AMAP-ML/AutoDrive-R2 @928d951a (HF GD-ML/AutoDrive-R2-7B)"),
+    "traj_vlm": Arch("navsim_navtrain", "vocabulary scoring", "Qwen3.5-4B vision-language backbone + LoRA, trajectory vocabulary head",
+                     "no", "no",
+                     detail="Trajectory-aware VLM planner: current-frame panorama of six cameras (L0, F0, R0, R1, B0, L1) "
+                            "plus a front zoom, ego velocity and acceleration, and the turn command as prompt text; "
+                            "scores the 16,384-trajectory vocabulary and picks by log p + 10 log predicted score; "
+                            "8 poses at 0.5 s with the model's heading",
+                     source="trajectory-aware VLM planner; BiroAd/trajectory-aware-vlm @a6e87bc8 (HF BiroAd/trajectory-aware-vlm)"),
 }
+
 
 
 def problems() -> list[str]:
