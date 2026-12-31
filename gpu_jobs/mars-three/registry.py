@@ -2781,6 +2781,30 @@ ROVERS: dict[str, RoverSpec] = {
         spawn_back=16.0,
         plan=PlanSpec(poses=12, dt=0.5, fields="xy"),
     ),
+    # command_free: true (approved 31 Dec 2026): 8 surround cameras + ego speed only; no route input.
+    "meteor": RoverSpec(
+        name="meteor",
+        adapter="adapters.meteor:MeteorAdapter",
+        repo="https://github.com/tier4/METEOR.git",
+        repo_sha="e791cdcf332c683e46ded0739ce64702f45d828c",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="meteor",
+            repo="AutowareFoundation/meteor",
+            files=("meteor_v157c3Z.onnx", "meteor_v157.param.yaml"),
+            known_sha256=(
+                ("meteor_v157c3Z.onnx", "50397b4df76d33df2a71e8063b38d164399255008e1f0758c2a83675a200b1a7"),
+                ("meteor_v157.param.yaml", "04d723369404ec0111247380086d6584a3b7f9395623cbd59b421820ad0c5da2"),
+            ),
+        ),),
+        cams=tuple(navsim_rig_cam(n, 768, 432) for n in ("cam_f0", "cam_l0", "cam_r0", "cam_b0", "cam_l2", "cam_r2")) + (
+            CamSpec("cam_front_narrow", 768, 432, yaw_deg=-0.02, forward=1.656, left=-0.012, up=1.523 + NAVSIM_EGO_ORIGIN_HEIGHT, pitch_deg=1.45, fov_deg=30.0),
+            CamSpec("cam_back_narrow", 768, 432, yaw_deg=179.79, forward=-0.487, left=0.012, up=1.478 + NAVSIM_EGO_ORIGIN_HEIGHT, pitch_deg=0.04, fov_deg=30.0),
+        ),
+        history_frames=4,
+        spawn_back=16.0,
+        plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
+    ),
     # command_free: true (approved 31 Dec 2026): front camera + ego states only; the mission goal is not in the input.
     "rnbencore": RoverSpec(
         name="rnbencore",

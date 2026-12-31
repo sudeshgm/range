@@ -661,6 +661,12 @@ ARCH: dict[str, Arch] = {
                            "history, route input all zeros; 3 candidate ego paths to 6 s, the top-scored one is the plan "
                            "(12 poses at 0.5 s, heading from the path tangent)",
                     source="METEOR2; tier4/METEOR @e791cdcf (HF AutowareFoundation/meteor2 meteor2_gather.onnx)"),
+    "meteor": Arch("other", "single regression", "ResNet-34 + FPN + depth-gated IPM lift, multi-task heads",
+                   "yes", "yes",
+                   detail="METEOR v157 (command-free): 8 surround cameras at 768x432, calibration and ego speed only; "
+                          "3 candidate ego paths to 3 s, the top-scored one is the plan (6 poses at 0.5 s, heading from "
+                          "the path tangent)",
+                   source="METEOR; tier4/METEOR @e791cdcf (HF AutowareFoundation/meteor meteor_v157c3Z.onnx)"),
     "rnbencore": Arch("nuscenes", "single regression", "Qwen3-VL-4B",
                       "yes", "yes",
                       detail="R&B-EnCoRe iteration 1 (command-free): Qwen3-VL-4B reads the current front camera and the "

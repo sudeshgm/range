@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "rnbencore", "autodrive_r2")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2")
 EVENTS: list[str] = []
 
 
@@ -90,7 +90,7 @@ def install_stubs(rover: str) -> None:
                 EVENTS.append("ensure_weights")
                 return Path(folder) / "retrandrive_stage3.ckpt", Path(folder) / "vlm"
             mod.ensure_weights = fake_rw
-        if rover in ("diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "rnbencore", "autodrive_r2"):
+        if rover in ("diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2"):
             mod._use_paths = lambda *a, **kw: None
     if rover == "bevad_m":
             def fake_bw(folder, *a, **kw):
@@ -315,6 +315,17 @@ def install_stubs(rover: str) -> None:
             assert not inputs["route"].any()
             return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(12)]]), {"command_free": True, "candidate": 0, "scores": [0.0, 0.0, 0.0]}
         mod.Meteor2Adapter.forward = fake_meteor2_forward
+    if rover == "meteor":
+        def fake_meteor_load(*a, **kw):
+            EVENTS.append("load_model")
+            return object(), {"model": "stub-meteor"}
+        mod.load_model = fake_meteor_load
+
+        def fake_meteor_forward(self, inputs):
+            assert tuple(inputs["imgs"].shape) == (1, 8, 3, 432, 768), tuple(inputs["imgs"].shape)
+            assert set(inputs) == {"imgs", "K", "T_cam_ego", "v0"}, sorted(inputs)
+            return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(6)]]), {"command_free": True, "candidate": 0, "scores": [0.0, 0.0, 0.0]}
+        mod.MeteorAdapter.forward = fake_meteor_forward
     if rover == "rnbencore":
         def fake_rnb_load(*a, **kw):
             EVENTS.append("load_model")
@@ -559,6 +570,10 @@ def test_simvta_stub_single():
 
 def test_meteor2_stub_single():
     _pytest_stub_single("meteor2")
+
+
+def test_meteor_stub_single():
+    _pytest_stub_single("meteor")
 
 
 def test_rnbencore_stub_single():
