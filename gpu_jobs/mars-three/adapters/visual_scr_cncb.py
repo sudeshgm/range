@@ -373,3 +373,110 @@ class VisualCncb63hetcalAdapter(VisualCncb63hetAdapter):
         self.info["speed_neutral_curve"] = True
         self.info["het_ensemble"] = True
         self.info["het_calibrated"] = True
+
+
+class VisualCncb63kinAdapter(VisualScrCncbAdapter):
+    """r31 CNCB63-KIN v1: command-neutral time-step kinematic head (ds_t, dpsi_vis_t + dpsi_bias_t) on the frozen
+    B2 v6.3 DINOv2 trunk, integrated with B2.unicycle_integrate, no shrinkage (w=1), FP32 only.
+    Accepts only visual_cncb63kin-v1 / CNCB63KINv1 heads with train_zoom=input_zoom=1.00 and shrinkage=False."""
+
+    def head_path(self) -> Path:
+        env = os.environ.get("VISUAL_CNCB63KIN_HEAD", "head.pt").strip() or "head.pt"
+        p = Path(env)
+        if p.is_absolute():
+            return p
+        return self.cache / "weights" / "visual_cncb63kin" / env
+
+    def setup(self) -> None:
+        if not self.head_path().is_file():
+            raise FileNotFoundError(
+                f"{self.head_path()}: the trained CNCB63-KIN v1 checkpoint (head_CNCB63KINv1.pt) is not in place. "
+                "It has no download source; copy it there or set VISUAL_CNCB63KIN_HEAD. No model is substituted."
+            )
+        import importlib.util
+        if importlib.util.find_spec("timm") is None:
+            import subprocess
+            import sys
+            pins = self.cache / "pip_constraints_visual_cncb63kin.txt"
+            pins.parent.mkdir(parents=True, exist_ok=True)
+            pins.write_text(f"torch=={torch.__version__}\nnumpy=={np.__version__}\n")
+            subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "-c", str(pins), "timm>=1.0"])
+
+    def load(self) -> None:
+        import visual_cncb63kin_model as KIN
+
+        self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        ck = torch.load(self.head_path(), map_location="cpu", weights_only=True)
+        fmt = ck.get("format")
+        if fmt != KIN.HEAD_FORMAT:
+            raise RuntimeError(f"{self.head_path()}: format {fmt!r}, expected {KIN.HEAD_FORMAT}")
+        if ck.get("arm") != KIN.ARM:
+            raise RuntimeError(f"{self.head_path()}: arm {ck.get('arm')!r}, expected {KIN.ARM}")
+        if ck.get("symmetric") is not True:
+            raise RuntimeError(f"{self.head_path()}: symmetric {ck.get('symmetric')!r}, CNCB63-KIN v1 is always mirror-tied")
+        if "trunk_state_dict" not in ck:
+            raise RuntimeError(f"{self.head_path()}: no trunk_state_dict (CNCB63-KIN v1 carries its frozen v6.3 trunk)")
+        tmeta = ck.get("trunk", {})
+        if tmeta.get("sha256", TRUNK_SHA256) != TRUNK_SHA256:
+            raise RuntimeError("the CNCB63-KIN v1 trunk was initialised from different public weights than the pinned DINOv2 revision")
+        if "input_zoom" not in ck or abs(float(ck["input_zoom"]) - KIN.INPUT_ZOOM) > 1e-9:
+            raise RuntimeError(f"{self.head_path()}: input_zoom {ck.get('input_zoom')!r}, expected {KIN.INPUT_ZOOM}")
+        if "train_zoom" not in ck or abs(float(ck["train_zoom"]) - KIN.TRAIN_ZOOM) > 1e-9:
+            raise RuntimeError(f"{self.head_path()}: train_zoom {ck.get('train_zoom')!r}, expected {KIN.TRAIN_ZOOM}")
+        if ck.get("shrinkage") is not False:
+            raise RuntimeError(f"{self.head_path()}: shrinkage {ck.get('shrinkage')!r}, expected False")
+        if ck.get("distillation") is not False or ck.get("teacher") is not None:
+            raise RuntimeError(f"{self.head_path()}: distillation/teacher not allowed in CNCB63-KIN v1")
+        self.input_zoom = float(ck["input_zoom"])
+        self.train_zoom = float(ck["train_zoom"])
+        self.mask_accel = bool(ck.get("mask_accel", True))
+        if not self.mask_accel:
+            raise RuntimeError(f"{self.head_path()}: mask_accel must be True")
+        head = KIN.CNCB63KinHead()
+        head.load_state_dict(ck["state_dict"], strict=True)
+        trunk = B2.TrainableTrunk(None, k=0)
+        trunk.load_state_dict(ck["trunk_state_dict"], strict=True)
+        self.model = KIN.VisualCncb63Kin(trunk, head, mask_accel=self.mask_accel).eval().to(self.device)
+        # Strictly FP32 on both CPU and CUDA
+        self.model.float()
+        self.prepare_preprocess()
+        self.info = {
+            "head": self.head_path().name,
+            "head_sha256": H.sha256_file(self.head_path()),
+            "format": KIN.HEAD_FORMAT,
+            "arm": KIN.ARM,
+            "symmetric": True,
+            "trunk": TRUNK_MODEL_ID,
+            "trunk_revision": TRUNK_REVISION,
+            "trunk_init_sha256": TRUNK_SHA256,
+            "trunk_unfrozen_in_training": tmeta.get("unfrozen", ""),
+            "trunk_source": "trunk_state_dict inside the checkpoint (frozen v6.3 trunk)",
+            "weights_sha256": H.sha256_file(self.head_path()),
+            "device": self.device,
+            "dtype": "fp32",
+            "memory": "none",
+            "train_zoom": self.train_zoom,
+            "input_zoom": self.input_zoom,
+            "mask_accel": self.mask_accel,
+            "shrinkage": False,
+            "d_model": KIN.D_MODEL,
+            "bias_step_max_rad": KIN.BIAS_STEP_MAX,
+            "n_head_params": sum(p.numel() for p in head.parameters()),
+            "torch_version": ck.get("torch_version"),
+        }
+
+    @torch.no_grad()
+    def forward(self, inputs: dict) -> tuple[torch.Tensor, dict]:
+        import visual_cncb63kin_model as KIN
+
+        st = inputs["stitch"].to(self.device, dtype=torch.float32)
+        x = MT.stitch_to_trunk_input(st).float()
+        u = inputs["status"].to(self.device, dtype=torch.float32)
+        plan = self.model(x, u).float().cpu()
+        extra = {"mirror_tied": True, "visual_cncb63kin": {"memory": "none", "format": KIN.HEAD_FORMAT}}
+        if os.environ.get("VISUAL_SCR_CNCB_CHECK") == "1":
+            pm = self.model(torch.flip(x, dims=[-1]), MT.mirror_status(u)).float().cpu()
+            extra["oddness_residual"] = float((pm - MT.mirror_plan(plan)).abs().max())
+        if plan.shape != (1, 8, 3) or not torch.isfinite(plan).all():
+            raise RuntimeError(f"visual_cncb63kin plan {tuple(plan.shape)} or non-finite")
+        return plan, extra

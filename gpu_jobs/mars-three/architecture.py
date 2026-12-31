@@ -388,6 +388,14 @@ ARCH: dict[str, Arch] = {
                               "calibrated plans; never set from Mars or sim data",
                        unverified=("training_data",),
                        source="range_iter/r30_cncb63_het_nll_cal_20261231.md (Idea Creator); visual_cncb63hetcal_model.py; kaggle_b2_v6/kernel_cncb63hetcal_v1/"),
+    "visual_cncb63kin": Arch("other", "single regression", "frozen B2 v6.3 DINOv2 ViT-S/14 trunk (9x36 grid) + 2.36 M-parameter command-neutral time-step kinematic decoder with 456-param additive odd command bias", "no", "no",
+                       detail="CNCB63-KIN v1 (r31): command-neutral 8-query time-step kinematic decoder (ds_t mirror-even, dpsi_vis_t "
+                              "mirror-odd, 2,359,042 params, fed neutral_status cmd=[0,1,0]) + 456-param image-independent odd "
+                              "command bias dpsi_bias(cmd, vx) (0 on STRAIGHT, odd LEFT<->RIGHT); B2.unicycle_integrate; no shrinkage "
+                              "(w=1); trained from scratch on public OpenScene human labels only (8 smallest shards, no teacher, no "
+                              "warm start, 0 pure-dlat rows, mask_accel=True, train_zoom=input_zoom=1.00); 8 poses at 0.5 s; FP32 only",
+                       unverified=("training_data",),
+                       source="range_iter/r31_cncb63_kin_20261231.md (Idea Creator); visual_cncb63kin_model.py; kaggle_b2_v6/kernel_cncb63kin_v1/train_cncb63kin_v1.py"),
     "visual_elr": Arch("other", "single regression", "end-to-end timm resnet34.a1_in1k (stride 8, 128 ch) + 33x25 ego ground-plane lift + 126k-param curve-only mirror-tied planner (1.47 M total)", "yes", "no",
                        detail="ELR v1 (r23): Ego-Lifted ResNet planner; new visual path with no B2/DINOv2 trunk and no distillation; "
                               "lifts stride-8 ResNet-34 features onto a 32 m x 24 m ego ground grid at 1 m using camera geometry only "
