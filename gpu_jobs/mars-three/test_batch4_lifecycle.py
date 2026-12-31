@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad")
 EVENTS: list[str] = []
 
 
@@ -90,7 +90,7 @@ def install_stubs(rover: str) -> None:
                 EVENTS.append("ensure_weights")
                 return Path(folder) / "retrandrive_stage3.ckpt", Path(folder) / "vlm"
             mod.ensure_weights = fake_rw
-        if rover in ("diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona"):
+        if rover in ("diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad"):
             mod._use_paths = lambda *a, **kw: None
     if rover == "bevad_m":
             def fake_bw(folder, *a, **kw):
@@ -282,6 +282,17 @@ def install_stubs(rover: str) -> None:
             assert tuple(inputs["poses"].shape) == (10, 3), tuple(inputs["poses"].shape)
             return torch.tensor([[[0.2 * (i + 1), 0.0, 0.0] for i in range(15)]]), {"command_free": True}
         mod.EponaAdapter.forward = fake_epona_forward
+    if rover == "dreamerad":
+        def fake_dreamerad_load(*a, **kw):
+            EVENTS.append("load_model")
+            return (torch.nn.Identity(), None, None), {"model": "stub-dreamerad"}
+        mod.load_model = fake_dreamerad_load
+
+        def fake_dreamerad_forward(self, inputs):
+            assert tuple(inputs["images"].shape) == (1, 4, 3, 512, 1024), tuple(inputs["images"].shape)
+            assert tuple(inputs["poses"].shape) == (4, 3), tuple(inputs["poses"].shape)
+            return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(8)]]), {"command_free": True}
+        mod.DreamerADAdapter.forward = fake_dreamerad_forward
     if rover == "bevad_m":
         def fake_bv_load(*a, **kw):
             EVENTS.append("load_model")
@@ -493,3 +504,7 @@ def test_autodrive_p3_stub_single():
 
 def test_epona_stub_single():
     _pytest_stub_single("epona")
+
+
+def test_dreamerad_stub_single():
+    _pytest_stub_single("dreamerad")

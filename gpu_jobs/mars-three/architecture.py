@@ -645,6 +645,11 @@ ARCH: dict[str, Arch] = {
                   detail="Epona (command-free, nuPlan): 10 front-camera frames at 5 Hz and the past relative ego motions "
                          "condition a trajectory DiT that samples 15 poses at 0.2 s; no turn command, goal or route",
                   source="Epona; Kevin-thu/Epona @69b24c55 (HF Kevin-thu/Epona epona_nuplan.pkl + dcae_td_20000.pkl)"),
+    "dreamerad": Arch("navsim_navtrain", "single regression", "DCAE tokenizer + spatiotemporal transformer + trajectory flow head",
+                      "yes", "yes",
+                      detail="DreamerAD (command-free): 4 front-camera NAVSIM frames at 2 Hz and the past relative ego "
+                             "motions condition a flow head that samples 8 poses at 0.5 s; no turn command, goal or route",
+                      source="DreamerAD; pengxuanyang/DreamerAD @9109b5ed (HF pengxuanyang/DreamerAD best_rl + Kevin-thu/Epona dcae_td_20000.pkl)"),
 }
 
 

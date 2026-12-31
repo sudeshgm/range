@@ -2703,6 +2703,33 @@ ROVERS: dict[str, RoverSpec] = {
         spawn_back=16.0,
         plan=PlanSpec(poses=15, dt=0.2),
     ),
+    # command_free: true (approved 31 Dec 2026): front camera + past ego poses only, no turn command.
+    "dreamerad": RoverSpec(
+        name="dreamerad",
+        adapter="adapters.dreamerad:DreamerADAdapter",
+        repo="https://github.com/pengxuanyang/DreamerAD.git",
+        repo_sha="9109b5ed2aa2b86cf73f3fb29826525f0674c59f",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="dreamerad",
+            repo="pengxuanyang/DreamerAD",
+            files=("best_rl",),
+            known_sha256=(
+                ("best_rl", "28889fd8cf97f76e6b98d68422b6c3f191b80f930864a3ba9fbaa65c7f8b5289"),
+            ),
+        ), WeightSource(
+            kind="hf",
+            subdir="dreamerad",
+            repo="Kevin-thu/Epona",
+            files=("dcae_td_20000.pkl",),
+            known_sha256=(
+                ("dcae_td_20000.pkl", "aa3bda2db0c8aed2da4bc1d2e1c6ca5c2d28cdbf84dab79c6b899660d0741258"),
+            ),
+        ),),
+        cams=(navsim_rig_cam("cam_f0", 1920, 1080),),
+        history_frames=4,
+        spawn_back=16.0,
+    ),
 }
 
 
