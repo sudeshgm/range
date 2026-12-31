@@ -2621,6 +2621,37 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         spawn_back=16.0,
     ),
+    "geocotdrive": RoverSpec(
+        name="geocotdrive",
+        adapter="adapters.geocotdrive:GeoCoTDriveAdapter",
+        repo="https://github.com/TabGuigui/GeoCoTDrive.git",
+        repo_sha="fe1eda4043e54b90fd3267e7fc0a3e472704d686",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="geocotdrive",
+            repo="tabguigui/geocotdrive_stage2",
+            files=('checkpoint-1606/added_tokens.json', 'checkpoint-1606/chat_template.jinja', 'checkpoint-1606/config.json', 'checkpoint-1606/generation_config.json', 'checkpoint-1606/merges.txt', 'checkpoint-1606/model-00001-of-00002.safetensors', 'checkpoint-1606/model-00002-of-00002.safetensors', 'checkpoint-1606/model.safetensors.index.json', 'checkpoint-1606/preprocessor_config.json', 'checkpoint-1606/special_tokens_map.json', 'checkpoint-1606/tokenizer.json', 'checkpoint-1606/tokenizer_config.json', 'checkpoint-1606/video_preprocessor_config.json', 'checkpoint-1606/vocab.json',),
+            known_sha256=(
+                           ("checkpoint-1606/added_tokens.json", "c28eb22ea88694efa2ffa266c3dd6fa794e4db08a79e9034aa9e4be3a4d3a163"),
+                           ("checkpoint-1606/chat_template.jinja", "a0bc6f6fc7a29a80017a433e8f03a1cc1236e838a944a2d034295a60c4f2fddb"),
+                           ("checkpoint-1606/config.json", "d0a6d8db6902bf05768eb8ed415eadbec99305067e2cfe09d0088427ba0f4662"),
+                           ("checkpoint-1606/generation_config.json", "f0946902da9a52ef1b646efaa4510ed960e6b6a47619e644ce549ac28a1e041d"),
+                           ("checkpoint-1606/merges.txt", "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"),
+                           ("checkpoint-1606/model-00001-of-00002.safetensors", "ce1c5b0b745a921736749e6c88e8e967b560b83cc06cd092785b596bf2125b9a"),
+                           ("checkpoint-1606/model-00002-of-00002.safetensors", "662c46758dcdae92d79f00e20145b7cb38909a2fc28fe8d0d04bd690d447b72e"),
+                           ("checkpoint-1606/model.safetensors.index.json", "599499147f32dae7420675107298a22d1ab9c73b2fc79cca965ff8712de45051"),
+                           ("checkpoint-1606/preprocessor_config.json", "f2058c716eef96ccaed1cc1e2d0c08306b62586d535b28d9d08e691b2fab7ca0"),
+                           ("checkpoint-1606/special_tokens_map.json", "4d7c728327de81ad62e0096dc0917861744480b482741a6e9b3db2fdd67bcc90"),
+                           ("checkpoint-1606/tokenizer.json", "59c13d32e79b5f9a029ba83e61f7b92168efdcdd9236ec580de185ce690076d9"),
+                           ("checkpoint-1606/tokenizer_config.json", "f971a9c367a58708ae30627ee1009dc225db27148327910e47b388b8e3053848"),
+                           ("checkpoint-1606/video_preprocessor_config.json", "09e98526bcd1b8584217418253badf2824ecf2815933b0583cdceb2e8f79ebb0"),
+                           ("checkpoint-1606/vocab.json", "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"),
+            ),
+        ),),
+        cams=(navsim_rig_cam("cam_f0", 1920, 1080),),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
 }
 
 

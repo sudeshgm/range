@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive")
 EVENTS: list[str] = []
 
 
@@ -90,7 +90,7 @@ def install_stubs(rover: str) -> None:
                 EVENTS.append("ensure_weights")
                 return Path(folder) / "retrandrive_stage3.ckpt", Path(folder) / "vlm"
             mod.ensure_weights = fake_rw
-        if rover in ("diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla"):
+        if rover in ("diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive"):
             mod._use_paths = lambda *a, **kw: None
         if rover == "bevad_m":
             def fake_bw(folder, *a, **kw):
@@ -248,6 +248,18 @@ def install_stubs(rover: str) -> None:
             assert "Mission Goal: FORWARD" in inputs["user"], inputs["user"]
             return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(6)]]), {"text": ""}
         mod.EvoDriveVLAAdapter.forward = fake_evo_forward
+    if rover == "geocotdrive":
+        def fake_geo_load(*a, **kw):
+            EVENTS.append("load_model")
+            return torch.nn.Identity(), None, {"model": "stub-geocotdrive"}
+        mod.load_model = fake_geo_load
+
+        def fake_geo_forward(self, inputs):
+            assert "GO STRAIGHT" in inputs["question"], inputs["question"]
+            assert "front camera view" in inputs["question"]
+            return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(8)]]), {"stage1": "", "stage2": "",
+                                                                                  "boxes": [], "parsed": True}
+        mod.GeoCoTDriveAdapter.forward = fake_geo_forward
     if rover == "bevad_m":
         def fake_bv_load(*a, **kw):
             EVENTS.append("load_model")
@@ -447,3 +459,7 @@ def test_scaledrive_stub_single():
 
 def test_evodrivevla_stub_single():
     _pytest_stub_single("evodrivevla")
+
+
+def test_geocotdrive_stub_single():
+    _pytest_stub_single("geocotdrive")
