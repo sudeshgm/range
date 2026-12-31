@@ -22,6 +22,7 @@ import hashlib
 import importlib
 import importlib.machinery
 import math
+import os
 import subprocess
 import sys
 import tarfile
@@ -171,6 +172,9 @@ def ensure_deps(deps_dir: Path) -> dict:
 
     for name in [m for m in sys.modules if m == "mmcv" or m.startswith("mmcv.")]:
         del sys.modules[name]
+    # mmcv imports torch.utils.cpp_extension -> setuptools; on Ubuntu's py3.10 the setuptools
+    # _distutils_hack asserts when stdlib distutils is already loaded. Use stdlib distutils.
+    os.environ["SETUPTOOLS_USE_DISTUTILS"] = "stdlib"
     import mmcv
     import mmcv.utils.ext_loader as ext_loader
 
