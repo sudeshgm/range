@@ -2166,6 +2166,126 @@ ROVERS: dict[str, RoverSpec] = {
         route="navsim4",
         plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
     ),
+    # LoopDrive (AFARI-Research/LoopDrive @26262553, arXiv 2612.06316): selectively looped DINOv2 ViT-S + LoRA
+    # planner built on DrivoR. Self-contained checkpoint navtest-simscale134k-max-best.ckpt (85,044,070 B).
+    "loopdrive": RoverSpec(
+        name="loopdrive",
+        adapter="adapters.loopdrive:LoopDriveAdapter",
+        repo="https://github.com/AFARI-Research/LoopDrive.git",
+        repo_sha="2626255371cb87053c79132b44a6f7cb38551e4d",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="loopdrive",
+            repo="AFARI-Research/LoopDrive",
+            files=("weights/navtest-simscale134k-max-best.ckpt",),
+            known_sha256=(("weights/navtest-simscale134k-max-best.ckpt",
+                           "db40579fbdcc65f6995985c52f6068b904822b6ae5da6ccd1396d52fb51425a4"),),
+        ),),
+        cams=tuple(navsim_rig_cam(n, 1148, 672) for n in ("cam_f0", "cam_b0", "cam_l0", "cam_r0")),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
+    # HybridDriveVLA ResNet-50 vision policy (WilliamXuanYu/HybridDriveVLA @374c7c26, NeurIPS 2026, arXiv 2602.10719):
+    # ReCogDrive-based ResNet-50 + small DiT DDIM diffusion planner (GRPO). Front camera only + ego status + 4-pose history.
+    "hybriddrive_r50": RoverSpec(
+        name="hybriddrive_r50",
+        adapter="adapters.hybriddrive_r50:HybridDriveR50Adapter",
+        repo="https://github.com/WilliamXuanYu/HybridDriveVLA.git",
+        repo_sha="374c7c26a939e3d7212ab709a22baeb39dcd1bf5",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="hybriddrive_r50",
+            repo="XuanYuer/HybridDriveVLA",
+            files=("checkpoints/resnet50_grpo_8602.ckpt",),
+            known_sha256=(("checkpoints/resnet50_grpo_8602.ckpt",
+                           "a84bee30af94cbd74ccd829559637a437d89997ba6a2388ec99d5f669666b407"),),
+        ),),
+        cams=(navsim_rig_cam("cam_f0", 1024, 576),),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
+    # FPD-Drive base_v1 (CountNemoChan/FPD-Drive @2c41d8e7, arXiv 2610.13232): DINOv2 ViT-S FPDplanner + 12-layer
+    # DDIM Refiner + native scorer. 4 NAVSIM cameras (1148x672), FP32 (no BF16).
+    "fpd_drive": RoverSpec(
+        name="fpd_drive",
+        adapter="adapters.fpd_drive:FPDDriveAdapter",
+        repo="https://github.com/CountNemoChan/FPD-Drive.git",
+        repo_sha="2c41d8e7ca1b11305da13c137eef7e03fac881d7",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="fpd_drive",
+            repo="countnemochan/FPD-Drive-ckpt",
+            files=("base_v1.pt",),
+            known_sha256=(("base_v1.pt",
+                           "110d173f55ac20a9e274ce344e39a7a1b7fa1b1a2fe15d0531698e0ceed03761"),),
+        ),),
+        cams=tuple(navsim_rig_cam(n, 1148, 672) for n in ("cam_f0", "cam_b0", "cam_l0", "cam_r0")),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
+    # FastWorld NAVSIM v1 (MoyangSensei/FastWorld @79bd0f4d, arXiv 2611.28779): ResNet-34 + BEVFormer + selective
+    # trajectory core + ActionFutureWorld calibrated scorer. 4 NAVSIM cameras at 0.4x (768x432, padded 768x448).
+    "fastworld": RoverSpec(
+        name="fastworld",
+        adapter="adapters.fastworld:FastWorldAdapter",
+        repo="https://github.com/MoyangSensei/FastWorld.git",
+        repo_sha="79bd0f4db745ec1194a4e6c8e7850e026397d544",
+        weights=(WeightSource(
+            kind="gdrive_file",
+            subdir="fastworld",
+            files=("fastworld_navsim_v1_92p2.pt",),
+            url="https://drive.google.com/uc?id=17ajsxTVtJBcGohSmCtlDpiOhUfYgV_Aq",
+            known_sha256=(("fastworld_navsim_v1_92p2.pt",
+                           "fbf8caa54e3f6a4a0770b51233a33b64bdeea7afe6241adac2eadab17d5f0a11"),),
+        ),),
+        cams=tuple(navsim_rig_cam(n, 768, 432) for n in ("cam_b0", "cam_f0", "cam_l0", "cam_r0")),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
+    # MomADv2 small_stage2_6s (ADEPT-ORG/MomADv2 @84e67af1, arXiv 2608.23405): SparseDrive + PureTorchSelectiveSSM +
+    # 12 poses x 0.5 s (6 s horizon). Confirmed NextTokenPredictor is never instantiated.
+    "momadv2": RoverSpec(
+        name="momadv2",
+        adapter="adapters.momadv2:MomADv2Adapter",
+        repo="https://github.com/ADEPT-ORG/MomADv2.git",
+        repo_sha="84e67af15e1db50d83cc115851fc432424eba08b",
+        weights=(WeightSource(
+            kind="url_file",
+            subdir="momadv2",
+            files=("MomADv2_small_stage2_6s.pth",),
+            url="https://github.com/ADEPT-ORG/MomADv2/raw/main/checkpoints/MomADv2_small_stage2_6s.pth",
+            known_sha256=(("MomADv2_small_stage2_6s.pth",
+                           "f3564059f4b4807d213a4e71be897937f9a1b4579bb50a18468b43c6d6709e05"),),
+        ),),
+        cams=tuple(nuscenes_rig_crop_cam(ch, 0.44, 704, 256, 140) for ch in NUSCENES_RIG),
+        history_frames=4,
+        spawn_back=16.0,
+        route="navsim4",
+        plan=PlanSpec(poses=12, dt=0.5, fields="xy"),
+        ego_can_bus=True,
+    ),
+    # DistillDrive Stage 2 Student (YuruiAI/DistillDrive @461f0722, ICCV 2025, arXiv 2508.05402): camera-only
+    # SparseDrive-based Student trained with distribution distillation (GT teacher disabled at inference).
+    "distilldrive": RoverSpec(
+        name="distilldrive",
+        adapter="adapters.distilldrive:DistillDriveAdapter",
+        repo="https://github.com/YuruiAI/DistillDrive.git",
+        repo_sha="461f0722ffac5df7c5a2247bfda67ecdcb8b7952",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="distilldrive",
+            repo="RuiYuStudying/DistillDrive",
+            files=("distilldrive_stage2_distribution.pth",),
+            known_sha256=(("distilldrive_stage2_distribution.pth",
+                           "13467f2fe799b11b341d4f9ba94465b5dc34c2a927fdf79cdfb22ae80a6032f8"),),
+        ),),
+        cams=tuple(nuscenes_rig_crop_cam(ch, 0.44, 704, 256, 140) for ch in NUSCENES_RIG),
+        history_frames=4,
+        spawn_back=16.0,
+        route="navsim4",
+        plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
+        ego_can_bus=True,
+    ),
 }
 
 

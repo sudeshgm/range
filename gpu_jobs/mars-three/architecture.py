@@ -527,6 +527,33 @@ ARCH: dict[str, Arch] = {
                               "2 s ego history + vel/acc + mission goal -> CoT + future visual tokens + 6 x 0.5 s waypoints",
                        extra_data="Qwen2.5-VL-3B pretraining + MoVQGAN visual token supervision",
                        source="MindDriver CVPR 2026 arXiv 2602.21952; hotdogcheesewhite/MindDriver @24e5d5aa (zhangthu/minddrive)"),
+    "loopdrive": Arch("navsim_navtrain", "proposal scoring", "DINOv2 ViT-S (Looped + LoRA)", "no", "no",
+                      detail="DrivoR-based generate-then-select planner with selectively looped perception encoder (10) "
+                             "and trajectory decoder (8) + 64 proposals scored over 4 NAVSIM cams (1148x672)",
+                      extra_data="DINOv2 ViT-S ImageNet distillation + SimScale-134k synthetic scenes",
+                      source="LoopDrive arXiv 2612.06316; AFARI-Research/LoopDrive @26262553 (navtest-simscale134k-max-best.ckpt)"),
+    "hybriddrive_r50": Arch("navsim_navtrain", "diffusion", "ResNet-50", "no", "yes",
+                            detail="ReCogDrive vision-only policy: ResNet-50 front-cam encoder (224x224) + small DiT "
+                                   "DDIM diffusion planner (5 steps) with 4-pose ego history + GRPO RL -> 8 x 0.5 s poses",
+                            extra_data="ImageNet-1K ResNet-50 pretraining",
+                            source="HybridDriveVLA NeurIPS 2026 arXiv 2602.10719; WilliamXuanYu/HybridDriveVLA @374c7c26 (resnet50_grpo_8602.ckpt)"),
+    "fpd_drive": Arch("navsim_navtrain", "diffusion", "DINOv2 ViT-S (LoRA)", "no", "no",
+                      detail="FPDplanner 64-proposal generator over 4 NAVSIM cams (1148x672) + 12-layer DDIM Refiner "
+                             "(12 steps) + native PDM scorer -> 8 x 0.5 s poses",
+                      extra_data="DINOv2 ViT-S pretraining",
+                      source="FPD-Drive arXiv 2610.13232; CountNemoChan/FPD-Drive @2c41d8e7 (countnemochan/FPD-Drive-ckpt base_v1.pt)"),
+    "fastworld": Arch("navsim_navtrain", "proposal scoring", "ResNet-34", "yes", "no",
+                      detail="4-cam BEVFormer + selective 64-proposal trajectory core + ActionFutureWorld calibrated "
+                             "readout over top-16 branches -> 8 x 0.5 s poses",
+                      source="FastWorld arXiv 2611.28779; MoyangSensei/FastWorld @79bd0f4d (fastworld_navsim_v1_92p2.pt)"),
+    "momadv2": Arch("nuscenes", "modular perception + planning", "ResNet-50", "no", "yes",
+                    detail="SparseDrive 6-cam 4-frame temporal perception + PureTorchSelectiveSSMQueryEncoder + "
+                           "SSM planning head (no flow-matching head in checkpoint) -> 12 x 0.5 s poses (6 s horizon); NextTokenPredictor unused",
+                    source="MomADv2 arXiv 2608.23405; ADEPT-ORG/MomADv2 @84e67af1 (MomADv2_small_stage2_6s.pth)"),
+    "distilldrive": Arch("nuscenes", "modular perception + planning", "ResNet-50", "no", "yes",
+                         detail="SparseDrive-based camera-only Student trained with isomorphic hetero-source "
+                                "distribution distillation (GT teacher disabled at inference) -> 6 x 0.5 s poses",
+                         source="DistillDrive ICCV 2025 arXiv 2508.05402; YuruiAI/DistillDrive @461f0722 (distilldrive_stage2_distribution.pth)"),
 }
 
 
