@@ -596,6 +596,12 @@ ARCH: dict[str, Arch] = {
                               "6-layer distilled decoder that predicts the planning trajectory; six Bench2Drive "
                               "cameras + CAN bus ego status + command one-hot -> 6 x 0.5 s poses",
                        source="Orion-Lite arXiv 2604.08266; tue-mps/Orion-Lite @3c579413 (JG-GJ/Orion-Lite fused_ckpts/orion_lite.pth)"),
+    "retrandrive": Arch("navsim_navtrain", "VLM + diffusion", "DINOv2 ViT-S + InternVL3-2B",
+                        "no", "yes",
+                        detail="ReTranDrive stage 3: ChainFlow-style autoregressive proposals refined by a residual "
+                               "diffusion decoder conditioned on InternVL hidden states (run online) and scored; four "
+                               "NAVSIM cameras + ego status + four own history poses + turn command -> 8 x 0.5 s poses",
+                        source="ReTranDrive; AFARI-Research/ReTranDrive @5e8aa3cc (retrandrive_stage3.ckpt + owl10/ReCogDrive-VLM-2B)"),
 }
 
 

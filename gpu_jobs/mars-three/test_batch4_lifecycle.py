@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive")
 EVENTS: list[str] = []
 
 
@@ -85,7 +85,12 @@ def install_stubs(rover: str) -> None:
                 raise FileNotFoundError(f"no stub weight under {folder}")
             return files[0]
         mod.ensure_weights = fake_weights
-        if rover in ("diffad", "drivesta", "orion_lite"):
+        if rover == "retrandrive":
+            def fake_rw(folder, *a, **kw):
+                EVENTS.append("ensure_weights")
+                return Path(folder) / "retrandrive_stage3.ckpt", Path(folder) / "vlm"
+            mod.ensure_weights = fake_rw
+        if rover in ("diffad", "drivesta", "orion_lite", "retrandrive"):
             mod._use_paths = lambda *a, **kw: None
         if rover == "bevad_m":
             def fake_bw(folder, *a, **kw):
@@ -171,6 +176,25 @@ def install_stubs(rover: str) -> None:
                                             "lidar2cam": {c: np.eye(4) for c in mod.CAMS}}
         mod.OrionLiteAdapter.forward = lambda self, inputs: (
             torch.tensor([[[2.0 * (i + 1), 0.0, 0.0] for i in range(6)]]), {})
+    if rover == "retrandrive":
+        def fake_rt_load(*a, **kw):
+            EVENTS.append("load_model")
+
+            class T(torch.nn.Module):
+                def __init__(self):
+                    super().__init__()
+                    self.p = torch.nn.Parameter(torch.zeros(1))
+
+                def forward(self, feats):
+                    assert feats["image"].shape == (1, 4, 3, 672, 1148), feats["image"].shape
+                    assert feats["ego_status"].shape == (1, 1, 11), feats["ego_status"].shape
+                    assert feats["vlm_hidden_state"].shape == (1, 2800, 1536)
+                    return {"trajectory": torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(8)]])}
+            return T().eval(), {"model": "stub-retrandrive"}
+        mod.load_model = fake_rt_load
+        mod.load_vlm = lambda vlm_dir: (torch.nn.Identity(), None, {})
+        mod._system_message = lambda repo: ""
+        mod.ReTranDriveAdapter._hidden = lambda self, png, history, command: torch.zeros(1, 2800, 1536)
     if rover == "bevad_m":
         def fake_bv_load(*a, **kw):
             EVENTS.append("load_model")
@@ -347,6 +371,10 @@ def test_drivesta_stub_single():
 
 def test_orion_lite_stub_single():
     _pytest_stub_single("orion_lite")
+
+
+def test_retrandrive_stub_single():
+    _pytest_stub_single("retrandrive")
 
 
 if __name__ == "__main__":
