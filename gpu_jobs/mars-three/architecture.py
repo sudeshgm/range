@@ -667,6 +667,11 @@ ARCH: dict[str, Arch] = {
                           "3 candidate ego paths to 3 s, the top-scored one is the plan (6 poses at 0.5 s, heading from "
                           "the path tangent)",
                    source="METEOR; tier4/METEOR @e791cdcf (HF AutowareFoundation/meteor meteor_v157c3Z.onnx)"),
+    "reworld": Arch("other", "single regression", "LTX-Video 2B video DiT + action expert",
+                    "no", "yes",
+                    detail="ReWorld: front camera x 4 frames, ego velocity/acceleration/status and the turn command; "
+                           "joint video/action flow matching, 8 poses at 0.5 s with the model's heading",
+                    source="ReWorld; xiaomi-research/ReWorld @7dfacf35 (HF tz2026/ReWorld + Lightricks/LTX-Video-0.9.5)"),
     "lecdrive": Arch("other", "single regression", "Qwen2.5-VL-7B + motion tokens",
                      "yes", "yes",
                      detail="LECDrive: 3 front cameras, history motion tokens from past ego poses, steering, speed, "
