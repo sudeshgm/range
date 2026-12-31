@@ -640,6 +640,11 @@ ARCH: dict[str, Arch] = {
                                "right cameras plus ego state, past poses and turn command, and writes perception, prediction "
                                "and 8 x 0.5 s planning poses as JSON",
                         source="AutoDrive-P3 arXiv 2609.25831; haha-yuki-haha/AutoDrive-P3_with_Run-then-walk @2f99d857 (RL_stage2_walk)"),
+    "epona": Arch("other", "single regression", "DCAE tokenizer + spatiotemporal transformer + trajectory DiT",
+                  "yes", "yes",
+                  detail="Epona (command-free, nuPlan): 10 front-camera frames at 5 Hz and the past relative ego motions "
+                         "condition a trajectory DiT that samples 15 poses at 0.2 s; no turn command, goal or route",
+                  source="Epona; Kevin-thu/Epona @69b24c55 (HF Kevin-thu/Epona epona_nuplan.pkl + dcae_td_20000.pkl)"),
 }
 
 

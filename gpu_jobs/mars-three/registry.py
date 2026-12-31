@@ -2682,6 +2682,27 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=4,
         spawn_back=16.0,
     ),
+    # command_free: true (approved 31 Dec 2026): front camera + past ego poses only, no turn command.
+    "epona": RoverSpec(
+        name="epona",
+        adapter="adapters.epona:EponaAdapter",
+        repo="https://github.com/Kevin-thu/Epona.git",
+        repo_sha="69b24c55f5ab8b3ffde8fa55e9f833bfe64d2c68",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="epona",
+            repo="Kevin-thu/Epona",
+            files=("epona_nuplan.pkl", "dcae_td_20000.pkl"),
+            known_sha256=(
+                ("epona_nuplan.pkl", "49a3f228634690320970f3a31092381cd41bedc3c392502bd19ba7b455d6bed9"),
+                ("dcae_td_20000.pkl", "aa3bda2db0c8aed2da4bc1d2e1c6ca5c2d28cdbf84dab79c6b899660d0741258"),
+            ),
+        ),),
+        cams=(navsim_rig_cam("cam_f0", 1920, 1080),),
+        history_frames=4,
+        spawn_back=16.0,
+        plan=PlanSpec(poses=15, dt=0.2),
+    ),
 }
 
 
