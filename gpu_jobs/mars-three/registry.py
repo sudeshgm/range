@@ -2730,6 +2730,33 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=4,
         spawn_back=16.0,
     ),
+    # command_free: true (approved 31 Dec 2026): front camera + past ego poses only, no turn command.
+    "simvta": RoverSpec(
+        name="simvta",
+        adapter="adapters.simvta:SimVTAAdapter",
+        repo="https://github.com/OpenDriveLab/SimVTA.git",
+        repo_sha="0b211367dfa13e34fb74ed907ff49255294958ca",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="simvta",
+            repo="OpenDriveLab-org/SimVTA",
+            files=("simvta.pkl",),
+            known_sha256=(
+                ("simvta.pkl", "4b47953454bb8c36657eabba1f2397f826b88f823bc98686dc8a67c7d6e8ebb1"),
+            ),
+        ), WeightSource(
+            kind="hf",
+            subdir="simvta",
+            repo="Kevin-thu/Epona",
+            files=("dcae_td_20000.pkl",),
+            known_sha256=(
+                ("dcae_td_20000.pkl", "aa3bda2db0c8aed2da4bc1d2e1c6ca5c2d28cdbf84dab79c6b899660d0741258"),
+            ),
+        ),),
+        cams=(navsim_rig_cam("cam_f0", 1920, 1080),),
+        history_frames=4,
+        spawn_back=16.0,
+    ),
 }
 
 

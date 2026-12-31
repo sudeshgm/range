@@ -650,6 +650,11 @@ ARCH: dict[str, Arch] = {
                       detail="DreamerAD (command-free): 4 front-camera NAVSIM frames at 2 Hz and the past relative ego "
                              "motions condition a flow head that samples 8 poses at 0.5 s; no turn command, goal or route",
                       source="DreamerAD; pengxuanyang/DreamerAD @9109b5ed (HF pengxuanyang/DreamerAD best_rl + Kevin-thu/Epona dcae_td_20000.pkl)"),
+    "simvta": Arch("navsim_navtrain", "single regression", "DCAE tokenizer + spatiotemporal transformer + trajectory DiT",
+                   "yes", "yes",
+                   detail="SimVTA (command-free, Epona-based): 4 front-camera NAVSIM frames at 2 Hz and the past relative "
+                          "ego motions condition a trajectory DiT that samples 8 poses at 0.5 s; no turn command, goal or route",
+                   source="SimVTA; OpenDriveLab/SimVTA @0b211367 (HF OpenDriveLab-org/SimVTA simvta.pkl + Kevin-thu/Epona dcae_td_20000.pkl)"),
 }
 
 
