@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2", "qwen_drive", "lecdrive", "reworld", "driveva", "coworld_vla", "drivedreamer_policy", "drivewam", "negwam", "suv", "ad_e2e_jepa", "amc_drive", "autovla", "augustus", "svwam", "traj_vlm", "care_drive", "coarse2refine", "auto_e2e")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2", "qwen_drive", "lecdrive", "reworld", "driveva", "coworld_vla", "drivedreamer_policy", "drivewam", "negwam", "suv", "ad_e2e_jepa", "amc_drive", "autovla", "augustus", "svwam", "traj_vlm", "care_drive", "coarse2refine", "auto_e2e", "lightwam_ad")
 EVENTS: list[str] = []
 
 
@@ -204,6 +204,16 @@ def install_stubs(rover: str) -> None:
             assert len(frames) == 8 and all("cam_b0" in f and "cam_l2" in f for f in frames)
             return torch.tensor([[[0.1 * (i + 1), 0.0, 0.0] for i in range(64)]]), {"finite": True}
         mod.forward = fake_ae_forward
+    if rover == "lightwam_ad":
+        def fake_lw_load(*a, **kw):
+            EVENTS.append("load_model")
+            return {"tiny": True}, {"model": "stub-lightwam_ad"}
+        mod.load_model = fake_lw_load
+
+        def fake_lw_forward(bundle, inputs):
+            assert tuple(inputs["image"].shape) == (1, 3, 384, 672) and tuple(inputs["proprio"].shape) == (1, 8)
+            return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(8)]]), {"finite": True}
+        mod.forward = fake_lw_forward
     if rover == "autovla":
         mod.ensure_base = lambda folder, *a, **kw: Path(folder)
 
@@ -875,3 +885,7 @@ def test_coarse2refine_stub_single():
 
 def test_auto_e2e_stub_single():
     _pytest_stub_single("auto_e2e")
+
+
+def test_lightwam_ad_stub_single():
+    _pytest_stub_single("lightwam_ad")

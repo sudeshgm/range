@@ -3396,6 +3396,36 @@ ROVERS: dict[str, RoverSpec] = {
         ego_can_bus=True,
         plan=PlanSpec(poses=64, dt=0.1),
     ),
+    "lightwam_ad": RoverSpec(
+        name="lightwam_ad",
+        adapter="adapters.lightwam_ad:LightWamAdAdapter",
+        repo="https://github.com/L1ziang/LightWAM-AD.git",
+        repo_sha="a6bf8af4699c3fb2f1c91c71a07010c7a7286d58",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="lightwam_ad",
+            repo="l1ziang/LightWAM-AD-e100",
+            files=("step_131700.pt",),
+            known_sha256=(
+                ("step_131700.pt",
+                 "7b880759c6c4244cb9123cfd9320eed303dd9b6204979733fbfe4c96b95c52c5"),
+            ),
+        ), WeightSource(
+            kind="hf",
+            subdir="lightwam_ad_base/Wan-AI/Wan2.1-T2V-1.3B",
+            repo="Wan-AI/Wan2.1-T2V-1.3B",
+            files=("diffusion_pytorch_model.safetensors", "Wan2.1_VAE.pth"),
+            known_sha256=(
+                ("diffusion_pytorch_model.safetensors",
+                 "96b6b242ca1c2f24e9d02cd6596066fab6d310e2d7538f33ae267cb18d957e8f"),
+                ("Wan2.1_VAE.pth",
+                 "38071ab59bd94681c686fa51d75a1968f64e470262043be31f7a094e442fd981"),
+            ),
+        ),),
+        cams=(navsim_rig_cam("cam_f0", 1920, 1080),),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
 }
 
 

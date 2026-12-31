@@ -792,6 +792,14 @@ ARCH: dict[str, Arch] = {
                          "CPU check uses a tiny random-init copy (64/128 px tiles, 30x20 BEV, 1 encoder layer)",
                   extra_data="ImageNet ResNet-50 pretraining",
                   source="Autoware Foundation AutoE2E; autowarefoundation/auto_e2e @75e48cbe (HF AutowareFoundation/auto_e2e nuplan-epoch-5)"),
+    "lightwam_ad": Arch("navsim_navtrain", "world model", "Wan2.1-T2V-1.3B video DiT with LoRA + layer adapters",
+                     "no", "no",
+                     detail="LightWAM-AD: current front camera 384x672 encoded by the Wan VAE, one backbone pass with the "
+                            "fixed-prompt umt5 context, tapped features decoded by a trajectory head conditioned on velocity, "
+                            "acceleration and the turn command into 8 poses at 0.5 s. The umt5 prompt embedding is made once on "
+                            "the GPU VM. CPU check uses a random-init copy of the release architecture",
+                     extra_data="Wan2.1-T2V-1.3B pretraining",
+                     source="L1ziang/LightWAM-AD @a6bf8af4 (HF l1ziang/LightWAM-AD-e100)"),
 }
 
 
