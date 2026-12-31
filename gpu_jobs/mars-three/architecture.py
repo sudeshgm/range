@@ -396,6 +396,15 @@ ARCH: dict[str, Arch] = {
                               "warm start, 0 pure-dlat rows, mask_accel=True, train_zoom=input_zoom=1.00); 8 poses at 0.5 s; FP32 only",
                        unverified=("training_data",),
                        source="range_iter/r31_cncb63_kin_20261231.md (Idea Creator); visual_cncb63kin_model.py; kaggle_b2_v6/kernel_cncb63kin_v1/train_cncb63kin_v1.py"),
+    "visual_v63bevkin": Arch("other", "single regression", "frozen B2 v6.3 DINOv2 ViT-S/14 trunk (18x72 grid) + vehicle-calibrated ELR 33x25 ego ground-plane lift (0 lift params) + 99-token BEV conv tokeniser + command-neutral 2-layer cross-attention kinematic decoder (893,450 params)", "yes", "no",
+                       detail="V63-BEV-KIN v1 (r33): metric ground-plane lift (ELR.SAMPLE_GRID, X 0..32 m, Y +-12 m, vis_mask, 0 learnable "
+                              "lift params, calibration constants only) on frozen B2 v6.3 18x72 patch tokens + 1x1 conv 385->128 + two 3x3 "
+                              "conv/GN/GELU blocks (stride 3 -> 99 BEV tokens + analytic metric coords) + command-neutral mirror-tied 2-layer "
+                              "cross-attention decoder (d=128, 4 heads, status vx/vy only) -> unicycle (ds, kap, ramp; offset 0, w=1); "
+                              "trained from scratch on public OpenScene human labels only (8 smallest shards, no teacher, no warm start, "
+                              "0 pure-dlat rows, mask_accel=True, train_zoom=input_zoom=1.00); 8 poses at 0.5 s; FP32 only",
+                       unverified=("training_data",),
+                       source="range_iter/r33_v63_bev_kin_v1_20260101.md (Idea Creator); visual_v63bevkin_model.py; kaggle_b2_v6/kernel_v63bevkin_v1/train_v63bevkin_v1.py"),
     "visual_elr": Arch("other", "single regression", "end-to-end timm resnet34.a1_in1k (stride 8, 128 ch) + 33x25 ego ground-plane lift + 126k-param curve-only mirror-tied planner (1.47 M total)", "yes", "no",
                        detail="ELR v1 (r23): Ego-Lifted ResNet planner; new visual path with no B2/DINOv2 trunk and no distillation; "
                               "lifts stride-8 ResNet-34 features onto a 32 m x 24 m ego ground grid at 1 m using camera geometry only "

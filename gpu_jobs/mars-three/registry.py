@@ -1827,6 +1827,25 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         spawn_back=16.0,
     ),
+    # V63-BEV-KIN v1 (Idea Creator r33_v63_bev_kin_v1_20260101.md):
+    # Frozen B2 v6.3 DINOv2 ViT-S/14 trunk (18x72 patch tokens) + vehicle-camera-calibrated ELR.SAMPLE_GRID
+    # metric ground-plane lift (33x25, X 0..32 m, Y +-12 m, 0 learnable lift params) + BEV tokeniser (99 tokens +
+    # analytic metric coords) + command-neutral mirror-tied 2-layer cross-attention decoder (d=128, 4 heads, status
+    # vx/vy only, 893,450 trainable params) -> unicycle (ds, kap, ramp; offset 0, w=1). Same deploy cams as ELR.
+    # Checkpoint head_V63BEVKINv1.pt (format visual_v63bevkin-v1, arm V63BEVKINv1, symmetric true) at
+    # cache/weights/visual_v63bevkin/head.pt (or VISUAL_V63BEVKIN_HEAD). Stateless. FP32 only.
+    "visual_v63bevkin": RoverSpec(
+        name="visual_v63bevkin",
+        adapter="adapters.visual_v63bevkin:VisualV63BevKinAdapter",
+        repo="https://huggingface.co/timm/vit_small_patch14_dinov2.lvd142m",
+        repo_sha="4610ca143709d58a633b6397a74412c2c3842454",
+        weights=(),
+        cams=(navsim_rig_cam("cam_l0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 480, 256, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
     # ELR v1 (Idea Creator r23_ego_lifted_resnet_planner_v1_20261230.md): Ego-Lifted ResNet planner.
     # End-to-end timm resnet34.a1_in1k (public, apache-2.0, stride 8, 128 ch) lifted onto a 32 m x 24 m ego ground
     # grid at 1 m using camera geometry only (no road edges, markings or boundary targets), curve-only readout
