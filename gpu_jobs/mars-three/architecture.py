@@ -672,6 +672,12 @@ ARCH: dict[str, Arch] = {
                        detail="CoWorld-VLA: current front camera, 4 past ego poses, ego velocity/acceleration and "
                               "the turn command; multi-expert world context, 8 poses at 0.5 s with the model's heading",
                        source="CoWorld-VLA; AFARI-Research/CoWorld-VLA @9fd2010d (HF hmq1211/CoWorld-VLA)"),
+    "drivedreamer_policy": Arch("other", "single regression", "Qwen3-VL-2B world-action tokens + flow-matching DiT action head",
+                       "no", "no",
+                       detail="DriveDreamer-Policy: current left/front/right cameras at 1024x576, previous-to-current ego "
+                              "motion and the turn command in the instruction; Wan video head not loaded at planning; "
+                              "8 poses at 0.5 s with the model's heading",
+                       source="DriveDreamer-Policy; youngzhou1999/DriveDreamer-Policy @f35fe783 (HF yangzhou99/DriveDreamer-Policy)"),
     "driveva": Arch("other", "single regression", "Wan2.2-TI2V-5B video DiT + trajectory tokens",
                     "no", "yes",
                     detail="DriveVA: front camera x 5 frames, ego speed and the turn command in the prompt; "
