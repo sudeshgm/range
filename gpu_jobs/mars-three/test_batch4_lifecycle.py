@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b")
 EVENTS: list[str] = []
 
 
@@ -90,7 +90,7 @@ def install_stubs(rover: str) -> None:
                 EVENTS.append("ensure_weights")
                 return Path(folder) / "retrandrive_stage3.ckpt", Path(folder) / "vlm"
             mod.ensure_weights = fake_rw
-        if rover in ("diffad", "drivesta", "orion_lite", "retrandrive"):
+        if rover in ("diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b"):
             mod._use_paths = lambda *a, **kw: None
         if rover == "bevad_m":
             def fake_bw(folder, *a, **kw):
@@ -195,6 +195,22 @@ def install_stubs(rover: str) -> None:
         mod.load_vlm = lambda vlm_dir: (torch.nn.Identity(), None, {})
         mod._system_message = lambda repo: ""
         mod.ReTranDriveAdapter._hidden = lambda self, png, history, command: torch.zeros(1, 2800, 1536)
+    if rover == "navidrive_nav8b":
+        def fake_nw(folder, *a, **kw):
+            EVENTS.append("ensure_weights")
+            return Path(folder) / "driver", Path(folder) / "navigator"
+        mod.ensure_weights = fake_nw
+
+        def fake_nav_load(*a, **kw):
+            EVENTS.append("load_model")
+            return torch.nn.Identity(), None, torch.nn.Identity(), None, {"model": "stub-navidrive_nav8b"}
+        mod.load_models = fake_nav_load
+
+        def fake_nav_forward(self, inputs):
+            assert len(inputs["nav_images"]) == 6 and inputs["front"].size[0] > 0
+            assert "High-level Command: <Keep_Straight>" in inputs["nav_user"], inputs["nav_user"]
+            return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(12)]]), {"navigator_reason": "", "driver_text": ""}
+        mod.NaviDriveNav8BAdapter.forward = fake_nav_forward
     if rover == "bevad_m":
         def fake_bv_load(*a, **kw):
             EVENTS.append("load_model")
@@ -382,3 +398,7 @@ if __name__ == "__main__":
         child(sys.argv[2], sys.argv[3])
     else:
         main()
+
+
+def test_navidrive_nav8b_stub_single():
+    _pytest_stub_single("navidrive_nav8b")

@@ -602,6 +602,13 @@ ARCH: dict[str, Arch] = {
                                "diffusion decoder conditioned on InternVL hidden states (run online) and scored; four "
                                "NAVSIM cameras + ego status + four own history poses + turn command -> 8 x 0.5 s poses",
                         source="ReTranDrive; AFARI-Research/ReTranDrive @5e8aa3cc (retrandrive_stage3.ckpt + owl10/ReCogDrive-VLM-2B)"),
+    "navidrive_nav8b": Arch("nuscenes", "single regression", "Qwen3-VL-8B-Instruct + Qwen3-VL-2B",
+                        "no", "yes",
+                        detail="NaviDrive released two-model setup with the 8B Navigator: the Navigator writes reasoning "
+                               "text from the six nuScenes cameras, ego status, own past poses and turn command every "
+                               "call; the Qwen3-VL-2B driver reads that text, the front camera and the same ego status "
+                               "and writes 12 waypoints at 0.5 s. Paper default is the 32B Navigator",
+                        source="NaviDriveVLM arXiv 2603.07901; TAMU-CVRL/NaviDrive @f1065381 (Ximeng0831/NaviDrive-Qwen3-VL-2B-SFT + Qwen/Qwen3-VL-8B-Instruct)"),
 }
 
 
