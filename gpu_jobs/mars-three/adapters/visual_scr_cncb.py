@@ -152,3 +152,38 @@ class VisualScrCncbAdapter(Adapter):
             "first_pose": [round(float(x), 4) for x in plan.trajectory[0, 0].tolist()],
             **extra,
         }
+
+
+class VisualCncb63Adapter(VisualScrCncbAdapter):
+    """r27 CNCB head on the frozen v6.3 trunk, clean-only curve loss. Accepts only visual_cncb63-v1 / CNCB63v1 heads."""
+
+    def head_path(self) -> Path:
+        env = os.environ.get("VISUAL_CNCB63_HEAD", "head.pt").strip() or "head.pt"
+        p = Path(env)
+        if p.is_absolute():
+            return p
+        return self.cache / "weights" / "visual_cncb63" / env
+
+    def setup(self) -> None:
+        if not self.head_path().is_file():
+            raise FileNotFoundError(
+                f"{self.head_path()}: the trained CNCB63 v1 checkpoint (head_CNCB63v1.pt) is not in place. "
+                "It has no download source; copy it there or set VISUAL_CNCB63_HEAD. No model is substituted."
+            )
+        import importlib.util
+        if importlib.util.find_spec("timm") is None:
+            import subprocess
+            import sys
+            pins = self.cache / "pip_constraints_visual_cncb63.txt"
+            pins.parent.mkdir(parents=True, exist_ok=True)
+            pins.write_text(f"torch=={torch.__version__}\nnumpy=={np.__version__}\n")
+            subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "-c", str(pins), "timm>=1.0"])
+
+    def load(self) -> None:
+        global HEAD_FORMAT, ARM
+        old = (HEAD_FORMAT, ARM)
+        HEAD_FORMAT, ARM = "visual_cncb63-v1", "CNCB63v1"
+        try:
+            super().load()
+        finally:
+            HEAD_FORMAT, ARM = old
