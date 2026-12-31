@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2", "qwen_drive", "lecdrive", "reworld", "driveva", "coworld_vla", "drivedreamer_policy", "drivewam", "negwam", "suv", "ad_e2e_jepa", "amc_drive", "autovla", "augustus", "svwam", "traj_vlm", "care_drive", "coarse2refine", "auto_e2e", "lightwam_ad")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2", "qwen_drive", "lecdrive", "reworld", "driveva", "coworld_vla", "drivedreamer_policy", "drivewam", "negwam", "suv", "ad_e2e_jepa", "amc_drive", "autovla", "augustus", "svwam", "traj_vlm", "care_drive", "coarse2refine", "auto_e2e", "lightwam_ad", "e2edriver")
 EVENTS: list[str] = []
 
 
@@ -214,6 +214,16 @@ def install_stubs(rover: str) -> None:
             assert tuple(inputs["image"].shape) == (1, 3, 384, 672) and tuple(inputs["proprio"].shape) == (1, 8)
             return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(8)]]), {"finite": True}
         mod.forward = fake_lw_forward
+    if rover == "e2edriver":
+        def fake_e2e_load(*a, **kw):
+            EVENTS.append("load_model")
+            return object(), {"model": "stub-e2edriver"}
+        mod.load_model = fake_e2e_load
+
+        def fake_e2e_forward(model, inputs):
+            assert tuple(inputs["images"].shape[:2]) == (1, 8) and tuple(inputs["past"].shape) == (1, 3, 16, 2)
+            return torch.tensor([[[0.5 * (i + 1), 0.0] for i in range(20)]]), {"finite": True}
+        mod.forward = fake_e2e_forward
     if rover == "autovla":
         mod.ensure_base = lambda folder, *a, **kw: Path(folder)
 
@@ -889,3 +899,7 @@ def test_auto_e2e_stub_single():
 
 def test_lightwam_ad_stub_single():
     _pytest_stub_single("lightwam_ad")
+
+
+def test_e2edriver_stub_single():
+    _pytest_stub_single("e2edriver")

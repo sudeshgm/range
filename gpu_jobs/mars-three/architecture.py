@@ -800,6 +800,12 @@ ARCH: dict[str, Arch] = {
                             "the GPU VM. CPU check uses a random-init copy of the release architecture",
                      extra_data="Wan2.1-T2V-1.3B pretraining",
                      source="L1ziang/LightWAM-AD @a6bf8af4 (HF l1ziang/LightWAM-AD-e100)"),
+    "e2edriver": Arch("navsim_navtrain", "single regression", "SqueezeNet 1.1 + 2-block ViT tokens + camera fusion transformer",
+                   "no", "yes",
+                   detail="E2EDriver: 8 surround cameras, Waymo-style intent one-hot and 4 s of past position, velocity and "
+                          "acceleration at 4 Hz; MLP regresses 20 xy points at 4 Hz (5 s), heading from the path tangent",
+                   extra_data="ImageNet SqueezeNet 1.1 pretraining",
+                   source="AdeelMufti/e2edriver @31811ee (HF MxN0620/NAVSIM-Frequency-Checkpoints E2EDriver 2 Hz)"),
 }
 
 

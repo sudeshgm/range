@@ -3426,6 +3426,26 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         spawn_back=16.0,
     ),
+    "e2edriver": RoverSpec(
+        name="e2edriver",
+        adapter="adapters.e2edriver:E2EDriverAdapter",
+        repo="https://github.com/AdeelMufti/e2edriver.git",
+        repo_sha="31811eeedbe342c20cdf218d87c206dfa8df272d",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="e2edriver",
+            repo="MxN0620/NAVSIM-Frequency-Checkpoints",
+            files=("E2EDriver/2hz-10epochs-step16140/model.pt",),
+            known_sha256=(
+                ("E2EDriver/2hz-10epochs-step16140/model.pt",
+                 "c9c25dbd2575777d24274a4f25a082d36c718b7951f381a98e0ee525cb8135b0"),
+            ),
+        ),),
+        cams=tuple(navsim_rig_cam(n, 1920, 1080) for n in ("cam_f0", "cam_l0", "cam_r0", "cam_l1", "cam_r1", "cam_l2", "cam_b0", "cam_r2")),
+        history_frames=4,
+        spawn_back=16.0,
+        plan=PlanSpec(poses=20, dt=0.25, fields="xy"),
+    ),
 }
 
 
