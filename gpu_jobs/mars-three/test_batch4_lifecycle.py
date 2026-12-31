@@ -804,3 +804,11 @@ def test_autovla_stub_single():
 
 def test_amc_drive_stub_single():
     _pytest_stub_single("amc_drive")
+
+
+def test_augustus_stub_single():
+    _pytest_stub_single("augustus")
+
+
+def test_svwam_stub_single():
+    _pytest_stub_single("svwam")
