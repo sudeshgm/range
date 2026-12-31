@@ -661,6 +661,12 @@ ARCH: dict[str, Arch] = {
                            "history, route input all zeros; 3 candidate ego paths to 6 s, the top-scored one is the plan "
                            "(12 poses at 0.5 s, heading from the path tangent)",
                     source="METEOR2; tier4/METEOR @e791cdcf (HF AutowareFoundation/meteor2 meteor2_gather.onnx)"),
+    "rnbencore": Arch("nuscenes", "single regression", "Qwen3-VL-4B",
+                      "yes", "yes",
+                      detail="R&B-EnCoRe iteration 1 (command-free): Qwen3-VL-4B reads the current front camera and the "
+                             "Agent-Driver ego-states text (no mission goal in the input) and writes reasoning plus 6 "
+                             "waypoints at 0.5 s; heading from the path tangent",
+                      source="R&B-EnCoRe; rnb-encore/RnB-EnCoRe-SelfDriving @3dd54548 (HF stanfordasl/nuscenes-rnbencore-reasoning-waypoints)"),
 }
 
 

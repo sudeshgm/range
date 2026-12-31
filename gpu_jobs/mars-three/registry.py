@@ -2781,6 +2781,39 @@ ROVERS: dict[str, RoverSpec] = {
         spawn_back=16.0,
         plan=PlanSpec(poses=12, dt=0.5, fields="xy"),
     ),
+    # command_free: true (approved 31 Dec 2026): front camera + ego states only; the mission goal is not in the input.
+    "rnbencore": RoverSpec(
+        name="rnbencore",
+        adapter="adapters.rnbencore:RnBEnCoReAdapter",
+        repo="https://github.com/rnb-encore/RnB-EnCoRe-SelfDriving.git",
+        repo_sha="3dd54548e1451b28722d8bab19c5c5ebaa2ae8ef",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="rnbencore",
+            repo="stanfordasl/nuscenes-rnbencore-reasoning-waypoints",
+            files=('added_tokens.json', 'chat_template.jinja', 'config.json', 'generation_config.json', 'merges.txt', 'model-00001-of-00002.safetensors', 'model-00002-of-00002.safetensors', 'model.safetensors.index.json', 'preprocessor_config.json', 'special_tokens_map.json', 'tokenizer.json', 'tokenizer_config.json', 'video_preprocessor_config.json', 'vocab.json',),
+            known_sha256=(
+                ('added_tokens.json', 'c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680'),
+                ('chat_template.jinja', '3636d0f0bd6bef02654cdffdc447b79cb2cef8ab02cc75267345946291a489e4'),
+                ('config.json', '145e31a51c1c47f395ad4bd495a1ae61bf01d84c1073bb54ff6b65bd8039deaf'),
+                ('generation_config.json', 'b01f000f2f8e830f6298063b50e8d5db447bbbfadf9f0131c3594e284ac95ca1'),
+                ('merges.txt', '8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5'),
+                ('model-00001-of-00002.safetensors', '4f2845002ab4310b655c9bd5f19443c34a0ceb658ebc56a385d457f566e6e1cd'),
+                ('model-00002-of-00002.safetensors', '4d89a37ce591cf686aa06d18bdf5bbd12c848ee806aa357f215b6fbbb0d9ba95'),
+                ('model.safetensors.index.json', '7cb8b19d73f397586c8e836212f45b06879459161a3f0d964c87e75df669d70c'),
+                ('preprocessor_config.json', '8b2f11a694a5740977cf09939228b41275ac5265ea68efd2e6aaaeba0b08c1c3'),
+                ('special_tokens_map.json', '76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd'),
+                ('tokenizer.json', 'aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4'),
+                ('tokenizer_config.json', '81ec7bb9530159b326c0bef1d0b6c33d392090524014ea3f0123a3c1eb9c2af5'),
+                ('video_preprocessor_config.json', 'c8c7e8b2836a658c8d7e4b0f4114909020498f2c7e60d2c4e9cf53fdc429ce10'),
+                ('vocab.json', 'ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910'),
+            ),
+        ),),
+        cams=(navsim_rig_cam("cam_f0", 1600, 900),),
+        history_frames=4,
+        spawn_back=16.0,
+        plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
+    ),
 }
 
 

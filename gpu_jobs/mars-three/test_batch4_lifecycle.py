@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "rnbencore")
 EVENTS: list[str] = []
 
 
@@ -90,7 +90,7 @@ def install_stubs(rover: str) -> None:
                 EVENTS.append("ensure_weights")
                 return Path(folder) / "retrandrive_stage3.ckpt", Path(folder) / "vlm"
             mod.ensure_weights = fake_rw
-        if rover in ("diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2"):
+        if rover in ("diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "rnbencore"):
             mod._use_paths = lambda *a, **kw: None
     if rover == "bevad_m":
             def fake_bw(folder, *a, **kw):
@@ -315,6 +315,17 @@ def install_stubs(rover: str) -> None:
             assert not inputs["route"].any()
             return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(12)]]), {"command_free": True, "candidate": 0, "scores": [0.0, 0.0, 0.0]}
         mod.Meteor2Adapter.forward = fake_meteor2_forward
+    if rover == "rnbencore":
+        def fake_rnb_load(*a, **kw):
+            EVENTS.append("load_model")
+            return (torch.nn.Identity(), None), {"model": "stub-rnbencore"}
+        mod.load_model = fake_rnb_load
+
+        def fake_rnb_forward(self, inputs):
+            assert "Mission Goal" not in inputs["ego_text"], inputs["ego_text"]
+            assert "Ego States" in inputs["ego_text"]
+            return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(6)]]), {"text": "", "parsed": True}
+        mod.RnBEnCoReAdapter.forward = fake_rnb_forward
     if rover == "bevad_m":
         def fake_bv_load(*a, **kw):
             EVENTS.append("load_model")
@@ -538,3 +549,7 @@ def test_simvta_stub_single():
 
 def test_meteor2_stub_single():
     _pytest_stub_single("meteor2")
+
+
+def test_rnbencore_stub_single():
+    _pytest_stub_single("rnbencore")
