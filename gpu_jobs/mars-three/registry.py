@@ -3347,6 +3347,34 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=4,
         spawn_back=16.0,
     ),
+    "coarse2refine": RoverSpec(
+        name="coarse2refine",
+        adapter="adapters.coarse2refine:Coarse2RefineAdapter",
+        repo="https://github.com/Mashiroln/Coarse2Refine.git",
+        repo_sha="a5796bf1e1629805c372b57d9165185acb505967",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="coarse2refine",
+            repo="MashiroLn/Coarse2Refine",
+            files=("navtrain/added_tokens.json", "navtrain/chat_template.jinja", "navtrain/config.json",
+                   "navtrain/generation_config.json", "navtrain/merges.txt",
+                   "navtrain/model-00001-of-00002.safetensors", "navtrain/model-00002-of-00002.safetensors",
+                   "navtrain/model.safetensors.index.json", "navtrain/preprocessor_config.json",
+                   "navtrain/special_tokens_map.json", "navtrain/tokenizer.json", "navtrain/tokenizer_config.json",
+                   "navtrain/trajectory_stats.json", "navtrain/video_preprocessor_config.json", "navtrain/vocab.json"),
+            known_sha256=(
+                ("navtrain/model-00001-of-00002.safetensors",
+                 "cf24dbaa29c0cb9a7124a2bac77a2f446fc381405e7ac0e4e2f12952e5f8edfe"),
+                ("navtrain/model-00002-of-00002.safetensors",
+                 "76998315c2850c621afd77b9dab2ff434a2736a8d51943794b19d55254f91168"),
+                ("navtrain/tokenizer.json",
+                 "f277aa5b17a63ec8897d9bc0675566a3adf77b72ce339fc6463988c60af94c29"),
+            ),
+        ),),
+        cams=(navsim_rig_cam("cam_f0", 1920, 1080),),
+        history_frames=4,
+        spawn_back=16.0,
+    ),
 }
 
 

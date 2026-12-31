@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2", "qwen_drive", "lecdrive", "reworld", "driveva", "coworld_vla", "drivedreamer_policy", "drivewam", "negwam", "suv", "ad_e2e_jepa", "amc_drive", "autovla", "augustus", "svwam", "traj_vlm", "care_drive")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2", "qwen_drive", "lecdrive", "reworld", "driveva", "coworld_vla", "drivedreamer_policy", "drivewam", "negwam", "suv", "ad_e2e_jepa", "amc_drive", "autovla", "augustus", "svwam", "traj_vlm", "care_drive", "coarse2refine")
 EVENTS: list[str] = []
 
 
@@ -182,6 +182,18 @@ def install_stubs(rover: str) -> None:
             assert len(frames) == 4 and all("cam_l1" in f and "cam_r1" in f for f in frames)
             return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(8)]]), {"finite": True}
         mod.forward = fake_cd_forward
+    if rover == "coarse2refine":
+        mod.fetch_assets = lambda folder, *a, **kw: Path(folder)
+
+        def fake_c2r_load(*a, **kw):
+            EVENTS.append("load_model")
+            return {"tiny": True}, {"model": "stub-coarse2refine"}
+        mod.load_model = fake_c2r_load
+
+        def fake_c2r_forward(bundle, inputs):
+            assert "cam_f0" not in inputs and inputs["image"] is not None
+            return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(8)]]), {"parsed_ok": True}
+        mod.forward = fake_c2r_forward
     if rover == "autovla":
         mod.ensure_base = lambda folder, *a, **kw: Path(folder)
 
@@ -845,3 +857,7 @@ def test_traj_vlm_stub_single():
 
 def test_care_drive_stub_single():
     _pytest_stub_single("care_drive")
+
+
+def test_coarse2refine_stub_single():
+    _pytest_stub_single("coarse2refine")

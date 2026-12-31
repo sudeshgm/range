@@ -776,6 +776,14 @@ ARCH: dict[str, Arch] = {
                               "then a residual position expert and a heading expert refine them. CPU check uses a tiny "
                               "random-init copy",
                        source="CARE-Drive; marshal12138/CARE-Drive @94b8c68f (HF maxiao123/CARE-Drive)"),
+    "coarse2refine": Arch("navsim_navtrain", "single regression", "Qwen3-VL",
+                       "no", "yes",
+                       detail="Coarse2Refine: current front camera, 1.5 s ego pose history and the turn command as prompt text; "
+                              "the VLM writes a coarse 8-pose trajectory, audits critical objects, picks a meta-behaviour and "
+                              "explains, then writes the refined 8 poses at 0.5 s (normalized, denormalized by navtrain stats). "
+                              "CPU check uses a small random-init Qwen3-VL of the same architecture",
+                       extra_data="Qwen3-VL pretraining",
+                       source="Mashiroln/Coarse2Refine @a5796bf1 (HF MashiroLn/Coarse2Refine navtrain)"),
 }
 
 
