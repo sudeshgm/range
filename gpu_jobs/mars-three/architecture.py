@@ -380,6 +380,14 @@ ARCH: dict[str, Arch] = {
                               "(8 smallest shards, human labels only, no teacher)",
                        unverified=("training_data",),
                        source="range_iter/r29b_cncb63_het_ensemble_20261231.md (Idea Creator); visual_cncb63het_model.py; kaggle_b2_v6/kernel_cncb63het_v1/train_cncb63het_v1.py"),
+    "visual_cncb63hetcal": Arch("other", "single regression", "frozen B2 v6.3 DINOv2 ViT-S/14 trunk (9x36 grid) + K=4 command-neutral split planner members with command curvature bias and log-variance readout (4.03 M params) + one frozen public-held NLL temperature", "no", "no",
+                       detail="CNCB63-HET-CAL v1 (r30): r29b CNCB63-HET v1 unchanged except the deployed shrinkage "
+                              "w = s2_prior / (s2_prior + tau_cal * mean(exp(lv)) + var(kap_vis)), w on kap_vis only; tau_cal = "
+                              "clamp(mean((kap_raw - kap_t)^2 / s2_ale), 0.05, 5) on all moving clean public held OpenScene rows of each "
+                              "saved r29b epoch, frozen into checkpoint copies (no retraining); held-only selection rerun on the "
+                              "calibrated plans; never set from Mars or sim data",
+                       unverified=("training_data",),
+                       source="range_iter/r30_cncb63_het_nll_cal_20261231.md (Idea Creator); visual_cncb63hetcal_model.py; kaggle_b2_v6/kernel_cncb63hetcal_v1/"),
     "visual_elr": Arch("other", "single regression", "end-to-end timm resnet34.a1_in1k (stride 8, 128 ch) + 33x25 ego ground-plane lift + 126k-param curve-only mirror-tied planner (1.47 M total)", "yes", "no",
                        detail="ELR v1 (r23): Ego-Lifted ResNet planner; new visual path with no B2/DINOv2 trunk and no distillation; "
                               "lifts stride-8 ResNet-34 features onto a 32 m x 24 m ego ground grid at 1 m using camera geometry only "

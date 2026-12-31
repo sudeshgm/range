@@ -299,3 +299,77 @@ class VisualCncb63hetAdapter(VisualCncb63snAdapter):
         self.info["k_members"] = int(head.k_members)
         self.info["speed_neutral_curve"] = True
         self.info["het_ensemble"] = True
+
+
+class VisualCncb63hetcalAdapter(VisualCncb63hetAdapter):
+    """r30 CNCB63-HET-CAL v1: r29b ensemble with frozen public-held NLL temperature tau_cal on s2_ale.
+    Accepts only visual_cncb63hetcal-v1 / CNCB63HETCALv1 heads that carry frozen curve_vx_constant, s2_prior and tau_cal."""
+
+    def head_path(self) -> Path:
+        env = os.environ.get("VISUAL_CNCB63HETCAL_HEAD", "head.pt").strip() or "head.pt"
+        p = Path(env)
+        if p.is_absolute():
+            return p
+        return self.cache / "weights" / "visual_cncb63hetcal" / env
+
+    def setup(self) -> None:
+        if not self.head_path().is_file():
+            raise FileNotFoundError(
+                f"{self.head_path()}: the calibrated CNCB63-HET-CAL v1 checkpoint (head_CNCB63HETCALv1.pt) is not in place. "
+                "It has no download source; copy it there or set VISUAL_CNCB63HETCAL_HEAD. No model is substituted."
+            )
+        import importlib.util
+        if importlib.util.find_spec("timm") is None:
+            import subprocess
+            import sys
+            pins = self.cache / "pip_constraints_visual_cncb63hetcal.txt"
+            pins.parent.mkdir(parents=True, exist_ok=True)
+            pins.write_text(f"torch=={torch.__version__}\nnumpy=={np.__version__}\n")
+            subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "-c", str(pins), "timm>=1.0"])
+
+    def load(self) -> None:
+        import visual_cncb63het_model as HET
+        import visual_cncb63hetcal_model as CAL
+
+        global HEAD_FORMAT, ARM
+        old = (HEAD_FORMAT, ARM)
+        HEAD_FORMAT, ARM = CAL.HEAD_FORMAT, CAL.ARM
+        old_head_cls = SCR.CNCBHead
+        SCR.CNCBHead = lambda: CAL.CNCB63HetCalEnsemble()  # parent load builds the head; swap in the calibrated ensemble
+        try:
+            VisualScrCncbAdapter.load(self)
+        finally:
+            SCR.CNCBHead = old_head_cls
+            HEAD_FORMAT, ARM = old
+        ck = torch.load(self.head_path(), map_location="cpu", weights_only=True)
+        v = ck.get("curve_vx_constant")
+        s2 = ck.get("s2_prior")
+        tau = ck.get("tau_cal")
+        if v is None or ck.get("curve_vx_frozen_before_epoch_1") is not True:
+            raise RuntimeError(f"{self.head_path()}: CNCB63-HET-CAL head has no frozen curve_vx_constant")
+        if s2 is None or ck.get("s2_prior_frozen_before_epoch_1") is not True:
+            raise RuntimeError(f"{self.head_path()}: CNCB63-HET-CAL head has no frozen s2_prior")
+        if tau is None or ck.get("tau_cal_frozen") is not True:
+            raise RuntimeError(f"{self.head_path()}: CNCB63-HET-CAL head has no frozen tau_cal")
+        if ck.get("tau_cal_set_from_mars_or_sim") is not False:
+            raise RuntimeError(f"{self.head_path()}: CNCB63-HET-CAL head does not record tau_cal_set_from_mars_or_sim=false")
+        head = CAL.CNCB63HetCalEnsemble(k_members=int(ck.get("k_members", HET.K_MEMBERS)))
+        head.load_state_dict(ck["state_dict"], strict=True)
+        head.freeze_curve_vx(float(v))
+        head.freeze_s2_prior(float(s2))
+        head.freeze_tau_cal(float(tau))
+        self.model.head = head.to(self.device).eval()
+        self.curve_vx_constant = float(v)
+        self.s2_prior = float(s2)
+        self.tau_cal = float(tau)
+        self.info["curve_vx_constant"] = float(v)
+        self.info["curve_vx_source"] = ck.get("curve_vx_source")
+        self.info["s2_prior"] = float(s2)
+        self.info["s2_prior_source"] = ck.get("s2_prior_source")
+        self.info["tau_cal"] = float(tau)
+        self.info["tau_cal_source"] = ck.get("tau_cal_source")
+        self.info["tau_cal_set_from_mars_or_sim"] = ck.get("tau_cal_set_from_mars_or_sim")
+        self.info["k_members"] = int(head.k_members)
+        self.info["speed_neutral_curve"] = True
+        self.info["het_ensemble"] = True
+        self.info["het_calibrated"] = True
