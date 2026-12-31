@@ -2814,6 +2814,40 @@ ROVERS: dict[str, RoverSpec] = {
         spawn_back=16.0,
         plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
     ),
+    # command_free: true (approved 31 Dec 2026): front camera + past ego status only, no turn command.
+    "autodrive_r2": RoverSpec(
+        name="autodrive_r2",
+        adapter="adapters.autodrive_r2:AutoDriveR2Adapter",
+        repo="https://github.com/AMAP-ML/AutoDrive-R2.git",
+        repo_sha="928d951abd317a84c5979f4abd4074205dd10bb1",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="autodrive_r2",
+            repo="GD-ML/AutoDrive-R2-7B",
+            files=('added_tokens.json', 'chat_template.json', 'config.json', 'generation_config.json', 'merges.txt', 'model-00001-of-00004.safetensors', 'model-00002-of-00004.safetensors', 'model-00003-of-00004.safetensors', 'model-00004-of-00004.safetensors', 'model.safetensors.index.json', 'preprocessor_config.json', 'special_tokens_map.json', 'tokenizer.json', 'tokenizer_config.json', 'vocab.json',),
+            known_sha256=(
+                ('added_tokens.json', '58b54bbe36fc752f79a24a271ef66a0a0830054b4dfad94bde757d851968060b'),
+                ('chat_template.json', '94174d7176c52a7192f96fc34eb2cf23c7c2059d63cdbfadca1586ba89731fb7'),
+                ('config.json', '9ed799aff8309cb551216695645622f3e88c271cbdecd301aa4c0bb469047e7e'),
+                ('generation_config.json', '9eaacb0abbca15620acb479d2e796b336a97cbc3950fac829f3aed5ba33fc4b2'),
+                ('merges.txt', '8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5'),
+                ('model-00001-of-00004.safetensors', '011f71b4abc84296b0af9593c4b08a87f2184f56b713b284b20cc84eb0366d8b'),
+                ('model-00002-of-00004.safetensors', '1d526024f49142544ab69fd4ac8222cec3efe090810defa4689e6d849c830af9'),
+                ('model-00003-of-00004.safetensors', '9fcccbccc2d031edd9b544a9d303c4c708064332b684cdaafb2bcce3bae14d82'),
+                ('model-00004-of-00004.safetensors', '6b1fe24a036343238667f24e7ad9965035b9b8a41d9245b7a3c8547073042d3f'),
+                ('model.safetensors.index.json', '3067e9b0f35596ff3426a0d0ec8c982a51fa1e110c4fc30dcf3be9ea37409df6'),
+                ('preprocessor_config.json', '59689b97e9256755ad0e19fd5211ac6678c0d800b138f060065da09b29ea0b96'),
+                ('special_tokens_map.json', '76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd'),
+                ('tokenizer.json', '5eee858c5123a4279c3e1f7b81247343f356ac767940b2692a928ad929543214'),
+                ('tokenizer_config.json', 'a9aa52d205bbb86d1f34b16dc52795343197d384a2941817ac3f25b1020ecd27'),
+                ('vocab.json', 'ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910'),
+            ),
+        ),),
+        cams=(navsim_rig_cam("cam_f0", 1600, 900),),
+        history_frames=4,
+        spawn_back=16.0,
+        plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
+    ),
 }
 
 

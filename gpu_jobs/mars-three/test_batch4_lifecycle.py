@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "rnbencore")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "rnbencore", "autodrive_r2")
 EVENTS: list[str] = []
 
 
@@ -90,7 +90,7 @@ def install_stubs(rover: str) -> None:
                 EVENTS.append("ensure_weights")
                 return Path(folder) / "retrandrive_stage3.ckpt", Path(folder) / "vlm"
             mod.ensure_weights = fake_rw
-        if rover in ("diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "rnbencore"):
+        if rover in ("diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "rnbencore", "autodrive_r2"):
             mod._use_paths = lambda *a, **kw: None
     if rover == "bevad_m":
             def fake_bw(folder, *a, **kw):
@@ -326,6 +326,16 @@ def install_stubs(rover: str) -> None:
             assert "Ego States" in inputs["ego_text"]
             return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(6)]]), {"text": "", "parsed": True}
         mod.RnBEnCoReAdapter.forward = fake_rnb_forward
+    if rover == "autodrive_r2":
+        def fake_r2_load(*a, **kw):
+            EVENTS.append("load_model")
+            return (torch.nn.Identity(), None, True), {"model": "stub-autodrive_r2"}
+        mod.load_model = fake_r2_load
+
+        def fake_r2_forward(self, inputs):
+            assert "Past Vehicle Status" in inputs["text"]
+            return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(6)]]), {"text": "", "parsed": True}
+        mod.AutoDriveR2Adapter.forward = fake_r2_forward
     if rover == "bevad_m":
         def fake_bv_load(*a, **kw):
             EVENTS.append("load_model")
@@ -553,3 +563,7 @@ def test_meteor2_stub_single():
 
 def test_rnbencore_stub_single():
     _pytest_stub_single("rnbencore")
+
+
+def test_autodrive_r2_stub_single():
+    _pytest_stub_single("autodrive_r2")

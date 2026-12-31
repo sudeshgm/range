@@ -667,6 +667,12 @@ ARCH: dict[str, Arch] = {
                              "Agent-Driver ego-states text (no mission goal in the input) and writes reasoning plus 6 "
                              "waypoints at 0.5 s; heading from the path tangent",
                       source="R&B-EnCoRe; rnb-encore/RnB-EnCoRe-SelfDriving @3dd54548 (HF stanfordasl/nuscenes-rnbencore-reasoning-waypoints)"),
+    "autodrive_r2": Arch("nuscenes", "single regression", "Qwen2.5-VL-7B",
+                        "yes", "yes",
+                        detail="AutoDrive-R2-7B (command-free): Qwen2.5-VL-7B reads the front camera and the past ego "
+                               "status text (positions, velocity, acceleration, steering) and reasons before writing 6 "
+                               "waypoints at 0.5 s; heading from the path tangent. CPU check uses a tiny random-init copy",
+                        source="AutoDrive-R2; AMAP-ML/AutoDrive-R2 @928d951a (HF GD-ML/AutoDrive-R2-7B)"),
 }
 
 
