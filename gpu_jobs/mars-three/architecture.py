@@ -667,6 +667,11 @@ ARCH: dict[str, Arch] = {
                           "3 candidate ego paths to 3 s, the top-scored one is the plan (6 poses at 0.5 s, heading from "
                           "the path tangent)",
                    source="METEOR; tier4/METEOR @e791cdcf (HF AutowareFoundation/meteor meteor_v157c3Z.onnx)"),
+    "lecdrive": Arch("other", "single regression", "Qwen2.5-VL-7B + motion tokens",
+                     "yes", "yes",
+                     detail="LECDrive: 3 front cameras, history motion tokens from past ego poses, steering, speed, "
+                            "acceleration and the turn command; motion tokens plus offsets decoded to 8 poses at 0.5 s",
+                     source="LECDrive; WJ-CV/LECDrive @1ce57afc (HF wang-jie825/LECDrive)"),
     "qwen_drive": Arch("other", "single regression", "Qwen3.5-4B VLM + flow-matching Planning Expert",
                        "yes", "yes",
                        detail="Qwen-Drive 1.0-4B (planner-sft, direct planning): 3 front cameras x 4 frames, history poses, "
