@@ -187,3 +187,53 @@ class VisualCncb63Adapter(VisualScrCncbAdapter):
             super().load()
         finally:
             HEAD_FORMAT, ARM = old
+
+
+class VisualCncb63snAdapter(VisualCncb63Adapter):
+    """r28b CNCB63-SN: CNCB63 v1 with speed-neutral visual curvature (curve-branch vx = frozen public train-split median).
+    Accepts only visual_cncb63sn-v1 / CNCB63SNv1 heads that carry curve_vx_constant."""
+
+    def head_path(self) -> Path:
+        env = os.environ.get("VISUAL_CNCB63SN_HEAD", "head.pt").strip() or "head.pt"
+        p = Path(env)
+        if p.is_absolute():
+            return p
+        return self.cache / "weights" / "visual_cncb63sn" / env
+
+    def setup(self) -> None:
+        if not self.head_path().is_file():
+            raise FileNotFoundError(
+                f"{self.head_path()}: the trained CNCB63-SN v1 checkpoint (head_CNCB63SNv1.pt) is not in place. "
+                "It has no download source; copy it there or set VISUAL_CNCB63SN_HEAD. No model is substituted."
+            )
+        import importlib.util
+        if importlib.util.find_spec("timm") is None:
+            import subprocess
+            import sys
+            pins = self.cache / "pip_constraints_visual_cncb63sn.txt"
+            pins.parent.mkdir(parents=True, exist_ok=True)
+            pins.write_text(f"torch=={torch.__version__}\nnumpy=={np.__version__}\n")
+            subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "-c", str(pins), "timm>=1.0"])
+
+    def load(self) -> None:
+        import visual_cncb63sn_model as SN
+
+        global HEAD_FORMAT, ARM
+        old = (HEAD_FORMAT, ARM)
+        HEAD_FORMAT, ARM = SN.HEAD_FORMAT, SN.ARM
+        try:
+            VisualScrCncbAdapter.load(self)
+        finally:
+            HEAD_FORMAT, ARM = old
+        ck = torch.load(self.head_path(), map_location="cpu", weights_only=True)
+        v = ck.get("curve_vx_constant")
+        if v is None or ck.get("curve_vx_frozen_before_epoch_1") is not True:
+            raise RuntimeError(f"{self.head_path()}: CNCB63-SN head has no frozen curve_vx_constant")
+        head = SN.CNCB63SNHead()
+        head.load_state_dict(ck["state_dict"], strict=True)
+        head.freeze_curve_vx(float(v))
+        self.model.head = head.to(self.device).eval()
+        self.curve_vx_constant = float(v)
+        self.info["curve_vx_constant"] = float(v)
+        self.info["curve_vx_source"] = ck.get("curve_vx_source")
+        self.info["speed_neutral_curve"] = True

@@ -1756,6 +1756,23 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         spawn_back=16.0,
     ),
+    # CNCB63-SN v1 (Idea Creator r28b_cncb63_speed_neutral_kap_20261231.md): CNCB63 v1 with speed-neutral visual
+    # curvature: the curve readout (kap, ramp, offset) sees vx = frozen median vx of the public training split;
+    # the ds branch sees the true vx. Same NAVSIM rig as visual_cncb63.
+    # Checkpoint head_CNCB63SNv1.pt (format visual_cncb63sn-v1, arm CNCB63SNv1, symmetric true, curve_vx_constant)
+    # at cache/weights/visual_cncb63sn/head.pt (or VISUAL_CNCB63SN_HEAD). Contains the frozen v6.3 trunk. Stateless.
+    "visual_cncb63sn": RoverSpec(
+        name="visual_cncb63sn",
+        adapter="adapters.visual_scr_cncb:VisualCncb63snAdapter",
+        repo="https://huggingface.co/timm/vit_small_patch14_dinov2.lvd142m",
+        repo_sha="4610ca143709d58a633b6397a74412c2c3842454",
+        weights=(),
+        cams=(navsim_rig_cam("cam_l0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 480, 256, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
     # ELR v1 (Idea Creator r23_ego_lifted_resnet_planner_v1_20261230.md): Ego-Lifted ResNet planner.
     # End-to-end timm resnet34.a1_in1k (public, apache-2.0, stride 8, 128 ch) lifted onto a 32 m x 24 m ego ground
     # grid at 1 m using camera geometry only (no road edges, markings or boundary targets), curve-only readout

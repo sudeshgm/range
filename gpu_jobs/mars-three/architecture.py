@@ -363,6 +363,14 @@ ARCH: dict[str, Arch] = {
                               "train_zoom=input_zoom=1.00; 8 poses at 0.5 s; public OpenScene trainval (8 smallest shards, human labels only, no teacher)",
                        unverified=("training_data",),
                        source="range_iter/r27_cncb_v63_clean_curve_20261231.md (Idea Creator); visual_scr_cncb_model.py; kaggle_b2_v6/kernel_cncb63_v1/train_cncb63_v1.py"),
+    "visual_cncb63sn": Arch("other", "single regression", "frozen B2 v6.3 DINOv2 ViT-S/14 trunk (9x36 grid) + 1.01 M-parameter command-neutral split planner with command curvature bias", "no", "no",
+                       detail="CNCB63-SN v1 (r28b): CNCB63 v1 with speed-neutral visual curvature; in the status that feeds the curve "
+                              "readout (kap, ramp, offset) vx is replaced by the median vx of the public training split, computed once "
+                              "from public labels and frozen before epoch 1; the ds branch keeps the true vx; no added params; "
+                              "clean-only curve loss; train_zoom=input_zoom=1.00; 8 poses at 0.5 s; public OpenScene trainval "
+                              "(8 smallest shards, human labels only, no teacher)",
+                       unverified=("training_data",),
+                       source="range_iter/r28b_cncb63_speed_neutral_kap_20261231.md (Idea Creator); visual_cncb63sn_model.py; kaggle_b2_v6/kernel_cncb63sn_v1/train_cncb63sn_v1.py"),
     "visual_elr": Arch("other", "single regression", "end-to-end timm resnet34.a1_in1k (stride 8, 128 ch) + 33x25 ego ground-plane lift + 126k-param curve-only mirror-tied planner (1.47 M total)", "yes", "no",
                        detail="ELR v1 (r23): Ego-Lifted ResNet planner; new visual path with no B2/DINOv2 trunk and no distillation; "
                               "lifts stride-8 ResNet-34 features onto a 32 m x 24 m ego ground grid at 1 m using camera geometry only "
