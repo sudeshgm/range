@@ -2911,10 +2911,41 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=4,
         spawn_back=16.0,
     ),
+    "suv": RoverSpec(
+        name="suv",
+        adapter="adapters.suv:SUVAdapter",
+        repo="https://github.com/ASH-2046/SUV.git",
+        repo_sha="53c4cc4d892892eaccc63b7f1a52354409882bdc",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="suv",
+            repo="ASH-2046/SUV",
+            files=('suv_navsim.pt',),
+            known_sha256=(
+                ('suv_navsim.pt', 'e9f036eff6f2afd4cc4c154cbbe38f50998e700d4d0a5adc43fe28155d55102a'),
+            ),
+        ), WeightSource(
+            kind="hf",
+            subdir="suv/wan22",
+            repo="Wan-AI/Wan2.2-TI2V-5B",
+            files=('models_t5_umt5-xxl-enc-bf16.pth', 'Wan2.2_VAE.pth', 'google/umt5-xxl/spiece.model', 'google/umt5-xxl/tokenizer.json', 'google/umt5-xxl/tokenizer_config.json', 'google/umt5-xxl/special_tokens_map.json',),
+            known_sha256=(
+                ('models_t5_umt5-xxl-enc-bf16.pth', '7cace0da2b446bbbbc57d031ab6cf163a3d59b366da94e5afe36745b746fd81d'),
+                ('Wan2.2_VAE.pth', '20eb789667fa5e60e7516bf509512f6cb61f01b0aa0695eadaea930c13892b36'),
+                ('google/umt5-xxl/spiece.model', 'e3909a67b780650b35cf529ac782ad2b6b26e6d1f849d3fbb6a872905f452458'),
+                ('google/umt5-xxl/tokenizer.json', '6e197b4d3dbd71da14b4eb255f4fa91c9c1f2068b20a2de2472967ca3d22602b'),
+                ('google/umt5-xxl/tokenizer_config.json', 'ed9a3a8b0faa71a70a32847e0435fe036e6e112d4df4edb7bb48a921e344dc05'),
+                ('google/umt5-xxl/special_tokens_map.json', '7b8a9f5040adb67b5805abdfd42c1f8d0f3d0e711f10726580eb3789cd0ad61d'),
+            ),
+        ),),
+        cams=(navsim_rig_cam("cam_f0", 1920, 1080),),
+        history_frames=4,
+        spawn_back=16.0,
+    ),
     "negwam": RoverSpec(
         name="negwam",
         adapter="adapters.negwam:NegWAMAdapter",
-        repo="https://github.com/chenshi3/NegWAM.git",
+        repo="https://github.com/Zizizi-hao/NegWAM.git",
         repo_sha="7ef835ed078588a95326530b438a62522b695fb6",
         weights=(WeightSource(
             kind="hf",

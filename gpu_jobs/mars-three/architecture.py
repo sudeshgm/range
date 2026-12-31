@@ -690,6 +690,11 @@ ARCH: dict[str, Arch] = {
                               "and the turn command as prompt and command embedding; 3 video + 10 action steps; "
                               "8 poses at 0.5 s with the model's heading",
                        source="NegWAM; Zizizi-hao/NegWAM @7ef835ed (HF Zizizi-hao/NegWAM)"),
+    "suv": Arch("other", "single regression", "Wan2.2-TI2V-5B video expert (RGB/depth/seg/instance slots) + action expert, umT5-xxl",
+                       "no", "yes",
+                       detail="SUV: 4 front-camera history frames at 384x640, current ego status, and the turn command "
+                              "in the slot prompts; 10 joint denoising steps; 8 poses at 0.5 s with the model's heading",
+                       source="SUV; ASH-2046/SUV @53c4cc4d (HF ASH-2046/SUV)"),
     "driveva": Arch("other", "single regression", "Wan2.2-TI2V-5B video DiT + trajectory tokens",
                     "no", "yes",
                     detail="DriveVA: front camera x 5 frames, ego speed and the turn command in the prompt; "
