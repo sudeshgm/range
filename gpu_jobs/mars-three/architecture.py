@@ -769,6 +769,13 @@ ARCH: dict[str, Arch] = {
                             "scores the 16,384-trajectory vocabulary and picks by log p + 10 log predicted score; "
                             "8 poses at 0.5 s with the model's heading",
                      source="trajectory-aware VLM planner; BiroAd/trajectory-aware-vlm @a6e87bc8 (HF BiroAd/trajectory-aware-vlm)"),
+    "care_drive": Arch("navsim_navtrain", "single regression", "Qwen3-VL-2B vision-language backbone + position residual expert + heading expert",
+                       "no", "yes",
+                       detail="CARE-Drive: three cameras (F0, L1, R1) over four history frames as videos, ego pose history, "
+                              "velocity, acceleration and the turn command as prompt text; the backbone regresses 8 poses, "
+                              "then a residual position expert and a heading expert refine them. CPU check uses a tiny "
+                              "random-init copy",
+                       source="CARE-Drive; marshal12138/CARE-Drive @94b8c68f (HF maxiao123/CARE-Drive)"),
 }
 
 

@@ -3318,6 +3318,35 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         spawn_back=16.0,
     ),
+    # CARE-Drive (marshal12138/CARE-Drive @94b8c68f, HF maxiao123/CARE-Drive): Qwen3-VL-2B predictive backbone
+    # (A0-DYNAMIC-L1) + position residual expert (C3-XY-EP1) + heading expert (D1-H-ADAPT). NAVSIM navtrain.
+    # Inputs: front/left/right (CAM_F0, CAM_L1, CAM_R1) x 4 history frames, ego pose history, velocity,
+    # acceleration, driving command. Output 8 poses at 0.5 s with heading. FP16 backbone on CUDA.
+    "care_drive": RoverSpec(
+        name="care_drive",
+        adapter="adapters.care_drive:CareDriveAdapter",
+        repo="https://github.com/marshal12138/CARE-Drive.git",
+        repo_sha="94b8c68f60eb366f4af1c96385545ab6b94ca23c",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="care_drive",
+            repo="maxiao123/CARE-Drive",
+            files=('A0-DYNAMIC-L1/epoch_005.pt', 'A0-DYNAMIC-L1/assets/added_tokens.json', 'A0-DYNAMIC-L1/assets/chat_template.jinja', 'A0-DYNAMIC-L1/assets/config.json', 'A0-DYNAMIC-L1/assets/generation_config.json', 'A0-DYNAMIC-L1/assets/manifest.json', 'A0-DYNAMIC-L1/assets/merges.txt', 'A0-DYNAMIC-L1/assets/preprocessor_config.json', 'A0-DYNAMIC-L1/assets/special_tokens_map.json', 'A0-DYNAMIC-L1/assets/tokenizer.json', 'A0-DYNAMIC-L1/assets/tokenizer_config.json', 'A0-DYNAMIC-L1/assets/video_preprocessor_config.json', 'A0-DYNAMIC-L1/assets/vocab.json', 'C3-XY-EP1/epoch_005.pt', 'D1-H-ADAPT/epoch_005.pt'),
+            known_sha256=(
+                ("A0-DYNAMIC-L1/epoch_005.pt",
+                 "2564b89695200c6430b4e55df7754d22b21171dea0895ab19f743b618043cf6a"),
+                ("C3-XY-EP1/epoch_005.pt",
+                 "f759e9d282d62d28b41baf231b03d63be1594e10e8ea08ffb9fcf626971be359"),
+                ("D1-H-ADAPT/epoch_005.pt",
+                 "ae0e2f96f62f8d280a9daff0997bb9d8cb04e16852816447fdd9851416512392"),
+                ("A0-DYNAMIC-L1/assets/tokenizer.json",
+                 "9d33304f5dfed0a615ed209ed12081dde2bfd3f25b59140e4b8ad06b97dbc06d"),
+            ),
+        ),),
+        cams=tuple(navsim_rig_cam(n, 1920, 1080) for n in ("cam_f0", "cam_l1", "cam_r1")),
+        history_frames=4,
+        spawn_back=16.0,
+    ),
 }
 
 

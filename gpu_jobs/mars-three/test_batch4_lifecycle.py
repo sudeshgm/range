@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2", "qwen_drive", "lecdrive", "reworld", "driveva", "coworld_vla", "drivedreamer_policy", "drivewam", "negwam", "suv", "ad_e2e_jepa", "amc_drive", "autovla", "augustus", "svwam", "traj_vlm")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2", "qwen_drive", "lecdrive", "reworld", "driveva", "coworld_vla", "drivedreamer_policy", "drivewam", "negwam", "suv", "ad_e2e_jepa", "amc_drive", "autovla", "augustus", "svwam", "traj_vlm", "care_drive")
 EVENTS: list[str] = []
 
 
@@ -170,6 +170,18 @@ def install_stubs(rover: str) -> None:
             assert tuple(camera_feature.shape) == (13, 3, 128, 128)
             return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(8)]]), {"finite": True}
         mod.forward = fake_tv_forward
+    if rover == "care_drive":
+        mod._fetch_assets = lambda folder, *a, **kw: Path(folder)
+
+        def fake_cd_load(*a, **kw):
+            EVENTS.append("load_model")
+            return object(), {"model": "stub-care_drive"}
+        mod.load_model = fake_cd_load
+
+        def fake_cd_forward(bundle, frames, ego):
+            assert len(frames) == 4 and all("cam_l1" in f and "cam_r1" in f for f in frames)
+            return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(8)]]), {"finite": True}
+        mod.forward = fake_cd_forward
     if rover == "autovla":
         mod.ensure_base = lambda folder, *a, **kw: Path(folder)
 
@@ -829,3 +841,7 @@ def test_svwam_stub_single():
 
 def test_traj_vlm_stub_single():
     _pytest_stub_single("traj_vlm")
+
+
+def test_care_drive_stub_single():
+    _pytest_stub_single("care_drive")
