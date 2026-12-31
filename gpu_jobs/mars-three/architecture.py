@@ -572,6 +572,12 @@ ARCH: dict[str, Arch] = {
                                  "trajectory; front camera previous + current frame + current ego status -> 8 x 0.5 s poses",
                           extra_data="V-JEPA 2 ViT-L pretraining (Drive-JEPA)",
                           source="ActWorld-JEPA arXiv 2611.16579; adept-thu/ActWorld-JEPA @a62f3f6d (shengkaizhang/ActWorld-JEPA R383 bundle)"),
+    "bevad_m": Arch("bench2drive", "diffusion", "C-RADIOv3-B", "yes", "yes",
+                    detail="streaming BEVFormer-style BEV memory with a RADIO backbone; disentangled diffusion planner "
+                           "predicts a 30-point path and 15 speed steps, rolled out to 15 x 0.2 s poses; six Bench2Drive "
+                           "cameras + ego dynamics + CARLA turn command",
+                    extra_data="C-RADIOv3-B pretraining",
+                    source="BevAD; dmholtz/bevad @9cd597f1 (dmhol/BevAD model.ckpt)"),
 }
 
 

@@ -2353,6 +2353,43 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=2,
         spawn_back=16.0,
     ),
+    # BevAD-M Bench2Drive (dmholtz/bevad @9cd597f1, scaling_diffusion): streaming BEV (RADIO c-radio_v3-b) +
+    # disentangled diffusion planner. Six Bench2Drive cameras, ego dynamics, CARLA turn command.
+    "bevad_m": RoverSpec(
+        name="bevad_m",
+        adapter="adapters.bevad_m:BevADMAdapter",
+        repo="https://github.com/dmholtz/bevad.git",
+        repo_sha="9cd597f1f143cb0bcd973e9cc39b3d9d0f153c89",
+        weights=(
+            WeightSource(
+                kind="hf",
+                subdir="bevad_m",
+                repo="dmhol/BevAD",
+                files=("model.ckpt",),
+                known_sha256=(("model.ckpt",
+                               "19c94adb9864255e7e3d8c9e7c0fc9e08c9d6a6c27822e45b123298ce8c8a1ba"),),
+            ),
+            WeightSource(
+                kind="url_file",
+                subdir="bevad_m",
+                url="https://huggingface.co/nvidia/C-RADIOv3-B/resolve/main/c-radio_v3-b_half.pth.tar",
+                files=("c-radio_v3-b_half.pth.tar",),
+                known_sha256=(("c-radio_v3-b_half.pth.tar",
+                               "530b0e827b1d409ca3b175466e11062885baedd823ec5dae3a88348e76d4c398"),),
+            ),
+        ),
+        cams=(
+            CamSpec("cam_b0", 1600, 900, yaw_deg=180.0, forward=-2.0, left=0.0, up=1.60, pitch_deg=5.0, fov_deg=90.0),
+            CamSpec("cam_l2", 1600, 900, yaw_deg=110.0, forward=-0.32, left=0.55, up=1.60, pitch_deg=5.0, fov_deg=90.0),
+            CamSpec("cam_r2", 1600, 900, yaw_deg=-110.0, forward=-0.32, left=-0.55, up=1.60, pitch_deg=5.0, fov_deg=90.0),
+            CamSpec("cam_f0", 1600, 900, yaw_deg=0.0, forward=0.6, left=0.0, up=1.60, pitch_deg=-5.0, fov_deg=90.0),
+            CamSpec("cam_l0", 1600, 900, yaw_deg=55.0, forward=0.27, left=0.55, up=1.60, pitch_deg=0.0, fov_deg=90.0),
+            CamSpec("cam_r0", 1600, 900, yaw_deg=-55.0, forward=0.27, left=-0.55, up=1.60, pitch_deg=0.0, fov_deg=90.0),
+        ),
+        ego_can_bus=True,
+        history_frames=1,
+        spawn_back=16.0,
+    ),
 }
 
 

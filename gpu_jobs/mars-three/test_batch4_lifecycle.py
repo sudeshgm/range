@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stub lifecycle tests for the batch-4 adapters (ladrive_dinov2, ladrive_vjepa, actworld_jepa).
+"""Stub lifecycle tests for the batch-4 adapters (ladrive_dinov2, ladrive_vjepa, actworld_jepa, bevad_m).
 
 Drives infer.py's real entry points (MODE=single, and SETUP=v3 MODE=mars STEPS=2) with a tiny stub model injected at
 each adapter's load_model boundary, so setup/open/load ordering, preprocess, to_plan, single()'s return format and the
@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m")
 EVENTS: list[str] = []
 
 
@@ -85,6 +85,12 @@ def install_stubs(rover: str) -> None:
                 raise FileNotFoundError(f"no stub weight under {folder}")
             return files[0]
         mod.ensure_weights = fake_weights
+        if rover == "bevad_m":
+            def fake_bw(folder, *a, **kw):
+                EVENTS.append("ensure_weights")
+                return Path(folder) / "model.ckpt", Path(folder) / "c-radio_v3-b_half.pth.tar"
+            mod.ensure_weights = fake_bw
+            mod._use_paths = lambda *a, **kw: None
     if hasattr(mod, "ensure_deps"):
         mod.ensure_deps = lambda deps_dir, *a, **kw: {}  # adapters store the returned dict in info, so it must be JSON-safe
 
@@ -106,6 +112,22 @@ def install_stubs(rover: str) -> None:
         return M().eval(), {"model": f"stub-{rover}"}
 
     mod.load_model = fake_load_model
+    if rover == "bevad_m":
+        def fake_bv_load(*a, **kw):
+            EVENTS.append("load_model")
+
+            class B(torch.nn.Module):
+                def __init__(self):
+                    super().__init__()
+                    self.p = torch.nn.Parameter(torch.zeros(1))
+
+                def forward(self, **kw):
+                    assert kw["img"].shape == (1, 6, 3, 448, 800), kw["img"].shape
+                    assert kw["dynamics"].shape == (1, 9) and kw["img_tf_lidar"].shape == (1, 6, 4, 4)
+                    t = torch.tensor([[[0.4 * (i + 1), 0.0] for i in range(15)]], dtype=torch.float32)
+                    return {"planning": {"pred_trajectory": t}}, {}
+            return B().eval(), {"model": "stub-bevad_m"}
+        mod.load_model = fake_bv_load
     if rover == "actworld_jepa":
         def fake_aw_load(*a, **kw):
             EVENTS.append("load_model")
@@ -250,6 +272,10 @@ def test_ladrive_vjepa_stub_single():
 
 def test_actworld_jepa_stub_single():
     _pytest_stub_single("actworld_jepa")
+
+
+def test_bevad_m_stub_single():
+    _pytest_stub_single("bevad_m")
 
 
 if __name__ == "__main__":
