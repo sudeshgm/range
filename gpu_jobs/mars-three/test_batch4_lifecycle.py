@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2", "qwen_drive")
 EVENTS: list[str] = []
 
 
@@ -90,8 +90,21 @@ def install_stubs(rover: str) -> None:
                 EVENTS.append("ensure_weights")
                 return Path(folder) / "retrandrive_stage3.ckpt", Path(folder) / "vlm"
             mod.ensure_weights = fake_rw
-        if rover in ("diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2"):
+        if rover in ("diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla", "geocotdrive", "autodrive_p3", "epona", "dreamerad", "simvta", "meteor2", "meteor", "rnbencore", "autodrive_r2", "qwen_drive"):
             mod._use_paths = lambda *a, **kw: None
+    if rover == "qwen_drive":
+        def fake_qd_load(*a, **kw):
+            EVENTS.append("load_model")
+            return object(), {"model": "stub-qwen_drive"}
+        mod.load_model = fake_qd_load
+
+        def fake_qd_preprocess(self, frames, ego):
+            return {"scene": None, "nav": 0}
+        mod.QwenDriveAdapter.preprocess = fake_qd_preprocess
+
+        def fake_qd_forward(self, inputs):
+            return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(8)]]), {"nav_command": 0}
+        mod.QwenDriveAdapter.forward = fake_qd_forward
     if rover == "bevad_m":
             def fake_bw(folder, *a, **kw):
                 EVENTS.append("ensure_weights")
@@ -566,6 +579,10 @@ def test_dreamerad_stub_single():
 
 def test_simvta_stub_single():
     _pytest_stub_single("simvta")
+
+
+def test_qwen_drive_stub_single():
+    _pytest_stub_single("qwen_drive")
 
 
 def test_meteor2_stub_single():

@@ -2805,6 +2805,22 @@ ROVERS: dict[str, RoverSpec] = {
         spawn_back=16.0,
         plan=PlanSpec(poses=6, dt=0.5, fields="xy"),
     ),
+    "qwen_drive": RoverSpec(
+        name="qwen_drive",
+        adapter="adapters.qwen_drive:QwenDriveAdapter",
+        repo="https://github.com/QwenLM/Qwen-Drive-1.0.git",
+        repo_sha="28091c1532e869bc7aee91fc0aef6b3e6fd0b2e0",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="qwen_drive",
+            repo="Qwen/Qwen-Drive-1.0-4B",
+            files=("config.json", "model.safetensors", "tokenizer.json", "tokenizer_config.json",
+                   "preprocessor_config.json", "planner-sft/config.json", "planner-sft/model.safetensors"),
+        ),),
+        cams=tuple(navsim_rig_cam(n, 1920, 1080) for n in ("cam_l0", "cam_f0", "cam_r0")),
+        history_frames=4,
+        spawn_back=16.0,
+    ),
     # command_free: true (approved 31 Dec 2026): front camera + ego states only; the mission goal is not in the input.
     "rnbencore": RoverSpec(
         name="rnbencore",

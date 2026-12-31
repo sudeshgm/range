@@ -667,6 +667,11 @@ ARCH: dict[str, Arch] = {
                           "3 candidate ego paths to 3 s, the top-scored one is the plan (6 poses at 0.5 s, heading from "
                           "the path tangent)",
                    source="METEOR; tier4/METEOR @e791cdcf (HF AutowareFoundation/meteor meteor_v157c3Z.onnx)"),
+    "qwen_drive": Arch("other", "single regression", "Qwen3.5-4B VLM + flow-matching Planning Expert",
+                       "yes", "yes",
+                       detail="Qwen-Drive 1.0-4B (planner-sft, direct planning): 3 front cameras x 4 frames, history poses, "
+                              "ego velocity/acceleration and the turn command; 8 poses at 0.5 s with the model's heading",
+                       source="Qwen-Drive 1.0; QwenLM/Qwen-Drive-1.0 @28091c15 (HF Qwen/Qwen-Drive-1.0-4B + planner-sft)"),
     "rnbencore": Arch("nuscenes", "single regression", "Qwen3-VL-4B",
                       "yes", "yes",
                       detail="R&B-EnCoRe iteration 1 (command-free): Qwen3-VL-4B reads the current front camera and the "
