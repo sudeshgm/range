@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 JOB = Path(__file__).resolve().parent
-ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive")
+ROVERS = ("ladrive_dinov2", "ladrive_vjepa", "actworld_jepa", "bevad_m", "diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla")
 EVENTS: list[str] = []
 
 
@@ -90,7 +90,7 @@ def install_stubs(rover: str) -> None:
                 EVENTS.append("ensure_weights")
                 return Path(folder) / "retrandrive_stage3.ckpt", Path(folder) / "vlm"
             mod.ensure_weights = fake_rw
-        if rover in ("diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive"):
+        if rover in ("diffad", "drivesta", "orion_lite", "retrandrive", "navidrive_nav8b", "scaledrive", "evodrivevla"):
             mod._use_paths = lambda *a, **kw: None
         if rover == "bevad_m":
             def fake_bw(folder, *a, **kw):
@@ -232,6 +232,22 @@ def install_stubs(rover: str) -> None:
                     return {"trajectory": torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(8)]])}
             return T().eval(), {"model": "stub-scaledrive"}
         mod.load_model = fake_sd_load
+    if rover == "evodrivevla":
+        def fake_ew(folder, *a, **kw):
+            EVENTS.append("ensure_weights")
+            return Path(folder) / "student_model"
+        mod.ensure_weights = fake_ew
+
+        def fake_evo_load(*a, **kw):
+            EVENTS.append("load_model")
+            return torch.nn.Identity(), None, {"model": "stub-evodrivevla"}
+        mod.load_model = fake_evo_load
+
+        def fake_evo_forward(self, inputs):
+            assert len(inputs["images"]) == 6 and inputs["user"].count("<image>") == 6
+            assert "Mission Goal: FORWARD" in inputs["user"], inputs["user"]
+            return torch.tensor([[[0.5 * (i + 1), 0.0, 0.0] for i in range(6)]]), {"text": ""}
+        mod.EvoDriveVLAAdapter.forward = fake_evo_forward
     if rover == "bevad_m":
         def fake_bv_load(*a, **kw):
             EVENTS.append("load_model")
@@ -427,3 +443,7 @@ def test_navidrive_nav8b_stub_single():
 
 def test_scaledrive_stub_single():
     _pytest_stub_single("scaledrive")
+
+
+def test_evodrivevla_stub_single():
+    _pytest_stub_single("evodrivevla")

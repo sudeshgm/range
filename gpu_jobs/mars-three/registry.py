@@ -2591,6 +2591,36 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=4,
         spawn_back=16.0,
     ),
+    "evodrivevla": RoverSpec(
+        name="evodrivevla",
+        adapter="adapters.evodrivevla:EvoDriveVLAAdapter",
+        repo="https://github.com/hey-cjj/EvoDriveVLA.git",
+        repo_sha="23d3018f42f424302f4726b53e985757750b4b2a",
+        weights=(WeightSource(
+            kind="hf",
+            subdir="evodrivevla",
+            repo="Paipai-zxa/EvoDriveVLA",
+            files=('student_model/added_tokens.json', 'student_model/config.json', 'student_model/generation_config.json', 'student_model/merges.txt', 'student_model/preprocessor_config.json', 'student_model/pytorch_model-00001-of-00003.bin', 'student_model/pytorch_model-00002-of-00003.bin', 'student_model/pytorch_model-00003-of-00003.bin', 'student_model/pytorch_model.bin.index.json', 'student_model/special_tokens_map.json', 'student_model/tokenizer_config.json', 'student_model/vocab.json',),
+            known_sha256=(
+                           ("student_model/added_tokens.json", "58b54bbe36fc752f79a24a271ef66a0a0830054b4dfad94bde757d851968060b"),
+                           ("student_model/config.json", "bd2edfbba9e983e2850689a0c4d15fe4591878549c3e3a95da81f61e3726e862"),
+                           ("student_model/generation_config.json", "b92938c73052fa8999e84a4ece590e5ee34ad2f8a4b21a6c8dfcbe8062d03e1c"),
+                           ("student_model/merges.txt", "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"),
+                           ("student_model/preprocessor_config.json", "6aa5d51910b385586b32526bed9bcf2b63802cd06c5a7ca149ecf524681ba3b4"),
+                           ("student_model/pytorch_model-00001-of-00003.bin", "cc4dd39977c9691c33da2b32778033110069e4ddbf1a6c22d3c6d6a8e53805bf"),
+                           ("student_model/pytorch_model-00002-of-00003.bin", "20ed3b3dd8248273af4730fb6b9ee2b8d1dc5f541d49035eb232764e0f4cec5f"),
+                           ("student_model/pytorch_model-00003-of-00003.bin", "467bb1d6ef24c9529646720e5004ef7c5dadad6f118817f2e1f9ea3c3c538f54"),
+                           ("student_model/pytorch_model.bin.index.json", "81d638ab2a383ae046ecdec7bc83408203aebfc93d195dafaf8edc013bb3a9f3"),
+                           ("student_model/special_tokens_map.json", "76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd"),
+                           ("student_model/tokenizer_config.json", "f5860f01bee3305f00152dcd618860b9ca1a6d21d656f64bb0e7c88877d775bc"),
+                           ("student_model/vocab.json", "87a257b04b17642a0688c98cd1df89c398bda4fee532d6f88b38a659ecb4ac8d"),
+            ),
+        ),),
+        cams=tuple(nuscenes_rig_cam(ch, 1.0) for ch in NUSCENES_RIG),
+        ego_can_bus=True,
+        history_frames=1,
+        spawn_back=16.0,
+    ),
 }
 
 

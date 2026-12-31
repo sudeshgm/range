@@ -624,6 +624,11 @@ ARCH: dict[str, Arch] = {
                                "encoder pretrained on action-free internet driving video; 4 front-camera history frames "
                                "+ current back / left / right cameras + ego status history + turn command -> 8 x 0.5 s poses",
                         source="ScaleDrive ICLR 2027 arXiv 2611.02853; TabGuigui/ScaleDrive @949f7ae4 (scaledrive_navtrain85k.ckpt + scaledrive_encoder.pt)"),
+    "evodrivevla": Arch("nuscenes", "single regression", "Qwen2.5-VL",
+                        "no", "yes",
+                        detail="EvoDriveVLA student: Qwen2.5-VL writes 6 waypoints at 0.5 s from the six current nuScenes "
+                               "cameras, own past trajectory and ego history, and the mission goal from the turn command",
+                        source="EvoDriveVLA arXiv 2603.09465; hey-cjj/EvoDriveVLA @23d3018f (Paipai-zxa/EvoDriveVLA student_model)"),
 }
 
 
