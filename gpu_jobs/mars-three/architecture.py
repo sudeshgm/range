@@ -414,6 +414,10 @@ ARCH: dict[str, Arch] = {
                               "0 pure-dlat rows, mask_accel=True, train_zoom=input_zoom=1.00); 8 poses at 0.5 s; FP32 only",
                        unverified=("training_data",),
                        source="range_iter/r33b_v63_bev_kin_v1_1_20270101.md (Idea Creator); visual_v63bevkin11_model.py; kaggle_b2_v6/kernel_v63bevkin_v1_1/train_v63bevkin_v1_1.py"),
+    "visual_ppr1": Arch("other", "proposal fusion", "frozen B2 v6.3 DINOv2 ViT-S/14 trunk + r33b metric BEV tokeniser + 4 command-neutral queries decoded on both views (8 proposals) + zero-init score and float64 softmax fusion (894,676 params)", "yes", "no",
+                       detail="PPR v1 (r36): r33b head up to the decoder memory, 4 learned queries on (vx, vy), 8 mirror-closed proposals, learned fusion; public OpenScene human labels only; seed 36; train_zoom=input_zoom=1.00; FP32 except float64 fusion softmax",
+                       unverified=("training_data",),
+                       source="range_iter/r36_ppr_v1_20270101.md (Idea Creator); visual_ppr1_model.py; kaggle_b2_v6/kernel_ppr_v1/train_ppr_v1.py"),
     "visual_cnxbevkin": Arch("other", "single regression", "end-to-end local ConvNeXt-Tiny stages 0-1 encoder (stride 8, 192 ch) + vehicle-calibrated ELR 33x25 ego ground-plane lift + r33b BEV kinematic head (2,104,499 params)", "yes", "no",
                        detail="CNX-BEV-KIN v1 (r35): public timm convnext_tiny.fb_in22k_ft_in1k (MIT) stages 0-1 only (no attention or "
                               "global pooling before the lift) on the 256x1024 stitch (no resize) + ELR.SAMPLE_GRID metric lift + exact r33b "

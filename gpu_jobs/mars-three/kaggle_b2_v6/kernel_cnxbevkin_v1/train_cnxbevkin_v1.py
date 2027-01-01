@@ -1098,6 +1098,7 @@ def train(
         "best_epoch": best_epoch,
         "best_b1": best_b1,
         "best_head_sd": best_head_sd,
+        "best_enc_sd": best_enc_sd,
         "best_held_report": best_held_report,
         "best_held_preds": best_held_preds,
     }

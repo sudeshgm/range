@@ -3831,7 +3831,7 @@ _m.__file__ = 'train_b2_v5.py'
 exec(compile(_SRC, 'train_b2_v5.py', 'exec'), _m.__dict__)
 _sys.modules['train_b2_v5'] = _m
 
-# kaggle_b2_v6/kernel_cnxbevkin_v1/train_cnxbevkin_v1.py sha256 bfaebaf35873fa580326571c2a19a8d4716c725f6ded6a87b45667767cbaaeda
+# kaggle_b2_v6/kernel_cnxbevkin_v1/train_cnxbevkin_v1.py sha256 d08ec2e924db6b853588c18534429ad5a7d631d3bf325a7b8d72a7f92634a675
 """
 CNX-BEV-KIN v1 training kernel (Idea Creator range_iter/r35_cnx_bev_kin_v1_20270101.md).
 
@@ -4931,6 +4931,7 @@ def train(
         "best_epoch": best_epoch,
         "best_b1": best_b1,
         "best_head_sd": best_head_sd,
+        "best_enc_sd": best_enc_sd,
         "best_held_report": best_held_report,
         "best_held_preds": best_held_preds,
     }
