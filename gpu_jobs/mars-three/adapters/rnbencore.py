@@ -37,6 +37,7 @@ import torch
 
 import plan as plan_mod
 from adapters.base import Adapter, legacy_single_command
+from adapters.system_torch import use_system_torch
 
 REPO_SHA = "3dd54548e1451b28722d8bab19c5c5ebaa2ae8ef"
 SYSTEM = """**Autonomous Driving Planner**
@@ -71,8 +72,6 @@ DEPS = ("transformers==5.14.1", "tokenizers==0.22.2", "huggingface_hub==1.5.0", 
         "typer", "rich", "safetensors", "pillow", "httpx", "httpcore", "h11", "anyio", "idna", "certifi",
         "httpx2", "httpcore2", "truststore", "typing_extensions", "hf-xet", "click", "shellingham",
         "markdown-it-py", "pygments", "annotated-doc")
-# CPU torchvision wheel (PyPI torchvision would pull a CUDA torch build); installed with --no-deps.
-TORCHVISION = "torchvision==0.29.2"
 
 
 def _install(deps_dir: Path, pkgs) -> None:
@@ -85,6 +84,7 @@ def _install(deps_dir: Path, pkgs) -> None:
     subprocess.run([*cmd, "--quiet", "--no-deps", "--target", str(deps_dir), *pkgs], check=True)
 
 
+@use_system_torch
 def ensure_deps(deps_dir: Path) -> dict:
     """transformers 5.14.1 (Qwen3-VL) plus tokenizers 0.22.2 and huggingface_hub 1.5.0 (the venv has newer
     versions that transformers 5.14.1 rejects), all installed with --no-deps into cache/pydeps/rnbencore."""
@@ -93,11 +93,6 @@ def ensure_deps(deps_dir: Path) -> dict:
     if not marker.is_file():
         deps_dir.mkdir(parents=True, exist_ok=True)
         _install(deps_dir, list(DEPS))
-        import torch
-        if torch.version.cuda is None:  # CPU-only torch (this box): the matching CPU torchvision wheel
-            _install(deps_dir, [TORCHVISION + "+cpu", "--index-url", "https://download.pytorch.org/whl/cpu"])
-        else:
-            _install(deps_dir, [TORCHVISION])
         bad = [p.name for p in deps_dir.iterdir() if p.name == "torch" or p.name.startswith(("nvidia", "cuda"))]
         for name in bad:
             shutil.rmtree(deps_dir / name, ignore_errors=True)

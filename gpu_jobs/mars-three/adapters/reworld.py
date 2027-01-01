@@ -35,6 +35,7 @@ import torch
 import pinned_fetch
 import plan as plan_mod
 from adapters.base import Adapter, legacy_single_command
+from adapters.system_torch import use_system_torch
 
 REPO = "https://github.com/xiaomi-research/ReWorld.git"
 REPO_SHA = "7dfacf354ac13c41ab5f3f3059beb1b02b1b1d59"
@@ -97,19 +98,13 @@ def _install(deps_dir: Path, pkgs) -> None:
     subprocess.run([*cmd, "--quiet", "--no-deps", "--target", str(deps_dir), *pkgs], check=True)
 
 
+@use_system_torch
 def ensure_deps(deps_dir: Path) -> dict:
     deps_dir = Path(deps_dir)
     marker = deps_dir / ".ok"
     if not marker.is_file():
         deps_dir.mkdir(parents=True, exist_ok=True)
         _install(deps_dir, list(DEPS))
-        tv = "torchvision==0.29.2+cpu" if torch.version.cuda is None else "torchvision==0.29.2"
-        if importlib.util.find_spec("pip") is not None:
-            cmd = [sys.executable, "-m", "pip", "install"]
-        else:
-            cmd = ["uv", "pip", "install", "--python", sys.executable]
-        idx = ["--index-url", "https://download.pytorch.org/whl/cpu"] if torch.version.cuda is None else []
-        subprocess.run([*cmd, "--quiet", "--no-deps", "--target", str(deps_dir), *idx, tv], check=True)
         for d in deps_dir.iterdir():
             if d.name == "torch" or d.name.startswith(("torch-", "nvidia", "cuda")):
                 shutil.rmtree(d) if d.is_dir() else d.unlink()

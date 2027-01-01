@@ -39,6 +39,7 @@ import torch
 import pinned_fetch
 import plan as plan_mod
 from adapters.base import Adapter, legacy_single_command
+from adapters.system_torch import use_system_torch
 
 REPO = "https://github.com/youngzhou1999/DriveDreamer-Policy.git"
 REPO_SHA = "f35fe7836625434dc4f67176a3967bf42b0d446d"
@@ -94,15 +95,13 @@ def _install(deps_dir: Path, pkgs, idx=()) -> None:
     subprocess.run([*cmd, "--quiet", "--no-deps", "--target", str(deps_dir), *idx, *pkgs], check=True)
 
 
+@use_system_torch
 def ensure_deps(deps_dir: Path) -> dict:
     deps_dir = Path(deps_dir)
     marker = deps_dir / ".ok"
     if not marker.is_file():
         deps_dir.mkdir(parents=True, exist_ok=True)
         _install(deps_dir, list(DEPS))
-        tv = "torchvision==0.29.2+cpu" if torch.version.cuda is None else "torchvision==0.29.2"
-        idx = ["--index-url", "https://download.pytorch.org/whl/cpu"] if torch.version.cuda is None else []
-        _install(deps_dir, [tv], idx)
         for d in deps_dir.iterdir():
             if d.name == "torch" or d.name.startswith(("torch-", "nvidia", "cuda")):
                 shutil.rmtree(d) if d.is_dir() else d.unlink()

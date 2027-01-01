@@ -40,6 +40,7 @@ import torch
 
 import pinned_fetch
 from adapters.base import Adapter, legacy_single_command
+from adapters.system_torch import use_system_torch
 
 REPO = "https://github.com/Mashiroln/Coarse2Refine.git"
 REPO_SHA = "a5796bf1e1629805c372b57d9165185acb505967"
@@ -63,6 +64,7 @@ def ensure_repo(dest: Path) -> Path:
     return pinned_fetch.ensure_repo(dest, REPO, REPO_SHA)
 
 
+@use_system_torch
 def ensure_deps(deps_dir: Path) -> Path:
     deps_dir = Path(deps_dir)
     marker = deps_dir / DEPS_MARKER

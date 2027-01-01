@@ -34,6 +34,7 @@ import torch
 import pinned_fetch
 import plan as plan_mod
 from adapters.base import Adapter, legacy_single_command
+from adapters.system_torch import use_system_torch
 
 REPO = "https://github.com/QwenLM/Qwen-Drive-1.0.git"
 REPO_SHA = "28091c1532e869bc7aee91fc0aef6b3e6fd0b2e0"
@@ -44,7 +45,6 @@ DEPS = ("transformers==5.14.1", "tokenizers==0.22.2", "huggingface_hub==1.5.0", 
         "typer", "rich", "safetensors", "pillow", "httpx", "httpcore", "h11", "anyio", "idna", "certifi",
         "httpx2", "httpcore2", "truststore", "typing_extensions", "hf-xet", "click", "shellingham",
         "markdown-it-py", "pygments", "annotated-doc")
-TORCHVISION = "torchvision==0.29.2"
 CAMS = (("cam_f0", "<FRONT VIEW>"), ("cam_l0", "<FRONT LEFT VIEW>"), ("cam_r0", "<FRONT RIGHT VIEW>"))
 
 
@@ -71,16 +71,13 @@ def _install(deps_dir: Path, pkgs) -> None:
     subprocess.run([*cmd, "--quiet", "--no-deps", "--target", str(deps_dir), *pkgs], check=True)
 
 
+@use_system_torch
 def ensure_deps(deps_dir: Path) -> dict:
     deps_dir = Path(deps_dir)
     marker = deps_dir / ".ok"
     if not marker.is_file():
         deps_dir.mkdir(parents=True, exist_ok=True)
         _install(deps_dir, list(DEPS))
-        if torch.version.cuda is None:  # CPU-only torch: the matching CPU torchvision wheel
-            _install(deps_dir, [TORCHVISION + "+cpu", "--index-url", "https://download.pytorch.org/whl/cpu"])
-        else:
-            _install(deps_dir, [TORCHVISION])
         for p in deps_dir.iterdir():
             if p.name == "torch" or p.name.startswith(("nvidia", "cuda")):
                 shutil.rmtree(p, ignore_errors=True)

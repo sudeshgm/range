@@ -35,6 +35,7 @@ import torch
 
 import pinned_fetch
 from adapters.base import Adapter, legacy_single_command
+from adapters.system_torch import use_system_torch
 
 REPO = "https://github.com/L1ziang/LightWAM-AD.git"
 REPO_SHA = "a6bf8af4699c3fb2f1c91c71a07010c7a7286d58"
@@ -68,6 +69,7 @@ def ensure_repo(dest: Path) -> Path:
     return pinned_fetch.ensure_repo(dest, REPO, REPO_SHA)
 
 
+@use_system_torch
 def ensure_deps(deps_dir: Path) -> Path:
     deps_dir = Path(deps_dir)
     marker = deps_dir / DEPS_MARKER
@@ -75,7 +77,6 @@ def ensure_deps(deps_dir: Path) -> Path:
         deps_dir.mkdir(parents=True, exist_ok=True)
         pkgs = ["hydra-core", "omegaconf", "einops", "safetensors", "transformers==4.49.0", "sentencepiece",
                 "modelscope", "imageio", "tqdm", "pyyaml", "ftfy"]
-        tv = "torchvision==0.29.2+cpu" if torch.version.cuda is None else "torchvision==0.29.2"
         if importlib.util.find_spec("pip") is not None:
             cmd = [sys.executable, "-m", "pip", "install"]
         elif shutil.which("uv"):
@@ -83,9 +84,6 @@ def ensure_deps(deps_dir: Path) -> Path:
         else:
             raise RuntimeError("neither pip nor uv available")
         subprocess.run([*cmd, "--quiet", "--target", str(deps_dir), *pkgs], check=True)
-        idx = ["--index-url", "https://download.pytorch.org/whl/cpu"] if torch.version.cuda is None else []
-        if not (deps_dir / "torchvision").is_dir():
-            subprocess.run([*cmd, "--quiet", "--no-deps", "--target", str(deps_dir), *idx, tv], check=True)
         for d in list(deps_dir.iterdir()):
             if d.name in ("torch", "triton", "functorch", "torchgen") or d.name.startswith(
                     ("torch-", "nvidia", "cuda_", "triton-")):

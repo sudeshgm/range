@@ -38,6 +38,7 @@ import torch
 
 import pinned_fetch
 from adapters.base import Adapter, legacy_single_command
+from adapters.system_torch import use_system_torch
 
 REPO = "https://github.com/marshal12138/CARE-Drive.git"
 REPO_SHA = "94b8c68f60eb366f4af1c96385545ab6b94ca23c"
@@ -70,6 +71,7 @@ def _install(deps_dir: Path, pkgs, idx=()) -> None:
     subprocess.run([*cmd, "--quiet", "--target", str(deps_dir), *idx, *pkgs], check=True)
 
 
+@use_system_torch
 def ensure_deps(deps_dir: Path) -> str:
     deps_dir = Path(deps_dir)
     marker = deps_dir / DEPS_MARKER
@@ -78,9 +80,6 @@ def ensure_deps(deps_dir: Path) -> str:
         _install(deps_dir, ["--no-deps", "transformers==4.57.6", "tokenizers==0.22.2", "huggingface_hub==0.36.0",
                             "accelerate", "omegaconf", "safetensors", "regex", "pyyaml", "filelock", "tqdm",
                             "packaging", "requests", "httpx", "fsspec"])
-        tv = "torchvision==0.29.2+cpu" if torch.version.cuda is None else "torchvision==0.29.2"
-        idx = ["--index-url", "https://download.pytorch.org/whl/cpu"] if torch.version.cuda is None else []
-        _install(deps_dir, ["--no-deps", tv], idx)
         for d in deps_dir.iterdir():
             if d.name in ("torch", "triton", "functorch", "torchgen") or d.name.startswith(
                     ("torch-", "nvidia", "cuda_", "triton-")):

@@ -42,6 +42,7 @@ import pinned_fetch
 import plan as plan_mod
 import registry
 from adapters.base import Adapter, legacy_single_command
+from adapters.system_torch import remove_local_torch, use_system_torch
 from adapters.distutils_compat import prepare_distutils_for_mmcv
 
 REPO = "https://github.com/dmholtz/bevad.git"
@@ -70,7 +71,7 @@ EGO_TF_LIDAR = np.array([[0, 1, 0, 0], [-1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]
 CAM_ALIGN = np.array([[0, -1, 0, 0], [0, 0, -1, 0], [1, 0, 0, 0], [0, 0, 0, 1]], dtype=np.float64)
 NAVSIM_TO_CARLA = {"left": 0, "right": 1, "straight": 3, "unknown": 3}
 DEPS = ("peft", "diffusers==0.33.1", "transformers~=4.57.6", "accelerate", "lightning", "addict", "scikit-image",
-        "networkx", "yapf", "platformdirs", "six", "polars", "polars-runtime-32", "torchvision", "shapely", "scikit-learn", "gymnasium", "zstandard", "huggingface_hub>=0.34.0,<1.0",
+        "networkx", "yapf", "platformdirs", "six", "polars", "polars-runtime-32", "shapely", "scikit-learn", "gymnasium", "zstandard", "huggingface_hub>=0.34.0,<1.0",
         "regex>=2025.10.22", "safetensors>=0.8.0", "tokenizers>=0.22.0,<=0.23.0", "timm", "einops", "scipy",
         "opencv-python-headless", "matplotlib", "python-dateutil", "pyparsing", "cycler", "kiwisolver", "fonttools", "contourpy", "certifi", "requests", "urllib3", "idna", "tqdm", "joblib", "cloudpickle", "threadpoolctl", "narwhals", "httpx2", "httpcore2", "truststore", "h11", "pyyaml", "packaging", "pillow")
 
@@ -93,6 +94,7 @@ def ensure_weights(folder: Path) -> tuple[Path, Path]:
     return folder / CKPT, folder / RADIO_CKPT
 
 
+@use_system_torch
 def ensure_deps(deps_dir: Path, repo: Path) -> str:
     deps_dir = Path(deps_dir)
     marker = deps_dir / ".ok"
@@ -133,6 +135,7 @@ def _stub_ext() -> None:
 
 
 def _use_paths(deps_dir: Path, repo: Path) -> None:
+    remove_local_torch(deps_dir)
     for p in (str(Path(repo) / "bevad"), str(Path(repo) / "external" / "mb-mmcv"), str(deps_dir)):
         if p in sys.path:
             sys.path.remove(p)

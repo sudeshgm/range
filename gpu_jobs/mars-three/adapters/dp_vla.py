@@ -29,6 +29,7 @@ import torch
 import pinned_fetch
 import plan as plan_mod
 from adapters.base import Adapter, legacy_single_command
+from adapters.system_torch import is_local_torch, remove_local_torch, use_system_torch
 
 REPO = "https://github.com/ZhengYinan-AIR/Hyper-Diffusion-Planner.git"
 REPO_SHA = "f37cb9ffc36986510691155126a1fe7a0ea89c32"
@@ -44,7 +45,7 @@ WHEEL_BASE = 3.089
 MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 DEP_SOURCES = {"transformers": "svwam", "peft": "svwam", "timm": "e2edriver", "einops": "amc_drive",
-               "safetensors": "amc_drive", "torchvision": "e2edriver", "tokenizers": "svwam",
+               "safetensors": "amc_drive", "tokenizers": "svwam",
                "huggingface_hub": "svwam"}
 
 
@@ -61,6 +62,7 @@ def _pip_cmd():
     raise RuntimeError("neither pip nor uv available")
 
 
+@use_system_torch
 def ensure_deps(deps_dir: Path) -> Path:
     import shutil
     deps_dir = Path(deps_dir)
@@ -69,7 +71,7 @@ def ensure_deps(deps_dir: Path) -> Path:
     src = deps_dir.parent / "svwam"
     if src.is_dir():
         for d in src.iterdir():
-            if d.name in ("torch", "triton", "cuda", "__pycache__") or d.name.startswith(("torch-", "nvidia", "cuda_", "triton-")):
+            if is_local_torch(d.name) or d.name in ("torch", "triton", "cuda", "__pycache__") or d.name.startswith(("torch-", "nvidia", "cuda_", "triton-")):
                 continue
             if not (deps_dir / d.name).exists():
                 shutil.copytree(d, deps_dir / d.name) if d.is_dir() else shutil.copy2(d, deps_dir / d.name)
@@ -227,6 +229,7 @@ class DpVlaAdapter(Adapter):
 
     def _deps(self) -> None:
         s = str(self.cache / "pydeps" / "dp_vla")
+        remove_local_torch(s)
         if (Path(s) / "transformers").is_dir():
             if s in sys.path:
                 sys.path.remove(s)

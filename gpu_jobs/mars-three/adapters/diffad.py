@@ -44,6 +44,7 @@ import torch
 import pinned_fetch
 import plan as plan_mod
 from adapters.base import Adapter, legacy_single_command
+from adapters.system_torch import use_system_torch
 
 REPO = "https://github.com/wantsu/DiffAD.git"
 REPO_SHA = "816c4f13e37659802d16602a24edeecb84096130"
@@ -57,7 +58,7 @@ LIDAR2EGO = np.array([[0., 1., 0., -0.39], [-1., 0., 0., 0.], [0., 0., 1., 1.84]
 NAVSIM_TO_CARLA = {"left": 0, "right": 1, "straight": 3, "unknown": 3}
 DEPS = ("pycls", "yacs", "opencv-python-headless", "shapely", "torchdiffeq", "scipy", "pycocotools", "numba",
         "llvmlite", "diffusers", "einops", "timm", "addict", "pyquaternion", "pillow", "matplotlib", "pandas",
-        "terminaltables", "torchvision", "yapf", "packaging")
+        "terminaltables", "yapf", "packaging")
 
 
 def ensure_repo(dest: Path) -> Path:
@@ -84,6 +85,7 @@ def _install(deps_dir: Path, pkgs, with_deps: bool) -> None:
     subprocess.run([*cmd, "--quiet", "--target", str(deps_dir), *pkgs], check=True)
 
 
+@use_system_torch
 def ensure_deps(deps_dir: Path) -> str:
     deps_dir = Path(deps_dir)
     marker = deps_dir / ".ok"

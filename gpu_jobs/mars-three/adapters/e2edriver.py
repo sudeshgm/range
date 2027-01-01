@@ -34,6 +34,7 @@ import torch
 import pinned_fetch
 import plan as plan_mod
 from adapters.base import Adapter, legacy_single_command
+from adapters.system_torch import use_system_torch
 
 REPO = "https://github.com/AdeelMufti/e2edriver.git"
 REPO_SHA = "31811eeedbe342c20cdf218d87c206dfa8df272d"
@@ -52,16 +53,17 @@ def ensure_repo(dest: Path) -> Path:
     return pinned_fetch.ensure_repo(dest, REPO, REPO_SHA)
 
 
+@use_system_torch
 def ensure_deps(deps_dir: Path) -> Path:
     deps_dir = Path(deps_dir)
     src = deps_dir.parent / "amc_drive"
     if not (deps_dir / "timm").is_dir() and src.is_dir():
         import shutil
         deps_dir.mkdir(parents=True, exist_ok=True)
-        for sub in ("timm", "torchvision", "torchvision.libs"):
+        for sub in ("timm",):
             if (src / sub).is_dir():
                 shutil.copytree(src / sub, deps_dir / sub, dirs_exist_ok=True)
-    if not (deps_dir / "timm").is_dir() or not (deps_dir / "torchvision").is_dir():
+    if not (deps_dir / "timm").is_dir():
         import shutil
         import subprocess
         deps_dir.mkdir(parents=True, exist_ok=True)
@@ -73,10 +75,6 @@ def ensure_deps(deps_dir: Path) -> Path:
             raise RuntimeError("neither pip nor uv available")
         if not (deps_dir / "timm").is_dir():
             subprocess.run([*cmd, "--quiet", "--no-deps", "--target", str(deps_dir), "timm==1.0.15"], check=True)
-        if not (deps_dir / "torchvision").is_dir():
-            tv = "torchvision==0.29.2+cpu" if torch.version.cuda is None else "torchvision==0.29.2"
-            idx = ["--index-url", "https://download.pytorch.org/whl/cpu"] if torch.version.cuda is None else []
-            subprocess.run([*cmd, "--quiet", "--no-deps", "--target", str(deps_dir), *idx, tv], check=True)
         for d in list(deps_dir.iterdir()):
             if d.name in ("torch", "triton", "functorch", "torchgen") or d.name.startswith(("torch-", "nvidia", "cuda_", "triton-")):
                 shutil.rmtree(d) if d.is_dir() else d.unlink()

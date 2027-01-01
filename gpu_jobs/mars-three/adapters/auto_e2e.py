@@ -41,6 +41,7 @@ import torch
 
 import pinned_fetch
 from adapters.base import Adapter, legacy_single_command
+from adapters.system_torch import use_system_torch
 
 REPO = "https://github.com/autowarefoundation/auto_e2e.git"
 REPO_SHA = "75e48cbe0302f60938a88083a0467e656c204b0f"
@@ -73,15 +74,13 @@ def _install(deps_dir: Path, pkgs, idx=()) -> None:
     subprocess.run([*cmd, "--quiet", "--no-deps", "--target", str(deps_dir), *idx, *pkgs], check=True)
 
 
+@use_system_torch
 def ensure_deps(deps_dir: Path) -> str:
     deps_dir = Path(deps_dir)
     marker = deps_dir / DEPS_MARKER
     if not marker.is_file():
         deps_dir.mkdir(parents=True, exist_ok=True)
         _install(deps_dir, ["timm", "safetensors", "huggingface_hub", "pyyaml", "pillow"])
-        tv = "torchvision==0.29.2+cpu" if torch.version.cuda is None else "torchvision==0.29.2"
-        idx = ["--index-url", "https://download.pytorch.org/whl/cpu"] if torch.version.cuda is None else []
-        _install(deps_dir, [tv], idx)
         for d in deps_dir.iterdir():
             if d.name in ("torch", "triton", "functorch", "torchgen") or d.name.startswith(
                     ("torch-", "nvidia", "cuda_", "triton-")):
