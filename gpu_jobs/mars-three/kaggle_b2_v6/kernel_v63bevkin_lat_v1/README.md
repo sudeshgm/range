@@ -20,3 +20,15 @@ Head env: VISUAL_V63BEVKINLAT1_HEAD. Head file: head_V63BEVKINLATv1.pt. Private 
 export GB_COMMIT=<commit_sha>
 GCP_PROFILE=l4 bash /workspace/gpubot/gcp-setup/runner/launch.sh v63bevkin-lat-v1-r39-20270101 gpu_jobs/mars-three/kaggle_b2_v6/kernel_v63bevkin_lat_v1/v63bevkin_lat_v1_gcp.py
 ```
+
+## Seed 40 replicate
+SEED defaults to 39, which keeps the original r39 configuration and output names. SEED=40 changes only the training seed.
+The legacy CNCB_SEED variable is used only when SEED is unset.
+
+- Head: head_V63BEVKINLATv1_s40.pt; epoch heads: head_V63BEVKINLATv1_s40_ep01..ep06.pt
+- Private dataset: hiddenslave/v63bevkinlat1s40-head-private
+- Rover/env: visual_v63bevkinlat1s40 / VISUAL_V63BEVKINLAT1S40_HEAD
+- Lap: mars_visual_v63bevkinlat1s40_openscene_v3.json; trace: trace_v3_s40.json
+
+Upload v63bevkin_lat_v1_s40_gcp.py as wrapper.py; it sets SEED=40 on the VM. Use g2-standard-32 with one L4.
+The held-only selection and launch rule are unchanged; the lap runs only if launch_ok.

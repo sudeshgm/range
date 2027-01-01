@@ -50,6 +50,11 @@ import visual_b2_model as B2  # noqa: E402
 import visual_elr_model as ELR  # noqa: E402
 import visual_v63bevkin11_model as BEVKIN  # noqa: E402
 
+PRECHECK_SEED = int(os.environ.get("SEED", os.environ.get("CNCB_SEED", "39")))
+if PRECHECK_SEED not in (39, 40):
+    raise ValueError(f"SEED must be 39 or 40, got {PRECHECK_SEED}")
+EPOCH_HEAD_PREFIX = "head_V63BEVKINLATv1" + ("" if PRECHECK_SEED == 39 else f"_s{PRECHECK_SEED}") + "_ep"
+
 V63_SHA = "f7810fa2c700b15ca6b1a74d5443573a87eb9864cf43cc730d1ec09f32e2644b"
 STATIONS = [40, 100, 200, 350, 450, 540]
 ROAD_KAPPA = {40: -0.6284, 100: -0.4414, 200: -0.1204, 350: -0.6684, 450: -0.3178, 540: -0.8033}
@@ -328,7 +333,7 @@ def bevkin_gate0_checks(
     missing_epochs = []
     if epoch_dir is not None:
         for ep in range(1, int(epochs) + 1):
-            p_ep = epoch_dir / f"head_V63BEVKINLATv1_ep{ep:02d}.pt"
+            p_ep = epoch_dir / f"{EPOCH_HEAD_PREFIX}{ep:02d}.pt"
             if not p_ep.is_file():
                 every_epoch_saved = False
                 missing_epochs.append(p_ep.name)
@@ -515,7 +520,7 @@ def main() -> int:
         yaw = yaw_restoration_guard(ad, Path(a.head_renders))
         epoch_yaw = {}
         if a.epoch_heads and Path(a.epoch_heads).is_dir():
-            for ep_p in sorted(Path(a.epoch_heads).glob("head_V63BEVKINLATv1_ep*.pt")):
+            for ep_p in sorted(Path(a.epoch_heads).glob(f"{EPOCH_HEAD_PREFIX}*.pt")):
                 ep_tmp = tmp / ep_p.stem
                 ep_ad = open_adapter(ep_p, ep_tmp)
                 epoch_yaw[ep_p.name] = yaw_restoration_guard(ep_ad, Path(a.head_renders))
@@ -539,7 +544,7 @@ def main() -> int:
     if sel is None:
         sel = ((ck.get("train") or {}).get("selected_epoch"))
     if a.epoch_heads and sel is not None:
-        ep = Path(a.epoch_heads) / f"head_V63BEVKINLATv1_ep{int(sel):02d}.pt"
+        ep = Path(a.epoch_heads) / f"{EPOCH_HEAD_PREFIX}{int(sel):02d}.pt"
         sel_detail["epoch_file"] = str(ep)
         if ep.is_file():
             eck = torch.load(ep, map_location="cpu", weights_only=True)

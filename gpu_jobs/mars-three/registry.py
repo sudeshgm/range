@@ -1896,6 +1896,18 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         spawn_back=16.0,
     ),
+    "visual_v63bevkinlat1s40": RoverSpec(
+        name="visual_v63bevkinlat1s40",
+        adapter="adapters.visual_v63bevkinlat1:VisualV63BevKinLat1S40Adapter",
+        repo="https://huggingface.co/timm/vit_small_patch14_dinov2.lvd142m",
+        repo_sha="4610ca143709d58a633b6397a74412c2c3842454",
+        weights=(),
+        cams=(navsim_rig_cam("cam_l0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 480, 256, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
     "visual_ppr1": RoverSpec(
         name="visual_ppr1",
         adapter="adapters.visual_ppr1:VisualPPR1Adapter",

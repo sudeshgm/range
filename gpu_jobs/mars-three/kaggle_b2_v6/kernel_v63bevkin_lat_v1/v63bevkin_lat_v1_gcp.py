@@ -13,7 +13,15 @@ import zipfile
 from pathlib import Path
 
 T0 = time.time()
-JOB_ID = os.environ.get("GB_JOB_ID", "v63bevkin-lat-v1-r39-20270101")
+RUN_SEED = int(os.environ.get("SEED", os.environ.get("CNCB_SEED", "39")))
+if RUN_SEED not in (39, 40):
+    raise ValueError(f"SEED must be 39 or 40, got {RUN_SEED}")
+_S = "" if RUN_SEED == 39 else f"_s{RUN_SEED}"
+_R = "" if RUN_SEED == 39 else f"s{RUN_SEED}"
+JOB_ID = os.environ.get("GB_JOB_ID", "v63bevkin-lat-v1-r39-20270101" if RUN_SEED == 39 else f"v63bevkin-lat-v1-r39-s{RUN_SEED}-20270101")
+HEAD_FILE = f"head_V63BEVKINLATv1{_S}.pt"
+HEAD_ENV = f"VISUAL_V63BEVKINLAT1{_R.upper()}_HEAD"
+PRIVATE_DATASET = f"hiddenslave/v63bevkinlat1{_R}-head-private"
 W = Path(os.environ.get("GB_W", "/var/tmp/gb_job/work"))
 RS = Path(os.environ.get("GB_RS", "/var/tmp/gb_job/range_src"))
 ZIP_PATH = Path(os.environ.get("GB_ZIP", f"/var/tmp/gb_job/{JOB_ID}_out.zip"))
@@ -23,11 +31,11 @@ URL = "https://github.com/sudeshgm/range.git"
 COMMIT = os.environ.get("GB_COMMIT", "").strip()
 ORIGIN_MAIN = "ca447527fa0da9bfdba6e0283c71eeb8caee3c4c"
 TRUNK_SHA256 = "f7810fa2c700b15ca6b1a74d5443573a87eb9864cf43cc730d1ec09f32e2644b"
-ROVER = "visual_v63bevkinlat1"
-TAG = "visual_v63bevkinlat1_openscene_v3"
+ROVER = f"visual_v63bevkinlat1{_R}"
+TAG = f"{ROVER}_openscene_v3"
 JOB_SUB = "gpu_jobs/mars-three"
 
-CNCB_BASE = Path("/var/tmp/v63bevkinlat1")
+CNCB_BASE = Path(f"/var/tmp/v63bevkinlat1{_R}")
 CNCB_IN = CNCB_BASE / "input"
 CNCB_OUT = CNCB_BASE / "out"
 CNCB_TMP = CNCB_BASE / "tmp"
@@ -76,6 +84,10 @@ META = {
     "lap_wall_s": None,
     "lap_metrics_rc": None,
 }
+
+
+if RUN_SEED != 39:
+    META.update({"seed": RUN_SEED, "rover": ROVER, "head_file": HEAD_FILE, "head_env": HEAD_ENV, "private_dataset": PRIVATE_DATASET})
 
 
 def log(msg: str) -> None:
@@ -353,12 +365,16 @@ def main() -> int:
 
         # 2. Clone repo and pin exact commit
         mark("clone_repo")
-        if RS.exists():
-            shutil.rmtree(RS)
-        rc_git, _ = stream_cmd(
-            ["git", "clone", "--branch", "generic-adapters", URL, str(RS)],
-            CNCB_BASE, dict(os.environ), W / "git_clone.log"
-        )
+        if os.environ.pop("GB_R39_PRECLONED", "") == "1" and (RS / ".git").is_dir():
+            rc_git = 0
+            (W / "git_clone.log").write_text("Reusing repository cloned by the seed-40 wrapper.", encoding="utf-8")
+        else:
+            if RS.exists():
+                shutil.rmtree(RS)
+            rc_git, _ = stream_cmd(
+                ["git", "clone", "--branch", "generic-adapters", URL, str(RS)],
+                CNCB_BASE, dict(os.environ), W / "git_clone.log"
+            )
         if rc_git != 0:
             write_meta_and_pack(rc_git)
             return rc_git
@@ -395,6 +411,7 @@ def main() -> int:
         # 4. Gate 1 — Training
         mark("gate1_train_start")
         train_env = clean_env({
+            "SEED": str(RUN_SEED),
             "CNCB_OUT": str(CNCB_OUT),
             "CNCB_TMP": str(CNCB_TMP),
             "CNCB_TRUNK_HEAD": str(trunk_dst),
@@ -424,9 +441,9 @@ def main() -> int:
         # Free temporary OpenScene shards to preserve disk space
         if CNCB_TMP.is_dir():
             shutil.rmtree(CNCB_TMP, ignore_errors=True)
-            log("Cleaned /var/tmp/v63bevkinlat1/tmp")
+            log(f"Cleaned {CNCB_TMP}")
 
-        head_path = (CNCB_OUT / "head_V63BEVKINLATv1.pt").resolve()
+        head_path = (CNCB_OUT / HEAD_FILE).resolve()
         results_path = (CNCB_OUT / "results.json").resolve()
         if train_rc != 0 or not head_path.is_file() or not results_path.is_file():
             log("ERROR: Gate 1 training failed or missing deliverables")
@@ -434,12 +451,12 @@ def main() -> int:
             return train_rc if train_rc != 0 else 1
 
         head_sha = sha256_file(head_path)
-        (W / "head_sha256.txt").write_text(f"{head_sha}  head_V63BEVKINLATv1.pt ({head_path.stat().st_size} B)\n", encoding="utf-8")
-        log(f"head_V63BEVKINLATv1.pt sha256={head_sha} bytes={head_path.stat().st_size}")
+        (W / "head_sha256.txt").write_text(f"{head_sha}  {HEAD_FILE} ({head_path.stat().st_size} B)\n", encoding="utf-8")
+        log(f"{HEAD_FILE} sha256={head_sha} bytes={head_path.stat().st_size}")
 
         # 5. Gate 1 — CPU Precheck
         mark("gate1_precheck_start")
-        precheck_json = W / "eval" / "precheck_v63bevkin_lat_v1.json"
+        precheck_json = W / "eval" / f"precheck_v63bevkin_lat_v1{_S}.json"
         precheck_rc, _ = stream_cmd(
             [
                 sys.executable,
@@ -452,7 +469,7 @@ def main() -> int:
                 "--epoch-heads", str(CNCB_OUT),
                 "--out", str(precheck_json),
             ],
-            job_dir, clean_env({"CUDA_VISIBLE_DEVICES": ""}), W / "eval" / "precheck_stdout.log"
+            job_dir, clean_env({"CUDA_VISIBLE_DEVICES": "", "SEED": str(RUN_SEED)}), W / "eval" / "precheck_stdout.log"
         )
         META["precheck_rc"] = precheck_rc
         if precheck_json.is_file():
@@ -477,7 +494,7 @@ def main() -> int:
             "MODE": "mars",
             "ROVER": ROVER,
             "PROBE_PRESET": "auto",
-            "VISUAL_V63BEVKINLAT1_HEAD": str(head_path),
+            HEAD_ENV: str(head_path),
         })
         (W / "eval" / "probe" / "forbidden_env.txt").write_text(
             " ".join(f"{k}={probe_env.get(k)}" for k in FORBIDDEN_ENV) + "\n", encoding="utf-8"
@@ -530,7 +547,7 @@ def main() -> int:
                     if len(_vals) == 3:
                         _spreads[_st] = round(max(_vals) - min(_vals), 4)
                 _krep = {"by_speed": _by_v, "max_minus_min_per_station_deg_per_m": _spreads}
-                (probe_dir / "kappa_by_speed_v63bevkin_lat_v1.json").write_text(json.dumps(_krep, indent=2) + "\n", encoding="utf-8")
+                (probe_dir / f"kappa_by_speed_v63bevkin_lat_v1{_S}.json").write_text(json.dumps(_krep, indent=2) + "\n", encoding="utf-8")
                 META["kappa_by_speed"] = _krep
                 log(f"Gate 2 kappa(v=2,4,6): {json.dumps(_krep)}")
         except Exception as _ke:
@@ -539,12 +556,12 @@ def main() -> int:
         # kink_post_v611.py
         mark("gate2_kink_start")
         kink_rc, _ = stream_cmd(
-            [sys.executable, "kaggle_b2_v6/kernel_v611/kink_post_v611.py", str(RS), str(probe_dir), "V63BEVKINLATv1"],
+            [sys.executable, "kaggle_b2_v6/kernel_v611/kink_post_v611.py", str(RS), str(probe_dir), f"V63BEVKINLATv1{_S}"],
             job_dir, clean_env({}), probe_dir / "kink_stdout.log"
         )
         META["kink_rc"] = kink_rc
-        kink_src = job_dir / "kaggle_b2_v6" / "kernel_v611" / "kink_guard_V63BEVKINLATv1_post.json"
-        kink_dst = probe_dir / "kink_guard_V63BEVKINLATv1_post.json"
+        kink_src = job_dir / "kaggle_b2_v6" / "kernel_v611" / f"kink_guard_V63BEVKINLATv1{_S}_post.json"
+        kink_dst = probe_dir / f"kink_guard_V63BEVKINLATv1{_S}_post.json"
         if kink_src.is_file():
             shutil.move(str(kink_src), str(kink_dst))
         if kink_rc != 0 or not kink_dst.is_file():
@@ -567,7 +584,7 @@ def main() -> int:
 
         # launch_rule_elr_v1.py
         mark("gate2_launch_rule_start")
-        launch_json = probe_dir / "launch_v63bevkin_lat_v1_stage2.json"
+        launch_json = probe_dir / f"launch_v63bevkin_lat_v1{_S}_stage2.json"
         launch_rc, _ = stream_cmd(
             [
                 sys.executable,
@@ -638,7 +655,7 @@ def main() -> int:
                 lap_kind = "gate-validation"
         META["gate_validation"] = gv
         META["lap_kind"] = lap_kind
-        (probe_dir / "gate_validation_rule_v63bevkin_lat_v1.json").write_text(json.dumps(gv, indent=2) + "\n", encoding="utf-8")
+        (probe_dir / f"gate_validation_rule_v63bevkin_lat_v1{_S}.json").write_text(json.dumps(gv, indent=2) + "\n", encoding="utf-8")
         if lap_kind is not None:
             if lap_kind == "gate-validation":
                 mark("gate3_gate_validation_lap_start")
@@ -654,7 +671,7 @@ def main() -> int:
             lap_argv = [
                 "env", *unset_args,
                 "SETUP=v3", "MODE=mars", "STEPS=finish", "SAME_START=1",
-                f"ROVER={ROVER}", f"VISUAL_V63BEVKINLAT1_HEAD={head_path}",
+                f"ROVER={ROVER}", f"{HEAD_ENV}={head_path}",
                 sys.executable, "gpu_jobs/mars-three/infer.py",
             ]
             (W / "lap" / "lap_argv.txt").write_text(" ".join(lap_argv) + "\n", encoding="utf-8")
@@ -672,7 +689,8 @@ def main() -> int:
             for fn in [f"mars_{TAG}.json", "trace_v3.json", "manifest.json", f"run_meta_{TAG}.txt"]:
                 src = out_dir / fn
                 if src.is_file():
-                    shutil.copy2(src, W / "lap" / "out" / fn)
+                    dst_name = fn.replace(".json", f"{_S}.json") if fn in ("trace_v3.json", "manifest.json") else fn
+                    shutil.copy2(src, W / "lap" / "out" / dst_name)
 
             frames_dst = W / "lap" / "out" / "frames"
             frames_dst.mkdir(parents=True, exist_ok=True)
@@ -689,7 +707,7 @@ def main() -> int:
                         sys.executable,
                         "gpu_jobs/mars-three/kaggle_b2_v6/kernel_cncb63het_v1/lap_metrics_cncb63het_v1.py",
                         str(trace_dst),
-                        "--out", str(W / "eval" / "lap_metrics_v63bevkin_lat_v1.json"),
+                        "--out", str(W / "eval" / f"lap_metrics_v63bevkin_lat_v1{_S}.json"),
                     ],
                     RS, lm_env, W / "eval" / "lap_metrics_stdout.log"
                 )

@@ -39,9 +39,13 @@ import torch.nn.functional as F
 torch.backends.cuda.enable_flash_sdp(False)
 torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction = False
 
-_DEFAULT_OUT = "/kaggle/working" if Path("/kaggle").is_dir() else str(Path.cwd() / "v63bevkin_lat_v1_out")
+TRAIN_SEED = int(os.environ.get("SEED", os.environ.get("CNCB_SEED", "39")))
+if TRAIN_SEED not in (39, 40):
+    raise ValueError(f"SEED must be 39 or 40, got {TRAIN_SEED}")
+_SEED_SUFFIX = "" if TRAIN_SEED == 39 else f"_s{TRAIN_SEED}"
+_DEFAULT_OUT = "/kaggle/working" if Path("/kaggle").is_dir() else str(Path.cwd() / f"v63bevkin_lat_v1_out{_SEED_SUFFIX}")
 OUT = Path(os.environ.get("CNCB_OUT", os.environ.get("V6_OUT", _DEFAULT_OUT)))
-TMP = Path(os.environ.get("CNCB_TMP", os.environ.get("V6_TMP", "/tmp/v63bevkin_lat_v1_tmp")))
+TMP = Path(os.environ.get("CNCB_TMP", os.environ.get("V6_TMP", f"/tmp/v63bevkin_lat_v1{_SEED_SUFFIX}_tmp")))
 os.environ.setdefault("B2_OUT", str(OUT))
 os.environ.setdefault("B2_TMP", str(TMP))
 if os.environ.get("V6_FAKE") == "1":
@@ -126,12 +130,12 @@ HEAD_FORMAT = BEVKIN.HEAD_FORMAT
 ARM = BEVKIN.ARM
 ABLATION_NAME = "V63BEVKINLATv1"
 KERNEL_NAME = "v63bevkin-lat-v1"
-HEAD_FILE = "head_V63BEVKINLATv1.pt"
-EPOCH_HEAD_PREFIX = "head_V63BEVKINLATv1_ep"
-HELD_PREDS_FILE = "held_preds.npz"
-VERDICT_FILE = "verdict_V63BEVKINLATv1.json"
-CKPT_LATEST = "ckpt_v63bevkin_lat_v1_latest.pt"
-CKPT_PREFIX = "ckpt_v63bevkin_lat_v1_epoch"
+HEAD_FILE = f"head_V63BEVKINLATv1{_SEED_SUFFIX}.pt"
+EPOCH_HEAD_PREFIX = f"head_V63BEVKINLATv1{_SEED_SUFFIX}_ep"
+HELD_PREDS_FILE = f"held_preds{_SEED_SUFFIX}.npz"
+VERDICT_FILE = f"verdict_V63BEVKINLATv1{_SEED_SUFFIX}.json"
+CKPT_LATEST = f"ckpt_v63bevkin_lat_v1{_SEED_SUFFIX}_latest.pt"
+CKPT_PREFIX = f"ckpt_v63bevkin_lat_v1{_SEED_SUFFIX}_epoch"
 
 TRUNK_REVISION = T5.TRUNK_REVISION
 TRUNK_SHA256 = T5.TRUNK_SHA256
@@ -139,7 +143,6 @@ SOURCE_SHA256 = "f7810fa2c700b15ca6b1a74d5443573a87eb9864cf43cc730d1ec09f32e2644
 SOURCE_LOCAL = Path("/workspace/gpubot/b2-visual-v6-3/kout/head_B2v6_3.pt")
 
 EPOCHS = int(os.environ.get("CNCB_EPOCHS", "6"))
-TRAIN_SEED = int(os.environ.get("CNCB_SEED", "39"))
 MICRO = int(os.environ.get("V6_MICRO", "16"))
 ACCUM = int(os.environ.get("V6_ACCUM", "4"))
 LR_HEAD = 3e-4

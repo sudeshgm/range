@@ -175,3 +175,10 @@ class VisualV63BevKinLat1Adapter(Adapter):
             "first_pose": [round(float(x), 4) for x in plan.trajectory[0, 0].tolist()],
             **extra,
         }
+
+
+class VisualV63BevKinLat1S40Adapter(VisualV63BevKinLat1Adapter):
+    """Seed-40 replicate of the unchanged V63-BEV-KIN-LAT v1 adapter."""
+
+    head_env = "VISUAL_V63BEVKINLAT1S40_HEAD"
+    rover_name = "visual_v63bevkinlat1s40"
