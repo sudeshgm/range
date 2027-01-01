@@ -30,3 +30,9 @@ Lap rule: Gate 3 runs only when the normal `launch_ok` is true. The spec does no
 
 ## Runtime
 Spec estimate from r24 ELR-TW: about 7-10 min/epoch, about 45-60 min for 6 epochs on 1x L4, plus prep restore, precheck and Gate 2. The encoder is trained end to end, so a backward pass through ConvNeXt can make this slower than that estimate.
+
+## Memory
+Training uses FP32 micro-batch 4 x accumulation 16 (effective batch 64), without activation checkpointing.
+The GCP wrapper pins these values. Each loss component is weighted relative to the original 16-row groups
+(including the row counts of masked losses), and the cosine schedule still steps every 64 rows.
+Held-out evaluation uses 4 samples per encoder batch and 16 per head batch.

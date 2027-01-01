@@ -406,6 +406,8 @@ def main() -> int:
             "CNCB_OUT": str(CNCB_OUT),
             "CNCB_TMP": str(CNCB_TMP),
             "CNX_ENCODER_WEIGHTS": str(enc_dst),
+            "V6_MICRO": "4",
+            "V6_ACCUM": "16",
             "ELR_PREP_CACHE": os.environ.get("GB_PREP_GCS", "gs://gpubot-e3bd1c1e/jobs/elr-v1-r2-20261230/prep/elr_v1_prep.tar"),
             "ELR_PREP_CACHE_REQUIRED": "1",
         })

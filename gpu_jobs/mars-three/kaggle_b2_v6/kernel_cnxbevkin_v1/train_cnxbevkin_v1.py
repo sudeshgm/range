@@ -9,7 +9,7 @@ with SCR offset, r31 CNCB odd command bias, w = 1.
   no Range/sim data, no road-edge cues.
 - train_zoom = input_zoom = 1.00, mask_accel = True, v6.3 vx jitter, B2 v5 appearance aug (same as r33b).
 - r33b losses: L_imit 1.0, L_pair 1.0 (dyaw), L_aux 0.5, clean-only L_curv 0.5, L_consist 1.0, L_smooth 0.05, W_HINGE 0.0.
-- AdamW wd 0.01, cosine over 6 epochs, seed 35, grad_clip 1.0, MICRO 16 x ACCUM 4. Save every epoch (encoder included).
+- AdamW wd 0.01, cosine over 6 epochs, seed 35, grad_clip 1.0, MICRO 4 x ACCUM 16 (effective batch 64). Save every epoch (encoder included).
 - Held-only selection unchanged: kap4_gain >= 0.30 and rec1s >= 0.35, lowest moving-held B1 (fallback lowest B1).
 - FP32 only (FlashAttention disabled, no bf16/fp16).
 
@@ -136,8 +136,13 @@ SOURCE_LOCAL = Path("/workspace/gpubot/b2-visual-v6-3/kout/head_B2v6_3.pt")
 
 EPOCHS = int(os.environ.get("CNCB_EPOCHS", "6"))
 TRAIN_SEED = int(os.environ.get("CNCB_SEED", "35"))
-MICRO = int(os.environ.get("V6_MICRO", "16"))
-ACCUM = int(os.environ.get("V6_ACCUM", "4"))
+MICRO = int(os.environ.get("V6_MICRO", "4"))
+ACCUM = int(os.environ.get("V6_ACCUM", "16"))
+# Original loss normalisation: each 16-row group is one loss, divided by 4 accumulated groups.
+LOSS_REF_MICRO = 16
+LOSS_REF_ACCUM = 4
+EVAL_ENC_BS = 4
+EVAL_HEAD_BS = 16
 LR_HEAD = 3e-4
 LR_ENC = 1e-4
 WD_HEAD = 0.01
@@ -539,7 +544,7 @@ def kink_metrics(p: torch.Tensor) -> dict:
 
 
 @torch.no_grad()
-def eval_tokens(model: BEVKIN.VisualCnxBevKin, d: dict, ids: torch.Tensor, device: str = "cpu", bs: int = 16):
+def eval_tokens(model: BEVKIN.VisualCnxBevKin, d: dict, ids: torch.Tensor, device: str = "cpu", bs: int = EVAL_ENC_BS):
     if not len(ids):
         return torch.empty((0, 192, 32, 128)), torch.empty((0, 192, 32, 128))
     loader = d["_loader"]
@@ -561,7 +566,7 @@ def predict_cached(
     device: str = "cpu",
     tokens: tuple[torch.Tensor, torch.Tensor] | None = None,
     u_override: torch.Tensor | None = None,
-    bs: int = 64,
+    bs: int = EVAL_HEAD_BS,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     """Returns (plan, ds, kap, ramp), all on CPU."""
     if not len(ids):
@@ -805,6 +810,34 @@ def select_epoch(history: list[dict]) -> dict:
     }
 
 
+def accumulation_weights(k: int, perm: torch.Tensor, clean: torch.Tensor, pair: torch.Tensor, consist: torch.Tensor):
+    """Per-loss weights that reproduce the original 16 x 4 gradient.
+
+    Masked losses (clean curvature, pair, consistency) average only over the rows that contribute to them,
+    so each smaller micro-batch is weighted by its share of those rows within the original 16-row group.
+    Masks are 1-D boolean CPU tensors aligned with the training rows.
+    Returns (weights, accumulation divisor, number of rows used for epoch loss logging).
+    """
+    j = perm[k:k + MICRO]
+    preserve = MICRO > 0 and MICRO * ACCUM == LOSS_REF_MICRO * LOSS_REF_ACCUM and LOSS_REF_MICRO % MICRO == 0
+    if not preserve:
+        return {"all": 1.0, "clean": 1.0, "pair": 1.0, "consist": 1.0}, float(ACCUM), len(j)
+    g0 = (k // LOSS_REF_MICRO) * LOSS_REF_MICRO
+    g = perm[g0:g0 + LOSS_REF_MICRO].cpu()
+    jc = j.cpu()
+
+    def frac(a: int, b: int) -> float:
+        return float(a) / float(b) if b else 0.0
+
+    w = {
+        "all": frac(len(jc), len(g)),
+        "clean": frac(int(clean[jc].sum()), int(clean[g].sum())),
+        "pair": frac(int(pair[jc].sum()), int(pair[g].sum())),
+        "consist": frac(int(consist[jc].sum()), int(consist[g].sum())),
+    }
+    return w, float(LOSS_REF_ACCUM), len(g)
+
+
 def train(
     model: BEVKIN.VisualCnxBevKin,
     d: dict,
@@ -895,6 +928,12 @@ def train(
         best_held_preds = resume.get("best_held_preds")
         log(f"CNX-BEV-KIN v1 RESUME: continuing after epoch {start_ep}/{epochs} (best_epoch={best_epoch}, best_b1={best_b1})")
 
+    weight_clean = (cond == 0).cpu()
+    weight_pair = is_pair.cpu()
+    weight_consist = consist_rows.cpu()
+    if any(isinstance(q, (torch.nn.modules.batchnorm._BatchNorm, torch.nn.SyncBatchNorm)) for q in model.modules()):
+        raise RuntimeError("CNX-BEV-KIN v1: unexpected BatchNorm; micro-batch size would change normalisation")
+
     def tok(j_local, ep):
         st = render_rows(loader, d, ids[j_local.cpu()])
         augs = [frame_aug(int(d["frame"][r]), ep, seed) for r in ids[j_local.cpu()].tolist()]
@@ -956,15 +995,16 @@ def train(
                     n_cons_rows += int(len(jcons))
                 else:
                     l_cons = torch.zeros((), device=device)
+                lw, loss_div, log_n = accumulation_weights(k, perm, weight_clean, weight_pair, weight_consist)
                 loss = (
-                    W_IMIT * l_imit
-                    + W_PAIR * l_pair
-                    + W_AUX * l_aux
-                    + W_CURV * l_curv
-                    + W_CONSIST * l_cons
-                    + W_SMOOTH * l_smooth
+                    W_IMIT * lw["all"] * l_imit
+                    + W_PAIR * lw["pair"] * l_pair
+                    + W_AUX * lw["all"] * l_aux
+                    + W_CURV * lw["clean"] * l_curv
+                    + W_CONSIST * lw["consist"] * l_cons
+                    + W_SMOOTH * lw["all"] * l_smooth
                 )
-            (loss / ACCUM).backward()
+            (loss / loss_div).backward()
             micro_in_step += 1
             if micro_in_step == ACCUM or (k + MICRO >= n):
                 torch.nn.utils.clip_grad_norm_(all_params, GRAD_CLIP)
@@ -973,10 +1013,10 @@ def train(
                 sched.step()
                 n_opt += 1
                 micro_in_step = 0
-            tot["loss"] += float(loss.detach()) * len(j)
-            for nm, v in (("imit", l_imit), ("aux", l_aux), ("pair", l_pair), ("cons", l_cons),
-                          ("curv", l_curv), ("smooth", l_smooth)):
-                tot[nm] += float(v.detach()) * len(j)
+            tot["loss"] += float(loss.detach()) * log_n
+            for nm, v, key in (("imit", l_imit, "all"), ("aux", l_aux, "all"), ("pair", l_pair, "pair"), ("cons", l_cons, "consist"),
+                               ("curv", l_curv, "clean"), ("smooth", l_smooth, "all")):
+                tot[nm] += float(v.detach()) * lw[key] * log_n
 
         rep, preds_payload = held_epoch_report(model, d, device, held_tok_cache=held_tok_cache)
         ep_b1 = rep.get("b1_loss_final")

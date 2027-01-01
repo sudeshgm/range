@@ -92,3 +92,42 @@ def test_wrapper_plain_launch_ok_only():
     assert "hf_hub_download" in src and CNX.ENCODER_SHA256 in src
     assert "CNX_ENCODER_WEIGHTS" in src
     assert "head_B2v6_3.pt" not in src
+
+def test_accumulation_preserves_original_loss_and_has_no_batchnorm():
+    import train_cnxbevkin_v1 as TR
+
+    assert (TR.MICRO, TR.ACCUM) == (4, 16)
+    model = CNX.VisualCnxBevKin(CNX.build_encoder(None, pretrained=False), CNX.make_head())
+    assert not any(isinstance(m, (torch.nn.modules.batchnorm._BatchNorm, torch.nn.SyncBatchNorm)) for m in model.modules())
+
+    gen = torch.Generator().manual_seed(0)
+    n = 70  # full optimizer batch plus a partial final group
+    perm = torch.randperm(n, generator=gen)
+    clean = torch.rand(n, generator=gen) > 0.5
+    pair = torch.rand(n, generator=gen) > 0.4
+    consist = torch.zeros(n, dtype=torch.bool)
+    consist[perm[:8]] = True
+    rows = torch.arange(n, dtype=torch.float64).pow(2) / 100.0
+
+    def masked_mean(idx, mask):
+        sel = idx[mask[idx]]
+        return float(rows[sel].mean()) if len(sel) else 0.0
+
+    old = [0.0, 0.0]
+    for step0 in range(0, n, 64):
+        s = step0 // 64
+        old_sum = [0.0, 0.0]
+        for k in range(step0, min(n, step0 + 64), 16):
+            g = perm[k:min(n, step0 + 64, k + 16)]
+            old_sum[0] += float(rows[g].mean()) / 4
+            old_sum[1] += masked_mean(g, clean) / 4 + masked_mean(g, pair) / 4 + masked_mean(g, consist) / 4
+        new_sum = [0.0, 0.0]
+        for k in range(step0, min(n, step0 + 64), TR.MICRO):
+            j = perm[k:k + TR.MICRO]
+            w, div, _ = TR.accumulation_weights(k, perm, clean, pair, consist)
+            new_sum[0] += w["all"] * float(rows[j].mean()) / div
+            new_sum[1] += (w["clean"] * masked_mean(j, clean) + w["pair"] * masked_mean(j, pair)
+                           + w["consist"] * masked_mean(j, consist)) / div
+        for i in range(2):
+            assert abs(old_sum[i] - new_sum[i]) < 1e-9, (s, old_sum, new_sum)
+            old[i] += old_sum[i]
