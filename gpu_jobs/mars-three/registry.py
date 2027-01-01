@@ -1866,6 +1866,24 @@ ROVERS: dict[str, RoverSpec] = {
         history_frames=1,
         spawn_back=16.0,
     ),
+    # CNX-BEV-KIN v1 (Idea Creator r35_cnx_bev_kin_v1_20270101.md):
+    # End-to-end trained local ConvNeXt-Tiny (timm convnext_tiny.fb_in22k_ft_in1k, MIT) stages 0-1 encoder
+    # (stride 8, 192 ch, 32x128 on the 256x1024 stitch, no resize) + vehicle-camera-calibrated ELR.SAMPLE_GRID
+    # metric ground-plane lift + the r33b V63BevKin11Head(in_dim=192) (offset term, CNCB odd cmd_bias, w=1).
+    # Checkpoint head_CNXBEVKINv1.pt (format visual_cnxbevkin-v1, arm CNXBEVKINv1, symmetric true; includes
+    # encoder_state_dict) at cache/weights/visual_cnxbevkin/head.pt (or VISUAL_CNXBEVKIN_HEAD). Stateless. FP32 only.
+    "visual_cnxbevkin": RoverSpec(
+        name="visual_cnxbevkin",
+        adapter="adapters.visual_cnxbevkin:VisualCnxBevKinAdapter",
+        repo="https://huggingface.co/timm/convnext_tiny.fb_in22k_ft_in1k",
+        repo_sha="bc48a87f119bae1b06418f5340bfa97ef75d4609",
+        weights=(),
+        cams=(navsim_rig_cam("cam_l0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 480, 256, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
     # ELR v1 (Idea Creator r23_ego_lifted_resnet_planner_v1_20261230.md): Ego-Lifted ResNet planner.
     # End-to-end timm resnet34.a1_in1k (public, apache-2.0, stride 8, 128 ch) lifted onto a 32 m x 24 m ego ground
     # grid at 1 m using camera geometry only (no road edges, markings or boundary targets), curve-only readout
