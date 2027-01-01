@@ -249,13 +249,6 @@ def ensure_deps(deps_dir: Path) -> dict:
     import mmcv.utils.ext_loader as ext_loader
     from adapters import fastworld as FW
 
-    class _MissingExt:
-        def __init__(self, name):
-            self._name = name
-
-        def __getattr__(self, attr):
-            raise RuntimeError(f"compiled mmcv op {self._name}.{attr} is not built")
-
     real = ext_loader.load_ext
 
     def _load_ext(name, funcs):
@@ -272,8 +265,89 @@ def ensure_deps(deps_dir: Path) -> dict:
     sys.modules["mmcv.ops.multi_scale_deform_attn"] = m
     _install_nuplan_stubs()
     _install_compat_unpickler()
+    _force_pytorch_msda()
     import sklearn
     return {"torch": torch.__version__, "mmcv": mmcv.__version__, "sklearn": sklearn.__version__}
+
+
+def _ms_deform_attn_forward(value, value_spatial_shapes, value_level_start_index,
+                            sampling_locations, attention_weights, im2col_step=64):
+    """Drop-in pure-torch replacement for mmcv's compiled ms_deform_attn_forward."""
+    from adapters import fastworld as FW
+    return FW._multi_scale_deformable_attn_pytorch(
+        value, value_spatial_shapes, sampling_locations, attention_weights)
+
+
+class _PytorchMSDA:
+    @staticmethod
+    def apply(value, value_spatial_shapes, value_level_start_index,
+              sampling_locations, attention_weights, im2col_step=64):
+        return _ms_deform_attn_forward(
+            value, value_spatial_shapes, value_level_start_index,
+            sampling_locations, attention_weights, im2col_step)
+
+
+class _MissingExt:
+    def __init__(self, name):
+        self._name = name
+
+    def __getattr__(self, attr):
+        if attr == "ms_deform_attn_forward":
+            return _ms_deform_attn_forward
+        raise RuntimeError(f"compiled mmcv op {self._name}.{attr} is not built")
+
+
+def _mmcv_ext_missing() -> bool:
+    try:
+        ext = importlib.import_module("mmcv._ext")
+    except Exception:
+        return True
+    return not hasattr(ext, "ms_deform_attn_forward")
+
+
+def _force_pytorch_msda(repo: Path | None = None) -> None:
+    """Route ActWorld and mmcv deformable attention to pure torch when _ext is unavailable."""
+    if not _mmcv_ext_missing():
+        return
+    names = {
+        "MultiScaleDeformableAttnFunction",
+        "MultiScaleDeformableAttnFunction_fp32",
+        "MultiScaleDeformableAttnFunction_fp16",
+        "MSDeformAttnFunction",
+    }
+    root = Path(repo).resolve() if repo is not None else None
+    modules = []
+    seen = set()
+    for name, mod in list(sys.modules.items()):
+        if mod is None or id(mod) in seen:
+            continue
+        seen.add(id(mod))
+        try:
+            d = vars(mod)
+        except TypeError:
+            continue
+        relevant = name.split(".")[0] in ("navsim", "mmcv", "mmdet", "mmdet3d")
+        f = d.get("__file__")
+        if not relevant and root is not None and isinstance(f, str):
+            relevant = str(Path(f).resolve()).startswith(str(root) + "/")
+        if relevant or any(isinstance(v, _MissingExt) for v in list(d.values())):
+            modules.append((name, mod, d))
+
+    originals = {}
+    for _, _, d in modules:
+        for k in names:
+            v = d.get(k)
+            if isinstance(v, type) and v is not _PytorchMSDA:
+                originals[id(v)] = v
+
+    for name, mod, d in modules:
+        for k, v in list(d.items()):
+            if id(v) in originals:
+                setattr(mod, k, _PytorchMSDA)
+        if name in ("mmcv.ops.multi_scale_deform_attn", "mmcv.ops.multi_scale_deformable_attn"):
+            mod.MultiScaleDeformableAttnFunction = _PytorchMSDA
+            mod.ms_deform_attn_forward = _ms_deform_attn_forward
+            mod.ext_module = _MissingExt("_ext")
 
 
 def load_model(repo: Path, bundle_dir: Path, vitl: Path):
@@ -284,6 +358,7 @@ def load_model(repo: Path, bundle_dir: Path, vitl: Path):
     from navsim.agents.actworld_jepa.actworld_config import ActWorldJEPAConfig
     from navsim.agents.actworld_jepa.actworld_agent import ActWorldJEPAAgent
 
+    _force_pytorch_msda(Path(repo))
     cfg = ActWorldJEPAConfig()
     for k, v in R383.items():
         setattr(cfg, k, v)
@@ -295,6 +370,7 @@ def load_model(repo: Path, bundle_dir: Path, vitl: Path):
     ckpt = sorted(Path(bundle_dir).rglob(CKPT))[0]
     agent = ActWorldJEPAAgent(config=cfg, lr=1e-4, checkpoint_path=str(ckpt))
     agent.initialize()
+    _force_pytorch_msda(Path(repo))
     agent.float().eval()
     info = {
         "model": "ActWorld-JEPA NAVSIM v1 R383 (Drive-JEPA V-JEPA 2 ViT-L planner + latent rollout selectors)",
