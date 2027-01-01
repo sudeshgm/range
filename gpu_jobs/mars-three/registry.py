@@ -1872,6 +1872,18 @@ ROVERS: dict[str, RoverSpec] = {
     # metric ground-plane lift + the r33b V63BevKin11Head(in_dim=192) (offset term, CNCB odd cmd_bias, w=1).
     # Checkpoint head_CNXBEVKINv1.pt (format visual_cnxbevkin-v1, arm CNXBEVKINv1, symmetric true; includes
     # encoder_state_dict) at cache/weights/visual_cnxbevkin/head.pt (or VISUAL_CNXBEVKIN_HEAD). Stateless. FP32 only.
+    "visual_v63bevkindec1": RoverSpec(
+        name="visual_v63bevkindec1",
+        adapter="adapters.visual_v63bevkindec1:VisualV63BevKinDec1Adapter",
+        repo="https://huggingface.co/timm/vit_small_patch14_dinov2.lvd142m",
+        repo_sha="4610ca143709d58a633b6397a74412c2c3842454",
+        weights=(),
+        cams=(navsim_rig_cam("cam_l0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416),
+              navsim_rig_cam("cam_f0", 480, 256, crop_top=28, crop_bottom=28),
+              navsim_rig_cam("cam_r0", 272, 256, crop_top=28, crop_bottom=28, crop_left=416, crop_right=416)),
+        history_frames=1,
+        spawn_back=16.0,
+    ),
     "visual_ppr1": RoverSpec(
         name="visual_ppr1",
         adapter="adapters.visual_ppr1:VisualPPR1Adapter",
