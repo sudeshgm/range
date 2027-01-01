@@ -8,14 +8,16 @@ Official closed-loop agent (bevad/agent/bevad_agent.py) -> this adapter:
   images    6 Bench2Drive cameras in order CAM_BACK, CAM_BACK_LEFT, CAM_BACK_RIGHT, CAM_FRONT, CAM_FRONT_LEFT,
             CAM_FRONT_RIGHT, rendered at the Bench2Drive rig (bevad/b2d_agent.json, 1600x900, fov 90) and resized
             to 448x800 (bilinear); RADIO backbone: no normalisation, pixels / 255.
-  geometry  img_tf_lidar = K(scaled /2) @ cam_T_vehicle(OpenCV optical) @ ego_tf_lidar, ego_tf_lidar =
+  geometry  img_tf_lidar = K(fx, fy, cx, cy scaled /2) @ cam_T_vehicle(OpenCV optical) @ ego_tf_lidar, ego_tf_lidar =
             [[0,1,0],[-1,0,0],[0,0,1]] (the agent's lidar2ego). Vehicle frame ISO 8855 (x forward, y left).
   ego       dynamics (1, 9) = [speed, 0, 0, ax, ay, 0, 0, 0, yaw_rate]; localization zeros (1, 8);
             current_speed = speed; command = CARLA RoadOption - 1 from the NAVSIM turn command
             (left -> LEFT 0, right -> RIGHT 1, straight/unknown -> LANEFOLLOW 3, as adapters/tcp.py).
   memory    streaming BEV memory kept across calls; frame_id +1 per call with model_frequency 5.
-  output    planning.pred_trajectory (1, 15, 2) at 5 Hz (0.2 .. 3.0 s) in the vehicle frame (x forward, y right),
-            converted to NAVSIM ego (x forward, y left) by negating y; heading from the path tangent.
+  output    planning.pred_trajectory (1, 15, 2) cumulative positions at 5 Hz (0.2 .. 3.0 s) in the vehicle frame
+            (x forward, y left, origin at the bounding-box centre), the same axes as NAVSIM ego; no sign change.
+            BEVAD negates y only for CARLA's left-handed controller (bevad/agent/pid_controller.py). The model returns
+            no heading, so it is derived from a chord over neighbouring points.
 
 Deviations (none changes a weight):
   1. mb-mmcv compiled ops are not built; the pure-PyTorch multi-scale deformable attention is used on CUDA too.
@@ -255,12 +257,39 @@ def img_tf_lidar_all() -> np.ndarray:
     k[0, 0] = k[1, 1] = FX
     k[0, 2] = NATIVE_W / 2.0
     k[1, 2] = NATIVE_H / 2.0
-    k[:3, :] /= 2.0  # official hack for the 1600x900 -> 800x448 resize
+    k[:2, :3] /= 2.0  # official resize: scale fx, fy, cx, cy only; keep the depth row unchanged
     out = []
     for name in CAM_ORDER:
         _, x, y, z, pitch, yaw = B2D_CAMS[name]
         out.append(k @ cam_tf_vehicle(x, y, z, pitch, yaw) @ EGO_TF_LIDAR.astype(np.float64))
     return np.stack(out).astype(np.float32)[None]
+
+
+def derive_heading(xy: list[list[float]]) -> list[list[float]]:
+    """Add headings from a wider baseline (two points before and after, up to 0.8 s); positions are unchanged.
+
+    Widen the baseline when the chord is short or reverses relative to the previous heading. A small backward
+    excursion of the Bezier rollout then does not flip the heading; a stationary plan keeps the previous heading.
+    """
+    points = [[0.0, 0.0]] + xy
+    n = len(xy)
+    out, prev = [], 0.0
+    for i, (x, y) in enumerate(xy, start=1):
+        h = prev
+        for radius in range(2, max(2, n) + 1):
+            a = points[max(0, i - radius)]
+            b = points[min(n, i + radius)]
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            if math.hypot(dx, dy) >= 0.5:
+                candidate = math.atan2(dy, dx)
+                if abs(math.remainder(candidate - prev, 2.0 * math.pi)) <= math.pi / 2:
+                    h = candidate
+                    break
+            if i - radius <= 0 and i + radius >= n:
+                break
+        out.append([x, y, h])
+        prev = h
+    return out
 
 
 def carla_command(navsim_cmd) -> int:
@@ -390,8 +419,8 @@ class BevADMAdapter(Adapter):
             model_frequency=5, episode_id=["mars"],
             frame_id=torch.tensor([self.frame_id], dtype=torch.int64, device=dev))
         traj = out["planning"]["pred_trajectory"][0, :, :2].float().cpu().numpy()
-        xy = [[float(p[0]), float(-p[1])] for p in traj]
-        poses = plan_mod.derive_heading(xy)
+        xy = [[float(p[0]), float(p[1])] for p in traj]
+        poses = derive_heading(xy)
         return torch.tensor([poses], dtype=torch.float32), {"carla_command": inputs["command"]}
 
     def to_plan(self, raw: torch.Tensor) -> plan_mod.Plan:
