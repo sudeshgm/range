@@ -53,6 +53,14 @@ DEPS = ("hydra-core==1.3.8", "omegaconf==2.4.0", "antlr4-python3-runtime==4.9.3"
 NUPLAN_DEPS = ("geopandas", "pandas", "python-dateutil", "pytz", "shapely", "pyogrio", "rasterio", "matplotlib",
                "scipy", "retry", "aioboto3", "boto3", "sqlalchemy")
 
+# Required by the packages above; each package is installed with --no-deps.
+TRANSITIVE_DEPS = ("attrs", "affine", "click", "cligj", "click-plugins", "charset-normalizer", "six", "tzdata",
+                   "pyproj", "contourpy", "cycler", "fonttools", "kiwisolver", "pyparsing", "decorator", "py",
+                   "greenlet", "importlib-metadata", "zipp", "exceptiongroup", "tomli", "hf-xet",
+                   "aiobotocore==2.25.1", "aiofiles", "aiohttp", "aiohappyeyeballs", "aiosignal", "aioitertools",
+                   "async-timeout", "frozenlist", "multidict<7", "propcache", "wrapt<2", "yarl", "botocore",
+                   "jmespath", "s3transfer", "pytest", "iniconfig", "pluggy", "pygments")
+
 
 def ensure_repo(dest: Path) -> Path:
     return pinned_fetch.ensure_repo(dest, REPO, REPO_SHA)
@@ -83,7 +91,7 @@ def ensure_deps(deps_dir: Path) -> dict:
         deps_dir.mkdir(parents=True, exist_ok=True)
         # Install separately so one unavailable package does not prevent the others from installing.
         failed = []
-        for pkg in dict.fromkeys((*DEPS, *NUPLAN_DEPS)):
+        for pkg in dict.fromkeys((*DEPS, *NUPLAN_DEPS, *TRANSITIVE_DEPS)):
             try:
                 _install(deps_dir, [pkg])
             except subprocess.CalledProcessError as exc:
