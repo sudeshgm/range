@@ -39,6 +39,7 @@ import torch
 import navsim_path
 import pinned_fetch
 from adapters.base import Adapter, legacy_single_command
+from adapters.distutils_compat import prepare_distutils_for_mmcv
 
 REPO = "https://github.com/adept-thu/ActWorld-JEPA.git"
 REPO_SHA = "a62f3f6d76faf60430a4b006676bfccd8c0ab329"
@@ -243,6 +244,7 @@ def ensure_deps(deps_dir: Path) -> dict:
     except ImportError:
         raise RuntimeError("ActWorld-JEPA needs torchvision (the Drive-JEPA feature builder imports torchvision.transforms)")
 
+    prepare_distutils_for_mmcv()
     import mmcv
     import mmcv.utils.ext_loader as ext_loader
     from adapters import fastworld as FW

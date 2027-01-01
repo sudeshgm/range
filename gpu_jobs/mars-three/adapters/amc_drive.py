@@ -38,6 +38,7 @@ import torch.nn.functional as F
 import pinned_fetch
 import registry
 from adapters.base import Adapter, legacy_single_command
+from adapters.distutils_compat import prepare_distutils_for_mmcv
 
 REPO = "https://github.com/lumen2023/AMC-Drive.git"
 REPO_SHA = "d15fa539bf0db761c875d085af38b29b3376a6a8"
@@ -176,6 +177,7 @@ def ensure_deps(deps_dir: Path) -> dict:
 
     for name in [m for m in sys.modules if m == "mmcv" or m.startswith("mmcv.")]:
         del sys.modules[name]
+    prepare_distutils_for_mmcv()
     import mmcv
     import mmcv.utils.ext_loader as ext_loader
 
@@ -262,6 +264,7 @@ def _multi_scale_deformable_attn_pytorch(
 
 
 def _install_mmcv_ops_msda() -> None:
+    prepare_distutils_for_mmcv()
     import mmcv
     class _OpsMod(types.ModuleType):
         def __getattr__(self, item):

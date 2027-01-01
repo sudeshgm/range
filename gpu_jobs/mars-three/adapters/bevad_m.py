@@ -42,6 +42,7 @@ import pinned_fetch
 import plan as plan_mod
 import registry
 from adapters.base import Adapter, legacy_single_command
+from adapters.distutils_compat import prepare_distutils_for_mmcv
 
 REPO = "https://github.com/dmholtz/bevad.git"
 REPO_SHA = "9cd597f1f143cb0bcd973e9cc39b3d9d0f153c89"
@@ -177,6 +178,7 @@ def carla_command(navsim_cmd) -> int:
 
 def load_model(repo: Path, radio_repo: Path, ckpt: Path, radio_ckpt: Path):
     _stub_ext()
+    prepare_distutils_for_mmcv()
     import bevad.modules  # noqa: F401  registers heads
     from mmcv import Config
     from mmcv.models import build_model

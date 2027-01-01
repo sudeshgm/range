@@ -44,6 +44,7 @@ import torch
 import pinned_fetch
 import plan as plan_mod
 from adapters.base import Adapter, legacy_single_command
+from adapters.distutils_compat import prepare_distutils_for_mmcv
 
 REPO = "https://github.com/tue-mps/Orion-Lite.git"
 REPO_SHA = "3c5794133ec55346fdd1249f121f80bb7d603013"
@@ -165,6 +166,7 @@ def _agent_matrices(repo: Path) -> dict:
 
 
 def load_model(repo: Path, ckpt: Path):
+    prepare_distutils_for_mmcv()
     from mmcv.utils import Config
     from mmcv.models import build_model
     from mmcv.datasets.pipelines import Compose
@@ -228,6 +230,7 @@ class OrionLiteAdapter(Adapter):
         frame = frames[-1]
         res: dict = {"lidar2img": [], "lidar2cam": [], "cam_intrinsic": [], "img": [], "folder": " ",
                      "scene_token": " ", "frame_idx": 0, "timestamp": 0.0}
+        prepare_distutils_for_mmcv()
         from mmcv.core.bbox import get_box_type
         res["box_type_3d"], _ = get_box_type("LiDAR")
         for cam in CAMS:
@@ -291,6 +294,7 @@ class OrionLiteAdapter(Adapter):
 
     @torch.no_grad()
     def forward(self, inputs: dict) -> tuple[torch.Tensor, dict]:
+        prepare_distutils_for_mmcv()
         from mmcv.parallel.collate import collate
         out = self.pipe(inputs["results"])
         batch = collate([out], samples_per_gpu=1)

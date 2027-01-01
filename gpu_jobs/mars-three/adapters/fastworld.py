@@ -22,7 +22,6 @@ import hashlib
 import importlib
 import importlib.machinery
 import math
-import os
 import subprocess
 import sys
 import tarfile
@@ -37,6 +36,7 @@ import torch.nn.functional as F
 import pinned_fetch
 import registry
 from adapters.base import Adapter, legacy_single_command
+from adapters.distutils_compat import prepare_distutils_for_mmcv
 
 REPO = "https://github.com/MoyangSensei/FastWorld.git"
 REPO_SHA = "79bd0f4db745ec1194a4e6c8e7850e026397d544"
@@ -172,9 +172,7 @@ def ensure_deps(deps_dir: Path) -> dict:
 
     for name in [m for m in sys.modules if m == "mmcv" or m.startswith("mmcv.")]:
         del sys.modules[name]
-    # mmcv imports torch.utils.cpp_extension -> setuptools; on Ubuntu's py3.10 the setuptools
-    # _distutils_hack asserts when stdlib distutils is already loaded. Use stdlib distutils.
-    os.environ["SETUPTOOLS_USE_DISTUTILS"] = "stdlib"
+    prepare_distutils_for_mmcv()
     import mmcv
     import mmcv.utils.ext_loader as ext_loader
 
@@ -261,6 +259,7 @@ def _multi_scale_deformable_attn_pytorch(
 
 
 def _install_mmcv_ops_msda() -> None:
+    prepare_distutils_for_mmcv()
     import mmcv
     class _OpsMod(types.ModuleType):
         def __getattr__(self, item):
@@ -296,6 +295,7 @@ def _install_mmcv_ops_msda() -> None:
 
 def _force_pytorch_msda() -> None:
     """Replace FastWorld's CUDA MultiScaleDeformableAttnFunction with mmcv's pure-PyTorch implementation."""
+    prepare_distutils_for_mmcv()
     from mmcv.ops.multi_scale_deformable_attn import multi_scale_deformable_attn_pytorch
     import fastworld.models.bevformer.multi_scale_deformable_attn_function as fw_msda
 
