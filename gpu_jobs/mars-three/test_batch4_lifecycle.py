@@ -383,7 +383,7 @@ def install_stubs(rover: str) -> None:
                     assert set(img) == {"cam_front", "cam_front_left", "cam_front_right", "cam_back",
                                         "cam_back_left", "cam_back_right"}, sorted(img)
                     assert mk["command"].shape == (1, 6) and mk["ego_status"].shape == (1, 9)
-                    t = torch.tensor([[[[0.0, 2.0 * (i + 1)] for i in range(7)]]], dtype=torch.float32)
+                    t = torch.tensor([[[[0.0, 2.0 * i] for i in range(7)]]], dtype=torch.float32)  # t = 0 plus 6 future poses
                     return z, t, None, None
             return D().eval(), {"VAE": {"latent_channels": 4, "latent_size": [4, 64, 32]}}, {"model": "stub-diffad"}
         mod.load_model = fake_da_load

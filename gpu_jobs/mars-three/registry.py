@@ -2551,6 +2551,7 @@ ROVERS: dict[str, RoverSpec] = {
         ),
         ego_can_bus=True,
         history_frames=1,
+        plan=PlanSpec(poses=6, dt=0.5, fields="xy"),  # 6 future poses at 0.5 s; adapter derives headings
         spawn_back=16.0,
     ),
     "drivesta": RoverSpec(
@@ -2594,6 +2595,7 @@ ROVERS: dict[str, RoverSpec] = {
         ),
         ego_can_bus=True,
         history_frames=1,
+        plan=PlanSpec(poses=6, dt=0.5, fields="xy"),  # 6 future poses at 0.5 s; adapter derives headings
         spawn_back=16.0,
     ),
     "retrandrive": RoverSpec(
@@ -2688,6 +2690,7 @@ ROVERS: dict[str, RoverSpec] = {
         ),
         cams=tuple(nuscenes_rig_cam(ch, 1.0) for ch in NUSCENES_RIG),
         history_frames=1,
+        plan=PlanSpec(poses=12, dt=0.5, fields="xy"),  # 12 future poses at 0.5 s; adapter derives headings
         spawn_back=16.0,
         ego_can_bus=True,
     ),
@@ -2739,6 +2742,7 @@ ROVERS: dict[str, RoverSpec] = {
         cams=tuple(nuscenes_rig_cam(ch, 1.0) for ch in NUSCENES_RIG),
         ego_can_bus=True,
         history_frames=1,
+        plan=PlanSpec(poses=6, dt=0.5, fields="xy"),  # 6 future poses at 0.5 s; adapter derives headings
         spawn_back=16.0,
     ),
     "geocotdrive": RoverSpec(

@@ -17,7 +17,8 @@ Official closed-loop agent Bench2Drive/leaderboard/team_code_zoo/diffad_b2d_agen
   task_label ones(1, 4), as the agent.
   NOT fed   local_command_xy (route node): in the agent it only goes to its PID controller.
   output    pred_plan_traj in the LiDAR frame (x right, y forward) -> NAVSIM ego (x = y_lidar, y = -x_lidar), heading
-            from the path tangent. planning_steps 6 at sample_interval 5 x 0.1 s = 0.5 s.
+            from the path tangent. DiffAD returns 7 points: the current position (t = 0, dropped here because Range
+            adds it) and planning_steps 6 future positions at sample_interval 5 x 0.1 s = 0.5 s (0.5 .. 3.0 s).
 
 Deviations (none changes a weight):
   1. The compiled MultiScaleDeformableAttention op is not built; MSDeformAttnFunction.forward uses the repo's own
@@ -263,7 +264,10 @@ class DiffADAdapter(Adapter):
             self.prev_l2g = l2g
         self.prev_x, self.prev_h, self.prev_c = s, h, c
         t = traj.reshape(-1, 2).float().cpu().numpy()
-        xy = [[float(p[1]), float(-p[0])] for p in t]
+        if len(t) != 7:
+            raise RuntimeError(f"DiffAD returned {len(t)} points; expected the current position plus 6 future positions")
+        # DiffAD's first point is the current position (t = 0), which Range already prepends to every plan.
+        xy = [[float(p[1]), float(-p[0])] for p in t[1:]]
         poses = plan_mod.derive_heading(xy)
         return torch.tensor([poses], dtype=torch.float32), {}
 
