@@ -49,10 +49,11 @@ BASE_FILES = ("vae/config.json", "vae/diffusion_pytorch_model.safetensors", "tex
               "text_encoder/model-00002-of-00003.safetensors", "text_encoder/model-00003-of-00003.safetensors",
               "tokenizer/special_tokens_map.json", "tokenizer/spiece.model", "tokenizer/tokenizer.json",
               "tokenizer/tokenizer_config.json")
-DEPS = ("diffusers==0.36.0", "transformers==5.27.1", "tokenizers==0.23.3", "huggingface_hub==2.9.0", "safetensors",
+# Newest transformers (and diffusers, where changed) that support the GPU VM's Python 3.10.
+DEPS = ("diffusers==0.36.0", "transformers==5.20.2", "tokenizers==0.23.3", "huggingface_hub==1.33.0", "click", "httpx", "safetensors",
         "easydict", "einops", "sentencepiece", "protobuf", "opencv-python-headless", "pillow", "regex", "filelock",
         "fsspec", "packaging", "tqdm", "requests", "urllib3", "charset_normalizer", "idna", "certifi", "numpy",
-        "pyyaml", "typing_extensions", "hf-xet", "ftfy", "httpx2", "httpcore2", "h11", "anyio", "truststore", "httpx", "httpcore", "wcwidth")
+        "pyyaml", "typing_extensions", "hf-xet", "ftfy", "httpx2", "httpcore2", "h11", "anyio", "truststore", "httpcore", "wcwidth")
 H, W = 256, 448
 
 

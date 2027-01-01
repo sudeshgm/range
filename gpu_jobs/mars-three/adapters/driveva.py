@@ -44,7 +44,8 @@ WAN_T5 = "models_t5_umt5-xxl-enc-bf16.pth"
 WAN_VAE = "Wan2.2_VAE.pth"
 TOK_FILES = ("google/umt5-xxl/spiece.model", "google/umt5-xxl/tokenizer.json",
              "google/umt5-xxl/tokenizer_config.json", "google/umt5-xxl/special_tokens_map.json")
-DEPS = ("transformers==5.27.1", "tokenizers==0.23.3", "huggingface_hub==2.9.0", "safetensors", "sentencepiece",
+# Newest transformers (and diffusers, where changed) that support the GPU VM's Python 3.10.
+DEPS = ("transformers==5.20.2", "tokenizers==0.23.3", "huggingface_hub==2.9.0", "safetensors", "sentencepiece",
         "ftfy", "wcwidth", "einops", "pillow", "regex", "filelock", "fsspec", "packaging", "tqdm", "requests",
         "numpy", "httpx2", "httpcore2", "h11", "idna", "certifi", "truststore", "typing_extensions", "anyio",
         "hf-xet", "urllib3", "charset_normalizer", "protobuf", "pyyaml")

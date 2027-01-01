@@ -57,10 +57,17 @@ KEY = {"CAM_FRONT": "cam_f0", "CAM_FRONT_LEFT": "cam_l0", "CAM_FRONT_RIGHT": "ca
        "CAM_BACK_LEFT": "cam_l2", "CAM_BACK_RIGHT": "cam_r2"}
 LIDAR2EGO = np.array([[0., 1., 0., -0.39], [-1., 0., 0., 0.], [0., 0., 1., 1.84], [0., 0., 0., 1.]])
 NAVSIM_TO_CARLA = {"left": 0, "right": 1, "straight": 3, "unknown": 3}
-DEPS = ("transformers==5.27.1", "tokenizers==0.23.3", "safetensors==0.8.0", "huggingface_hub", "regex", "tqdm",
-        "peft", "accelerate", "addict", "yapf", "platformdirs", "pyyaml", "matplotlib", "einops", "terminaltables",
-        "trimesh", "nuscenes-devkit", "scikit-learn", "scikit-image", "pyquaternion", "diffusers", "requests",
-        "opencv-python-headless", "scipy", "shapely", "pillow")
+# transformers, peft and diffusers as in the upstream requirements.txt; the other pins satisfy transformers 4.31.0.
+# All support Python 3.10.
+DEPS = ("transformers==4.31.0", "tokenizers==0.13.3", "safetensors==0.5.3", "huggingface_hub==0.25.2", "regex", "tqdm",
+        "peft==0.12.0", "accelerate==0.34.2", "addict", "yapf", "platformdirs", "pyyaml", "matplotlib", "einops", "terminaltables",
+        "trimesh", "nuscenes-devkit", "scikit-learn", "scikit-image", "pyquaternion", "diffusers==0.32.2", "requests",
+        "opencv-python-headless", "scipy", "shapely", "pillow",
+        # Imported at model load; neither the VM environment nor the --no-deps install above provides them.
+        "numba", "llvmlite", "pycocotools", "ipython", "asttokens", "decorator", "executing", "jedi",
+        "matplotlib-inline", "parso", "pexpect", "prompt_toolkit", "ptyprocess", "pure_eval", "pygments",
+        "stack_data", "traitlets", "wcwidth", "joblib", "cloudpickle", "threadpoolctl", "cachetools", "descartes",
+        "similaritymeasures", "lazy_loader")
 
 
 def ensure_repo(dest: Path) -> Path:

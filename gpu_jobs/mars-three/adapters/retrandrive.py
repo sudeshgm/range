@@ -59,6 +59,15 @@ DEPS = ("transformers==4.47.1", "tokenizers==0.21.4", "huggingface_hub==0.30.2",
         "requests", "regex")
 
 
+# The --no-deps install does not pull these in; same set as drivesta (rasterio and nuPlan).
+TRANSITIVE_DEPS = ("aioboto3", "boto3", "sqlalchemy", "attrs", "affine", "click", "cligj", "click-plugins", "charset-normalizer", "six", "tzdata",
+                   "pyproj", "contourpy", "cycler", "fonttools", "kiwisolver", "pyparsing", "decorator", "py",
+                   "greenlet", "importlib-metadata", "zipp", "exceptiongroup", "tomli", "hf-xet",
+                   "aiobotocore==2.25.1", "aiofiles", "aiohttp", "aiohappyeyeballs", "aiosignal", "aioitertools",
+                   "async-timeout", "frozenlist", "multidict<7", "propcache", "wrapt<2", "yarl", "botocore",
+                   "jmespath", "s3transfer", "pytest", "iniconfig", "pluggy", "pygments")
+
+
 def ensure_repo(dest: Path) -> Path:
     return pinned_fetch.ensure_repo(dest, REPO, REPO_SHA)
 
@@ -91,7 +100,7 @@ def ensure_deps(deps_dir: Path) -> dict:
     marker = deps_dir / ".ok"
     if not marker.is_file():
         deps_dir.mkdir(parents=True, exist_ok=True)
-        _install(deps_dir, list(DEPS))
+        _install(deps_dir, list(dict.fromkeys((*DEPS, *TRANSITIVE_DEPS))))
         marker.write_text("ok\n")
     return {}
 

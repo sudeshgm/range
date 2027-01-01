@@ -49,11 +49,20 @@ SIZE = (256, 256)
 MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 DEPS = ("hydra-core==1.3.8", "omegaconf==2.4.0", "antlr4-python3-runtime==4.9.3", "pytorch-lightning==2.6.6",
-        "lightning-utilities", "torchmetrics", "pyquaternion", "timm==1.0.15", "einops", "safetensors",
+        "lightning-utilities", "torchmetrics", "pyquaternion", "timm==1.0.15", "einops", "safetensors", "diffusers==0.30.3",
         "huggingface_hub", "pillow", "opencv-python-headless", "pyyaml", "tqdm", "scipy", "aiofiles", "ray",
         "requests", "urllib3", "idna", "certifi", "typing_extensions", "filelock", "fsspec", "packaging", "regex")
 NUPLAN_DEPS = ("geopandas", "pandas", "python-dateutil", "pytz", "shapely", "pyogrio", "rasterio", "matplotlib",
                "scipy", "retry", "aioboto3", "boto3", "sqlalchemy")
+
+
+# The --no-deps install does not pull these in; same set as drivesta (rasterio and nuPlan).
+TRANSITIVE_DEPS = ("attrs", "affine", "click", "cligj", "click-plugins", "charset-normalizer", "six", "tzdata",
+                   "pyproj", "contourpy", "cycler", "fonttools", "kiwisolver", "pyparsing", "decorator", "py",
+                   "greenlet", "importlib-metadata", "zipp", "exceptiongroup", "tomli", "hf-xet",
+                   "aiobotocore==2.25.1", "aiofiles", "aiohttp", "aiohappyeyeballs", "aiosignal", "aioitertools",
+                   "async-timeout", "frozenlist", "multidict<7", "propcache", "wrapt<2", "yarl", "botocore",
+                   "jmespath", "s3transfer", "pytest", "iniconfig", "pluggy", "pygments")
 
 
 def ensure_repo(dest: Path) -> Path:
@@ -85,7 +94,7 @@ def ensure_deps(deps_dir: Path) -> dict:
     marker = deps_dir / ".ok"
     if not marker.is_file():
         deps_dir.mkdir(parents=True, exist_ok=True)
-        _install(deps_dir, list(DEPS) + list(NUPLAN_DEPS))
+        _install(deps_dir, list(dict.fromkeys((*DEPS, *NUPLAN_DEPS, *TRANSITIVE_DEPS))))
         marker.write_text("ok\n")
     return {}
 

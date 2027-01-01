@@ -39,7 +39,8 @@ REPO_SHA = "9fd2010d55137b376a271aad7cf1433637bbaefd"
 CKPT = "checkpoints/model_state_dict.pt"
 QWEN_FILES = ("config.json", "preprocessor_config.json", "video_preprocessor_config.json", "tokenizer_config.json",
               "tokenizer.json", "vocab.json", "merges.txt", "chat_template.json", "generation_config.json")
-DEPS = ("diffusers==0.44.0", "transformers==5.27.1", "tokenizers==0.23.3", "huggingface_hub==2.9.0", "safetensors", "omegaconf",
+# Newest transformers (and diffusers, where changed) that support the GPU VM's Python 3.10.
+DEPS = ("diffusers==0.41.0", "transformers==5.20.2", "tokenizers==0.23.3", "huggingface_hub==1.33.0", "click", "httpx", "httpcore", "safetensors", "omegaconf",
         "antlr4-python3-runtime", "torchmetrics", "lightning-utilities", "qwen-vl-utils", "timm", "einops",
         "matplotlib", "opencv-python-headless", "pillow", "regex", "filelock", "fsspec", "packaging", "tqdm",
         "requests", "numpy", "httpx2", "httpcore2", "h11", "idna", "certifi", "truststore", "typing_extensions",

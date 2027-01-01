@@ -46,7 +46,8 @@ LTX_FILES = ("model_index.json", "scheduler/scheduler_config.json", "text_encode
              "text_encoder/model-00004-of-00004.safetensors", "tokenizer/added_tokens.json",
              "tokenizer/special_tokens_map.json", "tokenizer/spiece.model", "tokenizer/tokenizer_config.json",
              "vae/config.json", "vae/diffusion_pytorch_model.safetensors")
-DEPS = ("diffusers==0.44.0", "transformers==5.27.1", "tokenizers==0.23.3", "huggingface_hub==2.9.0", "safetensors",
+# Newest transformers (and diffusers, where changed) that support the GPU VM's Python 3.10.
+DEPS = ("diffusers==0.41.0", "transformers==5.20.2", "tokenizers==0.23.3", "huggingface_hub==1.33.0", "click", "httpx", "httpcore", "safetensors",
         "sentencepiece", "pydantic", "timm", "einops", "pyyaml", "pillow", "regex", "filelock", "fsspec", "packaging",
         "tqdm", "requests", "numpy", "httpx2", "httpcore2", "h11", "idna",
         "certifi", "truststore", "typing_extensions", "anyio", "hf-xet", "pydantic_core",
