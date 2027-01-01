@@ -246,7 +246,11 @@ class DiffADAdapter(Adapter):
             cur = torch.from_numpy(l2g).unsqueeze(0).unsqueeze(0).float()
             if self.prev_l2g is not None:
                 cur = torch.cat([torch.from_numpy(self.prev_l2g).unsqueeze(0).unsqueeze(0).float(), cur], dim=1)
-            cur = cur.to(dev)
+            else:
+                # First frame of a sequence: DiffAD's official agent and recurrent sampler skip motion alignment.
+                cur = None
+            if cur is not None:
+                cur = cur.to(dev)
         mk = {"task_label": torch.ones(1, 4, device=dev),
               "ego_status": torch.tensor(inputs["ego"]).unsqueeze(0).float().to(dev),
               "command": torch.tensor(inputs["command"]).unsqueeze(0).float().to(dev)}
