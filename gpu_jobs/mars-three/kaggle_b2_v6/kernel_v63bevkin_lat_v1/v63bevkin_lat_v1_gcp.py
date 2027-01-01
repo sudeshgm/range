@@ -346,7 +346,7 @@ def main() -> int:
             encoding="utf-8",
         )
         rc_pip, _ = stream_cmd(
-            [sys.executable, "-m", "pip", "install", "--quiet", "-c", str(pins), "timm>=1.0"],
+            [sys.executable, "-m", "pip", "install", "--quiet", "-c", str(pins), "timm==1.0.32"],
             CNCB_BASE, dict(os.environ), W / "pip_timm.log"
         )
         if rc_pip != 0:

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 
 import numpy as np
 
@@ -150,6 +151,44 @@ def world_file(name: str) -> str:
     return f"{stem}{world_suffix()}{dot}{ext}"
 
 
+def start_offsets() -> tuple[float, float]:
+    """Evaluation-only START_LAT_M, START_YAW_DEG: left and counter-clockwise positive; unset = (0, 0)."""
+    vals = []
+    for name in ("START_LAT_M", "START_YAW_DEG"):
+        raw = os.environ.get(name, "").strip()
+        try:
+            v = float(raw) if raw else 0.0
+        except ValueError:
+            raise SystemExit(f"{name} must be a finite number, got {raw!r}") from None
+        if not math.isfinite(v):
+            raise SystemExit(f"{name} must be a finite number, got {raw!r}")
+        vals.append(v if v != 0.0 else 0.0)
+    return vals[0], vals[1]
+
+
+def lap_tag_suffix() -> str:
+    """LAP_TAG=<name> appends _<name>; nonzero start offsets without LAP_TAG get an automatic distinct suffix."""
+    lat, yaw = start_offsets()
+    custom = os.environ.get("LAP_TAG", "").strip()
+    if custom:
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", custom):
+            raise SystemExit(f"LAP_TAG must be 1-64 letters, digits, '_' or '-' and start with a letter or digit, got {custom!r}")
+        return "_" + custom
+
+    def number(v: float) -> str:
+        text = repr(float(abs(v)))
+        if text.endswith(".0"):
+            text = text[:-2]
+        return ("m" if v < 0 else "p") + text.replace(".", "p").replace("+", "")
+
+    suffix = ""
+    if lat:
+        suffix += "_startlat" + number(lat)
+    if yaw:
+        suffix += "_startyaw" + number(yaw)
+    return suffix
+
+
 def output_tag(rover: str, mode: str) -> str:
     """Output key: <rover> (route), <rover>_straight, <rover>_turn, <rover>_turn_la15 (non-default turn window),
     <rover>_openscene, <rover>_nusc3s; SETUP=v2 always names the rule and appends "_v2" (setup_v2.suffix):
@@ -165,7 +204,7 @@ def output_tag(rover: str, mode: str) -> str:
     if mode == "turn":
         tag += turn_param_suffix()
     # Round-1 arms (round1.py, SETUP=v3 only): "_egocf", "_a8sweep_diag", "_toad", "_oracleedges_diag"; "" when unset
-    return tag + v2 + round1.suffix() + world_suffix()
+    return tag + v2 + round1.suffix() + world_suffix() + lap_tag_suffix()
 
 
 def _centreline_headings(world):

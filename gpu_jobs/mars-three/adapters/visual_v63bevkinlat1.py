@@ -67,7 +67,7 @@ class VisualV63BevKinLat1Adapter(Adapter):
             pins = self.cache / "pip_constraints_visual_v63bevkinlat1.txt"
             pins.parent.mkdir(parents=True, exist_ok=True)
             pins.write_text(f"torch=={torch.__version__}\nnumpy=={np.__version__}\n")
-            subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "-c", str(pins), "timm>=1.0"])
+            subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "-c", str(pins), "timm==1.0.32"])
 
     def load(self) -> None:
         self.device = "cuda" if torch.cuda.is_available() else "cpu"

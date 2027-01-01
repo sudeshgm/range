@@ -460,6 +460,42 @@ def sub_history(spec, track, car, world, ms, renderer, cams, k: int, dt: float, 
     return frames
 
 
+def apply_start_offset(car, world, ms, tag: str) -> dict | None:
+    """Evaluation only: perturb the initial pose once, in the road frame of the station where this setup starts.
+    START_LAT_M > 0 moves along the left route normal; START_YAW_DEG > 0 turns counter-clockwise (left).
+    SETUP=v2/v3 call this on their warm start, before the pre-roll history is built."""
+    lat, yaw_deg = route.start_offsets()
+    suffix = route.lap_tag_suffix()
+    if not suffix:
+        return None
+    active = lat != 0.0 or yaw_deg != 0.0
+    if active and not ms.same_start():
+        raise SystemExit("START_LAT_M / START_YAW_DEG require SAME_START=1")
+    i = ms._sample_closest_to_s(world, car.prevS)
+    lx, lz = float(world.s["lx"][i]), float(world.s["lz"][i])
+    tangent = math.atan2(-float(world.s["tx"][i]), -float(world.s["tz"][i]))
+    base = {"x": car.x, "z": car.z, "yaw": car.yaw, "h": car.h, "s": car.prevS}
+    if lat != 0.0:
+        car.x = car.x + lx * lat
+        car.z = car.z + lz * lat
+        car.h = car.prevH = world.height(car.x, car.z)
+    if yaw_deg != 0.0:
+        car.yaw = math.remainder(tangent + math.radians(yaw_deg), 2.0 * math.pi)
+    return {
+        "evaluation_only": True,
+        "start_lat_m": lat,
+        "start_yaw_deg": yaw_deg,
+        "frame": "road: lateral > 0 left along the route normal; yaw > 0 counter-clockwise/left from the route tangent",
+        "station_s": float(world.s["s"][i]),
+        "left_normal": [lx, lz],
+        "route_tangent_yaw": tangent,
+        "lap_tag": os.environ.get("LAP_TAG", "").strip() or None,
+        "output_tag": tag,
+        "base_spawn": base,
+        "spawn": {"x": car.x, "z": car.z, "yaw": car.yaw, "h": car.h, "s": car.prevS},
+    }
+
+
 def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
              route_cmd_mode: str | None = None, toad_scorer=None) -> dict:
     """Option A (NAVSIM style): the model is called at rows 0, H, 2H ... from the simulated state at that moment; its
@@ -485,6 +521,8 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     v2 = setup_v2.is_v2()
     # TURN_LOOKAHEAD_M / TURN_THRESHOLD_DEG non-default (ROUTE_CMD=turn): "_la15" / "_th6" is appended to the tag.
     tag = route.output_tag(rover, rc_mode)
+    if any(route.start_offsets()) and not ms.same_start():
+        raise SystemExit("START_LAT_M / START_YAW_DEG require SAME_START=1")
     turn_params = ({"turn_lookahead_m": route.turn_lookahead_m(), "turn_threshold_deg": route.turn_threshold_deg()}
                    if rc_mode == "turn" else {})
     # Traces are per world: out/trace.json / trace_v2.json stay Hellas-only, a woods lap writes
@@ -527,6 +565,7 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
     car = ms.Car.spawn(world, rover)
     same_start = ms.same_start()
     pre_roll: dict[int, object] = {}
+    start_meta = None
     if v2:
         # warm start: on the centreline warmup_s x start_v before the usual start, moving at start_v; the model drives
         # from row 0 and rows < warm_rows are unscored. Wheel / throttle / brake stay 0 (nothing is invented).
@@ -536,12 +575,15 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
         f = ms.centreline_spawn_fields(world, ms.spawn_back(rover) + v0 * setup_v2.warmup_s())
         car = ms.Car(id=rover, x=f["x"], z=f["z"], yaw=f["yaw"], v=v0, h=f["h"], prevH=f["h"], pitch=f["pitch"],
                      roll=f["roll"], prevS=f["s"], need=f["back"] + world.length)
+        start_meta = apply_start_offset(car, world, ms, tag)
         fx0, fz0, _, _ = _basis(car.yaw)
         for back_k in range(1, max(4, spec.history_frames)):
             past = copy.copy(car)
             past.x, past.z = car.x - fx0 * v0 * NAVSIM_DT * back_k, car.z - fz0 * v0 * NAVSIM_DT * back_k
             past.h = past.prevH = world.height(past.x, past.z)
             pre_roll[-back_k] = past
+    else:
+        start_meta = apply_start_offset(car, world, ms, tag)
     spawn = {"x": car.x, "z": car.z, "yaw": car.yaw, "h": car.h, "s": car.prevS}
     call0_command = route.command_for_mode(rc_mode, spec.route, world, car)
     start_x, start_z = car.x, car.z
@@ -780,6 +822,8 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
         if toad is not None:
             straight_extra["toad_info"] = {**toad_info, "render_s": round(toad.render_s, 1),
                                            "refine_s": round(toad.refine_s, 1)}
+    if start_meta is not None:
+        straight_extra["meta"] = {"start_offset": start_meta}
     (out / f"mars_{tag}.json").write_text(json.dumps({
         "rover": rover, **straight_extra, "same_start": same_start, "spawn": spawn, "call0_command": call0_command,
         "dt": dt, "plan_hold_rows": hold, "model_call_steps": [c["step"] for c in calls],
@@ -868,6 +912,11 @@ def main() -> None:
         return
     # ROUTE_CMD=straight only applies to the MODE=mars lap; its results go under a separate "<rover>_straight" key and
     # run_meta_<rover>_straight.txt, so the earlier route-rule laps stay as they are.
+    lap_suffix = route.lap_tag_suffix()
+    if lap_suffix and mode != "mars":
+        raise SystemExit(f"START_LAT_M / START_YAW_DEG / LAP_TAG are only for MODE=mars (got MODE={mode})")
+    if any(route.start_offsets()) and os.environ.get("SAME_START", "").strip() != "1":
+        raise SystemExit("START_LAT_M / START_YAW_DEG require SAME_START=1")
     v2 = setup_v2.is_v2()
     if v2 and mode != "mars":
         raise SystemExit(f"SETUP=v2 is only for MODE=mars (got MODE={mode})")
@@ -878,7 +927,7 @@ def main() -> None:
     r1 = round1.check(rover, mode)
     tag = route.output_tag(rover, rc_mode)
     # the original (Hellas v1 route-rule) outputs: manifest rovers.<rover>, run_meta.txt; a woods lap never uses them
-    legacy = rc_mode == "route" and not v2 and route.world_id() == "hellas"
+    legacy = rc_mode == "route" and not v2 and route.world_id() == "hellas" and not lap_suffix
     turn_params = ({"turn_lookahead_m": route.turn_lookahead_m(), "turn_threshold_deg": route.turn_threshold_deg()}
                    if rc_mode == "turn" else {})
     # Keep the other rovers' results; only this rover's entry is rewritten.
@@ -910,6 +959,9 @@ def main() -> None:
     if route.world_id() != "hellas":
         meta_extra += f"world={route.world_id()}\nrenderer_backend={os.environ.get('WOODS_RENDERER', 'three')}\n"
     meta_extra += "".join(f"{k}={v:g}\n" for k, v in turn_params.items())
+    if lap_suffix:
+        start_lat, start_yaw = route.start_offsets()
+        meta_extra += f"start_lat_m={start_lat}\nstart_yaw_deg={start_yaw}\noutput_tag={tag}\n"
     if v2:
         meta_extra += "".join(f"{k}={v}\n" for k, v in setup_v2.params().items())
     if round1.mirror_avg():
