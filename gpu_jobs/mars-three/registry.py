@@ -2511,6 +2511,7 @@ ROVERS: dict[str, RoverSpec] = {
         ),
         ego_can_bus=True,
         history_frames=1,
+        plan=PlanSpec(poses=15, dt=0.2, fields="xy"),  # 15 poses at 5 Hz (0.2 .. 3.0 s); adapter derives headings
         spawn_back=16.0,
     ),
     # DiffAD Bench2Drive (wantsu/DiffAD @816c4f13, arXiv 2503.12170): latent diffusion (DPM 10 steps) over BEV +
