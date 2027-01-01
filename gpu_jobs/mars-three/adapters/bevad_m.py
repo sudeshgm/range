@@ -27,6 +27,7 @@ Deviations (none changes a weight):
 
 from __future__ import annotations
 
+import importlib
 import importlib.util
 import math
 import os
@@ -142,6 +143,95 @@ def _use_paths(deps_dir: Path, repo: Path) -> None:
         sys.path.insert(0, p)
 
 
+def _ms_deform_attn_forward(value, value_spatial_shapes, value_level_start_index,
+                            sampling_locations, attention_weights, im2col_step=64):
+    """Drop-in pure-torch replacement for mb-mmcv's compiled ms_deform_attn_forward."""
+    from mmcv.ops.multi_scale_deform_attn import multi_scale_deformable_attn_pytorch
+    return multi_scale_deformable_attn_pytorch(
+        value, value_spatial_shapes, sampling_locations, attention_weights)
+
+
+class _PytorchMSDA:
+    @staticmethod
+    def apply(value, value_spatial_shapes, value_level_start_index,
+              sampling_locations, attention_weights, im2col_step=64):
+        return _ms_deform_attn_forward(
+            value, value_spatial_shapes, value_level_start_index,
+            sampling_locations, attention_weights, im2col_step)
+
+
+def _mmcv_ext_missing() -> bool:
+    try:
+        ext = importlib.import_module("mmcv._ext")
+    except Exception:
+        return True
+    # _stub_ext returns a raising function for every attribute, so hasattr alone is not enough.
+    if vars(ext).get("__file__") == "<stub mmcv._ext>":
+        return True
+    return not hasattr(ext, "ms_deform_attn_forward")
+
+
+def _is_stub_msda(v) -> bool:
+    if not isinstance(v, types.FunctionType) or v.__code__.co_freevars != ("name",):
+        return False
+    if v.__closure__ is None or v.__closure__[0].cell_contents != "ms_deform_attn_forward":
+        return False
+    return any(isinstance(c, str) and c.startswith("compiled mmcv op ") for c in v.__code__.co_consts)
+
+
+def _force_pytorch_msda(repo: Path | None = None) -> None:
+    """Route BEVAD-M and mb-mmcv deformable attention to pure torch when _ext is unavailable."""
+    if not _mmcv_ext_missing():
+        return
+    importlib.import_module("mmcv.models.modules.multi_scale_deformable_attn_function")
+    importlib.import_module("mmcv.ops.multi_scale_deform_attn")
+    names = {
+        "MultiScaleDeformableAttnFunction",
+        "MultiScaleDeformableAttnFunction_fp32",
+        "MultiScaleDeformableAttnFunction_fp16",
+        "MultiScaleDeformableAttnFunction_bf16",
+        "MSDeformAttnFunction",
+    }
+    ext = sys.modules["mmcv._ext"]
+    # All existing modules share this extension module, and later imports get it too.
+    ext.ms_deform_attn_forward = _ms_deform_attn_forward
+
+    root = Path(repo).resolve() if repo is not None else None
+    modules = []
+    seen = set()
+    for name, mod in list(sys.modules.items()):
+        if not isinstance(mod, types.ModuleType) or id(mod) in seen:
+            continue
+        seen.add(id(mod))
+        d = vars(mod)
+        relevant = name.split(".")[0] in ("bevad", "mmcv")
+        f = d.get("__file__")
+        if not relevant and root is not None and isinstance(f, str) and Path(f).is_absolute():
+            relevant = str(Path(f).resolve()).startswith(str(root) + "/")
+        modules.append((name, mod, d, relevant))
+
+    originals = {}
+    for _, _, d, relevant in modules:
+        if not relevant:
+            continue
+        for k in names:
+            v = d.get(k)
+            if isinstance(v, type) and v is not _PytorchMSDA:
+                originals[id(v)] = v
+
+    # Replace every alias of these functions, including modules that imported them by name.
+    for name, mod, d, relevant in modules:
+        for k, v in list(d.items()):
+            if id(v) in originals:
+                setattr(mod, k, _PytorchMSDA)
+            elif k == "ms_deform_attn_forward" and _is_stub_msda(v):
+                setattr(mod, k, _ms_deform_attn_forward)
+        if relevant and name in (
+                "mmcv.models.modules.multi_scale_deformable_attn_function",
+                "mmcv.ops.multi_scale_deform_attn"):
+            mod.ms_deform_attn_forward = _ms_deform_attn_forward
+
+
 def _rot_rpy(r, p, y):
     cr, sr, cp, sp, cy, sy = math.cos(r), math.sin(r), math.cos(p), math.sin(p), math.cos(y), math.sin(y)
     rx = np.array([[1, 0, 0], [0, cr, -sr], [0, sr, cr]])
@@ -202,6 +292,8 @@ def load_model(repo: Path, radio_repo: Path, ckpt: Path, radio_ckpt: Path):
             f = getattr(bfe.MyBEVFormerEncoder, n, None)
             if f is not None and f.__defaults__:
                 f.__defaults__ = tuple("cpu" if d == "cuda" else d for d in f.__defaults__)
+    _force_pytorch_msda(Path(repo))
+
     torch.hub.load = hub
     try:
         cfg = Config.fromfile(str(Path(repo) / CONFIG))
@@ -210,6 +302,7 @@ def load_model(repo: Path, radio_repo: Path, ckpt: Path, radio_ckpt: Path):
         torch.hub.load = orig_hub
 
     # pure-PyTorch deformable attention on CUDA as well (no compiled mb-mmcv ops)
+    _force_pytorch_msda(Path(repo))
     import bevad.modules.util.deformable_attention as da
     da.torch = types.SimpleNamespace(**{n: getattr(torch, n) for n in dir(torch) if not n.startswith("__")})
     da.torch.cuda = types.SimpleNamespace(is_available=lambda: False)
