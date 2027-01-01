@@ -46,7 +46,7 @@ MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 TOKEN = "range"
 DEPS = ("hydra-core==1.3.8", "omegaconf==2.4.0", "antlr4-python3-runtime==4.9.3", "pytorch-lightning==2.6.6",
-        "lightning-utilities", "torchmetrics", "pyquaternion", "timm==1.0.15", "einops", "diffusers==0.44.0",
+        "lightning-utilities", "torchmetrics", "pyquaternion", "timm==1.0.15", "einops", "diffusers==0.41.0",
         "safetensors", "huggingface_hub", "pillow", "opencv-python-headless", "pyyaml", "tqdm", "scipy",
         "requests", "urllib3", "idna", "certifi", "h11", "anyio", "httpx2", "httpcore2", "truststore",
         "typing_extensions", "filelock", "fsspec", "packaging", "regex")
@@ -81,7 +81,15 @@ def ensure_deps(deps_dir: Path) -> dict:
     marker = deps_dir / ".ok"
     if not marker.is_file():
         deps_dir.mkdir(parents=True, exist_ok=True)
-        _install(deps_dir, list(DEPS) + list(NUPLAN_DEPS))
+        # Install separately so one unavailable package does not prevent the others from installing.
+        failed = []
+        for pkg in dict.fromkeys((*DEPS, *NUPLAN_DEPS)):
+            try:
+                _install(deps_dir, [pkg])
+            except subprocess.CalledProcessError as exc:
+                failed.append(f"{pkg} (exit {exc.returncode})")
+        if failed:
+            raise RuntimeError("drivesta dependency install failed: " + ", ".join(failed))
         marker.write_text("ok\n")
     return {}
 
