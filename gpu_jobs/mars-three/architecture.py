@@ -870,6 +870,12 @@ ARCH: dict[str, Arch] = {
                          "trajectory conditioned on the current ego dynamics and the NAVSIM driving command",
                   extra_data="V-JEPA 2.1 video pretraining (encoder)",
                   source="JEWAM arXiv 2612.45006; WU-CVGL/JEWAM @57444069 (code)"),
+    "pace_dino": Arch("navsim_navtrain", "proposal scoring", "DINOv2 ViT-S/14 reg4 (Q/V adapters, first 8 blocks)", "no", "yes",
+                      detail="4 cameras (f0 l0 r0 b0) x 4 history frames resized to 672x384; a one-step latent proposal "
+                             "decoder draws 1536 candidates, a displacement VAE decodes them to xy waypoints and a "
+                             "ray-augmented scorer ranks them with the ego state and the NAVSIM driving command",
+                      extra_data="DINOv2 pretraining (encoder)",
+                      source="YEENING111/PACE @0faabef (code); HF YEENING/PACE"),
 }
 
 

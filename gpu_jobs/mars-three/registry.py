@@ -3622,6 +3622,25 @@ ROVERS: dict[str, RoverSpec] = {
         ego_can_bus=True,  # per-frame body velocity / acceleration of the 4 history frames
         single_input="uniform grey front camera 1920x1080 x4 frames, straight command, zero speed",
     ),
+    # PACE DINOv2-S (YEENING111/PACE): DINOv2 ViT-S/14 reg4 + one-step latent proposal decoder + ray-augmented scorer,
+    # 4 cameras (f0 l0 r0 b0) x 4 history frames resized to 672x384 (JPEG q90). HF YEENING/PACE weights/.
+    "pace_dino": RoverSpec(
+        name="pace_dino",
+        adapter="adapters.pace_dino:PaceDinoAdapter",
+        repo="https://github.com/YEENING111/PACE.git",
+        repo_sha="0faabeffb31cc194a348dc6e03f61f40b9448435",
+        weights=(WeightSource(kind="hf", subdir="pace_dino", repo="YEENING/PACE",
+                              files=("weights/pace_dino.safetensors", "weights/vae_decoder.safetensors"),
+                              known_sha256=(("weights/pace_dino.safetensors",
+                                             "3aa3c7f7f513031223612154d185ee35fac7badea4008ce8ed486a98439ba0e4"),
+                                            ("weights/vae_decoder.safetensors",
+                                             "bf7662059e572305659ea3eaaae95c56860cce9e3e972956e97d89e51329e126"))),),
+        cams=tuple(navsim_rig_cam(n, 1920, 1080) for n in ("cam_f0", "cam_l0", "cam_r0", "cam_b0")),
+        history_frames=4,
+        spawn_back=16.0,
+        plan=PlanSpec(poses=8, dt=0.5, fields="xy"),
+        single_input="uniform grey 1920x1080 x4 cams x4 frames, straight command, zero speed",
+    ),
 }
 
 
