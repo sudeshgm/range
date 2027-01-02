@@ -18,6 +18,8 @@ Deviations (none changes a weight):
     from ms-swift/swift/llm/model/model/geocot.py, template/template/geocot.py and the agent.
   - DA3 is built from the vendored Depth-Anything-3 config (da3metric-large) instead of from_pretrained on the
     training path /data/pretrain/DA3METRIC-LARGE; the checkpoint holds every geometric_model tensor.
+  - Both generation stages use the KV cache and compute only the last position's logits; the saved checkpoint
+    config disables caching because it was written during training.
   - DA3 export-only imports (moviepy.editor, pycolmap, trimesh) are stubbed when missing.
 """
 
@@ -201,7 +203,7 @@ def build_model_class():
                     inputs_embeds=None, labels=None, use_cache=None, output_attentions=None,
                     output_hidden_states=None, return_dict=None, pixel_values=None, pixel_values_videos=None,
                     image_grid_thw=None, video_grid_thw=None, rope_deltas=None, cache_position=None,
-                    second_per_grid_ts=None, geometric_pixel_values=None, geo_boxes=None, **kw):
+                    second_per_grid_ts=None, geometric_pixel_values=None, geo_boxes=None, logits_to_keep=0, **kw):
             if inputs_embeds is None and geometric_pixel_values is not None and input_ids.shape[1] != 1:
                 inputs_embeds = self.get_input_embeddings()(input_ids)
                 if pixel_values is not None:
@@ -226,7 +228,7 @@ def build_model_class():
                                    pixel_values=pixel_values, pixel_values_videos=pixel_values_videos,
                                    image_grid_thw=image_grid_thw, video_grid_thw=video_grid_thw,
                                    rope_deltas=rope_deltas, cache_position=cache_position,
-                                   second_per_grid_ts=second_per_grid_ts, **kw)
+                                   second_per_grid_ts=second_per_grid_ts, logits_to_keep=logits_to_keep, **kw)
 
     return GeoCoT
 
@@ -243,6 +245,16 @@ def verify_checkpoint(weights: Path) -> dict:
         g = k.split(".")[0]
         groups[g] = groups.get(g, 0) + 1
     return {"checkpoint_tensors": len(keys), "checkpoint_groups": groups}
+
+
+def enable_kv_cache(model) -> None:
+    # The checkpoint config has use_cache false (training). The model is constructed directly, so its
+    # generation_config copies that value; changing only model.config.use_cache leaves generation uncached.
+    model.config.use_cache = True
+    tc = getattr(model.config, "text_config", None)
+    if tc is not None:
+        tc.use_cache = True
+    model.generation_config.use_cache = True
 
 
 def load_model(weights: Path):
@@ -280,8 +292,7 @@ def load_model(weights: Path):
         raise RuntimeError(f"GeoCoTDrive tensors left on meta: {meta[:5]}")
     model = model.half().eval()
     model.tie_weights()
-    # The checkpoint config has use_cache false (training); generation needs the KV cache.
-    model.config.use_cache = True
+    enable_kv_cache(model)
     if hasattr(model, "gradient_checkpointing_disable"):
         model.gradient_checkpointing_disable()
     proc = AutoProcessor.from_pretrained(str(weights), max_pixels=MAX_PIXELS)
@@ -344,7 +355,7 @@ def load_tiny(weights: Path):
     cls = build_model_class()
     torch.manual_seed(0)
     model = cls(cfg).half().eval()
-    model.config.use_cache = True
+    enable_kv_cache(model)
     proc = AutoProcessor.from_pretrained(str(weights), max_pixels=MAX_PIXELS)
     info.update({"model": "tiny random-init (CPU test only)",
                  "params": int(sum(p.numel() for p in model.parameters()))})
@@ -404,7 +415,7 @@ class GeoCoTDriveAdapter(Adapter):
         tiny = bool(self.info.get("model", "").startswith("tiny"))
         lim1, lim2 = (48, 96) if tiny else (256, 512)
         with torch.no_grad():
-            out1 = self.model.generate(**enc, max_new_tokens=lim1, do_sample=False, stop_strings=[GEO_COT],
+            out1 = self.model.generate(**enc, max_new_tokens=lim1, do_sample=False, use_cache=True, stop_strings=[GEO_COT],
                                        tokenizer=self.tok, pad_token_id=self.tok.pad_token_id or 151643)
         ids1 = out1[0][enc["input_ids"].shape[1]:].tolist()
         stage1 = self.tok.decode(ids1, skip_special_tokens=False, clean_up_tokenization_spaces=False)
@@ -436,7 +447,7 @@ class GeoCoTDriveAdapter(Adapter):
         if gb is not None:
             kw["geo_boxes"] = gb.unsqueeze(0).to(self.device)
         with torch.no_grad():
-            out2 = self.model.generate(input_ids=input_ids, attention_mask=attn, max_new_tokens=lim2, do_sample=False,
+            out2 = self.model.generate(input_ids=input_ids, attention_mask=attn, max_new_tokens=lim2, do_sample=False, use_cache=True,
                                        pad_token_id=self.tok.pad_token_id or 151643, **kw)
         text = self.tok.decode(out2[0][input_ids.shape[1]:], skip_special_tokens=True,
                                clean_up_tokenization_spaces=False)
