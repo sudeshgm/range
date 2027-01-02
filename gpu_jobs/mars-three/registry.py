@@ -3641,6 +3641,28 @@ ROVERS: dict[str, RoverSpec] = {
         plan=PlanSpec(poses=8, dt=0.5, fields="xy"),
         single_input="uniform grey 1920x1080 x4 cams x4 frames, straight command, zero speed",
     ),
+    # DA-WAM Bench2Drive 4-camera checkpoint (LeapWM/da-wam): checkpoint / camera variant of da_wam, not a new model.
+    # 4 CARLA cameras front, front_left, front_right, back, current + 0.5 s previous; CARLA command (LANEFOLLOW) and
+    # the CARLA route target point.
+    "da_wam_b2d": RoverSpec(
+        name="da_wam_b2d",
+        adapter="adapters.da_wam_b2d:DaWamB2DAdapter",
+        repo="https://github.com/LeapWM/da-wam.git",
+        repo_sha="2a97cafde7d75f9d2e7642dc027e1432f3600cc1",
+        weights=(WeightSource(kind="hf", subdir="da_wam", repo="Ruiguo1/DA-WAM",
+                              files=("checkpoints/bench2drive_4cam_score11.ckpt",),
+                              known_sha256=(("checkpoints/bench2drive_4cam_score11.ckpt",
+                                             "7feba5635cdf8e8cb4c6616e193cba42a4dc5439283f990ccfcf1aff134e96af"),)),),
+        cams=(CamSpec("cam_f0", 1600, 900, yaw_deg=0.0, forward=0.80, left=0.0, up=1.60, fov_deg=70.0),
+              CamSpec("cam_l0", 1600, 900, yaw_deg=55.0, forward=0.27, left=0.55, up=1.60, fov_deg=70.0),
+              CamSpec("cam_r0", 1600, 900, yaw_deg=-55.0, forward=0.27, left=-0.55, up=1.60, fov_deg=70.0),
+              CamSpec("cam_b0", 1600, 900, yaw_deg=180.0, forward=-2.00, left=0.0, up=1.60, fov_deg=110.0)),
+        history_frames=2,
+        spawn_back=16.0,
+        plan=PlanSpec(poses=6, dt=0.5),
+        route_target="carla",
+        single_input="uniform grey 1600x900 x4 CARLA cams x2 frames, LANEFOLLOW, 3 m/s, target point (8, 0)",
+    ),
 }
 
 

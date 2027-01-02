@@ -876,6 +876,12 @@ ARCH: dict[str, Arch] = {
                              "ray-augmented scorer ranks them with the ego state and the NAVSIM driving command",
                       extra_data="DINOv2 pretraining (encoder)",
                       source="YEENING111/PACE @0faabef (code); HF YEENING/PACE"),
+    "da_wam_b2d": Arch("bench2drive", "proposal scoring", "V-JEPA 2.1 ViT-L/16 (LoRA, frozen) + 4-camera fusion", "no", "yes",
+                       detail="checkpoint / camera variant of da_wam: CARLA front, front_left, front_right and back "
+                              "cameras, current + 0.5 s previous frame; proposals ranked by the learned scorer, with the "
+                              "CARLA route command (LANEFOLLOW) and the CARLA route target point",
+                       extra_data="V-JEPA 2.1 video pretraining (encoder)",
+                       source="LeapWM/da-wam @2a97caf (bench2drive/evaluation/final_4cam); HF Ruiguo1/DA-WAM"),
 }
 
 
