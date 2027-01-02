@@ -133,6 +133,8 @@ def build_agent(repo: Path, cache: Path):
         ("hydra", "hydra-core==1.3.2"),
         ("omegaconf", "omegaconf==2.3.0"),
         ("pytorch_lightning", "pytorch-lightning==2.2.1"),
+        # lightning_fabric imports pkg_resources, which setuptools>=81 removed (L4 image has none usable).
+        ("pkg_resources", "setuptools==80.9.0"),
         ("antlr4", "antlr4-python3-runtime==4.9.3"),
         ("pyquaternion", "pyquaternion==0.9.9"),
         ("geopandas", "geopandas==1.0.1"),
