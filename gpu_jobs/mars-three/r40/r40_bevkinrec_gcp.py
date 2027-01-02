@@ -33,7 +33,7 @@ ZIP_PATH = Path(os.environ.get("GB_ZIP", f"/var/tmp/gb_job/{JOB_ID}_out.zip"))
 GCS_PREFIX = os.environ.get("GB_GCS_PREFIX", "").rstrip("/")
 
 URL = "https://github.com/sudeshgm/range.git"
-COMMIT = os.environ.get("GB_COMMIT", "641dbeae98821c33cf97d48d451d029e4a28d1d3").strip()
+COMMIT = os.environ.get("GB_COMMIT", "fd1659cf79497c5f8c555f3c1146315938acbad4").strip()
 PREREG_COMMIT = "ab1892f76616b160ab4f5abf8d46c43eed62e8c9"
 
 # Pinned SHA256s (must match PREREG_r40.md)
