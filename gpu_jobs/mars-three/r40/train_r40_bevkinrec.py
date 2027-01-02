@@ -31,6 +31,7 @@ if str(MARS_THREE) not in sys.path:
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
+import comparator_r40 as CMP
 import eval_gates_r40 as EV
 import mirror_tied_model as MT
 import visual_b2_model as B2
@@ -61,17 +62,6 @@ PERTURB_R40 = [
     (0.0, -2.5), (0.0, 2.5),
     (-5.0, 0.0), (5.0, 0.0),
 ]
-
-# Preregistered r39b comparator point values from offset_check_20270102 (plans_private.npz sha e12816a0...)
-R39B_REF_DEFAULT = {
-    "kap4_gain": 0.7209449410438538,
-    "suite1_median_R_real": 0.24485400720092684,
-    "suite2B_median_R_lat": 0.30529502779245377,
-    "suite2B_delta_R_mask": 0.35262709856033325,
-    "suite3_outside_median_R_comb": 0.18460508215403284,
-    "suite3_outside_divergence": 0.45454545454545453,
-}
-
 
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
@@ -353,7 +343,7 @@ def main():
     ap.add_argument("--b2-head", required=True, type=Path)
     ap.add_argument("--r39b-head", required=True, type=Path)
     ap.add_argument("--out-dir", required=True, type=Path)
-    ap.add_argument("--mini-prep-dir", type=Path, default=None)
+    ap.add_argument("--mini-prep-dir", type=Path, required=True)
     ap.add_argument("--epochs", type=int, default=6)
     ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--n-pert", type=int, default=3)
@@ -361,6 +351,9 @@ def main():
     ap.add_argument("--seed", type=int, default=40)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args()
+    r39b_ref = CMP.load_r39b_comparator()
+    if sha256_file(args.r39b_head) != CMP.R39B_HEAD_SHA256:
+        raise RuntimeError('r39b comparator head SHA256 mismatch')
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     random.seed(args.seed)
@@ -393,17 +386,27 @@ def main():
     head_39.load_state_dict(ck_39["state_dict"], strict=True)
     model_r39b = BEVKIN11.VisualV63BevKin11(trunk_39, head_39, mask_accel=True).to(args.device).float().eval()
 
-    mini_frames, mini_files = None, None
-    if args.mini_prep_dir and (args.mini_prep_dir / "prep.pkl").exists():
-        mmeta = pickle.load((args.mini_prep_dir / "prep.pkl").open("rb"))
-        mini_files = {tok: args.mini_prep_dir / rel for tok, rel in mmeta["files"].items()}
-        mini_frames = [
-            {"token": r["token"], "u": np.asarray(r["u"], dtype=np.float64), "y": np.asarray(r["y"], dtype=np.float64)}
-            for r in mmeta["rows"]
-            if float(r["u"][4]) >= MOVE_VX_MIN and float(r["y"][7, 0]) >= MOVE_X4_MIN
-        ]
-        mini_frames.sort(key=lambda f: EV.token_key(f["token"]))
-        print(f"[r40] loaded {len(mini_frames)} untouched mini moving frames for Gate 2", flush=True)
+    mini_path = args.mini_prep_dir / "prep.pkl"
+    if not mini_path.is_file():
+        raise RuntimeError(f"Gate 2 mini data missing: {mini_path}")
+    with mini_path.open("rb") as fh:
+        mmeta = pickle.load(fh)
+    mini_files = {tok: args.mini_prep_dir / rel for tok, rel in mmeta["files"].items()}
+    mini_frames = [
+        {"token": r["token"], "u": np.asarray(r["u"], dtype=np.float64), "y": np.asarray(r["y"], dtype=np.float64)}
+        for r in mmeta["rows"]
+        if float(r["u"][4]) >= MOVE_VX_MIN and float(r["y"][7, 0]) >= MOVE_X4_MIN
+    ]
+    mini_frames.sort(key=lambda f: EV.token_key(f["token"]))
+    EV.require_mini_frames(mini_frames, mini_files)
+    used_logs = {r["log"] for r in meta["rows"]}
+    overlapping = {r.get("log") for r in mmeta["rows"]} & used_logs
+    if overlapping or any(not r.get("log") for r in mmeta["rows"]):
+        raise RuntimeError(f"Gate 2 mini logs overlap training/held data or are missing: {sorted(x for x in overlapping if x)}")
+    if set(mini_files) & set(meta["files"]):
+        raise RuntimeError("Gate 2 mini frames overlap training/held data")
+    print(f"[r40] loaded {len(mini_frames)} untouched mini moving frames for Gate 2", flush=True)
+    print("[r40] preregistered r39b comparator:", json.dumps(r39b_ref), flush=True)
 
     opt = torch.optim.AdamW(model.head.parameters(), lr=args.lr, weight_decay=1e-4)
     total_steps = args.epochs * math.ceil(len(train_rows) / args.batch_size)
@@ -438,7 +441,7 @@ def main():
         ckpt_path = args.out_dir / f"head_R40BEVKINREC_ep{ep:02d}.pt"
         ckpt_sha = save_head_checkpoint(model, ckpt_path, {"epoch": ep, "seed": args.seed, "constants": consts})
 
-        g1 = EV.evaluate_gate1(model, args.prep_dir, args.device, R39B_REF_DEFAULT, bs=32)
+        g1 = EV.evaluate_gate1(model, args.prep_dir, args.device, r39b_ref, bs=32)
         g2 = None
         if g1["gate1_pass"] or ep == args.epochs:
             g2 = EV.evaluate_gate2(model, model_r39b, args.prep_dir, args.device, mini_frames, mini_files, bs=32)
@@ -476,6 +479,8 @@ def main():
     summary = {
         "architecture": "r40_BEV_KIN_REC_v1_BranchA",
         "constants": consts,
+        "r39b_ref": r39b_ref,
+        "prereg_sha256": CMP.PREREG_SHA256,
         "b2_head_sha256": sha256_file(args.b2_head),
         "r39b_head_sha256": sha256_file(args.r39b_head),
         "selected_epoch": selected["epoch"] if selected else None,

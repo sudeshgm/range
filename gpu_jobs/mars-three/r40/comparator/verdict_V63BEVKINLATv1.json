@@ -1,0 +1,70 @@
+{
+  "verdict": "COMPLETE",
+  "kernel": "v63bevkin-lat-v1",
+  "format": "visual_v63bevkin-v1.1",
+  "arm": "V63BEVKINv1_1",
+  "head_file": "head_V63BEVKINLATv1.pt",
+  "head_sha256": "521a8e26b73d8a9a0fd60501477322ee05063934a5eabc0abb04e8afc8c52536",
+  "held_preds_file": "held_preds.npz",
+  "held_preds_sha256": "0c01b4f2cbf9f2b39af4480919955258242135927198a0b1b773b85bea61e55f",
+  "selected_epoch": 2,
+  "selected_moving_held_b1_loss": 1.5382672548294067,
+  "trunk_bit_identical": true,
+  "held_kap4_gain_selected": 0.43060582876205444,
+  "held_recovery_1s_selected": 0.7469288110733032,
+  "held_recovery_4s_selected": 0.8566238284111023,
+  "wrapped_jump_selected": {
+    "median_deg": 0.14247006177902222,
+    "p95_deg": 2.593641996383667
+  },
+  "label_wrapped_jump": {
+    "median_deg": 0.4003273844718933,
+    "p95_deg": 8.040189743041992
+  },
+  "swapped_cmd_y4_R_minus_S_median": -0.010188356041908264,
+  "cmd_bias_right": {
+    "vx2": {
+      "dpsi_bias_deg": [
+        0.0361,
+        0.0973,
+        0.1053,
+        0.0684,
+        -0.0387,
+        -0.3031,
+        -0.8659,
+        -1.55
+      ],
+      "sum_deg_4s": -2.4506,
+      "mean_deg_per_step": -0.3063
+    },
+    "vx4": {
+      "dpsi_bias_deg": [
+        0.0442,
+        0.104,
+        0.1121,
+        0.0765,
+        -0.0277,
+        -0.2858,
+        -0.8381,
+        -1.522
+      ],
+      "sum_deg_4s": -2.3369,
+      "mean_deg_per_step": -0.2921
+    },
+    "vx6": {
+      "dpsi_bias_deg": [
+        0.052,
+        0.1105,
+        0.1186,
+        0.0843,
+        -0.0169,
+        -0.2687,
+        -0.8104,
+        -1.4939
+      ],
+      "sum_deg_4s": -2.2245,
+      "mean_deg_per_step": -0.2781
+    }
+  },
+  "note": "Selected epoch has lowest moving-held B1.loss_fn among eligible epochs. Run cpu_precheck_v63bevkin_v1_1.py (Gate 1) before Stage 2."
+}

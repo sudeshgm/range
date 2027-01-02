@@ -41,6 +41,7 @@ import cv2
 import numpy as np
 import torch
 
+import comparator_r40 as CMP
 import mirror_tied_model as MT
 import visual_b2_model as B2
 import visual_r40bevkinrec_model as R40
@@ -189,6 +190,7 @@ def evaluate_gate1(
     bs: int = 32,
 ) -> dict:
     """Evaluate Gate 1 on held_logs against preregistered diagnostic lines and r39b comparator point values."""
+    CMP.validate_r39b_comparator(r39b_ref)
     files, held, suite1, straight, curved = build_held_eval_sets(prep_dir)
     sample = [("straight", f) for f in straight] + [("curved", f) for f in curved]
     stack_cache: dict[str, np.ndarray] = {}
@@ -305,17 +307,7 @@ def evaluate_gate1(
     d3_pt, d3_lo, d3_hi = bootstrap_ci(np.array(div3_vals), np.mean)
 
     # Preregistered checks against diagnostic line (a) AND r39b bootstrap (b)
-    checks = {
-        "suite1_line": bool(s1_pt >= 0.45 and s1_sign_l >= 0.80 and s1_sign_r >= 0.80),
-        "suite1_beats_r39b": bool(s1_lo > r39b_ref["suite1_median_R_real"]),
-        "suite1_side_symmetry": bool(s1_sym_ok),
-        "suite2B_line": bool(r2b_pt >= 0.50 and dm_pt <= 0.25),
-        "suite2B_beats_r39b": bool(r2b_lo > r39b_ref["suite2B_median_R_lat"] and dm_hi < r39b_ref["suite2B_delta_R_mask"]),
-        "suite3_line": bool(r3_pt >= 0.40 and d3_pt <= 0.15),
-        "suite3_beats_r39b": bool(r3_lo > r39b_ref["suite3_outside_median_R_comb"] and d3_hi < r39b_ref["suite3_outside_divergence"]),
-        "kap4_gain_beats_r39b": bool(kap_lo > r39b_ref["kap4_gain"]),
-    }
-    return {
+    checks_result = {
         "moving_held_b1": moving_held_b1,
         "kap4_gain": {"pt": kap_pt, "ci95": [kap_lo, kap_hi], "sign_match": kap_sign, "n": int(cm.sum())},
         "suite1": {
@@ -334,9 +326,10 @@ def evaluate_gate1(
             "n": len(curved),
         },
         "r39b_ref": r39b_ref,
-        "checks": checks,
-        "gate1_pass": bool(all(checks.values())),
     }
+    checks_result["checks"] = CMP.gate1_checks(checks_result, r39b_ref)
+    checks_result["gate1_pass"] = bool(all(checks_result["checks"].values()))
+    return checks_result
 
 
 def _run_public_rollouts(model, frames: list[dict], files: dict[str, Path], device: str, bs: int = 32) -> dict:
@@ -393,6 +386,20 @@ def _run_public_rollouts(model, frames: list[dict], files: dict[str, Path], devi
     }
 
 
+def require_mini_frames(mini_frames, mini_files, required: int = 200) -> None:
+    """Gate 2 cannot run or pass without 200 distinct, readable mini frames."""
+    if not mini_frames or not mini_files:
+        raise RuntimeError(f"Gate 2 requires {required} mini frames; mini data is missing")
+    tokens = [f["token"] for f in mini_frames]
+    if len(tokens) < required:
+        raise RuntimeError(f"Gate 2 requires {required} mini frames; got {len(tokens)}")
+    if len(set(tokens)) != len(tokens):
+        raise RuntimeError("Gate 2 mini frames contain duplicate tokens")
+    missing = [t for t in tokens if t not in mini_files or not Path(mini_files[t]).is_file()]
+    if missing:
+        raise RuntimeError(f"Gate 2 mini images missing for {len(missing)} frames, e.g. {missing[0]}")
+
+
 def evaluate_gate2(
     model_r40: R40.VisualR40BevKinRec,
     model_r39b: BEVKIN11.VisualV63BevKin11,
@@ -403,6 +410,7 @@ def evaluate_gate2(
     bs: int = 32,
 ) -> dict:
     """Evaluate Gate 2 (launch_ok_public): 400 public kinematic rollouts vs r39b + 200 untouched mini frames."""
+    require_mini_frames(mini_frames, mini_files)
     files, _held, _s1, straight, curved = build_held_eval_sets(prep_dir)
     rollout_frames = straight[:50] + curved[:50]
     r40_ro = _run_public_rollouts(model_r40, rollout_frames, files, device, bs=bs)

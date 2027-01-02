@@ -195,103 +195,171 @@ def stream_cmd(argv: list[str], cwd: Path, env: dict[str, str], log_path: Path) 
     return p.wait(), time.time() - t0
 
 
+MINI_SHARD_SHA256 = {
+    0: "b49823d5faa909023707833f67ea4c36f0ef20a46135f4a9c5a79eaf18c768ba",
+    1: "f133603b0c1541986ff63254d6f568581f28fcf9355b293c0c0699eed3ea3cef",
+    2: "76151307753dfa5e735c821eb80a26fe0f4395a827896aefbf38160cc650a879",
+    3: "8548e7ea2b2042211770cf629a9332cbbde5ff7553f203473e0df6b15f455f0f",
+}
+MINI_CAMS = ("CAM_L0", "CAM_F0", "CAM_R0")
+
+
+def sensor_key(path: str) -> tuple[str, str, str]:
+    """Metadata stores <log>/<camera>/<file>.jpg; shards add openscene-v1.1/sensor_blobs/mini/."""
+    parts = Path(path).parts
+    if len(parts) < 3 or parts[-2] not in MINI_CAMS or any(x in ("..", "/") for x in parts[-3:]):
+        raise ValueError(f"invalid camera path {path!r}")
+    return parts[-3], parts[-2], parts[-1]
+
+
+def extract_mini_shard(tgz: Path, sensor_dir: Path, index: dict, wanted: set) -> int:
+    kept = 0
+    with tarfile.open(tgz, "r:gz") as tf:
+        for member in tf:
+            if not member.isfile():
+                continue
+            parts = Path(member.name).parts
+            if len(parts) < 3 or parts[-2] not in MINI_CAMS:
+                continue
+            key = sensor_key(member.name)
+            if key not in wanted:
+                continue
+            if key in index:
+                raise RuntimeError(f"Duplicate mini sensor image {key}")
+            dst = sensor_dir.joinpath(*key)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            src = tf.extractfile(member)
+            if src is None:
+                raise RuntimeError(f"Cannot read mini sensor image {member.name}")
+            with src, dst.open("wb") as f:
+                shutil.copyfileobj(src, f)
+            index[key] = dst
+            kept += 1
+    if kept == 0:
+        raise RuntimeError(f"Mini sensor shard {tgz} matched none of the metadata camera paths")
+    return kept
+
+
+def _load_pickle(path: Path):
+    with path.open("rb") as f:
+        return pickle.load(f)
+
+
 def build_mini_prep(mini_tgz: Path, exclude_logs: set[str], out_dir: Path, max_frames: int = 240) -> bool:
-    """Build 200+ untouched OpenScene mini moving frames from mini.tgz + HF sensor mini shards 0..3."""
+    """Build 200+ untouched OpenScene mini moving frames. Any failure raises before training."""
     try:
         import cv2
         import numpy as np
         from huggingface_hub import hf_hub_download
+        from pyquaternion import Quaternion
 
+        if max_frames < 200:
+            raise RuntimeError(f"max_frames={max_frames} is below the required 200")
         meta_dir = BASE / "mini_meta"
         meta_dir.mkdir(parents=True, exist_ok=True)
         with tarfile.open(mini_tgz, "r:gz") as tf:
-            tf.extractall(meta_dir)
+            members = [m for m in tf.getmembers() if m.isfile() and m.name.endswith(".pkl")]
+            if not members:
+                raise RuntimeError(f"No metadata logs in {mini_tgz}")
+            for m in members:
+                src = tf.extractfile(m)
+                with src, (meta_dir / Path(m.name).name).open("wb") as f:
+                    shutil.copyfileobj(src, f)
 
-        sensor_dir = BASE / "mini_sensor"
-        sensor_dir.mkdir(parents=True, exist_ok=True)
-        for shard in range(4):
-            tgz = hf_hub_download(
-                repo_id="OpenDriveLab/OpenScene",
-                repo_type="dataset",
-                filename=f"openscene-v1.1/openscene_sensor_mini_camera/openscene_sensor_mini_camera_{shard}.tgz",
-                local_dir=str(BASE / "hf_mini"),
-            )
-            with tarfile.open(tgz, "r:gz") as tf:
-                tf.extractall(sensor_dir)
-
-        img_dir = out_dir / "frames"
-        img_dir.mkdir(parents=True, exist_ok=True)
-        rows = []
-        files = {}
-        cams = ("CAM_L0", "CAM_F0", "CAM_R0")
-
+        candidates = []
         for pkl in sorted(meta_dir.rglob("*.pkl")):
             log_name = pkl.stem
             if log_name in exclude_logs:
                 continue
-            frames = pickle.load(pkl.open("rb"))
+            frames = _load_pickle(pkl)
             for i in range(len(frames) - 8):
-                if len(rows) >= max_frames:
-                    break
                 fr = frames[i]
-                ego = fr.get("ego2global_translation")
-                if ego is None:
+                if fr.get("log_name", log_name) in exclude_logs:
+                    raise RuntimeError(f"Mini frame {fr.get('token')} overlaps an existing log")
+                if fr.get("ego2global_translation") is None:
                     continue
-                vel = fr.get("ego_dynamic_state", [0, 0, 0, 0])
+                # Require metadata fields; missing schema is an error, not a stationary frame.
+                vel = fr["ego_dynamic_state"]
                 vx, vy = float(vel[0]), float(vel[1])
                 if vx < 1.5:
                     continue
-                # Check all 3 cameras exist on disk
-                c_imgs = []
-                ok = True
-                for c in cams:
-                    rel = fr.get("cams", {}).get(c, {}).get("data_path", "")
-                    cand = sensor_dir / rel
-                    if not cand.is_file():
-                        ok = False
-                        break
-                    im = cv2.imread(str(cand), cv2.IMREAD_COLOR)
-                    if im is None:
-                        ok = False
-                        break
-                    c_imgs.append(cv2.resize(im, (480, 270), interpolation=cv2.INTER_AREA))
-                if not ok:
-                    continue
-                # Build 8-step future trajectory in current ego frame
-                import math
-                from pyquaternion import Quaternion
+                keys = tuple(sensor_key(fr["cams"][c]["data_path"]) for c in MINI_CAMS)
                 q0 = Quaternion(fr["ego2global_rotation"])
                 t0 = np.asarray(fr["ego2global_translation"], dtype=np.float64)
+                inv = q0.inverse
                 y_steps = []
                 for k in range(1, 9):
                     fk = frames[i + k]
                     dt = np.asarray(fk["ego2global_translation"], dtype=np.float64) - t0
-                    rel_xyz = q0.inverse.rotate(dt)
-                    qk = q0.inverse * Quaternion(fk["ego2global_rotation"])
-                    psi = float(qk.yaw_pitch_roll[0])
-                    y_steps.append([float(rel_xyz[0]), float(rel_xyz[1]), psi])
+                    rel_xyz = inv.rotate(dt)
+                    qk = inv * Quaternion(fk["ego2global_rotation"])
+                    y_steps.append([float(rel_xyz[0]), float(rel_xyz[1]), float(qk.yaw_pitch_roll[0])])
                 y_arr = np.asarray(y_steps, dtype=np.float32)
                 if y_arr[7, 0] < 6.0:
                     continue
-                tok = fr["token"]
-                rel_out = f"frames/{tok}.jpg"
-                cv2.imwrite(str(out_dir / rel_out), np.concatenate(c_imgs, axis=0), [int(cv2.IMWRITE_JPEG_QUALITY), 95])
-                cmd = fr.get("driving_command", [0, 1, 0, 0])
+                cmd = fr["driving_command"]
                 u = np.array([float(cmd[0]), float(cmd[1]), float(cmd[2]), float(cmd[3]), vx, vy, 0.0, 0.0], dtype=np.float32)
-                rows.append({"token": tok, "log": log_name, "u": u, "y": y_arr, "held": True})
-                files[tok] = rel_out
-            if len(rows) >= max_frames:
-                break
+                candidates.append({"token": fr["token"], "log": log_name, "u": u, "y": y_arr, "held": True, "keys": keys})
+            del frames
 
+        # Download all four preregistered shards, but retain only the three cameras.
+        sensor_dir = BASE / "mini_sensor"
+        if sensor_dir.exists():
+            shutil.rmtree(sensor_dir)
+        sensor_dir.mkdir(parents=True, exist_ok=True)
+        wanted = {key for c in candidates for key in c["keys"]}
+        index = {}
+        for shard, expected in MINI_SHARD_SHA256.items():
+            tgz = Path(hf_hub_download(
+                repo_id="OpenDriveLab/OpenScene",
+                repo_type="dataset",
+                filename=f"openscene-v1.1/openscene_sensor_mini_camera/openscene_sensor_mini_camera_{shard}.tgz",
+                local_dir=str(BASE / "hf_mini"),
+            ))
+            assert_sha(tgz, expected, f"mini sensor shard {shard}")
+            kept = extract_mini_shard(tgz, sensor_dir, index, wanted)
+            log(f"Mini shard {shard}: extracted {kept} camera images")
+            tgz.unlink()
+
+        img_dir = out_dir / "frames"
+        img_dir.mkdir(parents=True, exist_ok=True)
+        rows, files = [], {}
+        missing = 0
+        try:
+            for c in candidates:
+                if not all(k in index for k in c["keys"]):
+                    missing += 1  # metadata log belongs to another shard
+                    continue
+                c_imgs = []
+                for k in c["keys"]:
+                    im = cv2.imread(str(index[k]), cv2.IMREAD_COLOR)
+                    if im is None:
+                        raise RuntimeError(f"Unreadable mini camera image {index[k]}")
+                    c_imgs.append(cv2.resize(im, (480, 270), interpolation=cv2.INTER_AREA))
+                tok = c["token"]
+                if tok in files:
+                    raise RuntimeError(f"Duplicate mini token {tok}")
+                rel_out = f"frames/{tok}.jpg"
+                if not cv2.imwrite(str(out_dir / rel_out), np.concatenate(c_imgs, axis=0), [int(cv2.IMWRITE_JPEG_QUALITY), 95]):
+                    raise RuntimeError(f"Failed to write mini frame {tok}")
+                rows.append({k: v for k, v in c.items() if k != "keys"})
+                files[tok] = rel_out
+                if len(rows) >= max_frames:
+                    break
+        finally:
+            shutil.rmtree(sensor_dir, ignore_errors=True)
+
+        log(f"Mini counts: {len(candidates)} moving metadata candidates, {missing} examined without all images, {len(rows)} built")
         if len(rows) < 200:
-            log(f"WARNING: mini_prep built only {len(rows)} frames (< 200)")
-            return False
-        pickle.dump({"rows": rows, "files": files}, (out_dir / "prep.pkl").open("wb"))
+            raise RuntimeError(f"mini_prep built only {len(rows)} frames (< 200)")
+        with (out_dir / "prep.pkl").open("wb") as f:
+            pickle.dump({"rows": rows, "files": files}, f)
         log(f"Built mini_prep with {len(rows)} untouched mini moving frames")
         return True
     except Exception as e:
-        log(f"mini_prep build failed: {e!r}")
-        return False
+        (out_dir / "prep.pkl").unlink(missing_ok=True)
+        log(f"ERROR: mini_prep build failed: {e!r}; aborting before training")
+        raise RuntimeError(f"Gate 2 mini preparation failed: {e}") from e
 
 
 def main() -> int:
@@ -322,6 +390,17 @@ def main() -> int:
         got_commit = subprocess.check_output(["git", "-C", str(RS), "rev-parse", "HEAD"], text=True).strip()
         log(f"Checked out sudeshgm/range @ {got_commit}")
         META["code_commit"] = got_commit
+        # Verify the preregistration and saved comparator before downloading data or training.
+        check = subprocess.run(
+            [sys.executable, "-c",
+             "import sys,json; sys.path.insert(0,sys.argv[1]); import comparator_r40 as c; print(json.dumps(c.load_r39b_comparator()))",
+             str(RS / "gpu_jobs" / "mars-three" / "r40")],
+            capture_output=True, text=True,
+        )
+        if check.returncode != 0:
+            raise RuntimeError("Preregistered comparator verification failed: " + check.stderr)
+        META["r39b_ref"] = json.loads(check.stdout)
+        log("Verified r39b comparator: " + check.stdout.strip())
 
         # 3. Download & verify all pinned inputs from private GCS bucket
         mark("download_inputs")
@@ -333,13 +412,13 @@ def main() -> int:
         assert gcs_cp(f"{GCS_PREFIX}/input/head_B2v6_3.pt", str(b2_dst)), "failed to download head_B2v6_3.pt"
         assert gcs_cp(f"{GCS_PREFIX}/input/head_V63BEVKINLATv1.pt", str(r39_dst)), "failed to download head_V63BEVKINLATv1.pt"
         assert gcs_cp(PREP_TAR_GCS, str(prep_tar)), f"failed to download {PREP_TAR_GCS}"
-        has_mini = gcs_cp(f"{GCS_PREFIX}/input/mini.tgz", str(mini_tgz))
+        if not gcs_cp(f"{GCS_PREFIX}/input/mini.tgz", str(mini_tgz)):
+            raise RuntimeError("failed to download mini.tgz required by Gate 2")
 
         assert_sha(b2_dst, B2_HEAD_SHA256, "head_B2v6_3.pt")
         assert_sha(r39_dst, R39B_HEAD_SHA256, "head_V63BEVKINLATv1.pt")
         assert_sha(prep_tar, PREP_TAR_SHA256, "elr_v1_prep.tar")
-        if has_mini:
-            assert_sha(mini_tgz, MINI_META_SHA256, "mini.tgz")
+        assert_sha(mini_tgz, MINI_META_SHA256, "mini.tgz")
 
         # 4. Extract elr_v1_prep.tar
         mark("extract_prep")
@@ -350,10 +429,9 @@ def main() -> int:
         log(f"Extracted elr_v1_prep.tar: {len(prep_meta['rows'])} rows across {len(used_logs)} logs")
 
         # 5. Build 200 untouched mini moving frames for Gate 2
-        mini_ok = False
-        if has_mini:
-            mark("build_mini")
-            mini_ok = build_mini_prep(mini_tgz, used_logs, MINI_DIR, max_frames=240)
+        mark("build_mini")
+        if build_mini_prep(mini_tgz, used_logs, MINI_DIR, max_frames=240) is not True:
+            raise RuntimeError("Gate 2 mini preparation failed; aborting before training")
 
         # 6. Run Gate 0 on VM before training
         mark("gate0")
@@ -382,8 +460,7 @@ def main() -> int:
             "--seed", str(RUN_SEED),
             "--device", "cuda",
         ]
-        if mini_ok:
-            cmd += ["--mini-prep-dir", str(MINI_DIR)]
+        cmd += ["--mini-prep-dir", str(MINI_DIR)]
         rc_tr, wall_tr = stream_cmd(cmd, cwd=r40_dir, env=dict(os.environ), log_path=W / "train.log")
         META["train_rc"] = rc_tr
         META["train_wall_s"] = round(wall_tr, 1)
