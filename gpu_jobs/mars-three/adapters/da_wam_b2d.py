@@ -119,6 +119,27 @@ def ensure_nuplan(cache: Path) -> Path:
     return own
 
 
+def _force_pytorch_deform_attn_b2d() -> None:
+    import navsim.agents.drive_jepa_perception_based.bevformer.decoder as dec
+    import navsim.agents.drive_jepa_perception_based.bevformer.spatial_cross_attention as sca
+    import navsim.agents.drive_jepa_perception_based.bevformer.temporal_self_attention as tsa
+    from mmcv.ops.multi_scale_deform_attn import multi_scale_deformable_attn_pytorch
+
+    class PytorchFn:
+        @staticmethod
+        def apply(value, spatial_shapes, level_start_index, sampling_locations, attention_weights, im2col_step=64):
+            return multi_scale_deformable_attn_pytorch(value, spatial_shapes, sampling_locations, attention_weights)
+
+    patched = 0
+    for mod in (sca, tsa, dec):
+        for name in ("MultiScaleDeformableAttnFunction_fp32", "MultiScaleDeformableAttnFunction_fp16"):
+            if hasattr(mod, name):
+                setattr(mod, name, PytorchFn)
+                patched += 1
+    if patched == 0:
+        raise RuntimeError("no deformable-attention call site patched")
+
+
 def build_agent(repo: Path, cache: Path):
     b2d = repo / "bench2drive"
     dep = b2d / "dependencies" / "Drive-JEPA-V2-EMA-JQTF"
@@ -178,6 +199,9 @@ def build_agent(repo: Path, cache: Path):
     if not real_nuplan:
         navsim_path.stub_nuplan_for_pad()
     install_shims(dep)
+    # Same as da_wam (NAVSIM variant): no compiled mmcv ops, so every deformable-attention call site takes
+    # mmcv's multi_scale_deformable_attn_pytorch on CUDA too (the B2D code also calls it from decoder.py).
+    _force_pytorch_deform_attn_b2d()
     import navsim.agents.drive_jepa_perception_free.vjepa_encoder as ve
 
     ve._load_checkpoint_state = lambda path, key: {}
