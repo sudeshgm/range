@@ -56,6 +56,7 @@ import registry  # noqa: E402
 import round1  # noqa: E402
 import route  # noqa: E402
 import setup_v2  # noqa: E402
+import swap_hooks  # noqa: E402
 import tracking  # noqa: E402
 from adapters.base import Adapter, make_adapter  # noqa: E402
 from plan import NAVSIM_DT, Plan, basis as _basis, ego_to_world, pose_at, world_to_ego  # noqa: E402,F401
@@ -711,10 +712,13 @@ def run_mars(rover: str, cache: Path, out: Path, *, planner=None, renderer=None,
                 raise RuntimeError(f"{rover} trajectory {tuple(trajectory.shape)} is not finite (B, {poses}, 3)")
             anchor = (car.x, car.z, car.yaw)
             plan = {"call": len(calls), "step": k, "trajectory": trajectory, "dt": plan_dt, "anchor": anchor}
+            speed_cap_rec = None
             if v2:
                 plan["path"] = tracking.plan_polyline(anchor, trajectory, plan_dt)
+                speed_cap_rec = swap_hooks.apply_speed_cap(plan["path"], trajectory, plan_dt, v2)
             calls.append({
                 "call": len(calls), "step": k, "t": round(k * dt, 3),
+                **({"speed_cap": speed_cap_rec} if speed_cap_rec is not None else {}),
                 "pose": [round(v, 3) for v in anchor], "v": round(car.v, 3),
                 **({"command_fed": [float(v) for v in ego["command"]]} if rc_mode != "route" or v2 else {}),
                 "ego": {"command": ego["command"], "velocity": [round(v, 3) for v in ego["velocity"]],
