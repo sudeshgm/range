@@ -865,6 +865,11 @@ ARCH: dict[str, Arch] = {
                         "the decoder; DPM-Solver++ samples 8 poses at 0.5 s",
                  extra_data="Florence-2-large pretraining",
                  source="ZhengYinan-AIR/Hyper-Diffusion-Planner @f37cb9f (HF ZhengYinan2001/DP-VLA)"),
+    "jewam": Arch("navsim_navtrain", "world model", "V-JEPA 2.1 ViT-G/16 frame-causal encoder + MoT predictor", "no", "yes",
+                  detail="front camera, 4 history frames resized to 240x320; one forward pass predicts the 8-pose ego "
+                         "trajectory conditioned on the current ego dynamics and the NAVSIM driving command",
+                  extra_data="V-JEPA 2.1 video pretraining (encoder)",
+                  source="JEWAM arXiv 2612.45006; WU-CVGL/JEWAM @57444069 (code)"),
 }
 
 

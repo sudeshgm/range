@@ -3605,6 +3605,23 @@ ROVERS: dict[str, RoverSpec] = {
         spawn_back=16.0,
         plan=PlanSpec(poses=8, dt=0.5, fields="xyh"),
     ),
+    # JEWAM (WU-CVGL/JEWAM): V-JEPA 2.1 ViT-G/16 frame-causal encoder + MoT predictor, front camera, 4 history frames,
+    # model resizes to 240x320; current-frame ego dynamics + NAVSIM command. HF RestartZero/JEWAM navsim checkpoint.
+    "jewam": RoverSpec(
+        name="jewam",
+        adapter="adapters.jewam:JewamAdapter",
+        repo="https://github.com/WU-CVGL/JEWAM.git",
+        repo_sha="57444069e9752e8cc1ee3c31d7e53118c2e62cc5",
+        weights=(WeightSource(kind="hf", subdir="jewam", repo="RestartZero/JEWAM",
+                              files=("navsim/steps_20000_pytorch_model.pt",),
+                              known_sha256=(("navsim/steps_20000_pytorch_model.pt",
+                                             "ab0b32e0c79bf445e9534dcf043f2804d046a268baf1ca863c42404a044b0870"),)),),
+        cams=(navsim_rig_cam("cam_f0", 1920, 1080),),
+        history_frames=4,
+        spawn_back=16.0,
+        ego_can_bus=True,  # per-frame body velocity / acceleration of the 4 history frames
+        single_input="uniform grey front camera 1920x1080 x4 frames, straight command, zero speed",
+    ),
 }
 
 
