@@ -199,6 +199,6 @@ class JewamAdapter(Adapter):
                "history": [[0.0, 0.0, 0.0]] * HISTORY}
         plan, extra, _rec = self.step(frames, ego)
         first = [round(float(x), 4) for x in plan.trajectory[0, 0].tolist()]
-        return {"state": "loaded", **self.info,
+        return {"state": "loaded", "command": legacy_single_command(plan.trajectory), **self.info,
                 "input": "uniform grey front camera 1920x1080 x4 frames, straight command, zero speed",
                 "poses": int(plan.trajectory.shape[1]), "first_pose": first, **extra}
