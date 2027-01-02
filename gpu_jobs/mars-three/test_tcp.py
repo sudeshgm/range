@@ -123,8 +123,10 @@ def test_preprocess_equals_official():
 
 
 def test_inputs_and_plan():
-    assert T.carla_command(route.LEFT) == 0 and T.carla_command(route.RIGHT) == 1
-    assert T.carla_command(route.STRAIGHT) == 3 and T.carla_command(route.UNKNOWN) == 3
+    for c in (route.LEFT, route.RIGHT, route.STRAIGHT, route.UNKNOWN):
+        assert T.carla_command(c) == 3
+    assert T.carla_command(route.LEFT, "left") == 0 and T.carla_command(route.RIGHT, "right") == 1
+    assert T.carla_command(route.STRAIGHT, "straight") == 2
     st = T.state_tensor(6.0, [20.0, -3.0], 1)
     assert st.tolist() == [[0.5, 20.0, -3.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0]]
     a = make_adapter("tcp", CACHE)
@@ -133,8 +135,11 @@ def test_inputs_and_plan():
     ego = {"command": route.RIGHT, "velocity": [3.0, 0.2], "acceleration": [0.0, 0.0], "history": [],
            "target_point": [25.0, 4.0]}  # 4 m to the LEFT in our frame
     inp = a.preprocess(frames, ego)
-    assert inp["state"].tolist() == [[0.25, 25.0, -4.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0]]
-    assert inp["target_point"].tolist() == [[25.0, -4.0]] and inp["carla_command"] == "RIGHT"
+    assert inp["state"].tolist() == [[0.25, 25.0, -4.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0]]
+    assert inp["target_point"].tolist() == [[25.0, -4.0]] and inp["carla_command"] == "LANEFOLLOW"
+    junction = a.preprocess(frames, {**ego, "junction_command": "right"})
+    assert junction["state"].tolist() == [[0.25, 25.0, -4.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0]]
+    assert junction["carla_command"] == "RIGHT"
     assert tuple(inp["image"].shape) == (1, 3, 256, 900)
     raw = torch.tensor([[[2.0, 0.5], [4.0, 1.5], [6.0, 3.0], [8.0, 5.0]]])  # CARLA: drifting right
     plan = a.to_plan(raw)

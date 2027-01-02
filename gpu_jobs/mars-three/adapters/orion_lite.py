@@ -11,8 +11,8 @@ Official closed-loop agent team_code/orion_b2d_agent.py with configs/orion_lite_
             ResizeCropFlipRotImage (test), ResizeMultiview3D (640, 640), NormalizeMultiviewImage
             mean [123.675, 116.28, 103.53] std [58.395, 57.12, 57.375] to_rgb, PadMultiViewImage 32.
   geometry  the agent's lidar2img / lidar2cam; ego_pose = lidar2global from the rover pose; can_bus (18).
-  command   ego_fut_cmd one-hot (6) and command index = CARLA RoadOption - 1: left -> 0, right -> 1,
-            straight/unknown -> 3 (LANEFOLLOW).
+  command   ego_fut_cmd one-hot (6) and command index = CARLA RoadOption - 1: 3 (LANEFOLLOW), unless
+            ego["junction_command"] signals a junction (adapters/carla_commands.py).
   NOT fed   command_near_xy / local_command_xy (route node): only goes to the agent's PID controller.
   output    pts_bbox ego_fut_preds (6, 2), LiDAR frame (x right, y forward; the PID aims with atan2(y, x) from +y)
             -> NAVSIM ego (x = y_lidar, y = -x_lidar), heading from the path tangent, 0.5 s.
@@ -43,6 +43,7 @@ import torch
 
 import pinned_fetch
 import plan as plan_mod
+from adapters.carla_commands import carla_command_index
 from adapters.base import Adapter, legacy_single_command
 from adapters.distutils_compat import prepare_distutils_for_mmcv
 
@@ -56,7 +57,6 @@ CAMS = ("CAM_FRONT", "CAM_FRONT_LEFT", "CAM_FRONT_RIGHT", "CAM_BACK", "CAM_BACK_
 KEY = {"CAM_FRONT": "cam_f0", "CAM_FRONT_LEFT": "cam_l0", "CAM_FRONT_RIGHT": "cam_r0", "CAM_BACK": "cam_b0",
        "CAM_BACK_LEFT": "cam_l2", "CAM_BACK_RIGHT": "cam_r2"}
 LIDAR2EGO = np.array([[0., 1., 0., -0.39], [-1., 0., 0., 0.], [0., 0., 1., 1.84], [0., 0., 0., 1.]])
-NAVSIM_TO_CARLA = {"left": 0, "right": 1, "straight": 3, "unknown": 3}
 # transformers, peft and diffusers as in the upstream requirements.txt; the other pins satisfy transformers 4.31.0.
 # All support Python 3.10.
 DEPS = ("transformers==4.31.0", "tokenizers==0.13.3", "safetensors==0.5.3", "huggingface_hub==0.25.2", "regex", "tqdm",
@@ -196,10 +196,9 @@ def load_model(repo: Path, ckpt: Path):
     return model, pipe, info
 
 
-def carla_command(navsim_cmd) -> int:
-    c = list(navsim_cmd or [0.0, 1.0, 0.0, 0.0])[:4]
-    name = ("left", "straight", "right", "unknown")[max(range(len(c)), key=lambda i: c[i])]
-    return NAVSIM_TO_CARLA[name]
+def carla_command(navsim_cmd=None, junction_command: str | None = None) -> int:
+    """CARLA index; only an explicit junction command differs from LANEFOLLOW."""
+    return carla_command_index(junction_command)
 
 
 class OrionLiteAdapter(Adapter):
@@ -280,7 +279,7 @@ class OrionLiteAdapter(Adapter):
         can[16] = yaw
         can[17] = yaw / math.pi * 180
         res["can_bus"] = can
-        idx = carla_command(ego.get("command"))
+        idx = carla_command(ego.get("command"), ego.get("junction_command"))
         cmd = np.zeros(6)
         cmd[idx] = 1
         res["command"] = idx

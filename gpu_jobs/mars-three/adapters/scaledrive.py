@@ -15,7 +15,8 @@ route or target point.
 Deviations (none changes a weight):
   - Historical driving commands are not recorded by the rover; the current turn command is repeated for the 4 frames.
   - timm DINOv2 pretrained download skipped when the image backbone is built (the policy checkpoint holds it).
-  - nuplan-devkit is taken from the DriveSTA checkout's vendored copy only if the ScaleDrive repo has none.
+  - nuplan-devkit: ScaleDrive's own copy if present, otherwise the pinned official motional/nuplan-devkit checkout
+    (cache/repos/nuplan-devkit), as ScaleDrive's README installs it. An existing DriveSTA vendored copy is reused.
   - Extra deps in cache/pydeps/scaledrive; torch is never touched. FP32.
 """
 
@@ -42,6 +43,8 @@ REPO = "https://github.com/TabGuigui/ScaleDrive.git"
 REPO_SHA = "949f7ae4706c6233b9e6bd3e978a983289fdcd60"
 POLICY = "scaledrive_navtrain85k.ckpt"
 ENCODER = "scaledrive_encoder.pt"
+NUPLAN_REPO = "https://github.com/motional/nuplan-devkit.git"
+NUPLAN_SHA = "e9241677997dd86bfc0bcd44817ab04fe631405b"
 CONFIG = "navsim/planning/script/config/common/agent/scaledrive.yaml"
 CAMS = ("cam_f0", "cam_b0", "cam_l0", "cam_r0")
 SURROUND = ("cam_b0", "cam_l0", "cam_r0")
@@ -67,6 +70,42 @@ TRANSITIVE_DEPS = ("attrs", "affine", "click", "cligj", "click-plugins", "charse
 
 def ensure_repo(dest: Path) -> Path:
     return pinned_fetch.ensure_repo(dest, REPO, REPO_SHA)
+
+
+def ensure_nuplan(repo: Path, cache: Path) -> Path:
+    """Provide the real nuplan package; ScaleDrive's navsim code imports several of its modules."""
+    repo, cache = Path(repo), Path(cache)
+    if (repo / "nuplan-devkit" / "nuplan").is_dir():
+        return repo / "nuplan-devkit"
+    own = cache / "repos" / "nuplan-devkit"
+    vendored = cache / "repos" / "DriveSTA" / "nuplan-devkit"
+    if not (own / "nuplan").is_dir() and (vendored / "nuplan").is_dir():
+        return vendored
+
+    def git(args: list[str]) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", *args], cwd=str(own) if own.is_dir() else None, text=True,
+                              capture_output=True)
+
+    if (own / ".git").exists():
+        head = git(["rev-parse", "HEAD"])
+        if head.returncode == 0 and head.stdout.strip() == NUPLAN_SHA and (own / "nuplan").is_dir():
+            return own
+    else:
+        if own.exists() and any(own.iterdir()):
+            raise RuntimeError(f"{own} exists but is not a git checkout")
+        own.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "init", "--quiet", str(own)], check=True)
+        subprocess.run(["git", "remote", "add", "origin", NUPLAN_REPO], cwd=str(own), check=True)
+    for args in (["sparse-checkout", "set", "nuplan"],
+                 ["fetch", "--quiet", "--depth", "1", "--filter=blob:none", "origin", NUPLAN_SHA],
+                 ["-c", "advice.detachedHead=false", "checkout", "--quiet", "--detach", NUPLAN_SHA]):
+        r = git(args)
+        if r.returncode != 0:
+            raise RuntimeError(f"nuplan-devkit git {args[0]} failed: {r.stderr.strip()}")
+    head = git(["rev-parse", "HEAD"])
+    if head.returncode != 0 or head.stdout.strip() != NUPLAN_SHA or not (own / "nuplan").is_dir():
+        raise RuntimeError(f"nuplan-devkit under {own} is not at {NUPLAN_SHA}")
+    return own
 
 
 def ensure_weights(folder: Path) -> tuple[Path, Path]:
@@ -104,6 +143,8 @@ def _use_paths(deps_dir, repo, cache=None) -> None:
     paths = [str(repo), str(deps_dir)]
     if (repo / "nuplan-devkit").is_dir():
         paths.insert(0, str(repo / "nuplan-devkit"))
+    elif cache is not None and (Path(cache) / "repos" / "nuplan-devkit" / "nuplan").is_dir():
+        paths.insert(0, str(Path(cache) / "repos" / "nuplan-devkit"))
     elif cache is not None and (Path(cache) / "repos" / "DriveSTA" / "nuplan-devkit").is_dir():
         paths.insert(0, str(Path(cache) / "repos" / "DriveSTA" / "nuplan-devkit"))
     for p in paths:
@@ -198,11 +239,14 @@ class ScaleDriveAdapter(Adapter):
         self.repo = ensure_repo(self.cache / "repos" / "ScaleDrive")
         self.deps = ensure_deps(self.cache / "pydeps" / "scaledrive")
         if Path(self.repo).exists():
+            ensure_nuplan(self.repo, self.cache)
+        if Path(self.repo).exists():
             _use_paths(self.cache / "pydeps" / "scaledrive", self.repo, self.cache)
         self.policy, self.encoder = ensure_weights(self.cache / "weights" / "scaledrive")
 
     def load(self) -> None:
         if Path(self.repo).exists():
+            ensure_nuplan(self.repo, self.cache)
             _use_paths(self.cache / "pydeps" / "scaledrive", self.repo, self.cache)
         self.model, info = load_model(self.repo, self.policy, self.encoder)
         self.device = "cuda" if torch.cuda.is_available() else "cpu"

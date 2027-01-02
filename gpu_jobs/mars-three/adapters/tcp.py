@@ -20,11 +20,10 @@ Mapping of our inputs (each choice written down here and in registry.py / route.
   - speed: ego["velocity"][0], the forward body speed in m/s (CARLA's speedometer is the forward speed), / 12.
   - target point: ego["target_point"], route.carla_target_point: Bench2Drive's downsample_route(50) + RoutePlanner
     (4 m, 50 m) on the Hellas centreline, at the GNSS mount 1.4 m behind the origin; y flipped to CARLA's right.
-  - command: our NAVSIM one-hot (left, straight, right, unknown) -> CARLA RoadOption - 1 (LEFT 0, RIGHT 1, STRAIGHT
-    2, LANEFOLLOW 3, CHANGELANELEFT 4, CHANGELANERIGHT 5): left -> LEFT, right -> RIGHT, straight -> LANEFOLLOW,
-    unknown -> LANEFOLLOW (the agent's own VOID -> LANEFOLLOW). STRAIGHT is CARLA's "go straight through a junction";
-    Hellas has no junction, and a CARLA route on a junction-free road is LANEFOLLOW throughout, so "no turn" is
-    LANEFOLLOW (generic-pipeline-plan.md 3.9). ROUTE_CMD=turn's RIGHT segments become RIGHT.
+  - command: CARLA RoadOption - 1 (LEFT 0, RIGHT 1, STRAIGHT 2, LANEFOLLOW 3, CHANGELANELEFT 4, CHANGELANERIGHT 5).
+    Always LANEFOLLOW unless ego["junction_command"] signals a junction (adapters/carla_commands.py). STRAIGHT is
+    CARLA's "go straight through a junction". NAVSIM left / right commands describe route curvature and do not
+    change the CARLA command.
   - cameras: rendered at the agent's CARLA mounts (registry: x 0.80 / 0.27, y 0 / -+0.55, z 1.60, yaw 0 / -+55 deg,
     fov 70) on the rover pose; the rover has no visible bonnet, nor does the CARLA rig see one at pitch 0.
 Output: only the waypoint branch is used. pred_wp -> to_plan: NAVSIM ego (x, -y) and a heading from the path tangent
@@ -52,6 +51,7 @@ import torch
 
 import plan as plan_mod
 import registry
+from adapters.carla_commands import CARLA_LANEFOLLOW, carla_command_index
 from adapters.base import Adapter, legacy_single_command, run
 
 SPEC = registry.get("tcp")
@@ -72,9 +72,7 @@ WEIGHTS_EXPECTED = 288
 CKPT_PREFIX = "model."
 MODEL_FILE = Path("TCP") / "model.py"
 DEPS_PIP = ("opencv-python-headless==4.10.0.84",)  # cv2 for the agent's JPEG round trip; --no-deps, only if missing
-# NAVSIM (left, straight, right, unknown) -> index of the 6-way CARLA one-hot (RoadOption value - 1)
-CARLA_LEFT, CARLA_RIGHT, CARLA_STRAIGHT, CARLA_LANEFOLLOW = 0, 1, 2, 3
-NAVSIM_TO_CARLA = {"left": CARLA_LEFT, "right": CARLA_RIGHT, "straight": CARLA_LANEFOLLOW, "unknown": CARLA_LANEFOLLOW}
+# CARLA one-hot: index = RoadOption value - 1
 CARLA_NAMES = ("LEFT", "RIGHT", "STRAIGHT", "LANEFOLLOW", "CHANGELANELEFT", "CHANGELANERIGHT")
 
 
@@ -228,9 +226,9 @@ def image_tensor(rgb: np.ndarray) -> torch.Tensor:
     return t.sub(mean).div(std)[None]
 
 
-def carla_command(navsim_cmd: list[float]) -> int:
-    name = ("left", "straight", "right", "unknown")[max(range(4), key=lambda k: navsim_cmd[k])]
-    return NAVSIM_TO_CARLA[name]
+def carla_command(navsim_cmd: list[float] | None = None, junction_command: str | None = None) -> int:
+    """CARLA index; only an explicit junction command differs from LANEFOLLOW."""
+    return carla_command_index(junction_command)
 
 
 def state_tensor(speed_mps: float, target_fwd_right: list[float], cmd_index: int) -> torch.Tensor:
@@ -288,12 +286,12 @@ class TcpAdapter(Adapter):
         self.model.to(self.device)
         self.info = {**info, **self.deps, "checkpoint": CKPT_FILE, "repo_sha": REPO_SHA, "device": f"{self.device} fp32",
                      "plan": "pred_wp (waypoint branch) only; heading derived_tangent",
-                     "command_map": "navsim left->LEFT, right->RIGHT, straight/unknown->LANEFOLLOW"}
+                     "command_map": "LANEFOLLOW unless ego.junction_command signals a junction"}
 
     def preprocess(self, frames: list[dict], ego: dict) -> dict:
         tp = ego["target_point"]  # ego frame x forward, y left (route.carla_target_point)
         target = [float(tp[0]), -float(tp[1])]  # CARLA vehicle frame: x forward, y right
-        cmd = carla_command(ego["command"])
+        cmd = carla_command(ego["command"], ego.get("junction_command"))
         speed = float(ego["velocity"][0])
         return {"image": image_tensor(stitch({n: frames[-1][n] for n in CAMS})),
                 "state": state_tensor(speed, target, cmd),

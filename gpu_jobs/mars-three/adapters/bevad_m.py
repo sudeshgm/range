@@ -11,8 +11,8 @@ Official closed-loop agent (bevad/agent/bevad_agent.py) -> this adapter:
   geometry  img_tf_lidar = K(fx, fy, cx, cy scaled /2) @ cam_T_vehicle(OpenCV optical) @ ego_tf_lidar, ego_tf_lidar =
             [[0,1,0],[-1,0,0],[0,0,1]] (the agent's lidar2ego). Vehicle frame ISO 8855 (x forward, y left).
   ego       dynamics (1, 9) = [speed, 0, 0, ax, ay, 0, 0, 0, yaw_rate]; localization zeros (1, 8);
-            current_speed = speed; command = CARLA RoadOption - 1 from the NAVSIM turn command
-            (left -> LEFT 0, right -> RIGHT 1, straight/unknown -> LANEFOLLOW 3, as adapters/tcp.py).
+            current_speed = speed; command = CARLA RoadOption - 1: LANEFOLLOW 3, unless ego["junction_command"]
+            signals a junction (adapters/carla_commands.py).
   memory    streaming BEV memory kept across calls; frame_id +1 per call with model_frequency 5.
   output    planning.pred_trajectory (1, 15, 2) cumulative positions at 5 Hz (0.2 .. 3.0 s) in the vehicle frame
             (x forward, y left, origin at the bounding-box centre), the same axes as NAVSIM ego; no sign change.
@@ -44,6 +44,7 @@ import torch
 import pinned_fetch
 import plan as plan_mod
 import registry
+from adapters.carla_commands import carla_command_index
 from adapters.base import Adapter, legacy_single_command
 from adapters.system_torch import remove_local_torch, use_system_torch
 from adapters.distutils_compat import prepare_distutils_for_mmcv
@@ -72,7 +73,6 @@ B2D_CAMS = {
 CAM_ORDER = ("CAM_BACK", "CAM_BACK_LEFT", "CAM_BACK_RIGHT", "CAM_FRONT", "CAM_FRONT_LEFT", "CAM_FRONT_RIGHT")
 EGO_TF_LIDAR = np.array([[0, 1, 0, 0], [-1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]], dtype=np.float32)
 CAM_ALIGN = np.array([[0, -1, 0, 0], [0, 0, -1, 0], [1, 0, 0, 0], [0, 0, 0, 1]], dtype=np.float64)
-NAVSIM_TO_CARLA = {"left": 0, "right": 1, "straight": 3, "unknown": 3}
 DEPS = ("peft", "diffusers==0.33.1", "transformers~=4.57.6", "accelerate", "lightning", "addict", "scikit-image",
         "networkx", "yapf", "platformdirs", "six", "polars", "polars-runtime-32", "shapely", "scikit-learn", "gymnasium", "zstandard", "huggingface_hub>=0.34.0,<1.0",
         "regex>=2025.10.22", "safetensors>=0.8.0", "tokenizers>=0.22.0,<=0.23.0", "timm", "einops", "scipy",
@@ -292,10 +292,9 @@ def derive_heading(xy: list[list[float]]) -> list[list[float]]:
     return out
 
 
-def carla_command(navsim_cmd) -> int:
-    c = list(navsim_cmd or [0.0, 1.0, 0.0, 0.0])[:4]
-    name = ("left", "straight", "right", "unknown")[max(range(len(c)), key=lambda i: c[i])]
-    return NAVSIM_TO_CARLA[name]
+def carla_command(navsim_cmd=None, junction_command: str | None = None) -> int:
+    """CARLA index; only an explicit junction command differs from LANEFOLLOW."""
+    return carla_command_index(junction_command)
 
 
 def load_model(repo: Path, radio_repo: Path, ckpt: Path, radio_ckpt: Path):
@@ -405,7 +404,7 @@ class BevADMAdapter(Adapter):
     def preprocess(self, frames: list[dict], ego: dict) -> dict:
         dyn, speed = self._ego_dyn(ego)
         return {"img": images_tensor(frames[-1]), "dynamics": torch.from_numpy(dyn), "speed": speed,
-                "command": carla_command(ego.get("command"))}
+                "command": carla_command(ego.get("command"), ego.get("junction_command"))}
 
     @torch.no_grad()
     def forward(self, inputs: dict) -> tuple[torch.Tensor, dict]:

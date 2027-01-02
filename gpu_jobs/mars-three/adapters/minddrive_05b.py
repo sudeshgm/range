@@ -12,7 +12,7 @@ this adapter:
            BACK_RIGHT) rendered at 1600x900 (FOV 70 deg, BACK 110 deg), resized to 640x640 and normalized
            with EVA02 ImageNet mean/std (RGB).
   can_bus  18-value Bench2Drive CAN bus (pose, quaternion, speed, acceleration, angular velocity, heading)
-           + 6-way Bench2Drive driving command mapped from NAVSIM 4-way one-hot (0=left, 1=right, 2=straight).
+           + 6-way Bench2Drive driving command: 3 (LANEFOLLOW) unless ego["junction_command"] signals a junction.
            No CARLA target point is passed to the model (in official minddrive_b2d_agent.py, local_command_xy
            is only consumed by CARLA's downstream PID controller, never by Minddrive.forward_test).
   output   pts_bbox['ego_fut_preds'] (6 poses at 0.5 s = 3.0 s horizon in Bench2Drive LiDAR frame:
@@ -52,6 +52,7 @@ import torch
 import pinned_fetch as provenance
 import plan as plan_mod
 import registry
+from adapters.carla_commands import carla_command_index
 from adapters.base import Adapter, legacy_single_command, run
 
 SPEC = registry.get("minddrive_05b")
@@ -573,12 +574,10 @@ class _MindDriveShim(importlib.abc.MetaPathFinder, importlib.abc.Loader):
                 yield modname
 
 
-def navsim_to_b2d_cmd(command: list[float] | tuple[float, ...]) -> int:
-    """Map NAVSIM 4-way one-hot [left, straight, right, unknown] -> Bench2Drive 0..5 index."""
-    if not command:
-        return 2
-    idx = int(np.argmax(np.asarray(command[:4], dtype=np.float64)))
-    return {0: 0, 1: 2, 2: 1}.get(idx, 3)
+def navsim_to_b2d_cmd(command: list[float] | tuple[float, ...] | None = None,
+                      junction_command: str | None = None) -> int:
+    """Bench2Drive 0..5 index. The NAVSIM command describes route curvature and is not a CARLA junction command."""
+    return carla_command_index(junction_command)
 
 
 def cam_intrinsic_640(fov_deg: float) -> np.ndarray:
@@ -648,7 +647,7 @@ def b2d_lidar_to_plan(raw: torch.Tensor) -> torch.Tensor:
 def build_inputs(frames: list[dict], ego: dict) -> dict:
     if not frames:
         raise ValueError("minddrive_05b: expected at least one camera frame")
-    cmd_idx = navsim_to_b2d_cmd(ego.get("command", [0.0, 1.0, 0.0, 0.0]))
+    cmd_idx = navsim_to_b2d_cmd(ego.get("command"), ego.get("junction_command"))
     ego_fut_cmd = np.zeros(6, dtype=np.float32)
     ego_fut_cmd[cmd_idx] = 1.0
     return {

@@ -164,6 +164,9 @@ def mirror_ego(ego: dict) -> dict:
             "acceleration": [ego["acceleration"][0], -ego["acceleration"][1]],
             "history": [[x, -y, -h] for x, y, h in ego["history"]],
             **({"target_point": [ego["target_point"][0], -ego["target_point"][1]]} if "target_point" in ego else {}),
+            **({"junction_command": {"left": "right", "right": "left"}.get(
+                str(ego["junction_command"]).lower(), ego["junction_command"])}
+               if "junction_command" in ego else {}),
             **({"can_bus_frames": [mirror_can_frame(f) for f in ego["can_bus_frames"]], "gravity": ego["gravity"]}
                if "can_bus_frames" in ego else {})}
 
@@ -288,9 +291,18 @@ def t_mirror(run: Runner, frames, ego, base: torch.Tensor) -> dict:
 def t_command_flip(run: Runner, frames, infer_mod, world, st, ego, base: torch.Tensor) -> dict:
     plans = {}
     true_cmd = route.navsim4_name(st["route_command"])
+    module = sys.modules.get(type(run.adapter).__module__)
+    carla = getattr(module, "carla_command_index", None) is not None
     for name, cmd in (("left", [1.0, 0.0, 0.0, 0.0]), ("straight", [0.0, 1.0, 0.0, 0.0]), ("right", [0.0, 0.0, 1.0, 0.0])):
-        if name == true_cmd:
+        if name == true_cmd and not carla:
             plans[name] = base
+        elif carla:
+            # Diagnostic only: ask the CARLA-trained model for each junction command, which the normal lap never does
+            # on a road without junctions.
+            e = ego_for(infer_mod, world, st, cmd, "carla" if "target_point" in ego else "",
+                        "can_bus_frames" in ego)
+            e["junction_command"] = name if name != "straight" else "lanefollow"
+            plans[name], _ = run.plan(frames, e)
         else:
             plans[name], _ = run.plan(frames, ego_for(infer_mod, world, st, cmd,
                                                       "carla" if "target_point" in ego else "",

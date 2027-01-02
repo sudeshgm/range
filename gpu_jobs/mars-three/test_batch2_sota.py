@@ -146,8 +146,11 @@ def test_minddrive_05b():
     ego = {"command": [1.0, 0.0, 0.0, 0.0], "velocity": [8.0, 0.0], "acceleration": [0.0, 0.0], "yaw_rate": 0.0}
     inp = MD.build_inputs([frame], ego)
     assert inp["img"].shape == (1, 6, 3, 640, 640)
-    assert inp["cmd_idx"] == 0 and "turn left" in inp["command_text"]
-    assert inp["ego_fut_cmd"].shape == (1, 1, 1, 6) and float(inp["ego_fut_cmd"][0, 0, 0, 0]) == 1.0
+    assert inp["cmd_idx"] == 3 and "following the lane" in inp["command_text"]
+    assert inp["ego_fut_cmd"].shape == (1, 1, 1, 6) and float(inp["ego_fut_cmd"][0, 0, 0, 3]) == 1.0
+    junction = MD.build_inputs([frame], {**ego, "junction_command": "left"})
+    assert junction["cmd_idx"] == 0 and "turn left" in junction["command_text"]
+    assert float(junction["ego_fut_cmd"][0, 0, 0, 0]) == 1.0
     adapter = MD.MindDrive05bAdapter(registry.get("minddrive_05b"), Path("/tmp"))
     # LiDAR frame: x right (-0.5 = left), y forward (4, 8, ...)
     raw = torch.tensor([[-0.5, 4.0], [-1.0, 8.0], [-1.5, 12.0], [-2.0, 16.0], [-2.5, 20.0], [-3.0, 24.0]])

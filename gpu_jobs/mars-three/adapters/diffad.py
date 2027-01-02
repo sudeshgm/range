@@ -13,7 +13,7 @@ Official closed-loop agent Bench2Drive/leaderboard/team_code_zoo/diffad_b2d_agen
             can_bus x/y are the Bench2Drive GPS position; the rover's own world position is used the same way.
             previous steer is the agent's own last control; the plan-follow controller does not expose steer, so it
             stays 0 (the agent's value for its first 10 frames).
-  command   command one-hot (6) = CARLA RoadOption - 1: left -> LEFT, right -> RIGHT, straight/unknown -> LANEFOLLOW.
+  command   command one-hot (6) = CARLA RoadOption - 1: LANEFOLLOW, unless ego["junction_command"] signals a junction.
   task_label ones(1, 4), as the agent.
   NOT fed   local_command_xy (route node): in the agent it only goes to its PID controller.
   output    pred_plan_traj in the LiDAR frame (x right, y forward) -> NAVSIM ego (x = y_lidar, y = -x_lidar), heading
@@ -44,6 +44,7 @@ import torch
 
 import pinned_fetch
 import plan as plan_mod
+from adapters.carla_commands import carla_command_index
 from adapters.base import Adapter, legacy_single_command
 from adapters.system_torch import use_system_torch
 
@@ -56,7 +57,6 @@ CAMS = ("CAM_FRONT", "CAM_FRONT_LEFT", "CAM_FRONT_RIGHT", "CAM_BACK", "CAM_BACK_
 KEY = {"CAM_FRONT": "cam_f0", "CAM_FRONT_LEFT": "cam_l0", "CAM_FRONT_RIGHT": "cam_r0", "CAM_BACK": "cam_b0",
        "CAM_BACK_LEFT": "cam_l2", "CAM_BACK_RIGHT": "cam_r2"}
 LIDAR2EGO = np.array([[0., 1., 0., -0.39], [-1., 0., 0., 0.], [0., 0., 1., 1.84], [0., 0., 0., 1.]])
-NAVSIM_TO_CARLA = {"left": 0, "right": 1, "straight": 3, "unknown": 3}
 DEPS = ("pycls", "yacs", "opencv-python-headless", "shapely", "torchdiffeq", "scipy", "pycocotools", "numba",
         "llvmlite", "diffusers", "einops", "timm", "addict", "pyquaternion", "pillow", "matplotlib", "pandas",
         "terminaltables", "yapf", "packaging")
@@ -146,10 +146,9 @@ def load_model(repo: Path, ckpt: Path):
     return d, cfg, {"params": int(sum(p.numel() for p in d.parameters()))}
 
 
-def carla_command(navsim_cmd) -> int:
-    c = list(navsim_cmd or [0.0, 1.0, 0.0, 0.0])[:4]
-    name = ("left", "straight", "right", "unknown")[max(range(len(c)), key=lambda i: c[i])]
-    return NAVSIM_TO_CARLA[name]
+def carla_command(navsim_cmd=None, junction_command: str | None = None) -> int:
+    """CARLA index; only an explicit junction command differs from LANEFOLLOW."""
+    return carla_command_index(junction_command)
 
 
 class DiffADAdapter(Adapter):
@@ -234,7 +233,7 @@ class DiffADAdapter(Adapter):
         feat[6] = 1.83671331
         feat[7] = math.hypot(vel[0], vel[1])
         cmd = np.zeros(6)
-        cmd[carla_command(ego.get("command"))] = 1
+        cmd[carla_command(ego.get("command"), ego.get("junction_command"))] = 1
         return {"frame": frames[-1], "ego": feat, "command": cmd, "l2g": l2g}
 
     @torch.no_grad()
