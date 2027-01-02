@@ -3663,6 +3663,26 @@ ROVERS: dict[str, RoverSpec] = {
         route_target="carla",
         single_input="uniform grey 1600x900 x4 CARLA cams x2 frames, LANEFOLLOW, 3 m/s, target point (8, 0)",
     ),
+    # LaGym (OpenDriveLab/LaGym): DINOv2 ViT-B/14 reg4 + latent world model + diffusion planner with reward-guided
+    # search, 3 cameras (l0 f0 r0) x 4 context frames resized to 448x224. Planner weights on HF BobXie/LaGym-ckpts are
+    # gated (automatic approval); DINOv2 weights are public.
+    "lagym": RoverSpec(
+        name="lagym",
+        adapter="adapters.lagym:LaGymAdapter",
+        repo="https://github.com/OpenDriveLab/LaGym.git",
+        repo_sha="bf65a35d9b04a557de2df4d3beaf6a6e2549ae0d",
+        weights=(WeightSource(kind="hf", subdir="lagym", repo="BobXie/LaGym-ckpts",
+                              files=("lagym_planner_avgpool.ckpt",)),
+                 WeightSource(kind="url_file", subdir="lagym",
+                              url="https://dl.fbaipublicfiles.com/dinov2/dinov2_vitb14/dinov2_vitb14_reg4_pretrain.pth",
+                              files=("dinov2_vitb14_reg4_pretrain.pth",),
+                              known_sha256=(("dinov2_vitb14_reg4_pretrain.pth",
+                                             "73182a088cf94833c94b1666d1c99e02fe87e2007bff57b564fb6206e25dba71"),))),
+        cams=tuple(navsim_rig_cam(n, 1920, 1080) for n in ("cam_l0", "cam_f0", "cam_r0")),
+        history_frames=4,
+        spawn_back=16.0,
+        single_input="uniform grey 1920x1080 x3 cams (l0 f0 r0) x4 frames, straight command, zero speed",
+    ),
 }
 
 

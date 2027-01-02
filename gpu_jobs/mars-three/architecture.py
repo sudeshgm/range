@@ -882,6 +882,11 @@ ARCH: dict[str, Arch] = {
                               "CARLA route command (LANEFOLLOW) and the CARLA route target point",
                        extra_data="V-JEPA 2.1 video pretraining (encoder)",
                        source="LeapWM/da-wam @2a97caf (bench2drive/evaluation/final_4cam); HF Ruiguo1/DA-WAM"),
+    "lagym": Arch("navsim_navtrain", "diffusion", "DINOv2 ViT-B/14 reg4 + latent world model", "no", "yes",
+                  detail="3 cameras (l0 f0 r0) x 4 context frames resized to 448x224; diffusion planning head, with the "
+                         "default NAVSIM reward-guided search (5 x 3 candidates scored by the world and reward models)",
+                  extra_data="DINOv2 pretraining (encoder)",
+                  source="OpenDriveLab/LaGym @bf65a35 (code); HF BobXie/LaGym-ckpts (gated)"),
 }
 
 
