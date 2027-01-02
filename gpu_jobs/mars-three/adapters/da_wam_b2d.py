@@ -85,6 +85,40 @@ def _placeholder_caches(cache: Path) -> dict:
     return out
 
 
+NUPLAN_REPO = "https://github.com/motional/nuplan-devkit.git"
+NUPLAN_SHA = "e9241677997dd86bfc0bcd44817ab04fe631405b"  # same pinned checkout as scaledrive
+
+
+def ensure_nuplan(cache: Path) -> Path:
+    """Real nuplan source on a clean image: the Bench2Drive dataclasses need StateSE2 and nuplan maps."""
+    own = cache / "repos" / "da_wam_b2d-nuplan-devkit"
+    marker = own / "nuplan" / "common" / "actor_state" / "state_representation.py"
+
+    def git(args: list[str]) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", *args], cwd=str(own), text=True, capture_output=True)
+
+    if (own / ".git").exists():
+        head = git(["rev-parse", "HEAD"])
+        if head.returncode == 0 and head.stdout.strip() == NUPLAN_SHA and marker.exists():
+            return own
+    else:
+        if own.exists() and any(own.iterdir()):
+            raise RuntimeError(f"{own} exists but is not a git checkout")
+        own.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "init", "--quiet", str(own)], check=True)
+        subprocess.run(["git", "remote", "add", "origin", NUPLAN_REPO], cwd=str(own), check=True)
+    for args in (["sparse-checkout", "set", "nuplan"],
+                 ["fetch", "--quiet", "--depth", "1", "--filter=blob:none", "origin", NUPLAN_SHA],
+                 ["-c", "advice.detachedHead=false", "checkout", "--quiet", "--detach", NUPLAN_SHA]):
+        r = git(args)
+        if r.returncode != 0:
+            raise RuntimeError(f"nuplan-devkit git {args[0]} failed: {r.stderr.strip()}")
+    head = git(["rev-parse", "HEAD"])
+    if head.returncode != 0 or head.stdout.strip() != NUPLAN_SHA or not marker.exists():
+        raise RuntimeError(f"nuplan-devkit under {own} is not at {NUPLAN_SHA}")
+    return own
+
+
 def build_agent(repo: Path, cache: Path):
     b2d = repo / "bench2drive"
     dep = b2d / "dependencies" / "Drive-JEPA-V2-EMA-JQTF"
@@ -93,6 +127,33 @@ def build_agent(repo: Path, cache: Path):
               dep / "navsim_v1", dep / "navsim_v1" / "vjepa2", b2d / "dependencies" / "data_support" / "src"):
         if str(p) not in sys.path:
             sys.path.insert(0, str(p))
+    # The Bench2Drive config and vendored Drive-JEPA / NAVSIM code need more than da_wam's shared ensure_deps
+    # (NAVSIM variant) installs. Install everything missing in one constrained pip call, before importing them.
+    b2d_deps = (
+        ("hydra", "hydra-core==1.3.2"),
+        ("omegaconf", "omegaconf==2.3.0"),
+        ("pytorch_lightning", "pytorch-lightning==2.2.1"),
+        ("antlr4", "antlr4-python3-runtime==4.9.3"),
+        ("pyquaternion", "pyquaternion==0.9.9"),
+        ("geopandas", "geopandas==1.0.1"),
+        ("rasterio", "rasterio==1.4.3"),
+        ("aioboto3", "aioboto3==15.5.0"),
+        ("retry", "retry==0.9.2"),
+        ("pytest", "pytest==8.4.2"),
+    )
+    need = [req for mod, req in b2d_deps if importlib.util.find_spec(mod) is None]
+    if need:
+        from importlib.metadata import PackageNotFoundError, version
+
+        pins = cache / "pip_constraints_da_wam_b2d.txt"
+        constraints = [f"torch=={torch.__version__}", f"numpy=={np.__version__}"]
+        try:
+            constraints.append(f"torchvision=={version('torchvision')}")
+        except PackageNotFoundError:
+            pass
+        pins.write_text("\n".join(constraints) + "\n")
+        subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "-c", str(pins), *need])
+        importlib.invalidate_caches()
     # dataclasses.py imports StateSE2 from nuplan: import a real nuplan-devkit checkout BEFORE the stubs, which
     # otherwise shadow the nuplan package with an empty path.
     real_nuplan = "nuplan" in sys.modules and sys.modules["nuplan"].__file__ is not None
@@ -103,6 +164,9 @@ def build_agent(repo: Path, cache: Path):
             if (Path(cand) / "nuplan" / "common" / "actor_state" / "state_representation.py").exists():
                 sys.path.append(str(cand))
                 break
+        else:
+            sys.path.append(str(ensure_nuplan(cache)))
+            importlib.invalidate_caches()
         try:
             import nuplan  # noqa: F401
 
@@ -115,13 +179,6 @@ def build_agent(repo: Path, cache: Path):
     import navsim.agents.drive_jepa_perception_free.vjepa_encoder as ve
 
     ve._load_checkpoint_state = lambda path, key: {}
-    # The Bench2Drive config is a hydra config; da_wam's shared ensure_deps (NAVSIM variant) does not install hydra.
-    if importlib.util.find_spec("hydra") is None or importlib.util.find_spec("omegaconf") is None:
-        pins = cache / "pip_constraints_da_wam_b2d.txt"
-        pins.write_text(f"torch=={torch.__version__}\nnumpy=={np.__version__}\n")
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "-c", str(pins),
-                               "hydra-core==1.3.2", "omegaconf==2.3.0", "antlr4-python3-runtime==4.9.3"])
-        importlib.invalidate_caches()
     from hydra.utils import instantiate
     from omegaconf import OmegaConf
 
