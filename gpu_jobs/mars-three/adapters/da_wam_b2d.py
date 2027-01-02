@@ -115,6 +115,13 @@ def build_agent(repo: Path, cache: Path):
     import navsim.agents.drive_jepa_perception_free.vjepa_encoder as ve
 
     ve._load_checkpoint_state = lambda path, key: {}
+    # The Bench2Drive config is a hydra config; da_wam's shared ensure_deps (NAVSIM variant) does not install hydra.
+    if importlib.util.find_spec("hydra") is None or importlib.util.find_spec("omegaconf") is None:
+        pins = cache / "pip_constraints_da_wam_b2d.txt"
+        pins.write_text(f"torch=={torch.__version__}\nnumpy=={np.__version__}\n")
+        subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "-c", str(pins),
+                               "hydra-core==1.3.2", "omegaconf==2.3.0", "antlr4-python3-runtime==4.9.3"])
+        importlib.invalidate_caches()
     from hydra.utils import instantiate
     from omegaconf import OmegaConf
 
